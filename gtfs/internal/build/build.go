@@ -54,6 +54,7 @@ type RouteReport struct {
 	// NarrowedDirections: 정류장별 실제 첫차·막차에 맞춰 배차 운행 시간대를 좁힌 방향 수(busWindow)
 	NarrowedDirections int
 	SlowSections       int // 구간속도가 0 초과 MinSectSpeedKmh 미만이라(결측 0 제외) FallbackSpeedKmh 로 계산한 구간
+	CappedSections     int // 구간속도가 노선 종류별 상한(bus_speed.go)을 넘어 상한으로 계산한 구간
 }
 
 type Report struct {
@@ -98,6 +99,7 @@ type Report struct {
 	NLoopBlocks               int // 그 block_id 수
 	NLoopUnpaired             int // 본선으로 회차역에 도착했지만 이어지는 출발이 없는 trip
 	NBusSlowSections          int // 구간속도가 0 초과 MinSectSpeedKmh 미만이라(결측 0 제외) FallbackSpeedKmh 로 계산한 버스 구간
+	NBusCappedSections        int // 구간속도가 노선 종류별 상한을 넘어 상한으로 계산한 버스 구간(bus_speed.go)
 
 	EntranceStraightMeanM float64 // 출입구↔승강장 쌍 평균 직선거리(승강장 좌표까지, m)
 	EntranceWalkMeanM     float64 // 같은 쌍 평균 통로 거리(m). 직선 평균과 어긋나면 평균 걷기 상수를 다시 맞춘다
@@ -172,6 +174,7 @@ func Build(out string, buses []BusRoute, subway *ktdb.Subway, entrances []osm.En
 		rep.NBusNoServiceDirections += rr.report.NoServiceDirections
 		if rr.report.Skipped == "" {
 			rep.NBusSlowSections += rr.report.SlowSections
+			rep.NBusCappedSections += rr.report.CappedSections
 			routes = rr.routes
 			rep.NBusRoutes++
 		}
@@ -454,13 +457,12 @@ func busRoute(b BusRoute, routes [][]string, trips, stopTimes, freqs, shapes *[]
 			continue
 		}
 		dist, _ := strconv.Atoi(strings.TrimSpace(s.SectDist))
-		spd, _ := strconv.Atoi(strings.TrimSpace(s.SectSpd))
-		kmh := float64(spd)
-		if kmh > 0 && kmh < MinSectSpeedKmh {
+		kmh, slow, capped := busSectionKmh(s.SectSpd, r.Type)
+		if slow {
 			rep.SlowSections++
 		}
-		if kmh < MinSectSpeedKmh {
-			kmh = FallbackSpeedKmh
+		if capped {
+			rep.CappedSections++
 		}
 		times[i] = times[i-1] + int(float64(dist)/(kmh*1000/3600)+0.5) + dwellSec(r.Type)
 	}
