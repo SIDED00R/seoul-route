@@ -219,6 +219,8 @@ func printReport(rep *build.Report, out string) {
 		rep.NUnpairedTransfers, rep.NFarPairs, rep.NKricLines, rep.NKricTrips, rep.NKricSkippedStops, rep.NKricSkippedTrips,
 		rep.NKricNearestMatched, rep.NKricNonMonotonic, rep.NKricDupRows, rep.NBusShapes, rep.NBusNoShapeDirections,
 		rep.NRailShapes, rep.NRailStraightHops, rep.NRailNoShapeTrips, out)
+	fmt.Printf("출입구 통로 평균: 승강장 좌표까지 직선 %.1fm, 통로 거리 %.1fm(어긋나면 platform_center.go 평균 걷기 상수 재보정)\n",
+		rep.EntranceStraightMeanM, rep.EntranceWalkMeanM)
 	fmt.Printf("버스 승하차 불가 정차 %d(가상·미정차, 방향마다 셈) | 정류장별 실제 첫차·막차로 운행 시간대를 좁힌 방향 %d | "+
 		"시간대가 남지 않아 뺀 방향 %d | 구간속도가 낮아 폴백 속도로 계산한 구간 %d\n",
 		rep.NBusNoBoardingStops, rep.NBusNarrowedDirections, rep.NBusNoServiceDirections, rep.NBusSlowSections)

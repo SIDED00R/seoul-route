@@ -23,7 +23,7 @@ func TestStationPathways(t *testing.T) {
 	parents, parentOf := stationGroups(stops)
 	transfers := []ktdb.Row{
 		{"from_stop_id": "RS_2", "to_stop_id": "RS_1", "transfer_type": "2", "min_transfer_time": "178"}}
-	entrances, pathways, st := stationPathways(stops, parents, parentOf, transfers, nil, nil)
+	entrances, pathways, st := stationPathways(stops, parents, parentOf, transfers, nil, nil, nil)
 	if len(entrances) != 4 || st.FarPairs != 0 || st.FallbackStns != 2 || st.RealEntranceStns != 0 {
 		t.Fatalf("강남 2 + 서울 2 출입구여야(역삼은 단일 승강장): %v", entrances)
 	}
@@ -64,7 +64,7 @@ func TestStationPathwaysThreePlatformsAndUnpaired(t *testing.T) {
 		{"from_stop_id": "RS_D", "to_stop_id": "RS_E", "transfer_type": "2", "min_transfer_time": "60"},
 		{"from_stop_id": "RS_E", "to_stop_id": "RS_D", "transfer_type": "2", "min_transfer_time": "60"},
 	}
-	_, pathways, _ := stationPathways(stops, parents, parentOf, transfers, nil, nil)
+	_, pathways, _ := stationPathways(stops, parents, parentOf, transfers, nil, nil, nil)
 	var pairs []string
 	for _, p := range pathways {
 		if strings.HasPrefix(p[0], "PW_") {
@@ -89,7 +89,7 @@ func TestStationPathwaysSkipsFarFallbackPairs(t *testing.T) {
 	if parentOf["RS_1"] != parentOf["RS_2"] {
 		t.Fatalf("중심 기준 800m 안이라 같은 부모여야: %v", parentOf)
 	}
-	entrances, pathways, st := stationPathways(stops, parents, parentOf, nil, nil, nil)
+	entrances, pathways, st := stationPathways(stops, parents, parentOf, nil, nil, nil, nil)
 	if st.FarPairs != 1 || len(entrances) != 2 || len(pathways) != 4 {
 		t.Fatalf("통로는 출입구 4개뿐, 승강장 쌍은 상한 초과 1건: st=%+v entrances=%d pathways=%v", st, len(entrances), pathways)
 	}
@@ -123,7 +123,7 @@ func TestStationPathwaysUsesOSMEntrances(t *testing.T) {
 		{Lat: 37.5004, Lon: 127.0360, Ref: "엘리베이터", Name: "역삼(엘리베이터)"}, // 숫자가 아닌 ref → name
 		{Lat: 37.5010, Lon: 127.0368, Ref: "", Name: "3"},              // ref 없음 → name 을 보지 않는다
 	}
-	entrances, pathways, st := stationPathways(stops, parents, parentOf, nil, ents, nil)
+	entrances, pathways, st := stationPathways(stops, parents, parentOf, nil, ents, nil, nil)
 	if st.RealEntranceStns != 2 || st.FallbackStns != 1 {
 		t.Fatalf("강남·역삼은 OSM 출입구, 서울은 폴백: %+v", st)
 	}
@@ -144,7 +144,7 @@ func TestStationPathwaysUsesOSMEntrances(t *testing.T) {
 	if entrances[0][2] != "37.496800" || entrances[0][3] != "127.027200" {
 		t.Fatalf("출입구 좌표는 OSM 값: %v", entrances[0])
 	}
-	// 강남 2번 출구 ↔ 강남(2호선): 환승역이라 승강장 좌표 중심, 직선 127m → 통로 거리 (127−100)+74=101 → 진입 161, 이탈 131
+	// 강남 2번 출구 ↔ 강남(2호선): 환승역이라 승강장 좌표 중심, 직선 127m → 통로 거리 (127−120)+82=89 → 진입 149, 이탈 119
 	var in, out string
 	for _, p := range pathways {
 		switch p[0] {
@@ -154,7 +154,7 @@ func TestStationPathwaysUsesOSMEntrances(t *testing.T) {
 			out = p[1] + ">" + p[2] + "," + p[4] + "," + p[5]
 		}
 	}
-	if in != "EN_ST_강남_1>RS_1,0,161" || out != "RS_1>EN_ST_강남_1,0,131" {
+	if in != "EN_ST_강남_1>RS_1,0,149" || out != "RS_1>EN_ST_강남_1,0,119" {
 		t.Fatalf("진입·이탈 통로: in=%q out=%q", in, out)
 	}
 	// 강남 통로 = 출입구 3 × 승강장 2 × 2방향 + 승강장 쌍 1, 역삼 출입구 3 × 2, 서울 폴백 4 + 쌍 1
@@ -175,7 +175,7 @@ func TestStationPathwaysMatchesEntrancesByPlatform(t *testing.T) {
 		{Lat: 37.555500, Lon: 126.936800, Ref: "3"}, // 2호선 승강장 40m, 부모에서 300m 넘음
 		{Lat: 37.559300, Lon: 126.942300, Ref: "1"}, // 경의중앙선 승강장 55m
 	}
-	entrances, pathways, st := stationPathways(stops, parents, parentOf, nil, ents, nil)
+	entrances, pathways, st := stationPathways(stops, parents, parentOf, nil, ents, nil, nil)
 	if st.RealEntranceStns != 1 || st.FallbackStns != 0 || st.NoEntrancePlatforms != 0 || len(entrances) != 2 {
 		t.Fatalf("승강장 기준으로 신촌에 출입구 2개가 붙어야: st=%+v entrances=%v", st, entrances)
 	}
@@ -189,16 +189,16 @@ func TestStationPathwaysMatchesEntrancesByPlatform(t *testing.T) {
 		t.Fatalf("pathways=%v", ids)
 	}
 	// 경의중앙선 출구가 없으면 그 승강장은 통로를 못 받아 고립 수로 잡힌다.
-	_, _, st = stationPathways(stops, parents, parentOf, nil, ents[:1], nil)
+	_, _, st = stationPathways(stops, parents, parentOf, nil, ents[:1], nil, nil)
 	if st.NoEntrancePlatforms != 1 {
 		t.Fatalf("출입구 통로 없는 승강장 1: %+v", st)
 	}
 }
 
 // 승강장 좌표가 승강장 남쪽 끝이고 같은 이름 OSM 역 노드가 승강장 가운데(북쪽 99m)에 있으면 그 노드에서 통로 거리를
-// 잰다(출입구 평균 거리가 좌표 142m·노드 109m 라 노드가 중심에 가깝다). 좌표에서 잰 직선이면 북쪽 끝 출구(202m)가 남쪽
-// 출구(44m)보다 102초 멀지만, 노드에서 재면 40초 가깝다. 다른 이름이거나 200m 밖 노드, 출입구들에서 좌표보다 먼 노드는
-// 쓰지 않는다. 합성 좌표.
+// 잰다(출입구 평균 거리가 좌표 142m·노드 109m 라 노드가 중심에 가깝다). 좌표에서 재면 북쪽 끝 출구가 남쪽 출구보다 82초
+// 멀지만(194·112), 노드에서 재면 23초 가깝다(112·135). 같은 이름 노드가 여럿이면 승강장 좌표에서 가장 가까운 것을 쓰고,
+// 다른 이름이거나 200m 밖 노드, 출입구들에서 좌표보다 먼 노드는 쓰지 않는다. 합성 좌표.
 func TestStationPathwaysMeasuresFromStationNode(t *testing.T) {
 	stops := []ktdb.Row{{"stop_id": "RS_1", "stop_name": "가나(4호선)", "stop_lat": "37.500000", "stop_lon": "127.000000"}}
 	parents, parentOf := stationGroups(stops)
@@ -208,7 +208,7 @@ func TestStationPathwaysMeasuresFromStationNode(t *testing.T) {
 		{Lat: 37.501619, Lon: 127.0, Ref: "3"}, // 좌표에서 북쪽 180m, 노드에서 81m
 	}
 	walkOut := func(stations []osm.Station) (map[string]string, pathwayStats) {
-		_, pathways, st := stationPathways(stops, parents, parentOf, nil, ents, stations)
+		_, pathways, st := stationPathways(stops, parents, parentOf, nil, ents, stations, nil)
 		got := map[string]string{}
 		for _, p := range pathways {
 			if strings.HasPrefix(p[0], "PWO_") {
@@ -217,26 +217,71 @@ func TestStationPathwaysMeasuresFromStationNode(t *testing.T) {
 		}
 		return got, st
 	}
-	node := osm.Station{Lat: 37.500890, Lon: 127.0, Name: "가나역"} // 이름 끝 "역"·괄호는 비교에서 뺀다
-	got, st := walkOut([]osm.Station{node})
-	// 1번: (143−100)+74=117 → 30+117=147. 2번: (103−100)+74=77 → 107. 3번: 0+74 → 104
-	if got["EN_ST_가나_1"] != "147" || got["EN_ST_가나_2"] != "107" || got["EN_ST_가나_3"] != "104" ||
-		st.StationCenters != 1 {
-		t.Fatalf("역 노드 중심: %v st=%+v", got, st)
+	node := osm.Station{Lat: 37.500890, Lon: 127.0, Name: "가나역"}   // 이름 끝 "역"은 비교에서 뺀다
+	farther := osm.Station{Lat: 37.501349, Lon: 127.0, Name: "가나"} // 북쪽 150m, 출입구 평균 92m
+	// 가까운 노드(99m)를 목록 순서와 상관없이 쓴다. 1번: (143−120)+82=105 → 30+105=135. 2번·3번: 120m 안이라 82 → 112
+	for _, stations := range [][]osm.Station{{node, farther}, {farther, node}} {
+		got, st := walkOut(stations)
+		if got["EN_ST_가나_1"] != "135" || got["EN_ST_가나_2"] != "112" || got["EN_ST_가나_3"] != "112" ||
+			st.StationCenters != 1 {
+			t.Fatalf("가장 가까운 역 노드 중심 %v: %v st=%+v", stations, got, st)
+		}
 	}
-	// 노드가 없으면 승강장 좌표 중심 — 1번 0+74 → 104, 2번 (202−100)+74=176 → 206, 3번 (180−100)+74=154 → 184
+	// 괄호·공백이 붙은 이름도 같은 역이다. 150m 노드에서 1번 194m → (194−120)+82=156 → 186
+	got, st := walkOut([]osm.Station{{Lat: 37.501349, Lon: 127.0, Name: "가나 (4호선)"}})
+	if got["EN_ST_가나_1"] != "186" || st.StationCenters != 1 {
+		t.Fatalf("괄호·공백 이름: %v st=%+v", got, st)
+	}
+	// 노드가 없으면 승강장 좌표 중심 — 1번 82 → 112, 2번 (202−120)+82=164 → 194, 3번 (180−120)+82=142 → 172
 	got, st = walkOut(nil)
-	if got["EN_ST_가나_1"] != "104" || got["EN_ST_가나_2"] != "206" || got["EN_ST_가나_3"] != "184" ||
+	if got["EN_ST_가나_1"] != "112" || got["EN_ST_가나_2"] != "194" || got["EN_ST_가나_3"] != "172" ||
 		st.StationCenters != 0 {
 		t.Fatalf("승강장 좌표 중심: %v st=%+v", got, st)
 	}
 	other := osm.Station{Lat: 37.500890, Lon: 127.0, Name: "다라"}
-	far := osm.Station{Lat: 37.502, Lon: 127.0, Name: "가나"}      // 222m
+	far := osm.Station{Lat: 37.502, Lon: 127.0, Name: "가나"}     // 222m
 	astray := osm.Station{Lat: 37.4985, Lon: 127.0, Name: "가나"} // 남쪽 167m — 출입구 평균 279m 로 좌표(142m)보다 멀다
 	for _, stations := range [][]osm.Station{{other}, {far}, {astray}} {
-		if g, s := walkOut(stations); g["EN_ST_가나_2"] != "206" || s.StationCenters != 0 {
+		if g, s := walkOut(stations); g["EN_ST_가나_2"] != "194" || s.StationCenters != 0 {
 			t.Fatalf("다른 이름·200m 밖·출입구에서 먼 노드는 쓰지 않는다 %v: %v st=%+v", stations, g, s)
 		}
+	}
+}
+
+// 경전철 승강장은 반길이 40m·평균 걷기 34m 로 잰다. 승강장 좌표에서 60m 출구: 경전철 (60−40)+34=54 → 84, 중전철 82 → 112.
+func TestStationPathwaysLightRailPlatform(t *testing.T) {
+	stops := []ktdb.Row{{"stop_id": "RS_1", "stop_name": "가나", "stop_lat": "37.500000", "stop_lon": "127.000000"}}
+	parents, parentOf := stationGroups(stops)
+	ents := []osm.Entrance{{Lat: 37.50054, Lon: 127.0, Ref: "1"}}
+	exitSec := func(light map[string]bool) string {
+		_, pathways, _ := stationPathways(stops, parents, parentOf, nil, ents, nil, light)
+		for _, p := range pathways {
+			if p[0] == "PWO_EN_ST_가나_1_RS_1" {
+				return p[5]
+			}
+		}
+		return ""
+	}
+	if got := exitSec(map[string]bool{"RS_1": true}); got != "84" {
+		t.Fatalf("경전철: %q", got)
+	}
+	if got := exitSec(nil); got != "112" {
+		t.Fatalf("중전철: %q", got)
+	}
+}
+
+// 경전철 노선 trip 이 서는 승강장만 경전철 승강장이다.
+func TestLightRailStops(t *testing.T) {
+	sub := &ktdb.Subway{
+		Routes: []ktdb.Row{{"route_id": "R1", "route_short_name": "우이신설경전철"}, {"route_id": "R2", "route_short_name": "4호선"}},
+		Trips:  []ktdb.Row{{"route_id": "R1", "trip_id": "T1"}, {"route_id": "R2", "trip_id": "T2"}},
+		StopTimes: []ktdb.Row{
+			{"trip_id": "T1", "stop_id": "RS_1"}, {"trip_id": "T1", "stop_id": "RS_2"}, {"trip_id": "T2", "stop_id": "RS_3"},
+		},
+	}
+	got := lightRailStops(sub)
+	if len(got) != 2 || !got["RS_1"] || !got["RS_2"] || got["RS_3"] {
+		t.Fatalf("경전철 승강장: %v", got)
 	}
 }
 
@@ -249,18 +294,72 @@ func TestStationPathwaysIgnoresStationNodeAtTransferStation(t *testing.T) {
 	parents, parentOf := stationGroups(stops)
 	ents := []osm.Entrance{{Lat: 37.501817, Lon: 127.0, Ref: "2"}} // 4호선 승강장 좌표에서 북쪽 202m
 	node := []osm.Station{{Lat: 37.500890, Lon: 127.0, Name: "가나"}}
-	_, pathways, st := stationPathways(stops, parents, parentOf, nil, ents, node)
+	_, pathways, st := stationPathways(stops, parents, parentOf, nil, ents, node, nil)
 	got := ""
 	for _, p := range pathways {
 		if p[0] == "PWO_EN_ST_가나_1_RS_1" {
 			got = p[5]
 		}
 	}
-	if got != "206" {
-		t.Fatalf("승강장 좌표 중심이어야(30+176): %q", got)
+	if got != "194" {
+		t.Fatalf("승강장 좌표 중심이어야(30+164): %q", got)
 	}
 	if st.StationCenters != 0 {
 		t.Fatalf("환승역은 노드를 쓰지 않는다: %+v", st)
+	}
+}
+
+// Build 가 OSM 역 노드와 노선(경전철 여부)을 통로 거리까지 넘긴다. 합성 좌표: 승강장 좌표 북쪽 202m 출구 2번은 노드(99m)
+// 중심이면 중전철 82 → 112, 경전철 (103−40)+34=97 → 127, 노드가 없으면 중전철 (202−120)+82=164 → 194.
+func TestBuildPassesStationsAndLightRailToPathways(t *testing.T) {
+	sub := func(line string) *ktdb.Subway {
+		return &ktdb.Subway{
+			Routes: []ktdb.Row{{"route_id": "R1", "route_short_name": line, "route_long_name": line}},
+			Trips:  []ktdb.Row{{"route_id": "R1", "trip_id": "T1"}},
+			StopTimes: []ktdb.Row{
+				{"trip_id": "T1", "arrival_time": "05:00:00", "departure_time": "05:00:00", "stop_id": "RS_1",
+					"stop_sequence": "1"},
+				{"trip_id": "T1", "arrival_time": "05:02:00", "departure_time": "05:02:00", "stop_id": "RS_3",
+					"stop_sequence": "2"},
+			},
+			Stops: []ktdb.Row{
+				{"stop_id": "RS_1", "stop_name": "가나", "stop_lat": "37.500000", "stop_lon": "127.000000"},
+				{"stop_id": "RS_3", "stop_name": "다라", "stop_lat": "37.510000", "stop_lon": "127.000000"},
+			},
+		}
+	}
+	ents := []osm.Entrance{{Lat: 37.4996, Lon: 127.0, Ref: "1"}, {Lat: 37.501817, Lon: 127.0, Ref: "2"},
+		{Lat: 37.501619, Lon: 127.0, Ref: "3"}}
+	node := []osm.Station{{Lat: 37.500890, Lon: 127.0, Name: "가나"}}
+	exitSec := func(line string, stations []osm.Station) string {
+		out := filepath.Join(t.TempDir(), "g.zip")
+		rep, err := Build(out, []BusRoute{sampleRoute()}, sub(line), ents, nil, nil, nil, stations)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.EntranceStraightMeanM <= 0 || rep.EntranceWalkMeanM <= 0 {
+			t.Fatalf("보고서 평균: %+v", rep)
+		}
+		zr, err := zip.OpenReader(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer zr.Close()
+		for _, row := range readTable(t, zr, "pathways.txt") {
+			if row[0] == "PWO_EN_ST_가나_2_RS_1" {
+				return row[5]
+			}
+		}
+		return ""
+	}
+	if got := exitSec("4호선", node); got != "112" {
+		t.Fatalf("중전철·노드 중심: %q", got)
+	}
+	if got := exitSec("우이신설경전철", node); got != "127" {
+		t.Fatalf("경전철·노드 중심: %q", got)
+	}
+	if got := exitSec("4호선", nil); got != "194" {
+		t.Fatalf("중전철·승강장 좌표 중심: %q", got)
 	}
 }
 

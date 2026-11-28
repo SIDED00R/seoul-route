@@ -98,6 +98,9 @@ type Report struct {
 	NLoopBlocks               int // 그 block_id 수
 	NLoopUnpaired             int // 본선으로 회차역에 도착했지만 이어지는 출발이 없는 trip
 	NBusSlowSections          int // 구간속도가 0 초과 MinSectSpeedKmh 미만이라(결측 0 제외) FallbackSpeedKmh 로 계산한 버스 구간
+
+	EntranceStraightMeanM float64 // 출입구↔승강장 쌍 평균 직선거리(승강장 좌표까지, m)
+	EntranceWalkMeanM     float64 // 같은 쌍 평균 통로 거리(m). 직선 평균과 어긋나면 평균 걷기 상수를 다시 맞춘다
 }
 
 // Build 는 out 에 GTFS zip 을 쓴다. 실패하면 out 을 건드리지 않는다. subway 는 nil 이면 버스만 쓴다. entrances 는 OSM 지하철 출입구(없으면 nil).
@@ -314,7 +317,8 @@ func Build(out string, buses []BusRoute, subway *ktdb.Subway, entrances []osm.En
 			tr = append(tr, []string{t["from_stop_id"], t["to_stop_id"], t["transfer_type"], t["min_transfer_time"]})
 		}
 		w.table("transfers.txt", []string{"from_stop_id", "to_stop_id", "transfer_type", "min_transfer_time"}, tr)
-		enRows, pw, st := stationPathways(subway.Stops, parents, parentOf, subway.Transfers, entrances, stations)
+		enRows, pw, st := stationPathways(subway.Stops, parents, parentOf, subway.Transfers, entrances, stations,
+			lightRailStops(subway))
 		stopRows = append(stopRows, enRows...)
 		w.table("pathways.txt",
 			[]string{"pathway_id", "from_stop_id", "to_stop_id", "pathway_mode", "is_bidirectional", "traversal_time"}, pw)
@@ -326,6 +330,10 @@ func Build(out string, buses []BusRoute, subway *ktdb.Subway, entrances []osm.En
 		rep.NFallbackEntranceStations = st.FallbackStns
 		rep.NNoEntrancePlatforms = st.NoEntrancePlatforms
 		rep.NStationCenters = st.StationCenters
+		if st.EntrancePairs > 0 {
+			rep.EntranceStraightMeanM = st.StraightSumM / float64(st.EntrancePairs)
+			rep.EntranceWalkMeanM = st.WalkSumM / float64(st.EntrancePairs)
+		}
 		rep.NSubwayTrips = len(subway.Trips)
 		rep.NSubwayStops = len(subway.Stops)
 	}

@@ -1,17 +1,17 @@
 [
   {
     "name": "서울역→강남역",
-    "ours_min": 36.78333333333333,
+    "ours_min": 36.81666666666667,
     "ours_wait_min": 0,
     "ours_sig": "402",
     "ours_top3": [
       "402",
       "4호선\u003e2호선",
-      "9401\u003e741"
+      "4호선\u003e3호선\u003e신분당선"
     ],
     "odsay_min": 33,
     "odsay_sig": "4호선\u003e2호선",
-    "delta_min": 3.7833333333333314,
+    "delta_min": 3.81666666666667,
     "top3_match": true
   },
   {
@@ -148,7 +148,7 @@
   },
   {
     "name": "구로디지털단지→신논현",
-    "ours_min": 36.31666666666667,
+    "ours_min": 36.35,
     "ours_wait_min": 0,
     "ours_sig": "2호선",
     "ours_top3": [
@@ -158,7 +158,7 @@
     ],
     "odsay_min": 31,
     "odsay_sig": "2호선\u003e신분당선",
-    "delta_min": 5.31666666666667,
+    "delta_min": 5.350000000000001,
     "top3_match": true
   },
   {
