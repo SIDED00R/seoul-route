@@ -93,7 +93,7 @@ func TestBuildBusStopRules(t *testing.T) {
 	r.Stops[1].Name = "B(미정차)"
 	r.Stops[2].LastTm = "00:31"
 	out := filepath.Join(t.TempDir(), "g.zip")
-	rep, err := Build(out, []BusRoute{r}, nil, nil, nil, nil, nil)
+	rep, err := Build(out, []BusRoute{r}, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestBuildBusStopRules(t *testing.T) {
 	r2.Route.FirstBus, r2.Route.LastBus = "20260912220000", "20260912223000"
 	r2.Stops[2].LastTm = "22:03"
 	out2 := filepath.Join(t.TempDir(), "g2.zip")
-	rep2, err := Build(out2, []BusRoute{r2}, nil, nil, nil, nil, nil)
+	rep2, err := Build(out2, []BusRoute{r2}, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -80,7 +80,7 @@ func TestBuildWritesLoopBlocks(t *testing.T) {
 			{Code: "0211", Dep: "08:01:30"}, {Code: "0212", Arr: "08:03:00"}}},
 	}}
 	out := filepath.Join(t.TempDir(), "g.zip")
-	rep, err := Build(out, nil, sub, nil, metro, nil, nil)
+	rep, err := Build(out, nil, sub, nil, metro, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
