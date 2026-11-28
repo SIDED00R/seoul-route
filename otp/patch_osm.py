@@ -30,6 +30,7 @@ import osmium
 DIR = os.path.dirname(os.path.abspath(__file__))
 PBF = os.path.join(DIR, "data", "seoul.osm.pbf")
 OVERRIDES = os.path.join(DIR, "osm-overrides.json")
+NEW_ID_MIN = 900_000_000_000  # add_node id 하한. OSM 실제 노드 id 와 겹치지 않는 대역
 
 
 @dataclass
@@ -93,11 +94,14 @@ def load_overrides(path: str) -> Overrides:
         elif "add_node" in it:
             nid = int(it["add_node"])
             lat, lon = float(it["lat"]), float(it["lon"])
-            if nid in out.add_nodes or not (-90 <= lat <= 90 and -180 <= lon <= 180):
-                raise ValueError(f"add_node {nid}: id 중복이거나 좌표가 범위 밖")
+            if nid in out.add_nodes or nid < NEW_ID_MIN or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                raise ValueError(f"add_node {nid}: id 중복이거나 {NEW_ID_MIN} 미만이거나 좌표가 범위 밖")
             out.add_nodes[nid] = (lat, lon, _check_tags(f"add_node {nid}", it["tags"]))
         else:
             raise ValueError(f"항목에 way·add_way·rule·node·add_node 가 없다: {it}")
+    linked = {n for nodes, _ in out.add.values() for n in nodes} & set(out.add_nodes)
+    if linked:
+        raise ValueError(f"add_way 가 add_node 노드 {sorted(linked)} 를 잇는다 — add_node 는 어느 way 에도 안 붙은 노드다")
     return out
 
 
@@ -121,7 +125,7 @@ def apply(src: str, dst: str, ov: Overrides) -> tuple[set[int], set[int], list[i
             if nodes_added:
                 return
             nodes_added = True
-            for nid, (lat, lon, tags) in ov.add_nodes.items():
+            for nid, (lat, lon, tags) in sorted(ov.add_nodes.items()):
                 writer.add(osmium.osm.mutable.Node(id=nid, location=(lon, lat), tags=tags))
 
         def flush_added() -> None:

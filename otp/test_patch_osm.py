@@ -11,11 +11,12 @@ import patch_osm
 from patch_osm import Overrides
 
 
-def write_pbf(path: str) -> None:
-    """way 10(foot=no 산책로)·way 20(도로)과 노드 1~4. 노드 4 는 어느 way 에도 안 붙은 고립 노드."""
+def write_pbf(path: str, node4_tags: dict[str, str] | None = None) -> None:
+    """way 10(foot=no 산책로)·way 20(도로)과 노드 1~4. 노드 4 는 어느 way 에도 안 붙은 고립 노드(태그 node4_tags)."""
     with osmium.SimpleWriter(path) as w:
         for nid, (lat, lon) in {1: (37.5, 126.9), 2: (37.5, 126.901), 3: (37.501, 126.9), 4: (37.5, 126.8998)}.items():
-            w.add(osmium.osm.mutable.Node(id=nid, location=(lon, lat), tags={}))
+            tags = (node4_tags or {}) if nid == 4 else {}
+            w.add(osmium.osm.mutable.Node(id=nid, location=(lon, lat), tags=tags))
         w.add(osmium.osm.mutable.Way(id=10, nodes=[1, 2],
                                      tags={"highway": "service", "foot": "no", "name": "산책로 [공사중 폐쇄]"}))
         w.add(osmium.osm.mutable.Way(id=20, nodes=[2, 3], tags={"highway": "residential", "name": "길"}))
@@ -140,20 +141,21 @@ def read_nodes(path: str) -> dict[int, tuple[float, float, dict[str, str]]]:
 
 
 class NodeTest(unittest.TestCase):
-    """write_pbf 의 노드 4 를 출입구로 쓴다."""
+    """write_pbf 의 노드 4 를 출입구(railway·ref·description 태그)로 쓴다."""
+
+    ENTRANCE = {"railway": "subway_entrance", "ref": "10", "description": "x"}
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.src = os.path.join(self.dir, "src.osm.pbf")
         self.dst = os.path.join(self.dir, "dst.osm.pbf")
-        write_pbf(self.src)
+        write_pbf(self.src, node4_tags=self.ENTRANCE)
 
-    def test_node_tags_overwrite_listed_node_only(self):
-        ov = Overrides(node_tags={4: {"railway": "subway_entrance", "ref": "11"}})
-        _, _, _, applied_nodes = patch_osm.apply(self.src, self.dst, ov)
+    def test_node_tags_overwrite_listed_keys_only(self):
+        _, _, _, applied_nodes = patch_osm.apply(self.src, self.dst, Overrides(node_tags={4: {"ref": "11"}}))
         self.assertEqual(applied_nodes, {4})
         nodes = read_nodes(self.dst)
-        self.assertEqual(nodes[4], (37.5, 126.8998, {"railway": "subway_entrance", "ref": "11"}))
+        self.assertEqual(nodes[4], (37.5, 126.8998, {"railway": "subway_entrance", "ref": "11", "description": "x"}))
         self.assertEqual(nodes[1][2], {})
         self.assertEqual(read_ways(self.dst)[10][0], [1, 2])
 
@@ -167,8 +169,13 @@ class NodeTest(unittest.TestCase):
         self.assertEqual(read_nodes(self.dst)[900000000001], (37.6, 127.0, {"railway": "subway_entrance", "ref": "7"}))
         # 새 노드는 기존 노드 뒤·첫 way 앞에 놓인다(정렬된 pbf 유지)
         order = [(o.is_node(), o.id) for o in osmium.FileProcessor(self.dst)]
-        self.assertEqual([i for is_node, i in order if is_node], [1, 2, 3, 4, 900000000001])
-        self.assertFalse(order[5][0])
+        self.assertEqual(order[:6], [(True, 1), (True, 2), (True, 3), (True, 4), (True, 900000000001), (False, 10)])
+
+    def test_add_nodes_written_in_id_order(self):
+        ov = Overrides(add_nodes={900000000002: (37.61, 127.0, {"ref": "8"}),
+                                  900000000001: (37.6, 127.0, {"ref": "7"})})
+        patch_osm.apply(self.src, self.dst, ov)
+        self.assertEqual(list(read_nodes(self.dst))[-2:], [900000000001, 900000000002])
 
     def test_add_node_without_ways_still_written(self):
         src = os.path.join(self.dir, "nodes.osm.pbf")
@@ -181,9 +188,8 @@ class NodeTest(unittest.TestCase):
         patch_osm.apply(self.src, self.dst, Overrides(add_nodes={900000000001: (37.6, 127.0, {"ref": "7"})}))
         again = os.path.join(self.dir, "again.osm.pbf")
         patch_osm.apply(self.dst, again, Overrides(add_nodes={900000000001: (37.61, 127.01, {"ref": "7-1"})}))
-        nodes = read_nodes(again)
-        self.assertEqual(nodes[900000000001], (37.61, 127.01, {"ref": "7-1"}))
-        self.assertEqual(len(nodes), 5)
+        self.assertEqual(read_nodes(again)[900000000001], (37.61, 127.01, {"ref": "7-1"}))
+        self.assertEqual(count(again, osmium.osm.NODE), 5)
 
     def test_idempotent(self):
         ov = Overrides(node_tags={4: {"ref": "11"}}, add_nodes={900000000001: (37.6, 127.0, {"ref": "7"})})
@@ -192,6 +198,7 @@ class NodeTest(unittest.TestCase):
         _, _, _, applied_nodes = patch_osm.apply(self.dst, again, ov)
         self.assertEqual(applied_nodes, {4})
         self.assertEqual(read_nodes(self.dst), read_nodes(again))
+        self.assertEqual(count(again, osmium.osm.NODE), 5)
         self.assertEqual(read_ways(self.dst), read_ways(again))
 
 
@@ -229,10 +236,13 @@ class LoadOverridesTest(unittest.TestCase):
             [{"rule": {"match": {"highway": "cycleway"}}, "tags": {}}],
             [{"node": 4, "tags": {"ref": "1"}}, {"node": 4, "tags": {"ref": "2"}}],  # 중복
             [{"node": 4, "tags": {}}],
-            [{"add_node": 1, "lat": 37.6, "lon": 127.0, "tags": {}}],
-            [{"add_node": 1, "lat": 127.0, "lon": 37.6, "tags": {"ref": "7"}}],  # 위도·경도 뒤바뀜(범위 밖)
-            [{"add_node": 1, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}},
-             {"add_node": 1, "lat": 37.6, "lon": 127.0, "tags": {"ref": "8"}}],
+            [{"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {}}],
+            [{"add_node": 900000000001, "lat": 127.0, "lon": 37.6, "tags": {"ref": "7"}}],  # 위도·경도 뒤바뀜(범위 밖)
+            [{"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}},
+             {"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "8"}}],
+            [{"add_node": 3401490115, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}}],  # 실제 OSM id 대역
+            [{"add_way": 900000000001, "nodes": [1, 900000000001], "tags": {"highway": "footway"}},
+             {"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}}],  # 새 노드를 잇는 way
         ]
         for items in bad:
             with self.assertRaises(ValueError, msg=str(items)):
@@ -242,6 +252,7 @@ class LoadOverridesTest(unittest.TestCase):
         ov = patch_osm.load_overrides(patch_osm.OVERRIDES)
         self.assertIn(1038687829, ov.tags)
         self.assertTrue(all(wid >= 900000000000 for wid in ov.add))
+        self.assertTrue(all(nid >= patch_osm.NEW_ID_MIN for nid in ov.add_nodes))
 
 
 if __name__ == "__main__":
