@@ -13,19 +13,26 @@ func TestFixStopCoords(t *testing.T) {
 		{"RS_1", [2]float64{37.5, 127.0}, [2]float64{37.6, 127.1}},
 		{"RS_2", [2]float64{37.5, 127.0}, [2]float64{37.6, 127.1}},
 		{"RS_3", [2]float64{37.5, 127.0}, [2]float64{37.6, 127.1}},
+		{"RS_4", [2]float64{37.5, 127.0}, [2]float64{37.6, 127.1}},
+		{"RS_5", [2]float64{37.5, 127.0}, [2]float64{37.6, 127.1}},
 	}
 	stops := []Row{
 		{"stop_id": "RS_1", "stop_lat": "37.500000000", "stop_lon": "127.000000000"},
 		{"stop_id": "RS_2", "stop_lat": "37.600000000", "stop_lon": "127.100000000"}, // 원본이 이미 고쳐짐
+		{"stop_id": "RS_4", "stop_lat": "37.500000000", "stop_lon": "127.200000000"}, // 위도만 같다
+		{"stop_id": "RS_5", "stop_lat": "37.700000000", "stop_lon": "127.000000000"}, // 경도만 같다
 	}
 	missed := fixStopCoords(stops, fixes)
 	if stops[0]["stop_lat"] != "37.600000" || stops[0]["stop_lon"] != "127.100000" {
 		t.Errorf("RS_1=%v", stops[0])
 	}
-	if stops[1]["stop_lat"] != "37.600000000" {
-		t.Errorf("RS_2 는 그대로여야: %v", stops[1])
+	for i, want := range map[int][2]string{1: {"37.600000000", "127.100000000"}, 2: {"37.500000000", "127.200000000"},
+		3: {"37.700000000", "127.000000000"}} {
+		if stops[i]["stop_lat"] != want[0] || stops[i]["stop_lon"] != want[1] {
+			t.Errorf("%s 는 그대로여야: %v", stops[i]["stop_id"], stops[i])
+		}
 	}
-	if !reflect.DeepEqual(missed, []string{"RS_2", "RS_3"}) {
+	if !reflect.DeepEqual(missed, []string{"RS_2", "RS_3", "RS_4", "RS_5"}) {
 		t.Errorf("missed=%v", missed)
 	}
 }

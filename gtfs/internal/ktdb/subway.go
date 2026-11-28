@@ -23,7 +23,7 @@ type Subway struct {
 	StopTimes []Row
 	Stops     []Row
 	Transfers []Row
-	// CoordFixMissed: stopCoordFixes 중 원본 좌표가 달라 적용하지 않은 stop_id.
+	// CoordFixMissed: stopCoordFixes 중 stop 이 없거나 원본 좌표가 from 과 달라 적용하지 않은 stop_id.
 	CoordFixMissed []string
 }
 

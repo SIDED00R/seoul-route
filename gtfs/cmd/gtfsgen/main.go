@@ -133,7 +133,7 @@ func buildAll(root, cache string) error {
 			return err
 		}
 		if len(subway.CoordFixMissed) > 0 {
-			fmt.Printf("경고: 파일럿 좌표 보정 %d개를 적용하지 않음 — 원본 좌표가 다르다(internal/ktdb/stop_coord_fixes.go): %v\n",
+			fmt.Printf("경고: 파일럿 좌표 보정 %d개를 적용하지 않음 — 원본에 그 stop 이 없거나 좌표가 다르다(internal/ktdb/stop_coord_fixes.go): %v\n",
 				len(subway.CoordFixMissed), subway.CoordFixMissed)
 		}
 	} else {

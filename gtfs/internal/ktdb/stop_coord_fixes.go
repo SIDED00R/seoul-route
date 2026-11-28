@@ -2,7 +2,7 @@ package ktdb
 
 import "strconv"
 
-// coordFix 는 파일럿 stops.txt 의 틀린 승강장 좌표 하나다. 원본 좌표가 From 과 같을 때만 To 로 바꾼다.
+// coordFix 는 파일럿 stops.txt 의 틀린 승강장 좌표 하나다. 원본 좌표가 from 과 같을 때만 to 로 바꾼다.
 type coordFix struct {
 	stopID   string
 	from, to [2]float64 // 위도, 경도
