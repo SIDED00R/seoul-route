@@ -53,12 +53,12 @@ func TestStationPathwaysThreePlatformsAndUnpaired(t *testing.T) {
 		{"stop_id": "RS_C", "stop_name": "고속터미널(7호선)", "stop_lat": "37.5048", "stop_lon": "127.0056"},
 		{"stop_id": "RS_A", "stop_name": "고속터미널(3호선)", "stop_lat": "37.5049", "stop_lon": "127.0049"},
 		{"stop_id": "RS_B", "stop_name": "고속터미널(9호선)", "stop_lat": "37.5045", "stop_lon": "127.0044"},
-		{"stop_id": "RS_D", "stop_name": "도봉산(1호선)", "stop_lat": "37.6791", "stop_lon": "127.0455"},
-		{"stop_id": "RS_E", "stop_name": "도봉산(7호선)", "stop_lat": "37.6891", "stop_lon": "127.0466"},
+		{"stop_id": "RS_D", "stop_name": "가나(1호선)", "stop_lat": "37.6791", "stop_lon": "127.0455"},
+		{"stop_id": "RS_E", "stop_name": "가나(7호선)", "stop_lat": "37.6891", "stop_lon": "127.0466"},
 	}
 	parents, parentOf := stationGroups(stops)
 	if parentOf["RS_D"] == parentOf["RS_E"] {
-		t.Fatalf("1.1km 떨어진 도봉산은 부모가 갈려야: %v", parentOf)
+		t.Fatalf("1.1km 떨어진 같은 이름 역은 부모가 갈려야: %v", parentOf)
 	}
 	transfers := []ktdb.Row{
 		{"from_stop_id": "RS_D", "to_stop_id": "RS_E", "transfer_type": "2", "min_transfer_time": "60"},
@@ -75,7 +75,7 @@ func TestStationPathwaysThreePlatformsAndUnpaired(t *testing.T) {
 		t.Fatalf("3승강장 쌍 3개여야: %v", pairs)
 	}
 	if n := unpairedTransfers(transfers, parentOf); n != 2 {
-		t.Fatalf("도봉산 왕복 2행이 빠진 것으로 세어야: %d", n)
+		t.Fatalf("갈린 역 왕복 2행이 빠진 것으로 세어야: %d", n)
 	}
 }
 
