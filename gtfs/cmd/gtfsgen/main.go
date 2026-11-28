@@ -132,6 +132,10 @@ func buildAll(root, cache string) error {
 		if err != nil {
 			return err
 		}
+		if len(subway.CoordFixMissed) > 0 {
+			fmt.Printf("경고: 파일럿 좌표 보정 %d개를 적용하지 않음 — 원본 좌표가 다르다(internal/ktdb/stop_coord_fixes.go): %v\n",
+				len(subway.CoordFixMissed), subway.CoordFixMissed)
+		}
 	} else {
 		fmt.Println("경고: 파일럿 디렉터리 없음 — 버스만 생성")
 	}

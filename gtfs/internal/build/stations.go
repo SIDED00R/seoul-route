@@ -17,7 +17,7 @@ func parseF(s string) float64 {
 func fmtCoord(f float64) string { return strconv.FormatFloat(f, 'f', 6, 64) }
 
 // StationRadiusM: 같은 기준명 stop 을 한 역으로 묶는 반경. 지하철 762 stop 실측에서 그룹 내 최대 이격은
-// 서울역 434m 이고, 800m 를 넘는 건 동명이역(양평 53km)과 도봉산(1,118m) 둘뿐(2026-09-12).
+// 신촌(2호선↔경의중앙선) 684m 이고, 800m 를 넘는 건 동명이역(양평 53km)뿐(2026-11-29, 도봉·도봉산 좌표 ktdb 보정 뒤).
 const StationRadiusM = 800
 
 // stationGroups 는 지하철 stop 을 부모역(location_type=1)으로 묶는다. 규칙: 괄호 앞 기준명이 같고 서로
@@ -28,7 +28,7 @@ func stationGroups(stops []ktdb.Row) (parents [][]string, parentOf map[string]st
 		ids      []string
 		lat, lon float64 // 누적 합
 	}
-	// 입력은 ktdb.Load 의 맵 순회 결과라 순서가 매번 다르다. stop_id 로 정렬해야 동명이역(양평·도봉산)의
+	// 입력은 ktdb.Load 의 맵 순회 결과라 순서가 매번 다르다. stop_id 로 정렬해야 동명이역(양평)의
 	// 부모 ID 접미사와 부모 좌표가 빌드마다 같다.
 	sorted := append([]ktdb.Row(nil), stops...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i]["stop_id"] < sorted[j]["stop_id"] })

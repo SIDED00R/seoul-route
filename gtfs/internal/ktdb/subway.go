@@ -23,6 +23,8 @@ type Subway struct {
 	StopTimes []Row
 	Stops     []Row
 	Transfers []Row
+	// CoordFixMissed: stopCoordFixes 중 원본 좌표가 달라 적용하지 않은 stop_id.
+	CoordFixMissed []string
 }
 
 type BBox struct{ MinLon, MinLat, MaxLon, MaxLat float64 }
@@ -51,6 +53,7 @@ func Load(dir string, bbox BBox) (*Subway, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.CoordFixMissed = fixStopCoords(stops, stopCoordFixes)
 	stopByID := map[string]Row{}
 	inBox := map[string]bool{}
 	for _, r := range stops {
