@@ -1,9 +1,14 @@
 """patch_osm 검증. 실행: cd otp && python -m unittest test_patch_osm"""
 
+import contextlib
+import io
 import json
 import os
+import re
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import osmium
 
@@ -227,6 +232,39 @@ class DropMissingTest(unittest.TestCase):
         applied, missing, hits, applied_nodes = patch_osm.apply(src, again, kept)
         self.assertEqual((applied, missing, hits, applied_nodes), ({10}, set(), [1], {4}))
         self.assertNotIn(900000000002, read_ways(again))  # 없는 노드를 가리키는 way 는 쓰지 않는다
+
+
+class MainSkipMissingTest(unittest.TestCase):
+    """main 의 --skip-missing 배선: 대상 없는 항목만 빼고 원본을 바꾸며, refresh-data.ps1 이 읽는 '건너뜀' 줄을 찍는다.
+    PBF·OVERRIDES 를 임시 파일로 바꿔 부른다(실제 otp/data 를 덮어쓰지 않게)."""
+
+    def run_main(self, argv: list[str]) -> tuple[int, str, str, str]:
+        d = tempfile.mkdtemp()
+        pbf, overrides = os.path.join(d, "seoul.osm.pbf"), os.path.join(d, "o.json")
+        write_pbf(pbf)
+        with open(overrides, "w", encoding="utf-8") as f:
+            json.dump([{"way": 10, "tags": {"foot": "yes"}}, {"way": 99, "tags": {"foot": "yes"}}], f)
+        out, err = io.StringIO(), io.StringIO()
+        with (mock.patch.object(patch_osm, "PBF", pbf), mock.patch.object(patch_osm, "OVERRIDES", overrides),
+              mock.patch.object(sys, "argv", ["patch_osm.py", *argv]),
+              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err)):
+            code = patch_osm.main()
+        self.assertEqual(os.listdir(d), ["o.json", "seoul.osm.pbf"])  # 중간 파일(seoul.patching.osm.pbf)을 남기지 않는다
+        return code, out.getvalue(), err.getvalue(), pbf
+
+    def test_without_flag_fails_and_keeps_input(self):
+        code, _, err, pbf = self.run_main([])
+        self.assertEqual(code, 1)
+        self.assertIn("way 없음: [99]", err)
+        self.assertEqual(read_ways(pbf)[10][1]["foot"], "no")  # write_pbf 그대로
+
+    def test_skip_missing_applies_rest_and_prints_skipped(self):
+        code, out, _, pbf = self.run_main(["--skip-missing"])
+        self.assertEqual(code, 0)
+        self.assertEqual(read_ways(pbf)[10][1]["foot"], "yes")
+        # refresh-data.ps1 의 Select-String 패턴과 같은 정규식
+        skipped = [m[1] for m in re.finditer(r"건너뜀\(OSM 에 대상 없음\): (.+)", out)]
+        self.assertEqual(skipped, ["way 99"])
 
 
 class LoadOverridesTest(unittest.TestCase):
