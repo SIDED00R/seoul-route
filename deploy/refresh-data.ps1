@@ -44,7 +44,7 @@ New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
 $log = Join-Path $runDir 'refresh.log'
 function Write-Log([string]$msg) {
     $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $msg"
-    Add-Content -Path $log -Value $line -Encoding UTF8
+    try { Add-Content -Path $log -Value $line -Encoding UTF8 -ErrorAction Stop } catch {} # 다른 프로그램이 열어 둬도 갱신은 이어 간다
     Write-Host $line
 }
 
@@ -120,7 +120,7 @@ function Wait-Health([string]$url, [int]$seconds) {
 
 $prev = $null
 $lastFile = Join-Path $root 'otp\refresh\last-success.json'
-if (Test-Path $lastFile) { $prev = Get-Content $lastFile -Raw | ConvertFrom-Json }
+if (Test-Path $lastFile) { $prev = Get-Content $lastFile -Raw -Encoding UTF8 | ConvertFrom-Json }
 
 Write-Log "갱신 시작 → $runDir"
 docker info 2>&1 | Out-Null
@@ -143,9 +143,14 @@ if ((Get-Item $part).Length -lt 200MB) { Remove-Item $part; Stop-Run 'OSM 파일
 Move-Item $part $pbf -Force
 Write-Log "OSM 받음 ($([math]::Round((Get-Item $pbf).Length / 1MB)) MB)"
 
-# 3. 추출·오버라이드(하나라도 실패하면 되돌린다 — 오버라이드 목록의 way·노드가 OSM 에서 사라졌으면 여기서 멈춘다)
-foreach ($script in 'extract_seoul.py', 'patch_osm.py', 'extract_entrances.py', 'extract_stations.py',
-    'extract_crossings.py', 'extract_rail.py') {
+# 3. 추출·오버라이드(하나라도 실패하면 되돌린다). 오버라이드 목록에서 대상 way·노드가 새 OSM 에 없는 항목은 빼고
+#    적용하고(--skip-missing) 경고로 남긴다 — 목록을 고칠지는 사람이 본다.
+if ((Invoke-Step 'extract_seoul.py' { python 'otp\extract_seoul.py' }) -ne 0) { Stop-Run "extract_seoul.py (로그 $runDir)" }
+if ((Invoke-Step 'patch_osm.py' { python 'otp\patch_osm.py' --skip-missing }) -ne 0) { Stop-Run "patch_osm.py (로그 $runDir)" }
+$stale = @(Select-String -Path (Join-Path $runDir 'patch_osm_py.log') -Pattern '건너뜀\(OSM 에 대상 없음\): (.+)' |
+    ForEach-Object { $_.Matches[0].Groups[1].Value })
+if ($stale.Count -gt 0) { Write-Log "경고: 대상이 없어 건너뛴 OSM 오버라이드 $($stale.Count)개 — $($stale -join ', ')" }
+foreach ($script in 'extract_entrances.py', 'extract_stations.py', 'extract_crossings.py', 'extract_rail.py') {
     if ((Invoke-Step $script { python "otp\$script" }) -ne 0) { Stop-Run "$script (로그 $runDir)" }
 }
 
@@ -184,7 +189,8 @@ Push-Location gtfs
 $gtfsCode = Invoke-Step 'gtfsgen_build' { go run ./cmd/gtfsgen build }
 Pop-Location
 if ($gtfsCode -ne 0) { Stop-Run 'GTFS 생성' }
-$report = Get-Content (Join-Path $runDir 'gtfsgen_build.log') -Raw
+# Go·Python 출력·결과 파일은 UTF-8 이다. PowerShell 5.1 의 Get-Content 는 BOM 이 없으면 cp949 로 읽어 한글 패턴이 안 맞는다.
+$report = Get-Content (Join-Path $runDir 'gtfsgen_build.log') -Raw -Encoding UTF8
 $busRoutes = [int]([regex]::Match($report, '버스 노선 (\d+)').Groups[1].Value)
 $entrances = [int]([regex]::Match($report, '출입구 (\d+)\(').Groups[1].Value)
 Copy-Item 'gtfs\out\seoul-gtfs.zip' (Join-Path $data 'seoul-gtfs.zip') -Force
@@ -194,8 +200,10 @@ Push-Location otp
 $graphCode = Invoke-Step 'otp_build' { & $java -Xmx8G -jar otp-shaded-2.10.0.jar --build --save . }
 Pop-Location
 if ($graphCode -ne 0) { Stop-Run 'OTP 그래프 빌드' }
-$stops = [int](([regex]::Match((Get-Content (Join-Path $runDir 'otp_build.log') -Raw), '\|Stops\|=([\d,]+)')).Groups[1].Value -replace ',', '')
+$stops = [int](([regex]::Match((Get-Content (Join-Path $runDir 'otp_build.log') -Raw -Encoding UTF8),
+                '\|Stops\|=([\d,]+)')).Groups[1].Value -replace ',', '')
 Write-Log "버스 노선 $busRoutes, 출입구 $entrances, 정류장 $stops"
+if ($busRoutes -le 0 -or $entrances -le 0 -or $stops -le 0) { Stop-Run '빌드 수치를 읽지 못했다(버스 노선·출입구·정류장)' }
 if ($prev) {
     foreach ($pair in @(@('버스 노선', $busRoutes, $prev.busRoutes, 0.9), @('출입구', $entrances, $prev.entrances, 0.95),
             @('정류장', $stops, $prev.stops, 0.95))) {
@@ -220,9 +228,10 @@ $evalFiles = Get-ChildItem 'docs\eval' -File | Where-Object { $before -notcontai
 foreach ($f in $evalFiles) { Move-Item $f.FullName (Join-Path $runDir "eval-$($f.Name)") }
 $md = $evalFiles | Where-Object Extension -eq '.md' | Select-Object -First 1
 if ($evalCode -ne 0 -or -not $md) { Stop-Run '정확도 대조 실행' $true $true }
-$summary = Get-Content (Join-Path $runDir "eval-$($md.Name)") -Raw
+$summary = Get-Content (Join-Path $runDir "eval-$($md.Name)") -Raw -Encoding UTF8
 $m = [regex]::Match($summary, 'OD (\d+)쌍, 유효 (\d+)')
 $top = [regex]::Match($summary, '상위 3개 안: (\d+)/(\d+)')
+if (-not $m.Success -or -not $top.Success) { Stop-Run '정확도 대조 결과를 읽지 못했다' $true $true }
 Write-Log "정확도 대조: OD $($m.Groups[1].Value) 유효 $($m.Groups[2].Value), 상위 3개 일치 $($top.Groups[1].Value)/$($top.Groups[2].Value)"
 if ($m.Groups[1].Value -ne $m.Groups[2].Value -or [int]$top.Groups[1].Value -lt [int]$top.Groups[2].Value - 2) {
     Stop-Run '정확도 대조 기준 미달(경로 없는 OD 또는 상위 3개 일치가 2개 넘게 빠짐)' $true $true
@@ -234,7 +243,7 @@ docker compose --env-file .env.dev -f deploy/compose.dev.yml restart api 2>&1 | 
 if ((Invoke-Step 'check_entrance_refs.py' { python 'otp\check_entrance_refs.py' --out (Join-Path $runDir 'entrance-check.md') }) -ne 0) {
     Write-Log '경고: 출구 번호 대조 실패'
 } else {
-    Write-Log "출구 번호 대조: $((Get-Content (Join-Path $runDir 'check_entrance_refs.py.log') -Tail 1))"
+    Write-Log "출구 번호 대조: $((Get-Content (Join-Path $runDir 'check_entrance_refs_py.log') -Tail 1 -Encoding UTF8))"
 }
 
 # 10. 운영 교체: 운영 OTP 를 새 그래프로, api 둘은 새 GTFS·횡단보도 파일을 읽게 다시 띄운다.

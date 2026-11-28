@@ -202,6 +202,33 @@ class NodeTest(unittest.TestCase):
         self.assertEqual(read_ways(self.dst), read_ways(again))
 
 
+class DropMissingTest(unittest.TestCase):
+    """OSM 을 다시 받아 대상이 사라진 항목만 빼고 나머지는 그대로 적용한다(--skip-missing)."""
+
+    def test_drops_only_entries_without_targets(self):
+        d = tempfile.mkdtemp()
+        src, dst = os.path.join(d, "src.osm.pbf"), os.path.join(d, "dst.osm.pbf")
+        write_pbf(src, node4_tags={"ref": "1"})
+        ov = Overrides(
+            tags={10: {"foot": "yes"}, 99: {"foot": "yes"}},
+            add={900000000001: ([4, 1], {"highway": "footway"}), 900000000002: ([1, 77], {"highway": "footway"})},
+            rules=[patch_osm.Rule({"highway": "residential"}, None, [], {"lit": "yes"}),
+                   patch_osm.Rule({"highway": "motorway"}, None, [], {"lit": "yes"})],
+            node_tags={4: {"ref": "2"}, 98: {"ref": "3"}},
+            add_nodes={900000000001: (37.6, 127.0, {"ref": "7"})},
+        )
+        applied, missing, hits, applied_nodes = patch_osm.apply(src, dst, ov)
+        kept, skipped = patch_osm.drop_missing(ov, applied, missing, hits, applied_nodes)
+        self.assertEqual(skipped, ["way 99", "add_way 900000000002(노드 [77])", "rule {'highway': 'motorway'} name~",
+                                   "node 98"])
+        self.assertEqual((list(kept.tags), list(kept.add), len(kept.rules), list(kept.node_tags), list(kept.add_nodes)),
+                         ([10], [900000000001], 1, [4], [900000000001]))
+        again = os.path.join(d, "again.osm.pbf")
+        applied, missing, hits, applied_nodes = patch_osm.apply(src, again, kept)
+        self.assertEqual((applied, missing, hits, applied_nodes), ({10}, set(), [1], {4}))
+        self.assertNotIn(900000000002, read_ways(again))  # 없는 노드를 가리키는 way 는 쓰지 않는다
+
+
 class LoadOverridesTest(unittest.TestCase):
     def write(self, items) -> str:
         path = os.path.join(tempfile.mkdtemp(), "o.json")
