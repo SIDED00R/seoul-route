@@ -284,6 +284,17 @@ void main() {
       expect(t.shift, Duration.zero);
     });
 
+    test('판정 사이에 도보 구간을 다시 찾아 갈아 끼워도 셈이 이어진다', () {
+      final t = LegTracker(walkThen('SUBWAY'), now: at(9, 0));
+      t.update(37.5, 127.0, accuracyM: 15, now: at(9, 4));
+      expect(t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8)), isFalse);
+      t.replaceCurrent([leg('WALK', 37.4995, 127.0, polyline: walkLine)], at(9, 8, 1)); // 도보 이탈 재탐색
+      expect(t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8, 2)), isTrue);
+      expect(t.boardedByPosition, isTrue);
+      t.next(now: at(9, 9));
+      expect(t.boardedByPosition, isFalse);
+    });
+
     test('경로선 50m 옆 길을 걸어 탑승역을 지나가면 넘기지 않는다', () {
       final t = LegTracker(walkThen('SUBWAY'), now: at(9, 0));
       // 2초마다 동쪽으로 2.8m(1.4m/s), 탑승역 앞부터 1km
@@ -291,6 +302,73 @@ void main() {
         t.update(37.50045, 127.0 + i * 2.8 / 88220, accuracyM: 5, now: at(9, 0).add(Duration(seconds: i * 2)));
       }
       expect(t.index, 0);
+    });
+
+    test('판정 자리까지 계획 소요만큼 앞에 떠난 차를 탄 차로 본다', () {
+      // 지하철 구간 4.4km·15분. 1.4km 자리(계획상 4분 48초)에서 판정한다.
+      String hms(int m, int s) => DateTime(2026, 11, 28, 9, m, s).toIso8601String();
+      List<Leg> withNext(List<String> next) => [
+            leg('WALK', 37.4995, 127.0, polyline: walkLine, start: ts(9, 0), end: ts(9, 5)),
+            leg('SUBWAY', 37.5, 127.05, polyline: railLine, start: ts(9, 5), end: ts(9, 20), nextDepartures: next),
+            leg('WALK', 37.502, 127.05, start: ts(9, 20), end: ts(9, 23)),
+          ];
+      // 계획한 09:05 차 — 판정 직전에 09:07:30 차가 떠났어도 그 차가 아니다
+      final planned = LegTracker(withNext([hms(7, 30)]), now: at(9, 0));
+      planned.update(37.5, 127.0, accuracyM: 15, now: at(9, 4));
+      planned.update(37.50045, 127.016, accuracyM: 15, now: at(9, 7, 38));
+      expect(planned.update(37.50045, 127.016, accuracyM: 15, now: at(9, 7, 40)), isTrue);
+      expect(planned.shift, Duration.zero);
+      // 09:07:30 차
+      final later = LegTracker(withNext([hms(7, 30), hms(10, 0)]), now: at(9, 0));
+      later.update(37.5, 127.0, accuracyM: 15, now: at(9, 7));
+      later.update(37.50045, 127.016, accuracyM: 15, now: at(9, 12, 18));
+      expect(later.update(37.50045, 127.016, accuracyM: 15, now: at(9, 12, 20)), isTrue);
+      expect(later.shift, const Duration(minutes: 2, seconds: 30));
+    });
+
+    test('계획보다 이른 차를 탔으면 밀린 시간은 0 이고, 아직 안 떠난 차는 고르지 않는다', () {
+      String hms(int m, int s) => DateTime(2026, 11, 28, 9, m, s).toIso8601String();
+      List<Leg> withNext(List<String> next) => [
+            leg('WALK', 37.4995, 127.0, polyline: walkLine, start: ts(9, 0), end: ts(9, 5)),
+            leg('SUBWAY', 37.5, 127.05, polyline: railLine, start: ts(9, 5), end: ts(9, 20), nextDepartures: next),
+            leg('WALK', 37.502, 127.05, start: ts(9, 20), end: ts(9, 23)),
+          ];
+      // 계획 09:05 보다 앞 차를 타고 09:06:10 판정 — 추정 출발 09:01:22
+      final early = LegTracker(withNext([hms(9, 0)]), now: at(9, 0));
+      early.update(37.5, 127.0, accuracyM: 15, now: at(9, 1));
+      early.update(37.50045, 127.016, accuracyM: 15, now: at(9, 6, 8));
+      expect(early.update(37.50045, 127.016, accuracyM: 15, now: at(9, 6, 10)), isTrue);
+      expect(early.shift, Duration.zero);
+      // 09:20:00 판정 — 추정 출발 09:15:12 에 아직 안 떠난 09:20:10 차가 계획 09:05 보다 가깝지만 그 차는 아니다
+      final notYet = LegTracker(withNext([hms(20, 10)]), now: at(9, 0));
+      notYet.update(37.5, 127.0, accuracyM: 15, now: at(9, 15));
+      notYet.update(37.50045, 127.016, accuracyM: 15, now: at(9, 19, 58));
+      expect(notYet.update(37.50045, 127.016, accuracyM: 15, now: at(9, 20, 0)), isTrue);
+      expect(notYet.shift, Duration.zero);
+      // 서버가 실시간으로 출발을 09:10 으로 늦췄고 다음 차 목록(시간표 그대로)에 09:08 이 남은 경우 — 09:08 차여도 0
+      final realtime = LegTracker([
+        leg('WALK', 37.4995, 127.0, polyline: walkLine, start: ts(9, 0), end: ts(9, 10)),
+        leg('SUBWAY', 37.5, 127.05, polyline: railLine, start: ts(9, 10), end: ts(9, 25), nextDepartures: [hms(8, 0)]),
+        leg('WALK', 37.502, 127.05, start: ts(9, 25), end: ts(9, 28)),
+      ], now: at(9, 0));
+      realtime.update(37.5, 127.0, accuracyM: 15, now: at(9, 7));
+      realtime.update(37.50045, 127.016, accuracyM: 15, now: at(9, 12, 58));
+      expect(realtime.update(37.50045, 127.016, accuracyM: 15, now: at(9, 13, 0)), isTrue);
+      expect(realtime.shift, Duration.zero);
+    });
+
+    test('버스에서 내리는 도보 구간(다음이 지하철)에서는 버스가 지하철 경로선을 따라 가도 넘기지 않는다', () {
+      final busLine = encodePolyline([const LatLng(37.49, 127.0), const LatLng(37.497, 127.0)]);
+      final t = LegTracker([
+        leg('BUS', 37.497, 127.0, polyline: busLine, start: ts(8, 50), end: ts(9, 0)),
+        ...walkThen('SUBWAY'),
+      ], now: at(8, 50));
+      expect(t.update(37.497, 127.0, accuracyM: 8, now: at(9, 0)), isTrue); // 하차 정류장 40m 안 — 도보로
+      expect(t.walksToBoardRail, isFalse);
+      t.update(37.5, 127.0, accuracyM: 15, now: at(9, 1));
+      t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 4));
+      t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 4, 2));
+      expect(t.index, 1);
     });
 
     test('버스를 타러 가는 도보 구간에서는 버스 경로선을 따라 빨리 가도 넘기지 않는다', () {

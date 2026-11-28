@@ -401,6 +401,53 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('체류 경유지로 가는 도보 구간에서 다음 지하철을 이미 타고 가면 체류 없이 지하철 구간으로 넘긴다', (tester) async {
+    final legs = walkToBoard('SUBWAY', boardMin: 2).legs;
+    final toVia = Leg.fromJson({
+      'mode': 'WALK',
+      'duration_sec': 120,
+      'distance_m': 280,
+      'from_name': '출발',
+      'to_name': '경유역',
+      'from_lat': 37.497,
+      'from_lon': 127.0,
+      'to_lat': 37.4995,
+      'to_lon': 127.0,
+      'polyline': encodePolyline([const LatLng(37.497, 127.0), const LatLng(37.4995, 127.0)]),
+      'start': _t(0),
+      'end': _t(2),
+      'stay_via': 1,
+      'stay_sec': 1800,
+    });
+    const viaRequest = PlanRequest(
+      origin: Place(name: '출발', address: '', lat: 37.497, lon: 127.0),
+      destination: Place(name: '도착지', address: '', lat: 37.502, lon: 127.05),
+      via: [Place(name: '경유역', address: '', lat: 37.5, lon: 127.0)],
+      viaStayMin: [30],
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: GuideScreen(
+        api: api,
+        request: viaRequest,
+        itinerary: Itinerary(
+            start: _t(0), end: _t(20), durationSec: 1200, transfers: 0, walkM: 500, legs: [toVia, ...legs.skip(1)]),
+        speak: (t) async => spoken.add(t),
+        clock: () => clock,
+      ),
+    ));
+    await _settle(tester);
+
+    await at(tester, 10, 37.5, 127.0); // 승강장 — 도보 끝(경유지)에서 55m
+    await at(tester, 150, 37.50045, 127.016);
+    await at(tester, 152, 37.50045, 127.016);
+    await tester.pumpAndSettle();
+
+    final s = ActiveGuide.instance.current!;
+    expect(s.tracker.index, 1);
+    expect(s.staying, isFalse);
+    await close(tester);
+  });
+
   testWidgets('버스를 타러 가는 도보 구간에서는 빨리 멀어져도 열차 안 출발로 다시 찾지 않는다', (tester) async {
     await pumpItinerary(tester, walkToBoard('BUS'));
 
@@ -411,6 +458,32 @@ void main() {
 
     expect(api.plans, isEmpty);
     expect(ActiveGuide.instance.current!.tracker.index, 0);
+    await close(tester);
+  });
+
+  testWidgets('버스에서 내리는 도보 구간(다음이 지하철)에서 버스에 남아 빨리 멀어지면 열차 안 출발로 다시 찾지 않는다', (tester) async {
+    final it = walkToBoard('SUBWAY');
+    await pumpItinerary(
+      tester,
+      Itinerary(
+        start: _t(0),
+        end: _t(20),
+        durationSec: 1200,
+        transfers: 1,
+        walkM: 500,
+        legs: [_leg('BUS', 37.497, 126.98, 37.497, 127.0, 0, 0, route: '버스'), ...it.legs],
+      ),
+    );
+
+    await at(tester, 5, 37.497, 127.0); // 하차 정류장 — 도보로 넘어간다
+    expect(ActiveGuide.instance.current!.tracker.current.mode, 'WALK');
+    // 내리지 않은 버스가 남쪽으로 약 7m/s — 도보·지하철 경로선에서 500m 넘게 벗어난다
+    await at(tester, 70, 37.4925, 127.0);
+    await at(tester, 72, 37.49237, 127.0);
+    await at(tester, 74, 37.49224, 127.0);
+    await tester.pumpAndSettle();
+
+    expect(api.plans.where((r) => r.originOnBoard), isEmpty);
     await close(tester);
   });
 

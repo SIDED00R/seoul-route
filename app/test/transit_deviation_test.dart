@@ -160,6 +160,25 @@ void main() {
       expect(off(186, 127.04), TransitDeviation.otherTrain);
     });
 
+    test('기준점 옆 표본이 정확도만큼 흔들린 것은 열차 속도로 보지 않는다', () {
+      final f = TransitDeviationDetector()..start(at: _t0);
+      TransitDeviation off(int sec, double lon) => f.update(
+            lat: 37.507,
+            lon: lon,
+            accuracyM: 20,
+            at: _t0.add(Duration(seconds: sec)),
+            pathM: 600,
+            boardM: 1950,
+            alightM: 2700,
+            riding: false,
+            watchWalk: false,
+          );
+      expect(off(0, 127.02), TransitDeviation.none); // 기준점
+      // 2초·4초 뒤 30m 옆(정확도 합 40m 안) — 오차를 빼지 않으면 15·7.5m/s 로 두 번 센다
+      expect(off(2, 127.02 + 30 / 88220), TransitDeviation.none);
+      expect(off(4, 127.02 + 30 / 88220), TransitDeviation.none);
+    });
+
     test('계획 경로 위 표본이 없으면 구간에 들어온 때의 탑승역을 기준으로 잰다', () {
       final f = _Feed();
       // 들어온 지 3분 뒤 탑승역에서 1.9km — 열차 속도
