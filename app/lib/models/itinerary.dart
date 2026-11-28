@@ -128,6 +128,9 @@ class Leg {
   /// 내 발로 움직이는 구간(도보·자전거). 거리는 이때만 보여 준다.
   bool get selfPowered => mode == 'WALK' || mode == 'BICYCLE';
 
+  /// 지하철·철도 탑승 구간.
+  bool get ridesRail => transitLeg && (mode == 'SUBWAY' || mode == 'RAIL');
+
   /// "검색 당시 자전거 3대". 실시간 대수를 모르면 null.
   /// 경로를 찾은 순간의 값이고 그 뒤로 갱신되지 않는다 — 서버는 10분 넘게 낡은 스냅샷이면 아예 안 내려주지만,
   /// 응답이 앱에 온 뒤 흐르는 시간에는 상한이 없다.

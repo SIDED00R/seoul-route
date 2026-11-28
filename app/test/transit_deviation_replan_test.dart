@@ -339,6 +339,101 @@ void main() {
     await close(tester);
   });
 
+  // 첫 도보(남쪽에서 출입구 37.4995 까지) → 승강장(37.5,127.0)에서 동쪽으로 가는 지하철 또는 버스 → 도보.
+  Itinerary walkToBoard(String mode, {int boardMin = 5}) => Itinerary(
+        start: _t(0),
+        end: _t(20),
+        durationSec: 1200,
+        transfers: 0,
+        walkM: 500,
+        legs: [
+          _leg('WALK', 37.497, 127.0, 37.4995, 127.0, 0, boardMin),
+          _leg(mode, 37.5, 127.0, 37.5, 127.05, boardMin, 17, route: '2호선'),
+          _leg('WALK', 37.5, 127.05, 37.502, 127.05, 17, 20),
+        ],
+      );
+
+  Future<void> pumpItinerary(WidgetTester tester, Itinerary it) async {
+    await tester.pumpWidget(MaterialApp(
+      home: GuideScreen(
+          api: api, request: _request, itinerary: it, speak: (t) async => spoken.add(t), clock: () => clock),
+    ));
+    await _settle(tester);
+  }
+
+  testWidgets('지하철을 타러 가는 첫 도보 구간에서 계획에 없는 열차로 멀어지면 열차 안 출발로 다시 찾는다', (tester) async {
+    final ride = _leg('SUBWAY', 37.509, 127.0, 37.503, 127.05, 5, 15, route: '5호선');
+    api.reply = PlanResult(itineraries: [
+      _fresh([ride, _leg('WALK', 37.503, 127.05, 37.502, 127.05, 15, 17)], 17),
+    ]);
+    await pumpItinerary(tester, walkToBoard('SUBWAY'));
+
+    await at(tester, 10, 37.497, 127.0); // 첫 도보 시작점
+    await at(tester, 130, 37.509, 127.0); // 북쪽 1.3km 역, 계획 경로(도보·지하철)에서 약 1km
+    expect(api.plans, isEmpty);
+    await at(tester, 132, 37.509, 127.0);
+    await tester.pumpAndSettle();
+
+    final s = ActiveGuide.instance.current!;
+    expect(api.plans.single.originOnBoard, isTrue);
+    expect(s.tracker.index, 0); // 첫 도보부터 갈아 끼운다
+    expect(s.tracker.current.route, '5호선');
+    expect(s.tracker.legs.length, 2);
+    expect(spoken, contains('계획과 다른 열차로 가고 있는 것 같아 경로를 다시 찾았습니다'));
+    await close(tester);
+  });
+
+  testWidgets('지하철을 타러 가는 첫 도보 구간에서 그 열차를 이미 타고 가면 다시 찾지 않고 지하철 구간으로 넘긴다', (tester) async {
+    await pumpItinerary(tester, walkToBoard('SUBWAY', boardMin: 2));
+
+    await at(tester, 10, 37.5, 127.0); // 승강장 — 출입구(도보 끝)에서 55m
+    expect(ActiveGuide.instance.current!.tracker.index, 0);
+    // 동쪽 1.4km 다음 역, 지하 위치라 경로선 50m 옆으로 잡힌다
+    await at(tester, 150, 37.50045, 127.016);
+    await at(tester, 152, 37.50045, 127.016);
+    await tester.pumpAndSettle();
+
+    final s = ActiveGuide.instance.current!;
+    expect(api.plans, isEmpty);
+    expect(s.tracker.index, 1);
+    expect(s.tracker.current.mode, 'SUBWAY');
+    expect(s.tracker.shift, Duration.zero); // 이미 탄 것으로 본다(계획 출발 2분 뒤에 넘어왔어도 밀지 않는다)
+    await close(tester);
+  });
+
+  testWidgets('버스를 타러 가는 도보 구간에서는 빨리 멀어져도 열차 안 출발로 다시 찾지 않는다', (tester) async {
+    await pumpItinerary(tester, walkToBoard('BUS'));
+
+    await at(tester, 10, 37.497, 127.0);
+    await at(tester, 130, 37.509, 127.0);
+    await at(tester, 132, 37.509, 127.0);
+    await tester.pumpAndSettle();
+
+    expect(api.plans, isEmpty);
+    expect(ActiveGuide.instance.current!.tracker.index, 0);
+    await close(tester);
+  });
+
+  testWidgets('역에서 먼 곳에서 다음 구간을 눌러 지하철 구간으로 옮긴 뒤 계획에 없는 열차로 가면 다시 찾는다', (tester) async {
+    final ride = _leg('SUBWAY', 37.49, 126.98, 37.503, 127.05, 5, 25, route: '7호선');
+    api.reply = PlanResult(itineraries: [_fresh([ride], 25)]);
+    await pumpItinerary(tester, walkToBoard('SUBWAY'));
+    await at(tester, 10, 37.49, 127.0); // 승강장에서 약 1.1km
+    ActiveGuide.instance.current!.nextLeg();
+    await _settle(tester);
+    await at(tester, 12, 37.49, 127.0);
+    await at(tester, 14, 37.49, 127.0);
+    expect(api.plans, isEmpty); // 그 자리 표본은 다른 열차가 아니다
+    // 3분 뒤 서쪽 1.8km(계획 지하철 경로선에서 2km)
+    await at(tester, 200, 37.49, 126.98);
+    await at(tester, 202, 37.49, 126.98);
+    await tester.pumpAndSettle();
+
+    expect(api.plans.single.originOnBoard, isTrue);
+    expect(ActiveGuide.instance.current!.tracker.current.route, '7호선');
+    await close(tester);
+  });
+
   testWidgets('역 안 환승 통로에서는 지하 위치가 흔들려도 도보 이탈로 다시 찾지 않는다', (tester) async {
     final transfer = Itinerary(
       start: _t(0),

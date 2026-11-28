@@ -261,6 +261,47 @@ void main() {
     });
   });
 
+  group('지하철을 타러 가는 도보 구간에서 그 열차를 이미 타고 가면 넘긴다', () {
+    // 09:00~09:05 도보(남쪽에서 출입구 37.4995 까지) → 09:05~09:20 2호선(승강장 37.5,127.0 에서 동쪽으로).
+    // 위도 37.5 에서 경도 0.001도 ≈ 88m, 위도 0.00045도 ≈ 50m.
+    DateTime at(int h, int m, [int s = 0]) => DateTime(2026, 11, 28, h, m, s);
+    String ts(int h, int m) => at(h, m).toIso8601String();
+    final walkLine = encodePolyline([const LatLng(37.497, 127.0), const LatLng(37.4995, 127.0)]);
+    final railLine = encodePolyline([const LatLng(37.5, 127.0), const LatLng(37.5, 127.05)]);
+    List<Leg> walkThen(String mode) => [
+          leg('WALK', 37.4995, 127.0, polyline: walkLine, start: ts(9, 0), end: ts(9, 5)),
+          leg(mode, 37.5, 127.05, polyline: railLine, start: ts(9, 5), end: ts(9, 20), nextDepartures: [ts(9, 9)]),
+          leg('WALK', 37.502, 127.05, start: ts(9, 20), end: ts(9, 23)),
+        ];
+
+    test('승강장에서 탄 열차가 경로선 50m 옆으로 잡혀 1.4km 가면 두 번째 표본에서 탄 것으로 넘긴다', () {
+      final t = LegTracker(walkThen('SUBWAY'), now: at(9, 0));
+      expect(t.update(37.5, 127.0, accuracyM: 15, now: at(9, 4)), isFalse); // 승강장(출입구에서 55m)
+      expect(t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8)), isFalse);
+      expect(t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8, 2)), isTrue);
+      expect(t.index, 1);
+      // 이미 탄 것으로 본다 — 들어온 뒤 처음 떠나는 09:09 차가 아니라 계획한 차 기준
+      expect(t.shift, Duration.zero);
+    });
+
+    test('경로선 50m 옆 길을 걸어 탑승역을 지나가면 넘기지 않는다', () {
+      final t = LegTracker(walkThen('SUBWAY'), now: at(9, 0));
+      // 2초마다 동쪽으로 2.8m(1.4m/s), 탑승역 앞부터 1km
+      for (var i = 0; i < 360; i++) {
+        t.update(37.50045, 127.0 + i * 2.8 / 88220, accuracyM: 5, now: at(9, 0).add(Duration(seconds: i * 2)));
+      }
+      expect(t.index, 0);
+    });
+
+    test('버스를 타러 가는 도보 구간에서는 버스 경로선을 따라 빨리 가도 넘기지 않는다', () {
+      final t = LegTracker(walkThen('BUS'), now: at(9, 0));
+      t.update(37.5, 127.0, accuracyM: 15, now: at(9, 4));
+      t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8));
+      t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8, 2));
+      expect(t.index, 0);
+    });
+  });
+
   test('지상에 나와 뒤쪽 도보 구간 경로선 위에 있으면 그 구간으로 건너뛴다', () {
     // 지하에서 구간이 밀려 첫 지하철에 머문 채, 마지막 도보(37.53 에서 북쪽으로) 경로선 위 67m 지점에 나타난다.
     final last = encodePolyline([const LatLng(37.53, 127.0), const LatLng(37.532, 127.0)]);
