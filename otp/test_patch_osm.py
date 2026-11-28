@@ -1,9 +1,14 @@
 """patch_osm 검증. 실행: cd otp && python -m unittest test_patch_osm"""
 
+import contextlib
+import io
 import json
 import os
+import re
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import osmium
 
@@ -200,6 +205,66 @@ class NodeTest(unittest.TestCase):
         self.assertEqual(read_nodes(self.dst), read_nodes(again))
         self.assertEqual(count(again, osmium.osm.NODE), 5)
         self.assertEqual(read_ways(self.dst), read_ways(again))
+
+
+class DropMissingTest(unittest.TestCase):
+    """OSM 을 다시 받아 대상이 사라진 항목만 빼고 나머지는 그대로 적용한다(--skip-missing)."""
+
+    def test_drops_only_entries_without_targets(self):
+        d = tempfile.mkdtemp()
+        src, dst = os.path.join(d, "src.osm.pbf"), os.path.join(d, "dst.osm.pbf")
+        write_pbf(src, node4_tags={"ref": "1"})
+        ov = Overrides(
+            tags={10: {"foot": "yes"}, 99: {"foot": "yes"}},
+            add={900000000001: ([4, 1], {"highway": "footway"}), 900000000002: ([1, 77], {"highway": "footway"})},
+            rules=[patch_osm.Rule({"highway": "residential"}, None, [], {"lit": "yes"}),
+                   patch_osm.Rule({"highway": "motorway"}, None, [], {"lit": "yes"})],
+            node_tags={4: {"ref": "2"}, 98: {"ref": "3"}},
+            add_nodes={900000000001: (37.6, 127.0, {"ref": "7"})},
+        )
+        applied, missing, hits, applied_nodes = patch_osm.apply(src, dst, ov)
+        kept, skipped = patch_osm.drop_missing(ov, applied, missing, hits, applied_nodes)
+        self.assertEqual(skipped, ["way 99", "add_way 900000000002(노드 [77])", "rule {'highway': 'motorway'} name~",
+                                   "node 98"])
+        self.assertEqual((list(kept.tags), list(kept.add), len(kept.rules), list(kept.node_tags), list(kept.add_nodes)),
+                         ([10], [900000000001], 1, [4], [900000000001]))
+        again = os.path.join(d, "again.osm.pbf")
+        applied, missing, hits, applied_nodes = patch_osm.apply(src, again, kept)
+        self.assertEqual((applied, missing, hits, applied_nodes), ({10}, set(), [1], {4}))
+        self.assertNotIn(900000000002, read_ways(again))  # 없는 노드를 가리키는 way 는 쓰지 않는다
+
+
+class MainSkipMissingTest(unittest.TestCase):
+    """main 의 --skip-missing 배선: 대상 없는 항목만 빼고 원본을 바꾸며, refresh-data.ps1 이 읽는 '건너뜀' 줄을 찍는다.
+    PBF·OVERRIDES 를 임시 파일로 바꿔 부른다(실제 otp/data 를 덮어쓰지 않게)."""
+
+    def run_main(self, argv: list[str]) -> tuple[int, str, str, str]:
+        d = tempfile.mkdtemp()
+        pbf, overrides = os.path.join(d, "seoul.osm.pbf"), os.path.join(d, "o.json")
+        write_pbf(pbf)
+        with open(overrides, "w", encoding="utf-8") as f:
+            json.dump([{"way": 10, "tags": {"foot": "yes"}}, {"way": 99, "tags": {"foot": "yes"}}], f)
+        out, err = io.StringIO(), io.StringIO()
+        with (mock.patch.object(patch_osm, "PBF", pbf), mock.patch.object(patch_osm, "OVERRIDES", overrides),
+              mock.patch.object(sys, "argv", ["patch_osm.py", *argv]),
+              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err)):
+            code = patch_osm.main()
+        self.assertEqual(os.listdir(d), ["o.json", "seoul.osm.pbf"])  # 중간 파일(seoul.patching.osm.pbf)을 남기지 않는다
+        return code, out.getvalue(), err.getvalue(), pbf
+
+    def test_without_flag_fails_and_keeps_input(self):
+        code, _, err, pbf = self.run_main([])
+        self.assertEqual(code, 1)
+        self.assertIn("way 없음: [99]", err)
+        self.assertEqual(read_ways(pbf)[10][1]["foot"], "no")  # write_pbf 그대로
+
+    def test_skip_missing_applies_rest_and_prints_skipped(self):
+        code, out, _, pbf = self.run_main(["--skip-missing"])
+        self.assertEqual(code, 0)
+        self.assertEqual(read_ways(pbf)[10][1]["foot"], "yes")
+        # refresh-data.ps1 의 Select-String 패턴과 같은 정규식
+        skipped = [m[1] for m in re.finditer(r"건너뜀\(OSM 에 대상 없음\): (.+)", out)]
+        self.assertEqual(skipped, ["way 99"])
 
 
 class LoadOverridesTest(unittest.TestCase):

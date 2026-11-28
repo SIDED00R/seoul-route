@@ -14,8 +14,10 @@ extract_seoul.py 뒤, 그래프 빌드 전에 실행한다. OSM 원본의 낡은
   {"add_node": id, "lat": 위도, "lon": 경도, "tags": {…}}  어느 way 에도 안 붙은 노드를 새로 만든다(예: OSM 에 없는
                                                   지하철 출입구). id 는 OSM 에 없는 값(9e11 대)을 쓴다
 목록의 way·노드가 파일에 없거나 규칙에 걸린 way 가 하나도 없으면 실패한다 — OSM 을 다시 받으면 way 가 갈라지거나
-지워질 수 있으니 목록을 다시 확인한다. 이미 패치된 파일에 다시 돌리면 add_way·add_node 는 목록의 것으로 바뀌고, 규칙은
-unset 키가 규칙이 쓰는 값과 같은 way 도 걸린 것으로 센다.
+지워질 수 있으니 목록을 다시 확인한다. --skip-missing 이면 그런 항목만 빼고(노드가 빠진 add_way 포함) 나머지를
+적용한 뒤 "건너뜀(OSM 에 대상 없음): …" 줄로 알린다(월간 자동 갱신 deploy/refresh-data.ps1 이 쓴다).
+이미 패치된 파일에 다시 돌리면 add_way·add_node 는 목록의 것으로 바뀌고, 규칙은 unset 키가 규칙이 쓰는 값과 같은 way 도
+걸린 것으로 센다.
 """
 
 import json
@@ -172,10 +174,30 @@ def apply(src: str, dst: str, ov: Overrides) -> tuple[set[int], set[int], list[i
     return applied, need, rule_hits, applied_nodes
 
 
+def drop_missing(ov: Overrides, applied: set[int], missing_nodes: set[int], rule_hits: list[int],
+                 applied_nodes: set[int]) -> tuple[Overrides, list[str]]:
+    """apply 결과에서 파일에 대상이 없던 항목을 뺀 목록과 뺀 항목 설명. add_way 는 노드가 하나라도 없으면 뺀다."""
+    bad_add = {wid for wid, (nodes, _) in ov.add.items() if missing_nodes & set(nodes)}
+    skipped = [f"way {wid}" for wid in sorted(set(ov.tags) - applied)]
+    skipped += [f"add_way {wid}(노드 {sorted(missing_nodes & set(ov.add[wid][0]))})" for wid in sorted(bad_add)]
+    skipped += [f"rule {r.match} name~{r.name_regex.pattern if r.name_regex else ''}"
+                for r, n in zip(ov.rules, rule_hits) if n == 0]
+    skipped += [f"node {nid}" for nid in sorted(set(ov.node_tags) - applied_nodes)]
+    kept = Overrides(
+        tags={wid: t for wid, t in ov.tags.items() if wid in applied},
+        add={wid: v for wid, v in ov.add.items() if wid not in bad_add},
+        rules=[r for r, n in zip(ov.rules, rule_hits) if n > 0],
+        node_tags={nid: t for nid, t in ov.node_tags.items() if nid in applied_nodes},
+        add_nodes=dict(ov.add_nodes),
+    )
+    return kept, skipped
+
+
 def main() -> int:
     if not os.path.exists(PBF):
         print(f"입력 없음: {PBF} — extract_seoul.py 를 먼저 실행한다", file=sys.stderr)
         return 1
+    skip_missing = "--skip-missing" in sys.argv[1:]
     ov = load_overrides(OVERRIDES)
     tmp = os.path.join(os.path.dirname(PBF), "seoul.patching.osm.pbf")  # osmium 은 확장자로 형식을 정한다
     if os.path.exists(tmp):
@@ -187,10 +209,15 @@ def main() -> int:
     empty_rules = [i for i, n in enumerate(rule_hits) if n == 0]
     if missing or missing_nodes or empty_rules or missing_tag_nodes:
         os.remove(tmp)
-        print(f"way 없음: {missing}, add_way 노드 없음: {sorted(missing_nodes)}, 걸린 way 없는 규칙(순번): "
-              f"{empty_rules}, node 없음: {missing_tag_nodes} — OSM 을 다시 받았으면 {OVERRIDES} 를 다시 확인한다",
-              file=sys.stderr)
-        return 1
+        if not skip_missing:
+            print(f"way 없음: {missing}, add_way 노드 없음: {sorted(missing_nodes)}, 걸린 way 없는 규칙(순번): "
+                  f"{empty_rules}, node 없음: {missing_tag_nodes} — OSM 을 다시 받았으면 {OVERRIDES} 를 다시 확인한다",
+                  file=sys.stderr)
+            return 1
+        ov, skipped = drop_missing(ov, applied, missing_nodes, rule_hits, applied_nodes)
+        applied, missing_nodes, rule_hits, applied_nodes = apply(PBF, tmp, ov)
+        for s in skipped:
+            print(f"건너뜀(OSM 에 대상 없음): {s}")
     os.replace(tmp, PBF)
     for r, n in zip(ov.rules, rule_hits):
         print(f"rule {r.match} name~{r.name_regex.pattern if r.name_regex else ''}: way {n}개 {r.tags}")
