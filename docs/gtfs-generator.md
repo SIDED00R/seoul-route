@@ -23,7 +23,7 @@ go run ./cmd/gtfsgen build
 Copy-Item out/seoul-gtfs.zip ../otp/data/seoul-gtfs.zip
 ```
 
-`fetch`는 원본 응답을 `gtfs/cache/`에 보관합니다. `build`는 `gtfs/out/seoul-gtfs.zip`을 생성합니다.
+`fetch`는 원본 응답을 `gtfs/cache/`에 보관합니다. 캐시가 있는 노선은 건너뛰므로 처음 받을 때는 하루 한도(상세기능마다 1,000건)에 걸리면 다음 날 다시 실행해 이어 받습니다. `fetch -budget N`은 캐시를 두고 노선 목록은 새로, 정류장·경로는 새 노선 → 가장 오래 받은 노선 순으로 기능마다 N건까지 다시 받습니다(월간 갱신이 씁니다, [경로 데이터 갱신](data-refresh.md)). `build`는 `gtfs/out/seoul-gtfs.zip`을 생성합니다.
 
 ## 변환 규칙
 

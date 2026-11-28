@@ -4,6 +4,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -32,6 +34,32 @@ func TestHTTPErrorIsRouteError(t *testing.T) {
 	}
 	if New("", dir).Cached("stops_100.json") {
 		t.Error("오류 응답을 캐시에 썼다")
+	}
+}
+
+// Refetch 면 캐시가 있어도 다시 받아 성공한 응답으로 덮어쓰고, 실패하면 이전 파일을 남긴다.
+func TestRefetchOverwritesOnlyOnSuccess(t *testing.T) {
+	dir := t.TempDir()
+	old := `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[{"seq":"1","stationNm":"OLD"}]}}`
+	if err := os.WriteFile(filepath.Join(dir, "stops_100.json"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := clientReturning(dir, http.StatusUnauthorized, `{"error":"Unauthorized","status":401}`)
+	c.Refetch = true
+	if _, err := c.StopsByRoute("100"); err == nil {
+		t.Fatal("401 인데 오류가 없다")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "stops_100.json")); string(b) != old {
+		t.Fatalf("실패했는데 캐시가 바뀌었다: %s", b)
+	}
+	c = clientReturning(dir, http.StatusOK, strings.Replace(old, "OLD", "NEW", 1))
+	c.Refetch = true
+	stops, err := c.StopsByRoute("100")
+	if err != nil || len(stops) != 1 || stops[0].Name != "NEW" {
+		t.Fatalf("stops=%+v err=%v", stops, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "stops_100.json")); !strings.Contains(string(b), "NEW") {
+		t.Fatalf("성공했는데 캐시가 그대로다: %s", b)
 	}
 }
 

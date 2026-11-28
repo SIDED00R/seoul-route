@@ -1,0 +1,73 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulbus"
+)
+
+// fetchBudget 은 월간 갱신용 받기다. 서울시 노선정보조회는 상세기능마다 하루 1,000건이라(2026-11-29 공공데이터포털 확인)
+// 노선 1,354개를 하루에 다 받지 못한다. 캐시는 그대로 두고 노선 목록은 새로 받은 뒤, 정류장·경로를 따로 새 노선 → 가장
+// 오래 받은 노선 순으로 budget 건까지 다시 받는다. 실패한 노선은 남은 건수 안에서 한 번 더 받고, 그래도 실패하면 이전
+// 파일을 그대로 쓴다(새 노선이면 파일이 없어 build 가 경고한다). 끝까지 실패한 노선은 fetch 와 같은 "  <노선>(<id>): <오류>"
+// ·"  <노선>(<id>) 경로: <오류>" 줄로 남는다(deploy/refresh-data.ps1 이 센다).
+func fetchBudget(c *seoulbus.Client, budget int) error {
+	c.Refetch = true
+	routes, err := c.AllRoutes()
+	if err != nil {
+		return err
+	}
+	ids := make([]string, len(routes))
+	names := map[string]string{}
+	for i, r := range routes {
+		ids[i] = r.ID
+		names[r.ID] = r.Name
+	}
+	fmt.Printf("노선 %d개, 정류장·경로를 기능마다 %d건까지 다시 받음\n", len(routes), budget)
+	kinds := []struct {
+		label, prefix, suffix string
+		call                  func(id string) error
+	}{
+		{"정류장", "stops_", "", func(id string) error { _, err := c.StopsByRoute(id); return err }},
+		{"경로", "path_", " 경로", func(id string) error { _, err := c.RoutePath(id); return err }},
+	}
+	for _, k := range kinds {
+		cachedAt := func(id string) (time.Time, bool) { return c.CachedAt(k.prefix + id + ".json") }
+		order := seoulbus.RefreshOrder(ids, cachedAt, budget)
+		added := 0
+		for _, id := range order {
+			if _, ok := cachedAt(id); !ok {
+				added++
+			}
+		}
+		calls := 0
+		var failed []string
+		errs := map[string]error{}
+		for pass, todo := 0, order; pass < 2; pass, todo = pass+1, failed {
+			failed = nil
+			for _, id := range todo {
+				if calls >= budget {
+					failed = append(failed, id)
+					continue
+				}
+				calls++
+				if err := k.call(id); err != nil {
+					if errors.Is(err, seoulbus.ErrQuota) {
+						fmt.Printf("한도 도달: %s %d건째에서 멈춤\n", k.label, calls)
+						return err
+					}
+					failed = append(failed, id)
+					errs[id] = err
+				}
+			}
+		}
+		for _, id := range failed {
+			fmt.Printf("  %s(%s)%s: %v\n", names[id], id, k.suffix, errs[id])
+		}
+		fmt.Printf("%s %d건 조회(새 노선 %d개), 실패 %d개\n", k.label, calls, added, len(failed))
+	}
+	fmt.Println("fetch 완료")
+	return nil
+}
