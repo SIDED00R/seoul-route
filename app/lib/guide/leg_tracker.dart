@@ -2,10 +2,12 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/itinerary.dart';
 import '../util/polyline.dart';
+import 'boarding_detector.dart';
 import 'geo.dart' as geo;
 
 /// 안내 중 "지금 어느 구간인가"를 정한다. 위치가 현재 구간 끝점 반경 안에 들어오거나 뒤 구간 경로선을 따라가기
-/// 시작하면 그 구간으로 넘기고, 위치를 믿을 수 없는 지하에서는 시간표로 넘긴다. 사용자가 손으로 앞뒤로 옮길 수도 있다.
+/// 시작하면 그 구간으로 넘기고, 지하철·철도를 타러 가는 도보 구간에서 그 열차를 이미 타고 가면(BoardingDetector) 탄 것으로
+/// 넘기며, 위치를 믿을 수 없는 지하에서는 시간표로 넘긴다. 사용자가 손으로 앞뒤로 옮길 수도 있다.
 /// 화면은 이 객체에서 현재 구간(index·mode·경로선)과 밀린 시간(shift)을 읽고, mode 를 업로드 샘플에 싣는다.
 class LegTracker {
   /// legs 는 복사해 갖는다 — 경로 이탈 재탐색이 호출자의 Itinerary 를 바꾸지 않게.
@@ -48,6 +50,11 @@ class LegTracker {
   int _hits = 0;
   int _hitLeg = -1;
   DateTime? _lastGoodFix;
+  final BoardingDetector _boarding = BoardingDetector();
+  bool _boarded = false;
+
+  /// 마지막 구간 넘김이 이미 타고 가는 것으로 본 판정(BoardingDetector)이었다. 그 앞 도보 구간의 끝은 이미 떠난 뒤다.
+  bool get boardedByPosition => _boarded;
 
   /// 계획 대비 밀린 시간. 구간에 늦게 들어왔으면(놓친 열차) 그만큼 뒤 구간의 예상 시각을 민다.
   Duration shift = Duration.zero;
@@ -82,6 +89,13 @@ class LegTracker {
             arriveRadiusM) {
       if (_holdRiding(index + 1, activity)) return false;
       _goto(index + 1, t);
+      return true;
+    }
+    final boardedAlongM = _boardedAlongM(lat, lon, accuracyM, t);
+    if (boardedAlongM != null) {
+      _goto(index + 1, t);
+      shift = _boardedShift(t, boardedAlongM);
+      _boarded = true;
       return true;
     }
     final target = good ? _legOnRoute(lat, lon) : -1;
@@ -125,6 +139,53 @@ class LegTracker {
       !legs[target].transitLeg &&
       !(legs[target].mode == 'WALK' && target + 1 < legs.length && legs[target + 1].transitLeg);
 
+  /// 지하철·철도를 타러 가는 도보 구간이다 — 다음 구간이 지하철·철도이고 바로 앞 구간이 버스·자전거가 아니다(버스·
+  /// 자전거에서 내리기 전에 구간이 먼저 넘어오면 그 탈것이 열차처럼 움직인다).
+  bool get walksToBoardRail {
+    if (current.mode != 'WALK' || isLast || !legs[index + 1].ridesRail) return false;
+    if (index == 0) return true;
+    final before = legs[index - 1];
+    return before.mode != 'BICYCLE' && !(before.transitLeg && !before.ridesRail);
+  }
+
+  /// 지하철·철도를 타러 가는 도보 구간에서 다음 구간 열차를 이미 타고 가는 것으로 판정됐으면 판정 자리의 그 경로선 위
+  /// 진행 거리, 아니면 null.
+  double? _boardedAlongM(double lat, double lon, double accuracyM, DateTime t) {
+    if (!walksToBoardRail) return null;
+    final p = geo.projectOnPolyline(lat, lon, points[index + 1]);
+    final boarded =
+        _boarding.update(lat: lat, lon: lon, accuracyM: accuracyM, at: t, lineM: p.distM, alongM: p.alongM);
+    return boarded ? p.alongM : null;
+  }
+
+  /// 이미 타고 가는 것으로 판정한 지금 구간의 밀린 시간. 판정 자리(alongM)까지 계획상 걸리는 시간(경로선 길이 비율 ×
+  /// 계획 출발~도착)만큼 앞을 그 차의 출발로 보고, 계획 출발과 다음 차 중 이미 떠난 차에서 그 시각에 가장 가까운 차를
+  /// 고른다. 계획보다 이른 차면 0 이다(서버가 첫 탑승 출발을 실시간으로 늦추면 다음 차 목록이 계획 출발보다 이를 수 있다).
+  Duration _boardedShift(DateTime now, double alongM) {
+    final start = DateTime.tryParse(current.start);
+    final end = DateTime.tryParse(current.end);
+    if (start == null || end == null) return Duration.zero;
+    final total = _lengthM(currentPoints);
+    final ratio = total > 0 ? (alongM / total).clamp(0.0, 1.0) : 0.0;
+    final departed = now.subtract(end.difference(start) * ratio);
+    var board = start;
+    for (final d in current.nextDepartures) {
+      final t = DateTime.tryParse(d);
+      if (t == null || t.isAfter(now)) continue;
+      if (t.difference(departed).abs() < board.difference(departed).abs()) board = t;
+    }
+    final late = board.difference(start);
+    return late.isNegative ? Duration.zero : late;
+  }
+
+  static double _lengthM(List<LatLng> pts) {
+    var m = 0.0;
+    for (var i = 0; i + 1 < pts.length; i++) {
+      m += geo.distanceM(pts[i].latitude, pts[i].longitude, pts[i + 1].latitude, pts[i + 1].longitude);
+    }
+    return m;
+  }
+
   /// 위치가 뒤 구간 경로선 위에 있으면 그 구간 번호, 아니면 -1. 바로 다음 구간은 수단을 가리지 않는다. 그보다 뒤는
   /// 현재 구간이 지하일 수 있는 구간(대중교통·역 안 환승 통로)일 때만, 지상 구간(도보·자전거)에 한해 본다 —
   /// 지하에서 구간이 밀려 있다가 지상으로 나왔을 때 한 번에 따라잡는다.
@@ -146,6 +207,8 @@ class LegTracker {
     index = k;
     _hits = 0;
     _hitLeg = -1;
+    _boarding.reset();
+    _boarded = false;
     _enter(now, riding: manual);
   }
 
@@ -201,6 +264,7 @@ class LegTracker {
     points.replaceRange(index, index + count, _decode(fresh));
     _hits = 0;
     _hitLeg = -1;
+    _boarded = false;
     _lastGoodFix = now;
     if (plannedEnd == null) return;
     var sec = 0.0;
@@ -221,6 +285,8 @@ class LegTracker {
     points.replaceRange(index, points.length, _decode(fresh));
     _hits = 0;
     _hitLeg = -1;
+    _boarding.reset();
+    _boarded = false;
     _lastGoodFix = now;
     shift = Duration.zero;
   }

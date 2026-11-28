@@ -344,7 +344,7 @@ class GuideSession extends ChangeNotifier {
           activity: _activity.ridingView(at),
         )) {
       _offRoute.reset();
-      _enterLeg(arrived: true);
+      _enterLeg(arrived: !tracker.boardedByPosition);
     } else {
       // 경유지 체류 중이거나 대중교통에서 내리기 전(탈것 안)에는 위치로 도보 안내 단계를 넘기지 않는다.
       if (_stayUntil == null &&
@@ -468,18 +468,20 @@ class GuideSession extends ChangeNotifier {
   /// 열차로 가는 동안 계획과 다르게 움직이면(다른 역에서 내려 걷거나, 다른 열차를 탔거나, 내릴 역을 지나쳤으면) 남은
   /// 여정을 지금 자리에서 다시 찾는다. 판정은 TransitDeviationDetector 로, 지하철·철도 구간과 역 안 환승 통로에서는 둘 다,
   /// 지하철·철도에서 내려서 걷는 구간에서는 다른 열차만 본다(정차 중 하차역 40m 안에 들어 구간이 먼저 넘어가도 열차에
-  /// 남아 있을 수 있다). 경유지가 있는 안내는 지금이 어느 경유지 앞 구간인지 알 수 없어(체류 없는 경유지는 구간에 표시가
-  /// 없다) 하지 않는다.
+  /// 남아 있을 수 있다). 지하철·철도를 타러 가는 도보 구간(LegTracker.walksToBoardRail)에서도 다른 열차만 본다(역 안·열차
+  /// 안에서 안내를 시작하면 첫 구간이 역 밖으로 걷는 도보다). 경유지가 있는 안내는 지금이 어느 경유지 앞 구간인지 알 수
+  /// 없어(체류 없는 경유지는 구간에 표시가 없다) 하지 않는다.
   void _checkTransitDeviation(Position p, DateTime at) {
     final leg = tracker.current;
     final i = tracker.index;
-    final watchWalk = _ridesRail(leg) || leg.inStation;
-    final afterRail = leg.mode == 'WALK' && i > 0 && _ridesRail(tracker.legs[i - 1]);
+    final watchWalk = leg.ridesRail || leg.inStation;
+    final afterRail = leg.mode == 'WALK' && i > 0 && tracker.legs[i - 1].ridesRail;
+    final beforeRail = tracker.walksToBoardRail;
     if (_rerouting ||
         _ending ||
         _arrivedAt != null ||
         _stayUntil != null ||
-        !(watchWalk || afterRail) ||
+        !(watchWalk || afterRail || beforeRail) ||
         request.via.isNotEmpty) {
       return;
     }
@@ -502,15 +504,13 @@ class GuideSession extends ChangeNotifier {
     unawaited(_replanTrip(LatLng(p.latitude, p.longitude), onBoard: deviation == TransitDeviation.otherTrain));
   }
 
-  static bool _ridesRail(Leg leg) => leg.transitLeg && (leg.mode == 'SUBWAY' || leg.mode == 'RAIL');
-
   /// 계획 경로까지 거리 — 지금 구간과 여정의 모든 지하철·철도·역 안 구간 경로선 중 가장 가까운 것. 지난 구간을 넣어야
   /// 지난 역 자리가 다시 찍히는 튐을, 뒤 구간을 넣어야 구간이 늦게 따라온 표본을 계획 밖으로 보지 않는다.
   double _railPathM(double lat, double lon) {
     var best = double.infinity;
     for (var k = 0; k < tracker.legs.length; k++) {
       final l = tracker.legs[k];
-      if (k != tracker.index && !_ridesRail(l) && !l.inStation) continue;
+      if (k != tracker.index && !l.ridesRail && !l.inStation) continue;
       final d = geo.projectOnPolyline(lat, lon, tracker.points[k]).distM;
       if (d < best) best = d;
     }
@@ -519,7 +519,7 @@ class GuideSession extends ChangeNotifier {
 
   /// 구간에 들어올 때 열차 이탈 판정의 기준을 다시 잡는다. 위치·시간표로 넘어왔거나 다시 찾았으면(trustBoard) 이 구간
   /// 탑승역·지금이 기준점이다. 안내를 시작·이어받았거나 손으로 구간을 옮겼으면 마지막 위치가 탑승역 offLineM 안일 때만
-  /// 그렇고, 아니면 기준점 없이 시작한다 — 역에서 먼 곳의 첫 표본들을 탑승역에서 열차 속도로 온 것으로 보지 않게.
+  /// 그렇고, 아니면 첫 믿을 만한 표본이 기준점이다 — 역에서 먼 곳의 첫 표본들을 탑승역에서 열차 속도로 온 것으로 보지 않게.
   void _startTransitDeviation({bool trustBoard = true}) {
     final leg = tracker.current;
     final here = _here;
@@ -554,7 +554,7 @@ class GuideSession extends ChangeNotifier {
           final its = res.itineraries.where((it) => it.legs.isNotEmpty).toList();
           if (its.isEmpty) return false;
           final chosen =
-              onBoard ? its.firstWhere((it) => _ridesRail(it.legs.first), orElse: () => its.first) : its.first;
+              onBoard ? its.firstWhere((it) => it.legs.first.ridesRail, orElse: () => its.first) : its.first;
           final before = tracker.legs.length;
           tracker.replaceRest(_fromHere(chosen.legs), now(), keepCurrent: !onBoard);
           _replannedEnd = DateTime.tryParse(chosen.end);
@@ -730,7 +730,8 @@ class GuideSession extends ChangeNotifier {
 
   /// 구간이 바뀌었을 때(자동·버튼 공통) 단계·정차 추적을 새 구간으로 갈아 끼우고 문구를 다시 만든다.
   /// arrived 는 앞 구간을 마치고 넘어왔다는 뜻이다(자동 넘김·"다음 구간"). 그 앞 구간 끝이 체류하는 경유지면 체류를
-  /// 시작한다. 뒤로 가거나 구간을 갈아 끼웠으면 체류를 끝낸다. manual 은 사용자가 버튼으로 옮겼다는 뜻이다.
+  /// 시작한다. 뒤로 가거나 구간을 갈아 끼웠거나 이미 타고 가는 것으로 판정해 넘어왔으면(LegTracker.boardedByPosition —
+  /// 경유지를 이미 떠났다) 체류를 하지 않는다. manual 은 사용자가 버튼으로 옮겼다는 뜻이다.
   void _enterLeg({bool arrived = false, bool manual = false}) {
     final leg = tracker.current;
     _stayUntil = arrived ? _beginStay() : null;

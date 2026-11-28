@@ -24,10 +24,11 @@ enum TransitDeviation { none, walkedAway, otherTrain }
 /// - 탈것 안(riding)이 아니다
 ///
 /// otherTrain — 믿을 만한 표본(trainAccuracyM 이하) 중 계획 경로(지하철·철도·역 안 구간들과 지금 구간)에서 offLineM 넘게
-/// 떨어졌고 기준점에서 그 자리까지 평균 trainMps 넘게 온 표본이 trainHits 개 연속이면 판정한다. 기준점은 계획 경로
-/// offLineM 안에 마지막으로 잡힌 표본이고, 아직 없으면 구간에 들어온 때의 탑승역이다(탑승역 없이 시작했으면 기준점이
-/// 생길 때까지 세지 않는다). 걸어서는 그 속도로 경로에서 멀어질 수 없다. 지난 역 자리가 다시 찍히는 튐과 구간이 늦게 따라와 뒤 계획 구간 위에 찍히는 표본은 계획 경로 위라
-/// 셈을 지운다.
+/// 떨어졌고 기준점에서 그 자리까지 위치 오차(두 표본 정확도 합, 탑승역은 0)를 빼고도 평균 trainMps 넘게 온 표본이
+/// trainHits 개 연속이면 판정한다. 기준점은 계획 경로
+/// offLineM 안에 마지막으로 잡힌 표본이고, 아직 없으면 구간에 들어온 때의 탑승역이다(탑승역 없이 시작했으면 첫 믿을 만한
+/// 표본). 걸어서는 그 속도로 경로에서 멀어질 수 없다. 지난 역 자리가 다시 찍히는 튐과 구간이 늦게 따라와 뒤 계획 구간 위에
+/// 찍히는 표본은 계획 경로 위라 셈을 지운다.
 ///
 /// 임계값은 초기값(2026-11-04, 위 궤적 2건과 그 정차·고가 구간을 늘린 합성 궤적)이다. 궤적이 모이면 재보정한다.
 class TransitDeviationDetector {
@@ -58,12 +59,12 @@ class TransitDeviationDetector {
   DateTime? _stepAt;
   double _stepLat = 0, _stepLon = 0, _stepAcc = 0;
 
-  double _refLat = 0, _refLon = 0;
+  double _refLat = 0, _refLon = 0, _refAcc = 0;
   DateTime? _refAt;
   int _offHits = 0;
 
   /// 구간에 들어왔을 때 부른다. 탑승역(boardLat·boardLon)을 들어온 시각(at)의 다른 열차 판정 기준점으로 둔다. 탑승역을
-  /// 주지 않으면 계획 경로 위 표본이 잡힐 때까지 기준점이 없어 다른 열차를 세지 않는다.
+  /// 주지 않으면 첫 믿을 만한 표본이 기준점이 된다.
   void start({required DateTime at, double? boardLat, double? boardLon}) {
     _since = null;
     _stepAt = null;
@@ -74,6 +75,7 @@ class TransitDeviationDetector {
     }
     _refLat = boardLat;
     _refLon = boardLon;
+    _refAcc = 0;
     _refAt = at;
   }
 
@@ -91,11 +93,11 @@ class TransitDeviationDetector {
     required bool watchWalk,
   }) {
     if (watchWalk && _walkedAway(lat, lon, accuracyM, at, boardM, alightM, riding)) {
-      _clear(lat, lon, at);
+      _clear(lat, lon, accuracyM, at);
       return TransitDeviation.walkedAway;
     }
     if (_otherTrain(lat, lon, accuracyM, at, pathM)) {
-      _clear(lat, lon, at);
+      _clear(lat, lon, accuracyM, at);
       return TransitDeviation.otherTrain;
     }
     return TransitDeviation.none;
@@ -141,27 +143,30 @@ class TransitDeviationDetector {
 
   bool _otherTrain(double lat, double lon, double accuracyM, DateTime at, double pathM) {
     if (accuracyM > trainAccuracyM) return false;
-    if (pathM <= offLineM) {
+    final refAt = _refAt;
+    if (pathM <= offLineM || refAt == null) {
       _refLat = lat;
       _refLon = lon;
+      _refAcc = accuracyM;
       _refAt = at;
       _offHits = 0;
       return false;
     }
-    final refAt = _refAt;
-    final seconds = refAt == null ? 0 : at.difference(refAt).inMilliseconds / 1000;
-    if (seconds <= 0 || geo.distanceM(_refLat, _refLon, lat, lon) / seconds < trainMps) {
+    final seconds = at.difference(refAt).inMilliseconds / 1000;
+    final moved = geo.distanceM(_refLat, _refLon, lat, lon) - (_refAcc + accuracyM);
+    if (seconds <= 0 || moved / seconds < trainMps) {
       _offHits = 0;
       return false;
     }
     return ++_offHits >= trainHits;
   }
 
-  void _clear(double lat, double lon, DateTime at) {
+  void _clear(double lat, double lon, double accuracyM, DateTime at) {
     _since = null;
     _stepAt = null;
     _refLat = lat;
     _refLon = lon;
+    _refAcc = accuracyM;
     _refAt = at;
     _offHits = 0;
   }
