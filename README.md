@@ -76,6 +76,7 @@ OTP jar, South Korea OSM PBF, 국가교통DB GTFS 파일럿을 `otp/data/`에 �
 python otp/extract_seoul.py
 python otp/patch_osm.py           # otp/osm-overrides.json 의 오버라이드(낡은 OSM 태그·끊긴 길·출입구 번호 보정). 추출 뒤 매번
 python otp/extract_entrances.py
+python otp/extract_stations.py    # 출입구 통로 거리를 잴 승강장 중심(OSM 역 노드)
 python otp/extract_crossings.py
 python otp/extract_rail.py
 python otp/fetch_metro_timetable.py

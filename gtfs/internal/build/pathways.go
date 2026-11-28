@@ -19,8 +19,8 @@ import (
 //   - 통로가 있는 역의 승강장은 OTP 가 도로에 직접 잇지 않고 출입구(location_type 2)만 잇는다. GTFS 검증기도 같은
 //     규칙이다(pathway_unreachable_location).
 //   - 출입구는 OSM railway=subway_entrance(otp/data/subway-entrances.csv)를 가장 가까운 승강장이 EntranceMatchM 안에
-//     있는 역에 붙인다. 출입구↔승강장 통로는 EntranceEntrySec/EntranceExitSec + 직선거리÷PathwayWalkMps 이고,
-//     승강장이 출입구에서 PathwayFallbackMaxM 안일 때만 만든다. OSM 출입구가 없는 역(bbox 밖 등)은 자식 2개 이상일
+//     있는 역에 붙인다. 출입구↔승강장 통로는 EntranceEntrySec/EntranceExitSec + 통로 거리(platform_center.go 의
+//     entranceWalkM)÷PathwayWalkMps 이고, 승강장 좌표가 출입구에서 PathwayFallbackMaxM 안일 때만 만든다. OSM 출입구가 없는 역(bbox 밖 등)은 자식 2개 이상일
 //     때만 승강장 좌표에 출입구를 두고 진입 EntrySec·이탈 ExitSec 통로로 잇는다. 통로가 있는 역에서 출입구 통로를
 //     하나도 못 받은 승강장은 도로에 닿지 않으므로 그 수를 보고한다(NoEntrancePlatforms).
 //     EntrySec/ExitSec 는 backend/internal/route/station_slack.go 의 StationEntrySec/StationExitSec 와 같은 값이다.
@@ -35,7 +35,7 @@ const (
 	// 250m 면 250~350m 대 16개(청담 8·잠실 2·마곡 2·예술회관 1·동작 1·왕십리 1·의정부 1)가 탈락한다(2026-09-13 실측).
 	// 350m 에서 오부착 1건(상왕십리 4번 출구가 상왕십리 승강장 862m·왕십리 326m 라 왕십리에 붙음)은 감수.
 	EntranceMatchM   = 350.0
-	EntranceEntrySec = 60 // 실제 출입구→승강장: 계단·개찰 상수 + 거리÷PathwayWalkMps. placeholder(2026-09-13), Phase 3 궤적으로 재보정
+	EntranceEntrySec = 60 // 실제 출입구→승강장: 계단·개찰 상수 + 통로 거리÷PathwayWalkMps. placeholder(2026-09-13), Phase 3 궤적으로 재보정
 	EntranceExitSec  = 30 // 승강장→실제 출입구
 )
 
@@ -46,16 +46,22 @@ type pathwayStats struct {
 	FallbackStns     int // OSM 출입구가 없어 승강장 좌표 출입구로 대신한 부모역(자식 2개 이상)
 	// OSM 출입구가 붙은 역인데 PathwayFallbackMaxM 안에 출입구가 없어 통로를 못 받은 승강장. 0 이 아니면 그 승강장은 고립된다
 	NoEntrancePlatforms int
+	StationCenters      int // 통로 거리를 OSM 역 노드 중심으로 잰 승강장(나머지는 승강장 좌표)
+	// 출입구↔승강장 쌍마다 승강장 좌표까지 직선거리와 통로 거리(entranceWalkM)의 합·쌍 수. 평균이 어긋나면 평균 걷기 상수를
+	// 다시 맞춘다(platform_center.go)
+	StraightSumM, WalkSumM float64
+	EntrancePairs          int
 }
 
 // stationPathways 는 부모역마다 출입구 stop 행(stop_id, stop_name, lat, lon, location_type 2, parent_station)과
 // 통로 행(pathway_id, from_stop_id, to_stop_id, pathway_mode 1, is_bidirectional, traversal_time 초)을 만든다.
 // OSM 출입구가 붙은 역은 출입구마다 PathwayFallbackMaxM 안 승강장과 진입·이탈 단방향 통로, 없으면 자식 2개 이상일 때
 // 승강장 좌표 출입구.
-// 자식 2개 이상이면 승강장 쌍마다 양방향 walkway. parents 는 stationGroups 의 부모 행. stop_id·출구 번호 정렬로
-// 출력이 결정적이다.
+// 자식 2개 이상이면 승강장 쌍마다 양방향 walkway. parents 는 stationGroups 의 부모 행. stations 는 승강장 중심을 고를
+// OSM 역 노드(없으면 nil → 승강장 좌표), lightStops 는 경전철 승강장 stop_id. stop_id·출구 번호 정렬로 출력이 결정적이다.
 func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]string, transfers []ktdb.Row,
-	osmEntrances []osm.Entrance) (entrances, pathways [][]string, st pathwayStats) {
+	osmEntrances []osm.Entrance, stations []osm.Station,
+	lightStops map[string]bool) (entrances, pathways [][]string, st pathwayStats) {
 	minTime := map[[2]string]int{}
 	for _, t := range transfers {
 		if n, err := strconv.Atoi(t["min_transfer_time"]); err == nil && n > 0 {
@@ -73,6 +79,8 @@ func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]s
 		baseOf[p[0]] = p[1]
 	}
 	matched := matchEntrances(stops, parentOf, osmEntrances)
+	centers, fromStation := platformCenters(stops, parentOf, baseOf, stations, matched)
+	st.StationCenters = fromStation
 	ids := make([]string, 0, len(byParent))
 	for p := range byParent {
 		ids = append(ids, p)
@@ -96,7 +104,11 @@ func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]s
 						continue
 					}
 					linked[id] = true
-					walk := int(d / PathwayWalkMps)
+					walkM := entranceWalkM(e.Lat, e.Lon, centers[id], lightStops[id])
+					st.StraightSumM += d
+					st.WalkSumM += walkM
+					st.EntrancePairs++
+					walk := int(walkM / PathwayWalkMps)
 					pathways = append(pathways,
 						[]string{"PWI_" + en + "_" + id, en, id, "1", "0", strconv.Itoa(EntranceEntrySec + walk)},
 						[]string{"PWO_" + en + "_" + id, id, en, "1", "0", strconv.Itoa(EntranceExitSec + walk)})

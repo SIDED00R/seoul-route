@@ -19,7 +19,7 @@ func TestBuildSlowSectionUsesFallbackSpeed(t *testing.T) {
 	b.Stops[1].SectSpd = "3" // 360m@18km/h = 72s + 정차 38 = 110
 	b.Stops[2].SectSpd = "5" // 500m@5km/h = 360s + 정차 38 = 398 → 누적 508
 	out := filepath.Join(t.TempDir(), "g.zip")
-	rep, err := Build(out, []BusRoute{b}, nil, nil, nil, nil, nil)
+	rep, err := Build(out, []BusRoute{b}, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestBuildSlowSectionUsesFallbackSpeed(t *testing.T) {
 
 // 속도 결측(0)은 폴백을 쓰지만 저속 구간으로 세지 않는다.
 func TestBuildMissingSpeedIsNotCountedSlow(t *testing.T) {
-	rep, err := Build(filepath.Join(t.TempDir(), "g.zip"), []BusRoute{sampleRoute()}, nil, nil, nil, nil, nil)
+	rep, err := Build(filepath.Join(t.TempDir(), "g.zip"), []BusRoute{sampleRoute()}, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestBuildFailsWhenMetroTimetableMissesLine(t *testing.T) {
 		{Line: "7", Day: "DAY", Code: "7006", Dir: "DOWN", Dest: "온수", Stops: []seoulmetro.StopTime{
 			{Code: "0701", Dep: "05:39:00"}, {Code: "0702", Arr: "05:41:30"}}},
 	}}
-	_, err := Build(filepath.Join(t.TempDir(), "g.zip"), nil, pilotLines(), nil, metro, nil, nil)
+	_, err := Build(filepath.Join(t.TempDir(), "g.zip"), nil, pilotLines(), nil, metro, nil, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "3호선") {
 		t.Fatalf("err=%v", err)
 	}
@@ -94,7 +94,7 @@ func TestBuildFailsWhenKricTimetableMissesLine(t *testing.T) {
 			{Code: "K110", Name: "용산", Order: 1, Lat: 37.5299, Lon: 126.9648},
 			{Code: "K111", Name: "이촌", Order: 2, Lat: 37.5225, Lon: 126.9738}}}},
 	}
-	_, err := Build(filepath.Join(t.TempDir(), "g.zip"), nil, pilotLines(), nil, nil, tt, nil)
+	_, err := Build(filepath.Join(t.TempDir(), "g.zip"), nil, pilotLines(), nil, nil, tt, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "KJ") {
 		t.Fatalf("err=%v", err)
 	}
@@ -103,7 +103,7 @@ func TestBuildFailsWhenKricTimetableMissesLine(t *testing.T) {
 // 검증에 걸려 실패한 빌드는 기존 산출물을 그대로 두고 임시 파일도 남기지 않는다.
 func TestBuildFailureKeepsPreviousOutput(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "g.zip")
-	if _, err := Build(out, []BusRoute{sampleRoute()}, nil, nil, nil, nil, nil); err != nil {
+	if _, err := Build(out, []BusRoute{sampleRoute()}, nil, nil, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.ReadFile(out)
@@ -114,7 +114,7 @@ func TestBuildFailureKeepsPreviousOutput(t *testing.T) {
 		{Line: "7", Day: "DAY", Code: "7006", Dir: "DOWN", Dest: "온수", Stops: []seoulmetro.StopTime{
 			{Code: "0701", Dep: "05:39:00"}, {Code: "0702", Arr: "05:41:30"}}},
 	}}
-	if _, err := Build(out, nil, pilotLines(), nil, metro, nil, nil); err == nil {
+	if _, err := Build(out, nil, pilotLines(), nil, metro, nil, nil, nil); err == nil {
 		t.Fatal("실패해야 한다")
 	}
 	after, err := os.ReadFile(out)

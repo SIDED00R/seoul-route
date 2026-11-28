@@ -174,7 +174,7 @@ func TestBuildWritesBusShapes(t *testing.T) {
 	b.Stops = loopStops()
 	b.Path = loopPath()
 	out := filepath.Join(t.TempDir(), "g.zip")
-	rep, err := Build(out, []BusRoute{b}, nil, nil, nil, nil, nil)
+	rep, err := Build(out, []BusRoute{b}, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestBuildWritesBusShapes(t *testing.T) {
 	// 노선 경로가 없으면 shapes.txt 를 쓰지 않고 shape_id 는 비운다. 같은 경로에 다시 쓰므로 먼저 닫는다.
 	zr.Close()
 	b.Path = nil
-	rep, err = Build(out, []BusRoute{b}, nil, nil, nil, nil, nil)
+	rep, err = Build(out, []BusRoute{b}, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

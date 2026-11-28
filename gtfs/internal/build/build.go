@@ -70,6 +70,7 @@ type Report struct {
 	NRealEntranceStations     int // OSM 출입구가 붙은 부모역
 	NFallbackEntranceStations int // OSM 출입구가 없어 승강장 좌표 출입구로 대신한 부모역(자식 2개 이상)
 	NNoEntrancePlatforms      int // OSM 출입구 역인데 500m 안 출입구가 없어 통로 없이 고립되는 승강장. 0 이어야 한다
+	NStationCenters           int // 출입구 통로 거리를 OSM 역 노드 중심으로 잰 승강장(나머지는 승강장 좌표)
 	NMetroTrips               int // 서울교통공사 시각표로 만든 1~9호선 trip
 	NMetroSkippedStops        int // 시각표 역 코드가 파일럿에 없어 뺀 정차
 	NMetroSkippedTrips        int // 정차 2개 미만이라 뺀 시각표 열차
@@ -97,13 +98,17 @@ type Report struct {
 	NLoopBlocks               int // 그 block_id 수
 	NLoopUnpaired             int // 본선으로 회차역에 도착했지만 이어지는 출발이 없는 trip
 	NBusSlowSections          int // 구간속도가 0 초과 MinSectSpeedKmh 미만이라(결측 0 제외) FallbackSpeedKmh 로 계산한 버스 구간
+
+	EntranceStraightMeanM float64 // 출입구↔승강장 쌍 평균 직선거리(승강장 좌표까지, m)
+	EntranceWalkMeanM     float64 // 같은 쌍 평균 통로 거리(m). 직선 평균과 어긋나면 평균 걷기 상수를 다시 맞춘다
 }
 
 // Build 는 out 에 GTFS zip 을 쓴다. 실패하면 out 을 건드리지 않는다. subway 는 nil 이면 버스만 쓴다. entrances 는 OSM 지하철 출입구(없으면 nil).
 // metro 는 서울교통공사 열차운행시각표(없으면 nil → 파일럿 1~9호선 trip 그대로), kricTT 는 레일포털 시각표(없으면 nil →
-// 코레일·민자 노선 파일럿 trip 그대로). rail 은 OSM 노선 선로(없으면 nil → 도시철도 shape 없음).
+// 코레일·민자 노선 파일럿 trip 그대로). rail 은 OSM 노선 선로(없으면 nil → 도시철도 shape 없음). stations 는 OSM 역
+// 노드(없으면 nil → 출입구 통로 거리를 승강장 좌표에서 잰다).
 func Build(out string, buses []BusRoute, subway *ktdb.Subway, entrances []osm.Entrance,
-	metro *seoulmetro.Timetable, kricTT *kric.Timetable, rail []osm.RailWay) (*Report, error) {
+	metro *seoulmetro.Timetable, kricTT *kric.Timetable, rail []osm.RailWay, stations []osm.Station) (*Report, error) {
 	rep := &Report{}
 	// 같은 디렉터리의 임시 파일에 쓰고 성공했을 때만 out 으로 바꾼다. 실패하면 out 은 그대로다.
 	tmp := out + ".tmp"
@@ -312,7 +317,8 @@ func Build(out string, buses []BusRoute, subway *ktdb.Subway, entrances []osm.En
 			tr = append(tr, []string{t["from_stop_id"], t["to_stop_id"], t["transfer_type"], t["min_transfer_time"]})
 		}
 		w.table("transfers.txt", []string{"from_stop_id", "to_stop_id", "transfer_type", "min_transfer_time"}, tr)
-		enRows, pw, st := stationPathways(subway.Stops, parents, parentOf, subway.Transfers, entrances)
+		enRows, pw, st := stationPathways(subway.Stops, parents, parentOf, subway.Transfers, entrances, stations,
+			lightRailStops(subway))
 		stopRows = append(stopRows, enRows...)
 		w.table("pathways.txt",
 			[]string{"pathway_id", "from_stop_id", "to_stop_id", "pathway_mode", "is_bidirectional", "traversal_time"}, pw)
@@ -323,6 +329,11 @@ func Build(out string, buses []BusRoute, subway *ktdb.Subway, entrances []osm.En
 		rep.NRealEntranceStations = st.RealEntranceStns
 		rep.NFallbackEntranceStations = st.FallbackStns
 		rep.NNoEntrancePlatforms = st.NoEntrancePlatforms
+		rep.NStationCenters = st.StationCenters
+		if st.EntrancePairs > 0 {
+			rep.EntranceStraightMeanM = st.StraightSumM / float64(st.EntrancePairs)
+			rep.EntranceWalkMeanM = st.WalkSumM / float64(st.EntrancePairs)
+		}
 		rep.NSubwayTrips = len(subway.Trips)
 		rep.NSubwayStops = len(subway.Stops)
 	}
