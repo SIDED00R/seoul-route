@@ -20,7 +20,7 @@ const baseURL = "http://ws.bus.go.kr/api/rest/busRouteInfo"
 // ErrQuota 는 공공데이터포털 일일 한도 초과(reason 22) 또는 키 거부다. 호출자는 중단하고 다음 날 재개한다.
 var ErrQuota = errors.New("seoulbus: 일일 한도 초과 또는 키 거부")
 
-// Client 는 응답을 cacheDir 에 JSON 으로 저장하고, 있으면 API 를 부르지 않는다.
+// Client 는 응답을 cacheDir 에 JSON 으로 저장하고, Refetch 가 아니면 캐시가 있을 때 API 를 부르지 않는다.
 type Client struct {
 	Key      string
 	CacheDir string
@@ -140,7 +140,7 @@ func (c *Client) get(op string, q url.Values, cacheName string, out any) error {
 	if err := os.MkdirAll(c.CacheDir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, body, 0o644)
+	return writeAtomic(path, body)
 }
 
 func firstLine(b []byte) string {

@@ -10,9 +10,9 @@ import (
 
 // fetchBudget 은 월간 갱신용 받기다. 서울시 노선정보조회는 상세기능마다 하루 1,000건이라(2026-11-29 공공데이터포털 확인)
 // 노선 1,354개를 하루에 다 받지 못한다. 캐시는 그대로 두고 노선 목록은 새로 받은 뒤, 정류장·경로를 따로 새 노선 → 가장
-// 오래 받은 노선 순으로 budget 건까지 다시 받는다. 실패한 노선은 남은 건수 안에서 한 번 더 받고, 그래도 실패하면 이전
-// 파일을 그대로 쓴다(새 노선이면 파일이 없어 build 가 경고한다). 끝까지 실패한 노선은 fetch 와 같은 "  <노선>(<id>): <오류>"
-// ·"  <노선>(<id>) 경로: <오류>" 줄로 남는다(deploy/refresh-data.ps1 이 센다).
+// 오래 받은 노선 순으로 budget 건까지 다시 받는다. 첫 패스는 실패한 노선 수만큼 건수를 남겨 두고 멈춰 그 몫으로 한 번 더
+// 받고, 그래도 실패하면 이전 파일을 그대로 쓴다(새 노선이면 파일이 없어 build 가 경고한다). 끝까지 실패한 노선은 fetch 와
+// 같은 "  <노선>(<id>): <오류>"·"  <노선>(<id>) 경로: <오류>" 줄로 남는다(deploy/refresh-data.ps1 이 센다).
 func fetchBudget(c *seoulbus.Client, budget int) error {
 	c.Refetch = true
 	routes, err := c.AllRoutes()
@@ -35,38 +35,45 @@ func fetchBudget(c *seoulbus.Client, budget int) error {
 	}
 	for _, k := range kinds {
 		cachedAt := func(id string) (time.Time, bool) { return c.CachedAt(k.prefix + id + ".json") }
-		order := seoulbus.RefreshOrder(ids, cachedAt, budget)
-		added := 0
-		for _, id := range order {
+		calls, added := 0, 0
+		var failed, left []string
+		errs := map[string]error{}
+		for _, id := range seoulbus.RefreshOrder(ids, cachedAt) {
+			if calls+len(failed) >= budget {
+				break
+			}
 			if _, ok := cachedAt(id); !ok {
 				added++
 			}
-		}
-		calls := 0
-		var failed []string
-		errs := map[string]error{}
-		for pass, todo := 0, order; pass < 2; pass, todo = pass+1, failed {
-			failed = nil
-			for _, id := range todo {
-				if calls >= budget {
-					failed = append(failed, id)
-					continue
+			calls++
+			if err := k.call(id); err != nil {
+				if errors.Is(err, seoulbus.ErrQuota) {
+					fmt.Printf("한도 도달: %s %d건째에서 멈춤\n", k.label, calls)
+					return err
 				}
-				calls++
-				if err := k.call(id); err != nil {
-					if errors.Is(err, seoulbus.ErrQuota) {
-						fmt.Printf("한도 도달: %s %d건째에서 멈춤\n", k.label, calls)
-						return err
-					}
-					failed = append(failed, id)
-					errs[id] = err
-				}
+				failed = append(failed, id)
+				errs[id] = err
 			}
 		}
 		for _, id := range failed {
+			if calls >= budget { // 첫 패스의 마지막 호출이 실패하면 남긴 몫이 하나 모자란다
+				left = append(left, id)
+				continue
+			}
+			calls++
+			if err := k.call(id); err != nil {
+				if errors.Is(err, seoulbus.ErrQuota) {
+					fmt.Printf("한도 도달: %s %d건째에서 멈춤\n", k.label, calls)
+					return err
+				}
+				left = append(left, id)
+				errs[id] = err
+			}
+		}
+		for _, id := range left {
 			fmt.Printf("  %s(%s)%s: %v\n", names[id], id, k.suffix, errs[id])
 		}
-		fmt.Printf("%s %d건 조회(새 노선 %d개), 실패 %d개\n", k.label, calls, added, len(failed))
+		fmt.Printf("%s %d건 조회(새 노선 %d개), 실패 %d개\n", k.label, calls, added, len(left))
 	}
 	fmt.Println("fetch 완료")
 	return nil

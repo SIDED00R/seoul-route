@@ -110,6 +110,45 @@ func TestFetchBudgetRefreshesOldestWithinBudget(t *testing.T) {
 	}
 }
 
+// 한도가 노선 수와 같을 때(운영처럼 다 받을 수 없을 때): 첫 패스가 실패 수만큼 남겨 두고 멈춰 그 몫으로 다시 받는다.
+// 맨 뒤 노선의 마지막 호출이 실패하면 남은 몫이 없어 다시 받지 않는다. 어느 쪽이든 기능마다 한도를 넘지 않는다.
+func TestFetchBudgetRetriesWithinBudget(t *testing.T) {
+	for _, tc := range []struct {
+		failing     string
+		refreshed   []string // 이번에 새로 받은 노선
+		untouched   []string // 이전 파일 그대로
+		failedLines int      // 끝까지 실패한 정류장 줄 수
+	}{
+		{"101", []string{"101", "102", "103"}, []string{"104"}, 0},
+		{"104", []string{"101", "102", "103"}, []string{"104"}, 1},
+	} {
+		dir := t.TempDir()
+		base := time.Now().Add(-30 * 24 * time.Hour)
+		for i, id := range []string{"101", "102", "103", "104"} { // 101 이 가장 오래됐다
+			writeOld(t, dir, "stops_"+id+".json", base.Add(time.Duration(i)*time.Hour))
+			writeOld(t, dir, "path_"+id+".json", base.Add(time.Duration(i)*time.Hour))
+		}
+		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{"getStaionByRoute/" + tc.failing: 1}}
+		out := runFetchBudget(t, dir, api, 4)
+		if api.calls["getStaionByRoute"] != 4 {
+			t.Errorf("%s 실패: 정류장 호출 %d, 한도 4", tc.failing, api.calls["getStaionByRoute"])
+		}
+		for _, id := range tc.refreshed {
+			if !has(dir, "stops_"+id+".json", "NEW") {
+				t.Errorf("%s 실패: %s 를 받아야", tc.failing, id)
+			}
+		}
+		for _, id := range tc.untouched {
+			if !has(dir, "stops_"+id+".json", "OLD") {
+				t.Errorf("%s 실패: %s 는 그대로여야", tc.failing, id)
+			}
+		}
+		if n := strings.Count(out, "("+tc.failing+"): getStaionByRoute: HTTP 401"); n != tc.failedLines {
+			t.Errorf("%s 실패: 실패 줄 %d개, 기대 %d개\n%s", tc.failing, n, tc.failedLines, out)
+		}
+	}
+}
+
 // 실패한 노선은 남은 건수 안에서 한 번 더 받는다. 두 번 다 실패한 노선만 refresh-data.ps1 이 세는 줄로 남고 이전 파일을 쓴다.
 func TestFetchBudgetRetriesFailuresOnce(t *testing.T) {
 	dir := t.TempDir()
