@@ -137,7 +137,7 @@ bash deploy/smoke.sh http://localhost:8081            # 스모크만 다시 돌�
 
 운영 DB는 `.\deploy\backup-db.ps1`이 `%USERPROFILE%\seoul-route-db-backup`에 최근 14개를 남깁니다(작업 스케줄러: 로그인 5분 뒤·매일 21:00, `-Register`로 등록). `release.ps1 prod`도 배포 직전에 한 번 뜹니다. 복구 절차는 [DB 백업·복구](docs/db-backup.md)에 있습니다.
 
-경로 데이터(OSM·지하철 시간표·버스 노선)는 `.\deploy\refresh-data.ps1`이 매달 1일 다시 받아 GTFS·그래프를 만들고, 개발 OTP에서 대표 OD 대조를 통과하면 운영에 반영합니다(실패하거나 PC가 꺼져 중간에 끊기면 되돌림, `-Register`로 등록). 출구 번호를 카카오 장소와 대조한 보고서도 남깁니다. 절차·기준은 [경로 데이터 갱신](docs/data-refresh.md)에 있습니다.
+경로 데이터(OSM·지하철 시간표·버스 노선)는 `.\deploy\refresh-data.ps1`이 매달 1일 다시 받아(버스 노선은 하루 한도 때문에 28일과 나눠 받음) GTFS·그래프를 만들고, 개발 OTP에서 대표 OD 대조를 통과하면 운영에 반영합니다(실패하거나 PC가 꺼져 중간에 끊기면 되돌림, `-Register`로 등록). 출구 번호를 카카오 장소와 대조한 보고서도 남깁니다. 절차·기준은 [경로 데이터 갱신](docs/data-refresh.md)에 있습니다.
 
 `.env.dev`는 `.env.example`을 한 번 더 복사해 만들고, 그래프와 `otp/data/`는 두 스택이 같은 `otp/`를 읽기 전용으로 공유합니다(`OTP_DIR`로 다른 경로 지정 가능). 개발 DB의 `seoul_route_test`는 백엔드 통합 테스트(`TEST_DATABASE_URL=postgres://seoul:seoul@localhost:5433/seoul_route_test?sslmode=disable`)에 씁니다. Compose 실행 전 `otp/graph.obj`와 `otp/data/` 생성물이 필요합니다. 모든 포트는 loopback에만 바인딩됩니다.
 

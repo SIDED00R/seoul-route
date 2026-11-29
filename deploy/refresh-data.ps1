@@ -5,8 +5,10 @@
 #   .\deploy\refresh-data.ps1 -SkipProd    # 개발 OTP 검사까지만(운영 OTP·api 는 그대로, 디스크의 데이터는 새것으로 남아 운영
 #                                          # 컨테이너가 다시 뜨면 — 재부팅 등 — 새 데이터를 읽는다)
 #   .\deploy\refresh-data.ps1 -Recover     # 끝나지 못한 이전 실행(PC 꺼짐·시간 초과·Ctrl+C)의 백업으로 되돌리기만 한다
-#   .\deploy\refresh-data.ps1 -Register    # 작업 스케줄러 등록: 갱신(매달 1일 14:00, 그때 PC 가 꺼져 있었으면 로그온 뒤)과
-#                                          # 복구(로그온 5분 뒤 -Recover)
+#   .\deploy\refresh-data.ps1 -BusOnly     # 버스 노선 목록·정류장·경로만 하루 한도 안에서 다시 받는다(gtfs/cache 만 바뀐다,
+#                                          # 기록 otp/refresh/bus-only.log)
+#   .\deploy\refresh-data.ps1 -Register    # 작업 스케줄러 등록: 갱신(매달 1일 14:00, 그때 PC 가 꺼져 있었으면 로그온 뒤),
+#                                          # 버스 노선 받기(매달 28일 14:00 -BusOnly, 같은 규칙), 복구(로그온 5분 뒤 -Recover)
 # 기록: otp/refresh/<시각>/ — refresh.log, 받기 전 파일(backup/), 정확도 대조(eval-*), 출구 번호 대조(entrance-check.md).
 # 실행이 끝날 때(성공·실패) 최근 $KeepRuns 개 폴더만 남긴다. 성공한 실행의 수치는 otp/refresh/last-success.json 에 남아
 # 다음 실행의 급감 검사 기준이 된다. 종료 코드: 0 성공, 2 성공했지만 경고 있음(refresh.log 의 '경고:' 줄), 1 실패.
@@ -14,7 +16,12 @@ param(
     [switch]$Register,
     [switch]$SkipProd,
     [switch]$Recover,
-    [int]$KeepRuns = 2
+    [switch]$BusOnly,
+    [int]$KeepRuns = 2,
+    # 버스 정류장·경로 조회를 실행마다 기능별로 이만큼까지 부른다. 서울시 노선정보조회의 상세기능별 일일 트래픽 1,000건
+    # (2026-11-29 공공데이터포털 확인)에서 손으로 확인할 몫을 남긴 값이다. 28일(-BusOnly)과 1일 두 번이면 노선 1,354개
+    # (2026-11-29)를 다 받는다. 포털 한도나 노선 수가 바뀌면 다시 정한다.
+    [ValidateRange(1, 2147483647)][int]$BusBudget = 950
 )
 $ErrorActionPreference = 'Continue' # 네이티브 명령은 단계마다 $LASTEXITCODE 로 본다
 $root = Split-Path -Parent $PSScriptRoot
@@ -27,28 +34,34 @@ $env:OTP_DIR = '../otp'
 
 if ($Register) {
     $ErrorActionPreference = 'Stop' # 이 블록에는 네이티브 명령이 없다
-    $names = 'seoul-route 데이터 갱신', 'seoul-route 데이터 갱신 복구'
+    $names = 'seoul-route 데이터 갱신', 'seoul-route 데이터 갱신 복구', 'seoul-route 버스 노선 받기'
+    # New-ScheduledTaskTrigger 에는 '매달' 이 없고, CIM 월간 트리거(MSFT_TaskMonthlyTrigger)는 Set-ScheduledTask 가
+    # "매개 변수가 틀립니다" 로 거부한다(2026-11-29 실측). 한 번 등록한 작업 XML 의 트리거를 매달 $day 일 14:00 으로 바꿔
+    # 다시 등록한다.
+    function Register-Monthly([string]$name, [string]$taskArgs, [int]$day) {
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $taskArgs -WorkingDirectory $root
+        $once = New-ScheduledTaskTrigger -Once -At '14:00'
+        Register-ScheduledTask -TaskName $name -Action $action -Trigger $once -Settings $settings -Force | Out-Null
+        $first = Get-Date -Day $day -Hour 14 -Minute 0 -Second 0
+        if ($first -le (Get-Date)) { $first = $first.AddMonths(1) }
+        $months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+            'November', 'December' | ForEach-Object { "<$_ />" }) -join ''
+        $calendar = "<Triggers><CalendarTrigger><StartBoundary>$($first.ToString('s'))</StartBoundary>" +
+            "<Enabled>true</Enabled><ScheduleByMonth><DaysOfMonth><Day>$day</Day></DaysOfMonth>" +
+            "<Months>$months</Months></ScheduleByMonth></CalendarTrigger></Triggers>"
+        $xml = [regex]::Replace((Export-ScheduledTask -TaskName $name), '(?s)<Triggers>.*?</Triggers>', $calendar)
+        Register-ScheduledTask -TaskName $name -Xml $xml -Force | Out-Null
+        $xml = Export-ScheduledTask -TaskName $name
+        if ($xml -notmatch '<ScheduleByMonth>' -or $xml -notmatch "<Day>$day</Day>" -or $xml -notmatch '<December />') {
+            throw "매달 ${day}일 트리거가 저장되지 않았다: $xml"
+        }
+    }
     try {
         $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
         $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 3) `
             -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries
-        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg -WorkingDirectory $root
-        $once = New-ScheduledTaskTrigger -Once -At '14:00' # 아래에서 매달 1일로 바꾼다
-        Register-ScheduledTask -TaskName $names[0] -Action $action -Trigger $once -Settings $settings -Force | Out-Null
-        # New-ScheduledTaskTrigger 에는 '매달' 이 없고, CIM 월간 트리거(MSFT_TaskMonthlyTrigger)는 Set-ScheduledTask 가
-        # "매개 변수가 틀립니다" 로 거부한다(2026-11-29 실측). 등록한 작업 XML 의 트리거를 매달 1일 14:00 으로 바꿔 다시 등록한다.
-        $start = (Get-Date -Day 1 -Hour 14 -Minute 0 -Second 0).AddMonths(1).ToString('s')
-        $months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
-            'November', 'December' | ForEach-Object { "<$_ />" }) -join ''
-        $calendar = "<Triggers><CalendarTrigger><StartBoundary>$start</StartBoundary><Enabled>true</Enabled>" +
-            "<ScheduleByMonth><DaysOfMonth><Day>1</Day></DaysOfMonth><Months>$months</Months></ScheduleByMonth>" +
-            '</CalendarTrigger></Triggers>'
-        $xml = [regex]::Replace((Export-ScheduledTask -TaskName $names[0]), '(?s)<Triggers>.*?</Triggers>', $calendar)
-        Register-ScheduledTask -TaskName $names[0] -Xml $xml -Force | Out-Null
-        $xml = Export-ScheduledTask -TaskName $names[0]
-        if ($xml -notmatch '<ScheduleByMonth>' -or $xml -notmatch '<Day>1</Day>' -or $xml -notmatch '<December />') {
-            throw "매달 1일 트리거가 저장되지 않았다: $xml"
-        }
+        Register-Monthly $names[0] $arg 1
+        Register-Monthly $names[2] "$arg -BusOnly" 28 # 1일 갱신과 이틀에 나눠 버스 노선을 다 받는다(위 BusBudget)
         $recoverAction = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "$arg -Recover" `
             -WorkingDirectory $root
         $logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
@@ -57,10 +70,11 @@ if ($Register) {
             -Force | Out-Null
     } catch {
         foreach ($n in $names) { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue }
-        Write-Host "등록 실패(둘 다 지움): $($_.Exception.Message)"
+        Write-Host "등록 실패(셋 다 지움): $($_.Exception.Message)"
         exit 1
     }
-    Write-Host "등록: '$($names[0])'(매달 1일 14:00, 놓치면 로그온 뒤), '$($names[1])'(로그온 5분 뒤 -Recover)"
+    Write-Host ("등록: '$($names[0])'(매달 1일 14:00, 놓치면 로그온 뒤), '$($names[2])'(매달 28일 14:00 -BusOnly, " +
+        "같은 규칙), '$($names[1])'(로그온 5분 뒤 -Recover)")
     exit 0
 }
 
@@ -78,10 +92,31 @@ if (Test-Path $lock) {
     }
     if ($proc -and ($owner.Count -lt 2 -or $proc.StartTime.ToString('o') -eq $owner[1])) {
         Write-Host "중단: 다른 갱신이 돌고 있다(PID $($owner[0]))"
+        if ($BusOnly) { # 작업 창이 숨겨져 있어 위 출력은 사라진다
+            "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') 버스 노선만 받기 건너뜀 — 다른 갱신이 돌고 있다(PID $($owner[0]))" |
+                Out-File -FilePath (Join-Path $refreshRoot 'bus-only.log') -Encoding utf8
+        }
         exit 1
     }
     if ($owner.Count -ge 3) { $staleRun = $owner[2] }
 }
+
+# 버스 노선만 받기: gtfs/cache 만 고치고 데이터 파일·컨테이너는 건드리지 않는다. 받기는 성공한 응답으로만 파일을 덮어써서
+# 백업이 필요 없고, lock 을 쓰지 않아 끝나지 못한 갱신의 복구 정보를 덮지 않는다(다른 갱신이 돌고 있으면 위에서 건너뛰고
+# bus-only.log 에 그 줄을 남긴다). 종료 코드: 0 성공, 2 일부 노선 실패, 1 실패·건너뜀.
+if ($BusOnly) {
+    Push-Location gtfs
+    $global:LASTEXITCODE = -1
+    $out = & go run ./cmd/gtfsgen fetch -budget $BusBudget 2>&1
+    $code = $LASTEXITCODE
+    Pop-Location
+    @("$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') 버스 노선만 받기(-budget $BusBudget), 종료 코드 $code") + @($out) |
+        Out-File -FilePath (Join-Path $refreshRoot 'bus-only.log') -Encoding utf8
+    if ($code -ne 0) { exit 1 }
+    if (@($out | Select-String -Pattern '\(\d+\)( 경로)?: ').Count -gt 0) { exit 2 }
+    exit 0
+}
+
 $staleOpen = $staleRun -and (Test-Path (Join-Path $staleRun 'backup.ok')) -and
     -not (Test-Path (Join-Path $staleRun 'done'))
 if ($Recover -and -not $staleOpen) {
@@ -110,8 +145,6 @@ $data = Join-Path $root 'otp\data'
 # 받거나 다시 만드는 파일. 실패하면 이것들을 되돌린다(원본 남한 OSM 은 받기가 성공했을 때만 바꾼다).
 $tracked = @('seoul.osm.pbf', 'subway-entrances.csv', 'subway-stations.csv', 'crossings.csv', 'rail-ways.csv',
     'seoul-metro-timetable.csv', 'kric-stations.csv', 'kric-timetable.csv', 'seoul-gtfs.zip')
-$busCache = Join-Path $root 'gtfs\cache'
-$busCachePrev = Join-Path $root 'gtfs\cache.prev'
 
 function Restore-Backup([string]$from) {
     $failed = @()
@@ -123,12 +156,6 @@ function Restore-Backup([string]$from) {
         $b = Join-Path $from $p[0]
         if (-not (Test-Path $b)) { continue } # 받기 전에도 없던 파일
         try { Copy-Item $b $p[1] -Force -ErrorAction Stop } catch { $failed += $p[0] }
-    }
-    if (Test-Path $busCachePrev) {
-        try {
-            if (Test-Path $busCache) { Remove-Item $busCache -Recurse -Force -ErrorAction Stop }
-            Rename-Item $busCachePrev 'cache' -ErrorAction Stop
-        } catch { $failed += 'gtfs\cache' }
     }
     if ($failed.Count -gt 0) { Write-Log "되돌리지 못한 파일: $($failed -join ', ') — $from 에서 손으로 복사한다" }
 }
@@ -281,35 +308,23 @@ Use-PreviousIfShrunk $code @('seoul-metro-timetable.csv') '서울교통공사 �
 $code = Invoke-Step 'fetch_kric_timetable.py' { python 'otp\fetch_kric_timetable.py' }
 Use-PreviousIfShrunk $code @('kric-stations.csv', 'kric-timetable.csv') '레일포털 시간표'
 
-# 5. 버스 노선: 캐시를 비우고 새로 받는다. 실패하면(한도 초과 등) 이전 캐시로 이어 간다. 받기는 끝났는데 일부 노선이 일시
-#    오류로 빠졌으면 한 번 더 받고(이미 받은 노선은 건너뛴다), 그래도 없는 노선 파일은 이전 캐시에서 가져온다.
-if (Test-Path $busCachePrev) { Remove-Item $busCachePrev -Recurse -Force }
-Rename-Item $busCache 'cache.prev'
+# 5. 버스 노선: 노선 목록은 새로 받고, 정류장·경로는 새 노선과 가장 오래 받은 노선부터 기능마다 $BusBudget 건까지 다시
+#    받는다(하루 한도 — 위 BusBudget). 28일 -BusOnly 작업과 합쳐 전 노선을 받는다. 실패한 노선은 이전 파일을 쓴다.
 Push-Location gtfs
-$busCode = Invoke-Step 'gtfsgen_fetch' { go run ./cmd/gtfsgen fetch }
-$retryCode = 0
-if ($busCode -eq 0) { $retryCode = Invoke-Step 'gtfsgen_fetch_retry' { go run ./cmd/gtfsgen fetch } }
+$busCode = Invoke-Step 'gtfsgen_fetch' { go run ./cmd/gtfsgen fetch -budget $BusBudget }
 Pop-Location
+$fetchLog = Join-Path $runDir 'gtfsgen_fetch.log'
 if ($busCode -ne 0) {
-    if (Test-Path $busCache) { Remove-Item $busCache -Recurse -Force }
-    Rename-Item $busCachePrev 'cache'
-    Write-Warn '버스 노선 받기 실패 — 이전 캐시 사용'
-} else {
-    $fill = @(Get-ChildItem $busCachePrev -File |
-        Where-Object { $_.Name -match '^(stops|path)_' -and -not (Test-Path (Join-Path $busCache $_.Name)) })
-    foreach ($f in $fill) { Copy-Item $f.FullName $busCache }
-    Write-Log "이전 캐시에만 있던 노선 파일 $($fill.Count)개를 가져옴(새 노선 목록에 없는 노선 포함)"
-    # 두 번째 받기에도 실패한 조회는 "  <노선>(<id>): <오류>"·"  <노선>(<id>) 경로: <오류>" 줄로 남는다(gtfsgen fetch).
-    # 이전 캐시에도 없는 노선(새 노선)은 아래 GTFS 생성 경고로 다시 드러난다.
-    $retryLog = Join-Path $runDir 'gtfsgen_fetch_retry.log'
-    $left = @(Select-String -Path $retryLog -Pattern '\(\d+\)( 경로)?: ' -Encoding UTF8)
-    if ($left.Count -gt 0) {
-        Write-Warn "버스 노선 조회 $($left.Count)건이 두 번 다 실패(이전 캐시가 있는 노선은 그것을 씀, $retryLog)"
-    }
-    if ($retryCode -ne 0) {
-        Write-Warn "버스 노선 다시 받기 실패(종료 코드 $retryCode) — 못 받은 노선 중 이전 캐시가 있는 것은 그것을 씀($retryLog)"
-    }
+    Write-Warn "버스 노선 받기 실패(종료 코드 $busCode) — 그때까지 받은 노선만 새것이고 나머지는 이전 파일($fetchLog)"
 }
+# 다시 받아도 실패한 조회는 "  <노선>(<id>): <오류>"·"  <노선>(<id>) 경로: <오류>" 줄로 남는다(gtfsgen fetch -budget).
+# 이전 파일도 없는 노선(새 노선)은 아래 GTFS 생성 경고로 다시 드러난다.
+$left = @(Select-String -Path $fetchLog -Pattern '\(\d+\)( 경로)?: ' -Encoding UTF8)
+if ($left.Count -gt 0) {
+    Write-Warn "버스 노선 조회 $($left.Count)건 실패(이전 파일이 있는 노선은 그것을 씀, $fetchLog)"
+}
+$busDone = @(Select-String -Path $fetchLog -Pattern '^(정류장|경로) \d+건 조회' -Encoding UTF8 | ForEach-Object { $_.Line })
+Write-Log "버스 노선: $($busDone -join ' / ')"
 
 # 6. GTFS
 Push-Location gtfs
@@ -318,7 +333,7 @@ Pop-Location
 if ($gtfsCode -ne 0) { Stop-Run 'GTFS 생성' }
 # Go·Python 출력·결과 파일은 UTF-8 이다. PowerShell 5.1 의 Get-Content 는 BOM 이 없으면 cp949 로 읽어 한글 패턴이 안 맞는다.
 $report = Get-Content (Join-Path $runDir 'gtfsgen_build.log') -Raw -Encoding UTF8
-# 두 번 받고 이전 캐시로 채워도 파일이 없는 노선(새로 생긴 노선이 두 번 다 실패)은 빠지거나 직선 경로선이 된다.
+# 이전 파일이 없는 노선(새 노선인데 받지 못함)은 빠지거나 직선 경로선이 된다.
 foreach ($pattern in '정류장 캐시 없는 노선 \d+개', '노선 경로 캐시 없는 노선 \d+개') {
     $hit = [regex]::Match($report, $pattern)
     if ($hit.Success) { Write-Warn "GTFS 생성: $($hit.Value)" }
@@ -401,7 +416,6 @@ if ($SkipProd) {
 }
 
 Set-Content (Join-Path $runDir 'done') 'ok'
-if (Test-Path $busCachePrev) { Remove-Item $busCachePrev -Recurse -Force }
 @{ date = (Get-Date -Format 's'); busRoutes = $busRoutes; entrances = $entrances; stops = $stops; run = $runDir } |
     ConvertTo-Json | Set-Content $lastFile -Encoding utf8
 Remove-OldRuns

@@ -20,13 +20,15 @@ const baseURL = "http://ws.bus.go.kr/api/rest/busRouteInfo"
 // ErrQuota 는 공공데이터포털 일일 한도 초과(reason 22) 또는 키 거부다. 호출자는 중단하고 다음 날 재개한다.
 var ErrQuota = errors.New("seoulbus: 일일 한도 초과 또는 키 거부")
 
-// Client 는 응답을 cacheDir 에 JSON 으로 저장하고, 있으면 API 를 부르지 않는다.
+// Client 는 응답을 cacheDir 에 JSON 으로 저장하고, Refetch 가 아니면 캐시가 있을 때 API 를 부르지 않는다.
 type Client struct {
 	Key      string
 	CacheDir string
 	HTTP     *http.Client
 	MinGap   time.Duration // 연속 호출 최소 간격
-	last     time.Time
+	// Refetch 면 캐시가 있어도 API 를 부르고, 성공한 응답으로만 캐시를 덮어쓴다(실패하면 이전 파일이 남는다).
+	Refetch bool
+	last    time.Time
 }
 
 func New(key, cacheDir string) *Client {
@@ -72,9 +74,18 @@ func (c *Client) Cached(name string) bool {
 	return err == nil
 }
 
+// CachedAt 은 캐시 파일을 마지막으로 받은 시각이다. 없으면 false.
+func (c *Client) CachedAt(name string) (time.Time, bool) {
+	st, err := os.Stat(filepath.Join(c.CacheDir, name))
+	if err != nil {
+		return time.Time{}, false
+	}
+	return st.ModTime(), true
+}
+
 func (c *Client) get(op string, q url.Values, cacheName string, out any) error {
 	path := filepath.Join(c.CacheDir, cacheName)
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := os.ReadFile(path); err == nil && !c.Refetch {
 		return json.Unmarshal(b, out)
 	}
 	if wait := c.MinGap - time.Since(c.last); wait > 0 {
@@ -97,11 +108,11 @@ func (c *Client) get(op string, q url.Values, cacheName string, out any) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
-	// 2xx 가 아니면 상태와 본문 첫 줄을 오류로 낸다(본문에 키는 없다). 2026-11-29 실측: 1,354개 노선 중 정류장 조회
-	// 708개·경로 조회 708개(둘 다 691개)가 실패했고 성공과 섞여 나왔으며 다시 받아도 같은 노선이었다(그날 앞선 받기는
-	// 0개). 그중 한 노선을 직접 조회하니 두 조회 모두 HTTP 401 {"error":"Unauthorized","message":"유효하지 않은
-	// 서비스키입니다: 등록되지 않은 서비스키"}였다. msgHeader 가 없어 전에는 "headerCd=" 로만 보였다. 노선 단위 실패라
-	// ErrQuota 로 받기 전체를 멈추지 않는다.
+	// 2xx 가 아니면 상태와 본문 첫 줄을 오류로 낸다(본문에 키는 없다). 2026-11-29 실측: 정류장·경로 조회를 그날 각각
+	// 1,000건(포털의 상세기능별 일일 트래픽) 넘게 부른 뒤, 같은 키로 getBusRouteList·getRouteInfo 는 200 인데 두 조회는
+	// 모든 노선이 HTTP 401 {"error":"Unauthorized","message":"유효하지 않은 서비스키입니다: 등록되지 않은 서비스키"}였다.
+	// msgHeader 가 없어 전에는 "headerCd=" 로만 보였다. 노선 오류로 내고 받기 전체를 멈추지는 않는다 — fetch -budget 이
+	// 한도 안에서만 부른다.
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return fmt.Errorf("%s: HTTP %d %s", op, resp.StatusCode, firstLine(body))
 	}
@@ -129,7 +140,7 @@ func (c *Client) get(op string, q url.Values, cacheName string, out any) error {
 	if err := os.MkdirAll(c.CacheDir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, body, 0o644)
+	return writeAtomic(path, body)
 }
 
 func firstLine(b []byte) string {
