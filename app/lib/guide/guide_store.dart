@@ -37,30 +37,31 @@ class GuideSnapshot {
   final DateTime? eta;
 
   Map<String, dynamic> toJson() => {
-        'trip_id': tripId,
-        'request': request.toJson(),
-        'itinerary': itinerary.raw,
-        'legs': [for (final l in legs) l.raw],
-        'leg_index': legIndex,
-        'shift_sec': shift.inSeconds,
-        'started_at': startedAt.toIso8601String(),
-        if (stayUntil != null) 'stay_until': stayUntil!.toIso8601String(),
-        if (eta != null) 'eta': eta!.toIso8601String(),
-      };
+    'trip_id': tripId,
+    'request': request.toJson(),
+    'itinerary': itinerary.raw,
+    'legs': [for (final l in legs) l.raw],
+    'leg_index': legIndex,
+    'shift_sec': shift.inSeconds,
+    'started_at': startedAt.toIso8601String(),
+    if (stayUntil != null) 'stay_until': stayUntil!.toIso8601String(),
+    if (eta != null) 'eta': eta!.toIso8601String(),
+  };
 
   factory GuideSnapshot.fromJson(Map<String, dynamic> j) => GuideSnapshot(
-        tripId: j['trip_id'] as String,
-        request: PlanRequest.fromJson(j['request'] as Map<String, dynamic>),
-        itinerary: Itinerary.fromJson(j['itinerary'] as Map<String, dynamic>),
-        legs: [
-          for (final l in (j['legs'] as List<dynamic>)) Leg.fromJson(l as Map<String, dynamic>)
-        ],
-        legIndex: (j['leg_index'] as num).toInt(),
-        shift: Duration(seconds: (j['shift_sec'] as num).toInt()),
-        startedAt: DateTime.parse(j['started_at'] as String),
-        stayUntil: DateTime.tryParse((j['stay_until'] as String?) ?? ''),
-        eta: DateTime.tryParse((j['eta'] as String?) ?? ''),
-      );
+    tripId: j['trip_id'] as String,
+    request: PlanRequest.fromJson(j['request'] as Map<String, dynamic>),
+    itinerary: Itinerary.fromJson(j['itinerary'] as Map<String, dynamic>),
+    legs: [
+      for (final l in (j['legs'] as List<dynamic>))
+        Leg.fromJson(l as Map<String, dynamic>),
+    ],
+    legIndex: (j['leg_index'] as num).toInt(),
+    shift: Duration(seconds: (j['shift_sec'] as num).toInt()),
+    startedAt: DateTime.parse(j['started_at'] as String),
+    stayUntil: DateTime.tryParse((j['stay_until'] as String?) ?? ''),
+    eta: DateTime.tryParse((j['eta'] as String?) ?? ''),
+  );
 }
 
 /// 진행 중인 안내를 디스크에 둔다. 앱이 죽어도(시스템 정리·강제 종료) 다시 켤 때 같은 안내를 이어받는다.

@@ -4,8 +4,19 @@ import 'package:seoul_route/guide/step_tracker.dart';
 import 'package:seoul_route/models/leg_detail.dart';
 
 // 경도 0.0001도 ≈ 8.8m(위도 37.5), 위도 0.0001도 ≈ 11.1m.
-WalkStep step(String dir, double lat, double lon, double distanceM, {String street = ''}) =>
-    WalkStep(dir: dir, lat: lat, lon: lon, distanceM: distanceM, street: street);
+WalkStep step(
+  String dir,
+  double lat,
+  double lon,
+  double distanceM, {
+  String street = '',
+}) => WalkStep(
+  dir: dir,
+  lat: lat,
+  lon: lon,
+  distanceM: distanceM,
+  street: street,
+);
 
 void main() {
   // 북쪽으로 222m 가서 우회전, 동쪽으로 88m 가서 다시 우회전, 남쪽으로 111m 가서 도착.

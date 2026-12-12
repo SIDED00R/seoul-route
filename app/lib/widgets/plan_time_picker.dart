@@ -24,7 +24,13 @@ class PlanTimePicker extends StatelessWidget {
     );
     // 초 이하가 남아 있으면 다음 분부터 5분 단위로 올린다(10:05:30 → 10:10, 10:05:00 → 10:05).
     final whole = t.second == 0 && t.millisecond == 0 && t.microsecond == 0;
-    return DateTime(t.year, t.month, t.day, t.hour, ((t.minute + (whole ? 0 : 1)) / 5).ceil() * 5);
+    return DateTime(
+      t.year,
+      t.month,
+      t.day,
+      t.hour,
+      ((t.minute + (whole ? 0 : 1)) / 5).ceil() * 5,
+    );
   }
 
   Future<void> _pickAt(BuildContext context) async {

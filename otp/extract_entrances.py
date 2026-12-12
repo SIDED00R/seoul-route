@@ -24,7 +24,8 @@ class Handler(osmium.SimpleHandler):
         if any("공사" in n.tags.get(k, "") for k in ("ref", "name", "description", "description:ko")):
             return
         self.rows.append(
-            (f"{n.location.lat:.6f}", f"{n.location.lon:.6f}", n.tags.get("ref", ""), n.tags.get("name", "")))
+            (f"{n.location.lat:.6f}", f"{n.location.lon:.6f}", n.tags.get("ref", ""), n.tags.get("name", ""))
+        )
 
 
 def main() -> int:

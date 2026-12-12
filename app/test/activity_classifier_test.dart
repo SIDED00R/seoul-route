@@ -131,10 +131,22 @@ void main() {
   });
 
   test('샘플 JSON 은 activity 가 있을 때만 싣는다', () {
-    final base = TraceSample(ts: DateTime.utc(2026, 9, 15), lat: 37.5, lon: 127.0, accuracyM: 5, mode: 'walk');
+    final base = TraceSample(
+      ts: DateTime.utc(2026, 9, 15),
+      lat: 37.5,
+      lon: 127.0,
+      accuracyM: 5,
+      mode: 'walk',
+    );
     expect(base.toJson().containsKey('activity'), isFalse);
     final withAct = TraceSample(
-        ts: DateTime.utc(2026, 9, 15), lat: 37.5, lon: 127.0, accuracyM: 5, mode: 'walk', activity: 'vehicle');
+      ts: DateTime.utc(2026, 9, 15),
+      lat: 37.5,
+      lon: 127.0,
+      accuracyM: 5,
+      mode: 'walk',
+      activity: 'vehicle',
+    );
     expect(withAct.toJson()['activity'], 'vehicle');
   });
 }

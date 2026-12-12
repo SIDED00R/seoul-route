@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/models/recent_route.dart';
@@ -11,10 +9,16 @@ import 'package:seoul_route/screens/home_screen.dart';
 import 'package:seoul_route/screens/plan_screen.dart';
 import 'package:seoul_route/screens/recent_routes_tab.dart';
 import 'package:seoul_route/settings/settings_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Api extends ApiClient {
-  _Api({this.routes = const [], this.fail, this.delay = Duration.zero, this.holdFrom, String tok = 't'})
-      : super(baseUrl: 'http://x', token: tok);
+  _Api({
+    this.routes = const [],
+    this.fail,
+    this.delay = Duration.zero,
+    this.holdFrom,
+    String tok = 't',
+  }) : super(baseUrl: 'http://x', token: tok);
 
   final List<Map<String, dynamic>> routes;
   final ApiException? fail;
@@ -50,27 +54,35 @@ class _Api extends ApiClient {
   }
 }
 
-Map<String, dynamic> _row(String from, String to,
-        {List<Map<String, dynamic>> via = const [], List<String> modes = const []}) =>
-    {
-      'request': {
-        'origin': {'lat': 37.5547, 'lon': 126.9707, 'name': from},
-        'destination': {'lat': 37.4979, 'lon': 127.0276, 'name': to},
-        if (via.isNotEmpty) 'via': via,
-        if (modes.isNotEmpty) 'segment_modes': modes,
-      },
-      'searched_at': DateTime.now().toIso8601String(),
-    };
+Map<String, dynamic> _row(
+  String from,
+  String to, {
+  List<Map<String, dynamic>> via = const [],
+  List<String> modes = const [],
+}) => {
+  'request': {
+    'origin': {'lat': 37.5547, 'lon': 126.9707, 'name': from},
+    'destination': {'lat': 37.4979, 'lon': 127.0276, 'name': to},
+    if (via.isNotEmpty) 'via': via,
+    if (modes.isNotEmpty) 'segment_modes': modes,
+  },
+  'searched_at': DateTime.now().toIso8601String(),
+};
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
   test('RecentRoute.fromJson: 요청을 그대로 되살린다', () {
-    final r = RecentRoute.fromJson(_row('서울역', '강남역',
+    final r = RecentRoute.fromJson(
+      _row(
+        '서울역',
+        '강남역',
         via: [
-          {'lat': 37.52, 'lon': 126.92, 'name': '여의도'}
+          {'lat': 37.52, 'lon': 126.92, 'name': '여의도'},
         ],
-        modes: ['transit', 'bike']));
+        modes: ['transit', 'bike'],
+      ),
+    );
     expect(r.label, '서울역 → 강남역');
     expect(r.request.via.single.name, '여의도');
     expect(r.request.segmentModes, [SegmentMode.transit, SegmentMode.bike]);
@@ -85,9 +97,17 @@ void main() {
   testWidgets('최근 경로를 보여 주고 고르면 알린다', (tester) async {
     final api = _Api(routes: [_row('서울역', '강남역'), _row('이태원', '홍대입구')]);
     PlanScreenPreset? picked;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: RecentRoutesTab(api: api, ready: true, onPick: (p) => picked = p)),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RecentRoutesTab(
+            api: api,
+            ready: true,
+            onPick: (p) => picked = p,
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('서울역 → 강남역'), findsOneWidget);
     expect(find.text('이태원 → 홍대입구'), findsOneWidget);
@@ -99,25 +119,41 @@ void main() {
 
   testWidgets('비어 있으면 안내만 보여 주고, 설정 전에는 불러오지 않는다', (tester) async {
     final empty = _Api();
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: RecentRoutesTab(api: empty, ready: true, onPick: (_) {})),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RecentRoutesTab(api: empty, ready: true, onPick: (_) {}),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('아직 찾아본 경로가 없습니다'), findsOneWidget);
     expect(find.text('최근 경로 모두 지우기'), findsNothing);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: RecentRoutesTab(api: _Api(fail: ApiException(401, '')), ready: false, onPick: (_) {})),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RecentRoutesTab(
+            api: _Api(fail: ApiException(401, '')),
+            ready: false,
+            onPick: (_) {},
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('서버 주소와 토큰을 먼저 설정하세요'), findsOneWidget);
   });
 
   testWidgets('모두 지우기: 확인하면 서버에서 지우고 목록을 비운다', (tester) async {
     final api = _Api(routes: [_row('서울역', '강남역')]);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: RecentRoutesTab(api: api, ready: true, onPick: (_) {})),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RecentRoutesTab(api: api, ready: true, onPick: (_) {}),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('최근 경로 모두 지우기'));
     await tester.pumpAndSettle();
@@ -139,8 +175,16 @@ void main() {
     final api = _Api(routes: [_row('서울역', '강남역')], holdFrom: 2)
       ..holdClear = Completer<void>()
       ..heldRoutes = [_row('이태원', '홍대입구')];
-    Widget tab(int key) =>
-        MaterialApp(home: Scaffold(body: RecentRoutesTab(api: api, ready: true, refreshKey: key, onPick: (_) {})));
+    Widget tab(int key) => MaterialApp(
+      home: Scaffold(
+        body: RecentRoutesTab(
+          api: api,
+          ready: true,
+          refreshKey: key,
+          onPick: (_) {},
+        ),
+      ),
+    );
     await tester.pumpWidget(tab(0));
     await tester.pumpAndSettle();
     expect(find.text('서울역 → 강남역'), findsOneWidget);
@@ -167,9 +211,18 @@ void main() {
 
   // 삭제를 기다리는 동안 탭을 다시 들어오면 새 조회가 뜬다. 그 조회는 삭제 전 목록을 읽었을 수 있다.
   testWidgets('모두 지우기: 삭제 중에 뜬 조회도 지운 목록을 되살리지 않는다', (tester) async {
-    final api = _Api(routes: [_row('서울역', '강남역')], holdFrom: 2)..holdClear = Completer<void>();
-    Widget tab(int key) =>
-        MaterialApp(home: Scaffold(body: RecentRoutesTab(api: api, ready: true, refreshKey: key, onPick: (_) {})));
+    final api = _Api(routes: [_row('서울역', '강남역')], holdFrom: 2)
+      ..holdClear = Completer<void>();
+    Widget tab(int key) => MaterialApp(
+      home: Scaffold(
+        body: RecentRoutesTab(
+          api: api,
+          ready: true,
+          refreshKey: key,
+          onPick: (_) {},
+        ),
+      ),
+    );
     await tester.pumpWidget(tab(0));
     await tester.pumpAndSettle();
 
@@ -195,7 +248,11 @@ void main() {
   testWidgets('계정이 바뀌면 이전 기록을 비우고 다시 받는다', (tester) async {
     final mine = _Api(routes: [_row('서울역', '강남역')]);
     final other = _Api(routes: [_row('이태원', '홍대입구')], tok: 'other');
-    Widget tab(_Api api) => MaterialApp(home: Scaffold(body: RecentRoutesTab(api: api, ready: true, onPick: (_) {})));
+    Widget tab(_Api api) => MaterialApp(
+      home: Scaffold(
+        body: RecentRoutesTab(api: api, ready: true, onPick: (_) {}),
+      ),
+    );
     await tester.pumpWidget(tab(mine));
     await tester.pumpAndSettle();
     expect(find.text('서울역 → 강남역'), findsOneWidget);
@@ -209,9 +266,16 @@ void main() {
   });
 
   testWidgets('조회 중 계정이 바뀌어도 이전 계정 응답이 남지 않는다', (tester) async {
-    final mine = _Api(routes: [_row('서울역', '강남역')], delay: const Duration(milliseconds: 300));
+    final mine = _Api(
+      routes: [_row('서울역', '강남역')],
+      delay: const Duration(milliseconds: 300),
+    );
     final other = _Api(routes: [_row('이태원', '홍대입구')], tok: 'other');
-    Widget tab(_Api api) => MaterialApp(home: Scaffold(body: RecentRoutesTab(api: api, ready: true, onPick: (_) {})));
+    Widget tab(_Api api) => MaterialApp(
+      home: Scaffold(
+        body: RecentRoutesTab(api: api, ready: true, onPick: (_) {}),
+      ),
+    );
     await tester.pumpWidget(tab(mine));
     await tester.pump(); // 조회를 걸어 둔 채로
 
@@ -225,7 +289,15 @@ void main() {
   testWidgets('탭에 들어올 때마다 목록을 다시 받는다', (tester) async {
     final api = _Api(routes: [_row('서울역', '강남역')]);
     Widget tab(int key) => MaterialApp(
-        home: Scaffold(body: RecentRoutesTab(api: api, ready: true, onPick: (_) {}, refreshKey: key)));
+      home: Scaffold(
+        body: RecentRoutesTab(
+          api: api,
+          ready: true,
+          onPick: (_) {},
+          refreshKey: key,
+        ),
+      ),
+    );
     await tester.pumpWidget(tab(0));
     await tester.pumpAndSettle();
     expect(api.loads, 1);
@@ -240,9 +312,15 @@ void main() {
   });
 
   testWidgets('홈 탭: 최근 경로를 고르면 길찾기 탭에 채워진다', (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: HomeScreen(settings: Settings(baseUrl: 'http://x', token: 't'), initialTab: 0, locateOnOpen: null),
-    ));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HomeScreen(
+          settings: Settings(baseUrl: 'http://x', token: 't'),
+          initialTab: 0,
+          locateOnOpen: null,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('최근 경로'), findsOneWidget);
     expect(find.text('현재 경로'), findsOneWidget);

@@ -5,14 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/models/itinerary.dart';
 import 'package:seoul_route/models/place.dart';
 import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/screens/guide_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/polyline_encode.dart';
 
@@ -20,13 +19,15 @@ class _Geo extends GeolocatorPlatform {
   final controller = StreamController<Position>.broadcast();
 
   @override
-  Future<LocationPermission> checkPermission() async => LocationPermission.whileInUse;
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.whileInUse;
 
   @override
   Future<bool> isLocationServiceEnabled() async => true;
 
   @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) => controller.stream;
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
+      controller.stream;
 }
 
 class _Api extends ApiClient {
@@ -51,7 +52,8 @@ class _Api extends ApiClient {
   }
 }
 
-Position _pos(double lat, double lon, {double speed = 0, double acc = 8}) => Position(
+Position _pos(double lat, double lon, {double speed = 0, double acc = 8}) =>
+    Position(
       latitude: lat,
       longitude: lon,
       timestamp: DateTime.now(),
@@ -67,25 +69,33 @@ Position _pos(double lat, double lon, {double speed = 0, double acc = 8}) => Pos
 final _base = DateTime.now();
 String _t(int m) => _base.add(Duration(minutes: m)).toIso8601String();
 
-Leg _leg(String mode, String from, String to, double fromLat, double toLat, int start, int end,
-        {bool rented = false, bool transit = false}) =>
-    Leg(
-      mode: mode,
-      durationSec: (end - start) * 60.0,
-      distanceM: (toLat - fromLat) * 111195,
-      fromName: from,
-      toName: to,
-      fromLat: fromLat,
-      fromLon: 127.0,
-      toLat: toLat,
-      toLon: 127.0,
-      route: transit ? '146' : '',
-      rentedBike: rented,
-      transitLeg: transit,
-      polyline: encodePolyline([LatLng(fromLat, 127.0), LatLng(toLat, 127.0)]),
-      start: _t(start),
-      end: _t(end),
-    );
+Leg _leg(
+  String mode,
+  String from,
+  String to,
+  double fromLat,
+  double toLat,
+  int start,
+  int end, {
+  bool rented = false,
+  bool transit = false,
+}) => Leg(
+  mode: mode,
+  durationSec: (end - start) * 60.0,
+  distanceM: (toLat - fromLat) * 111195,
+  fromName: from,
+  toName: to,
+  fromLat: fromLat,
+  fromLon: 127.0,
+  toLat: toLat,
+  toLon: 127.0,
+  route: transit ? '146' : '',
+  rentedBike: rented,
+  transitLeg: transit,
+  polyline: encodePolyline([LatLng(fromLat, 127.0), LatLng(toLat, 127.0)]),
+  start: _t(start),
+  end: _t(end),
+);
 
 // 도보(37.5→37.501) → 따릉이(→37.505 대여소) → 도보(→37.506 정류장) → 버스(→37.52 도착지). 위도 0.001도 ≈ 111m.
 final _itinerary = Itinerary(
@@ -103,35 +113,40 @@ final _itinerary = Itinerary(
 );
 
 // 반납한 곳(37.502, 127.002)에서 정류장까지 걷는 새 경로.
-final _fresh = encodePolyline([const LatLng(37.502, 127.002), const LatLng(37.506, 127.0)]);
-final _freshReply = PlanResult(itineraries: [
-  Itinerary(
-    start: _t(5),
-    end: _t(12),
-    durationSec: 420,
-    transfers: 0,
-    walkM: 500,
-    legs: [
-      Leg(
-        mode: 'WALK',
-        durationSec: 420,
-        distanceM: 500,
-        fromName: '현재 위치',
-        toName: '정류장',
-        fromLat: 37.502,
-        fromLon: 127.002,
-        toLat: 37.506,
-        toLon: 127.0,
-        route: '',
-        rentedBike: false,
-        transitLeg: false,
-        polyline: _fresh,
-        start: _t(5),
-        end: _t(12),
-      ),
-    ],
-  ),
+final _fresh = encodePolyline([
+  const LatLng(37.502, 127.002),
+  const LatLng(37.506, 127.0),
 ]);
+final _freshReply = PlanResult(
+  itineraries: [
+    Itinerary(
+      start: _t(5),
+      end: _t(12),
+      durationSec: 420,
+      transfers: 0,
+      walkM: 500,
+      legs: [
+        Leg(
+          mode: 'WALK',
+          durationSec: 420,
+          distanceM: 500,
+          fromName: '현재 위치',
+          toName: '정류장',
+          fromLat: 37.502,
+          fromLon: 127.002,
+          toLat: 37.506,
+          toLon: 127.0,
+          route: '',
+          rentedBike: false,
+          transitLeg: false,
+          polyline: _fresh,
+          start: _t(5),
+          end: _t(12),
+        ),
+      ],
+    ),
+  ],
+);
 
 const _request = PlanRequest(
   origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
@@ -166,7 +181,8 @@ void main() {
 
   tearDown(() {
     ActiveGuide.instance.clear();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
   });
 
   Future<void> push(WidgetTester tester, Position p) async {
@@ -177,15 +193,17 @@ void main() {
 
   /// 안내를 띄우고 따릉이 구간(index 1)까지 간다.
   Future<void> pumpOnBike(WidgetTester tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: GuideScreen(
-        api: api,
-        request: _request,
-        itinerary: _itinerary,
-        speak: (t) async => spoken.add(t),
-        clock: () => clock,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GuideScreen(
+          api: api,
+          request: _request,
+          itinerary: _itinerary,
+          speak: (t) async => spoken.add(t),
+          clock: () => clock,
+        ),
       ),
-    ));
+    );
     await _settle(tester);
     await push(tester, _pos(37.5, 127.0));
     expect(find.text('다른 대여소에 반납'), findsNothing); // 도보 구간에는 없다
@@ -200,14 +218,24 @@ void main() {
   }
 
   /// 경로선에서 동쪽으로 176m, 대여소B 에서 330m 넘게 떨어진 자리에서 북쪽으로 걷는 표본을 n 개(2초 간격) 넣는다.
-  Future<void> walkAway(WidgetTester tester, int n,
-      {double lon = 127.002, double lat0 = 37.502, double speed = 1.2}) async {
+  Future<void> walkAway(
+    WidgetTester tester,
+    int n, {
+    double lon = 127.002,
+    double lat0 = 37.502,
+    double speed = 1.2,
+  }) async {
     for (var i = 0; i < n; i++) {
-      await push(tester, _pos(lat0 + i * 2 * speed / 111195, lon, speed: speed));
+      await push(
+        tester,
+        _pos(lat0 + i * 2 * speed / 111195, lon, speed: speed),
+      );
     }
   }
 
-  testWidgets('"다른 대여소에 반납" 을 누르면 자전거 구간과 뒤 도보 구간을 걷는 경로로 갈아 끼운다', (tester) async {
+  testWidgets('"다른 대여소에 반납" 을 누르면 자전거 구간과 뒤 도보 구간을 걷는 경로로 갈아 끼운다', (
+    tester,
+  ) async {
     api.reply = _freshReply;
     await pumpOnBike(tester);
     await push(tester, _pos(37.502, 127.002));
@@ -238,7 +266,11 @@ void main() {
 
     expect(api.plans.length, 1);
     expect(api.plans.single.destination.name, '정류장');
-    expect(ActiveGuide.instance.current!.tracker.legs.map((l) => l.mode), ['WALK', 'WALK', 'BUS']);
+    expect(ActiveGuide.instance.current!.tracker.legs.map((l) => l.mode), [
+      'WALK',
+      'WALK',
+      'BUS',
+    ]);
     await leave(tester);
   });
 
@@ -247,7 +279,12 @@ void main() {
     await pumpOnBike(tester);
     await walkAway(tester, 60, lon: 127.0); // 경로선 위
     await walkAway(tester, 60, speed: 4.0); // 자전거 속도
-    await walkAway(tester, 60, lon: 127.001, lat0: 37.5045); // 대여소B 150m 안(경로선에서는 88m)
+    await walkAway(
+      tester,
+      60,
+      lon: 127.001,
+      lat0: 37.5045,
+    ); // 대여소B 150m 안(경로선에서는 88m)
     await tester.pumpAndSettle();
     expect(api.plans, isEmpty);
     expect(ActiveGuide.instance.current!.tracker.index, 1);

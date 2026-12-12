@@ -16,11 +16,34 @@ from dataclasses import dataclass, field
 
 import osmium
 
-NONE_HIGHWAY = {"motorway", "motorway_link", "proposed", "abandoned", "razed", "raceway", "bus_guideway", "busway",
-                "escape", "corridor_proposed"}
+NONE_HIGHWAY = {
+    "motorway",
+    "motorway_link",
+    "proposed",
+    "abandoned",
+    "razed",
+    "raceway",
+    "bus_guideway",
+    "busway",
+    "escape",
+    "corridor_proposed",
+}
 # 다시 열 후보가 될 수 있는 길 성격 highway. 큰길(trunk·primary 등)의 foot=no 는 실제 보행 금지일 때가 많아 뺀다.
-PATHLIKE_HIGHWAY = {"footway", "path", "pedestrian", "steps", "cycleway", "service", "residential", "living_street",
-                    "track", "unclassified", "bridleway", "corridor", "construction"}
+PATHLIKE_HIGHWAY = {
+    "footway",
+    "path",
+    "pedestrian",
+    "steps",
+    "cycleway",
+    "service",
+    "residential",
+    "living_street",
+    "track",
+    "unclassified",
+    "bridleway",
+    "corridor",
+    "construction",
+}
 FOOT_ALLOW = {"yes", "designated", "permissive"}
 DENY = {"no"}
 PRIVATE = {"private", "customers", "destination", "delivery"}
@@ -157,8 +180,9 @@ def in_bbox(c: tuple[float, float], bbox: tuple[float, float, float, float]) -> 
     return bbox[0] <= c[1] <= bbox[2] and bbox[1] <= c[0] <= bbox[3]
 
 
-def shortest(g: FootGraph, src: int, dst: int, bbox: tuple[float, float, float, float],
-             extra: Extra | None = None) -> tuple[float, list[object]]:
+def shortest(
+    g: FootGraph, src: int, dst: int, bbox: tuple[float, float, float, float], extra: Extra | None = None
+) -> tuple[float, list[object]]:
     """bbox 안에서 src→dst 최단 거리(A*)와 그 경로가 지난 표지 목록(순서대로, 중복 없음). 없으면 (inf, []).
 
     표지는 extra 간선의 표지와, private way 를 지난 경우 ("P", way id) 다.

@@ -12,10 +12,13 @@ void main() {
     const tts = MethodChannel('flutter_tts');
     const focus = MethodChannel('seoul_route/audio_focus');
     final calls = <String>[];
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(tts, (call) async {
       final args = call.arguments;
-      if (call.method == 'speak') calls.add('speak:${args is Map ? args['text'] : args}');
+      if (call.method == 'speak') {
+        calls.add('speak:${args is Map ? args['text'] : args}');
+      }
       if (call.method == 'stop') calls.add('stop');
       return switch (call.method) {
         'getEngines' => ['com.google.android.tts'],

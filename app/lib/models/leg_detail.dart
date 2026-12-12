@@ -12,14 +12,14 @@ class WalkStep {
   });
 
   factory WalkStep.fromJson(Map<String, dynamic> j) => WalkStep(
-        dir: j['dir'] as String? ?? '',
-        street: j['street'] as String? ?? '',
-        distanceM: (j['distance_m'] as num?)?.toDouble() ?? 0,
-        lat: (j['lat'] as num?)?.toDouble() ?? 0,
-        lon: (j['lon'] as num?)?.toDouble() ?? 0,
-        exit: j['exit'] as String? ?? '',
-        entrance: j['entrance'] as String? ?? '',
-      );
+    dir: j['dir'] as String? ?? '',
+    street: j['street'] as String? ?? '',
+    distanceM: (j['distance_m'] as num?)?.toDouble() ?? 0,
+    lat: (j['lat'] as num?)?.toDouble() ?? 0,
+    lon: (j['lon'] as num?)?.toDouble() ?? 0,
+    exit: j['exit'] as String? ?? '',
+    entrance: j['entrance'] as String? ?? '',
+  );
 
   final String dir;
   final String street;
@@ -40,11 +40,11 @@ class TransitStop {
   });
 
   factory TransitStop.fromJson(Map<String, dynamic> j) => TransitStop(
-        name: j['name'] as String? ?? '',
-        lat: (j['lat'] as num?)?.toDouble() ?? 0,
-        lon: (j['lon'] as num?)?.toDouble() ?? 0,
-        offsetSec: (j['offset_sec'] as num?)?.toInt() ?? 0,
-      );
+    name: j['name'] as String? ?? '',
+    lat: (j['lat'] as num?)?.toDouble() ?? 0,
+    lon: (j['lon'] as num?)?.toDouble() ?? 0,
+    offsetSec: (j['offset_sec'] as num?)?.toInt() ?? 0,
+  );
 
   final String name;
   final double lat;

@@ -5,10 +5,17 @@ import 'package:geolocator/geolocator.dart';
 Future<({double lat, double lon})?> lastKnownLocation() async {
   try {
     final perm = await Geolocator.checkPermission();
-    if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return null;
-    final p = await Geolocator.getLastKnownPosition() ??
+    if (perm == LocationPermission.denied ||
+        perm == LocationPermission.deniedForever) {
+      return null;
+    }
+    final p =
+        await Geolocator.getLastKnownPosition() ??
         await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 10)),
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 10),
+          ),
         );
     return (lat: p.latitude, lon: p.longitude);
   } catch (_) {

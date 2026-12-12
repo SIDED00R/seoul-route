@@ -58,16 +58,27 @@ class HandlePlacementTest {
     fun clampKeepsHandleOnScreenBelowStatusBar() {
         val size = 96
         val minTop = 80
-        assertEquals(HandleOffset(0, minTop), HandlePlacement.clamp(HandleOffset(-50, 10), 1440, 3088, size, minTop))
-        assertEquals(HandleOffset(1440 - size, 3088 - size),
-            HandlePlacement.clamp(HandleOffset(5000, 9000), 1440, 3088, size, minTop))
-        assertEquals(HandleOffset(300, 900), HandlePlacement.clamp(HandleOffset(300, 900), 1440, 3088, size, minTop))
+        assertEquals(
+            HandleOffset(0, minTop),
+            HandlePlacement.clamp(HandleOffset(-50, 10), 1440, 3088, size, minTop)
+        )
+        assertEquals(
+            HandleOffset(1440 - size, 3088 - size),
+            HandlePlacement.clamp(HandleOffset(5000, 9000), 1440, 3088, size, minTop)
+        )
+        assertEquals(
+            HandleOffset(300, 900),
+            HandlePlacement.clamp(HandleOffset(300, 900), 1440, 3088, size, minTop)
+        )
     }
 
     @Test
     fun dragMovesRightOffsetOpposite() {
         // 손가락이 왼쪽(-dx)으로 가면 오른쪽 끝에서의 거리는 늘어난다
-        assertEquals(HandleOffset(140, 350), HandlePlacement.dragged(HandleOffset(100, 200), -40, 150))
+        assertEquals(
+            HandleOffset(140, 350),
+            HandlePlacement.dragged(HandleOffset(100, 200), -40, 150)
+        )
     }
 
     @Test

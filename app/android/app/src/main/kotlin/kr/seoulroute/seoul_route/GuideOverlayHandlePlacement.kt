@@ -12,13 +12,15 @@ data class HandleOffset(val right: Int, val top: Int)
 /** 손잡이·띠 위치 계산(안드로이드 의존 없음). */
 object HandlePlacement {
     /** 지름 size 손잡이가 화면(width × height) 안이고 minTop(상태 표시줄 아래) 이상에 있도록 자른다. */
-    fun clamp(o: HandleOffset, width: Int, height: Int, size: Int, minTop: Int): HandleOffset = HandleOffset(
-        o.right.coerceIn(0, maxOf(0, width - size)),
-        o.top.coerceIn(minTop, maxOf(minTop, height - size)),
-    )
+    fun clamp(o: HandleOffset, width: Int, height: Int, size: Int, minTop: Int): HandleOffset =
+        HandleOffset(
+            o.right.coerceIn(0, maxOf(0, width - size)),
+            o.top.coerceIn(minTop, maxOf(minTop, height - size))
+        )
 
     /** 끌기 시작 위치 start 에서 손가락이 (dx, dy) 움직였을 때. right 는 오른쪽 끝 기준이라 dx 와 반대로 간다. */
-    fun dragged(start: HandleOffset, dx: Int, dy: Int): HandleOffset = HandleOffset(start.right - dx, start.top + dy)
+    fun dragged(start: HandleOffset, dx: Int, dy: Int): HandleOffset =
+        HandleOffset(start.right - dx, start.top + dy)
 
     /** 펼친 띠(높이 stripHeight)의 top. 손잡이 높이에 맞추되 화면 아래로 넘치지 않게 한다. */
     fun stripTop(handleTop: Int, stripHeight: Int, height: Int, minTop: Int): Int =
@@ -35,7 +37,7 @@ class GuideOverlayHandleStore(context: Context) {
         if (!prefs.contains(KEY_RIGHT_DP) || !prefs.contains(KEY_TOP_DP)) return null
         return HandleOffset(
             (prefs.getFloat(KEY_RIGHT_DP, 0f) * density).roundToInt(),
-            (prefs.getFloat(KEY_TOP_DP, 0f) * density).roundToInt(),
+            (prefs.getFloat(KEY_TOP_DP, 0f) * density).roundToInt()
         )
     }
 

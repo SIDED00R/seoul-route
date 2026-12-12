@@ -11,7 +11,6 @@ import unittest
 from unittest import mock
 
 import osmium
-
 import patch_osm
 from patch_osm import Overrides
 
@@ -22,8 +21,11 @@ def write_pbf(path: str, node4_tags: dict[str, str] | None = None) -> None:
         for nid, (lat, lon) in {1: (37.5, 126.9), 2: (37.5, 126.901), 3: (37.501, 126.9), 4: (37.5, 126.8998)}.items():
             tags = (node4_tags or {}) if nid == 4 else {}
             w.add(osmium.osm.mutable.Node(id=nid, location=(lon, lat), tags=tags))
-        w.add(osmium.osm.mutable.Way(id=10, nodes=[1, 2],
-                                     tags={"highway": "service", "foot": "no", "name": "산책로 [공사중 폐쇄]"}))
+        w.add(
+            osmium.osm.mutable.Way(
+                id=10, nodes=[1, 2], tags={"highway": "service", "foot": "no", "name": "산책로 [공사중 폐쇄]"}
+            )
+        )
         w.add(osmium.osm.mutable.Way(id=20, nodes=[2, 3], tags={"highway": "residential", "name": "길"}))
         w.add(osmium.osm.mutable.Relation(id=30, members=[("w", 10, ""), ("w", 20, "")], tags={"type": "route"}))
 
@@ -44,8 +46,9 @@ class ApplyTest(unittest.TestCase):
         write_pbf(self.src)
 
     def test_overrides_listed_way_only(self):
-        applied, missing, _, _ = patch_osm.apply(self.src, self.dst,
-                                                 Overrides(tags={10: {"foot": "yes", "name": "산책로"}}))
+        applied, missing, _, _ = patch_osm.apply(
+            self.src, self.dst, Overrides(tags={10: {"foot": "yes", "name": "산책로"}})
+        )
         self.assertEqual((applied, missing), ({10}, set()))
         ways = read_ways(self.dst)
         self.assertEqual(ways[10], ([1, 2], {"highway": "service", "foot": "yes", "name": "산책로"}))
@@ -113,10 +116,17 @@ class RuleTest(unittest.TestCase):
         with osmium.SimpleWriter(self.src) as w:
             for nid in range(1, 6):
                 w.add(osmium.osm.mutable.Node(id=nid, location=(126.9 + nid / 1000, 37.5), tags={}))
-            w.add(osmium.osm.mutable.Way(id=40, nodes=[1, 2], tags={"highway": "cycleway", "name": "중랑천 자전거길 출입로"}))
+            w.add(
+                osmium.osm.mutable.Way(
+                    id=40, nodes=[1, 2], tags={"highway": "cycleway", "name": "중랑천 자전거길 출입로"}
+                )
+            )
             w.add(osmium.osm.mutable.Way(id=41, nodes=[2, 3], tags={"highway": "cycleway", "name": "한강남자전거길"}))
-            w.add(osmium.osm.mutable.Way(id=42, nodes=[3, 4],
-                                         tags={"highway": "cycleway", "name": "잠원나들목", "foot": "no"}))
+            w.add(
+                osmium.osm.mutable.Way(
+                    id=42, nodes=[3, 4], tags={"highway": "cycleway", "name": "잠원나들목", "foot": "no"}
+                )
+            )
             w.add(osmium.osm.mutable.Way(id=43, nodes=[4, 5], tags={"highway": "footway", "name": "출입로"}))
 
     def test_rule_sets_only_matching_ways(self):
@@ -141,8 +151,10 @@ class RuleTest(unittest.TestCase):
 
 
 def read_nodes(path: str) -> dict[int, tuple[float, float, dict[str, str]]]:
-    return {n.id: (round(n.location.lat, 7), round(n.location.lon, 7), dict(n.tags))
-            for n in osmium.FileProcessor(path, osmium.osm.NODE)}
+    return {
+        n.id: (round(n.location.lat, 7), round(n.location.lon, 7), dict(n.tags))
+        for n in osmium.FileProcessor(path, osmium.osm.NODE)
+    }
 
 
 class NodeTest(unittest.TestCase):
@@ -177,8 +189,9 @@ class NodeTest(unittest.TestCase):
         self.assertEqual(order[:6], [(True, 1), (True, 2), (True, 3), (True, 4), (True, 900000000001), (False, 10)])
 
     def test_add_nodes_written_in_id_order(self):
-        ov = Overrides(add_nodes={900000000002: (37.61, 127.0, {"ref": "8"}),
-                                  900000000001: (37.6, 127.0, {"ref": "7"})})
+        ov = Overrides(
+            add_nodes={900000000002: (37.61, 127.0, {"ref": "8"}), 900000000001: (37.6, 127.0, {"ref": "7"})}
+        )
         patch_osm.apply(self.src, self.dst, ov)
         self.assertEqual(list(read_nodes(self.dst))[-2:], [900000000001, 900000000002])
 
@@ -217,17 +230,22 @@ class DropMissingTest(unittest.TestCase):
         ov = Overrides(
             tags={10: {"foot": "yes"}, 99: {"foot": "yes"}},
             add={900000000001: ([4, 1], {"highway": "footway"}), 900000000002: ([1, 77], {"highway": "footway"})},
-            rules=[patch_osm.Rule({"highway": "residential"}, None, [], {"lit": "yes"}),
-                   patch_osm.Rule({"highway": "motorway"}, None, [], {"lit": "yes"})],
+            rules=[
+                patch_osm.Rule({"highway": "residential"}, None, [], {"lit": "yes"}),
+                patch_osm.Rule({"highway": "motorway"}, None, [], {"lit": "yes"}),
+            ],
             node_tags={4: {"ref": "2"}, 98: {"ref": "3"}},
             add_nodes={900000000001: (37.6, 127.0, {"ref": "7"})},
         )
         applied, missing, hits, applied_nodes = patch_osm.apply(src, dst, ov)
         kept, skipped = patch_osm.drop_missing(ov, applied, missing, hits, applied_nodes)
-        self.assertEqual(skipped, ["way 99", "add_way 900000000002(노드 [77])", "rule {'highway': 'motorway'} name~",
-                                   "node 98"])
-        self.assertEqual((list(kept.tags), list(kept.add), len(kept.rules), list(kept.node_tags), list(kept.add_nodes)),
-                         ([10], [900000000001], 1, [4], [900000000001]))
+        self.assertEqual(
+            skipped, ["way 99", "add_way 900000000002(노드 [77])", "rule {'highway': 'motorway'} name~", "node 98"]
+        )
+        self.assertEqual(
+            (list(kept.tags), list(kept.add), len(kept.rules), list(kept.node_tags), list(kept.add_nodes)),
+            ([10], [900000000001], 1, [4], [900000000001]),
+        )
         again = os.path.join(d, "again.osm.pbf")
         applied, missing, hits, applied_nodes = patch_osm.apply(src, again, kept)
         self.assertEqual((applied, missing, hits, applied_nodes), ({10}, set(), [1], {4}))
@@ -245,11 +263,17 @@ class MainSkipMissingTest(unittest.TestCase):
         with open(overrides, "w", encoding="utf-8") as f:
             json.dump([{"way": 10, "tags": {"foot": "yes"}}, {"way": 99, "tags": {"foot": "yes"}}], f)
         out, err = io.StringIO(), io.StringIO()
-        with (mock.patch.object(patch_osm, "PBF", pbf), mock.patch.object(patch_osm, "OVERRIDES", overrides),
-              mock.patch.object(sys, "argv", ["patch_osm.py", *argv]),
-              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err)):
+        with (
+            mock.patch.object(patch_osm, "PBF", pbf),
+            mock.patch.object(patch_osm, "OVERRIDES", overrides),
+            mock.patch.object(sys, "argv", ["patch_osm.py", *argv]),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             code = patch_osm.main()
-        self.assertEqual(os.listdir(d), ["o.json", "seoul.osm.pbf"])  # 중간 파일(seoul.patching.osm.pbf)을 남기지 않는다
+        self.assertEqual(
+            os.listdir(d), ["o.json", "seoul.osm.pbf"]
+        )  # 중간 파일(seoul.patching.osm.pbf)을 남기지 않는다
         return code, out.getvalue(), err.getvalue(), pbf
 
     def test_without_flag_fails_and_keeps_input(self):
@@ -275,12 +299,18 @@ class LoadOverridesTest(unittest.TestCase):
         return path
 
     def test_parses_all_kinds(self):
-        path = self.write([{"way": 10, "tags": {"foot": "yes"}, "reason": "r", "checked": "2026-10-01"},
-                           {"add_way": 900000000001, "nodes": [1, 2], "tags": {"highway": "footway"}},
-                           {"rule": {"match": {"highway": "cycleway"}, "name_regex": "출입로", "unset": ["foot"]},
-                            "tags": {"foot": "yes"}},
-                           {"node": 4, "tags": {"ref": "11"}},
-                           {"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}}])
+        path = self.write(
+            [
+                {"way": 10, "tags": {"foot": "yes"}, "reason": "r", "checked": "2026-10-01"},
+                {"add_way": 900000000001, "nodes": [1, 2], "tags": {"highway": "footway"}},
+                {
+                    "rule": {"match": {"highway": "cycleway"}, "name_regex": "출입로", "unset": ["foot"]},
+                    "tags": {"foot": "yes"},
+                },
+                {"node": 4, "tags": {"ref": "11"}},
+                {"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}},
+            ]
+        )
         ov = patch_osm.load_overrides(path)
         self.assertEqual(ov.tags, {10: {"foot": "yes"}})
         self.assertEqual(ov.add, {900000000001: ([1, 2], {"highway": "footway"})})
@@ -303,11 +333,15 @@ class LoadOverridesTest(unittest.TestCase):
             [{"node": 4, "tags": {}}],
             [{"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {}}],
             [{"add_node": 900000000001, "lat": 127.0, "lon": 37.6, "tags": {"ref": "7"}}],  # 위도·경도 뒤바뀜(범위 밖)
-            [{"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}},
-             {"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "8"}}],
+            [
+                {"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}},
+                {"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "8"}},
+            ],
             [{"add_node": 3401490115, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}}],  # 실제 OSM id 대역
-            [{"add_way": 900000000001, "nodes": [1, 900000000001], "tags": {"highway": "footway"}},
-             {"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}}],  # 새 노드를 잇는 way
+            [
+                {"add_way": 900000000001, "nodes": [1, 900000000001], "tags": {"highway": "footway"}},
+                {"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}},
+            ],  # 새 노드를 잇는 way
         ]
         for items in bad:
             with self.assertRaises(ValueError, msg=str(items)):

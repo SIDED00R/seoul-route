@@ -40,7 +40,9 @@ class BikeReturnDetector {
   }) {
     if (accuracyM > maxAccuracyM) return false;
     _over = speedMps > walkMps ? _over + 1 : 0;
-    if (stationM < awayFromStationM || routeM < offRouteM || _over >= overSamples) {
+    if (stationM < awayFromStationM ||
+        routeM < offRouteM ||
+        _over >= overSamples) {
       reset();
       return false;
     }
@@ -57,7 +59,11 @@ class BikeReturnDetector {
       reset();
       return false;
     }
-    if (elapsed < minDuration || moved < minMovedM || moved > walkMps * elapsed.inSeconds) return false;
+    if (elapsed < minDuration ||
+        moved < minMovedM ||
+        moved > walkMps * elapsed.inSeconds) {
+      return false;
+    }
     reset();
     return true;
   }

@@ -9,11 +9,10 @@ import random
 import tempfile
 import unittest
 
-import osmium
-
 import find_walk_gaps as fw
 import foot_graph as fg
 import link_barriers as lb
+import osmium
 import scan_closed_ways as sc
 import walk_detour_scan as wd
 
@@ -35,8 +34,16 @@ def write_pbf(path: str, nodes: dict[int, tuple[float, float]], ways: list[tuple
 
 
 def pair(o: tuple[float, float], d: tuple[float, float], otp_m: float) -> dict:
-    return {"o_lat": o[0], "o_lon": o[1], "d_lat": d[0], "d_lon": d[1], "o_name": "o", "d_name": "d",
-            "straight_m": fg.haversine(*o, *d), "otp_m": otp_m}
+    return {
+        "o_lat": o[0],
+        "o_lon": o[1],
+        "d_lat": d[0],
+        "d_lon": d[1],
+        "o_name": "o",
+        "d_name": "d",
+        "straight_m": fg.haversine(*o, *d),
+        "otp_m": otp_m,
+    }
 
 
 FOOT = {"highway": "footway"}
@@ -70,11 +77,15 @@ class GraphTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.pbf = os.path.join(tempfile.mkdtemp(), "g.osm.pbf")
-        write_pbf(cls.pbf, {1: pt(0, 0), 2: pt(500, 0), 3: pt(0, 1000), 4: pt(500, 1000), 5: pt(-200, 0)}, [
-            (10, [1, 2], {"highway": "footway", "foot": "no", "name": "산책로 [공사중 폐쇄]"}),
-            (11, [1, 3, 4, 2], FOOT),
-            (12, [5, 1], FOOT),
-        ])
+        write_pbf(
+            cls.pbf,
+            {1: pt(0, 0), 2: pt(500, 0), 3: pt(0, 1000), 4: pt(500, 1000), 5: pt(-200, 0)},
+            [
+                (10, [1, 2], {"highway": "footway", "foot": "no", "name": "산책로 [공사중 폐쇄]"}),
+                (11, [1, 3, 4, 2], FOOT),
+                (12, [5, 1], FOOT),
+            ],
+        )
         cls.g = fg.load(cls.pbf)
 
     def test_blocked_way_is_not_in_graph(self):
@@ -144,13 +155,20 @@ class GapTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         pbf = os.path.join(tempfile.mkdtemp(), "gap.osm.pbf")
-        n = {1: pt(0, 0), 2: pt(500, 0), 3: pt(0, 3000), 4: pt(500, 3000),
-             300: pt(15000, 0), 301: pt(15500, 0)}
-        ways = [(10, [1, 2], {"highway": "footway", "foot": "no"}), (11, [1, 3, 4, 2], FOOT),
-                (40, [300, 301], {"highway": "service", "access": "private"})]
+        n = {1: pt(0, 0), 2: pt(500, 0), 3: pt(0, 3000), 4: pt(500, 3000), 300: pt(15000, 0), 301: pt(15500, 0)}
+        ways = [
+            (10, [1, 2], {"highway": "footway", "foot": "no"}),
+            (11, [1, 3, 4, 2], FOOT),
+            (40, [300, 301], {"highway": "service", "access": "private"}),
+        ]
         # B·C·E·G·H: o(x) ─ 끝(x+200) … 틈 … (x+200+gap) ─ d(x+500)
-        for base, gap, dest_tags in [(5000, 15, FOOT), (10000, 15, {"highway": "primary_link"}),
-                                     (20000, 15, FOOT), (30000, 45, FOOT), (35000, 15, None)]:
+        for base, gap, dest_tags in [
+            (5000, 15, FOOT),
+            (10000, 15, {"highway": "primary_link"}),
+            (20000, 15, FOOT),
+            (30000, 45, FOOT),
+            (35000, 15, None),
+        ]:
             o, e, s, d = base * 10, base * 10 + 1, base * 10 + 2, base * 10 + 3
             n |= {o: pt(base, 0), e: pt(base + 200, 0), s: pt(base + 200 + gap, 0), d: pt(base + 500, 0)}
             ways.append((o, [o, e], FOOT))
@@ -164,14 +182,21 @@ class GapTest(unittest.TestCase):
         n |= {390001: pt(30220, -200), 390002: pt(30220, 200)}  # G 의 도로
         ways.append((390001, [390001, 390002], {"highway": "secondary"}))
         n |= {250000: pt(25000, 0), 250001: pt(25500, 0), 250002: pt(25000, 3000), 250003: pt(25500, 3000)}
-        ways += [(250000, [250000, 250001], {"highway": "cycleway"}),
-                 (250001, [250000, 250002, 250003, 250001], FOOT)]
-        n |= {400000: pt(40000, 0), 400001: pt(40250, 0), 400002: pt(40500, 0), 400003: pt(40125, 80),
-              400004: pt(40250, 3000), 400005: pt(40500, 3000)}
-        ways += [(400000, [400000, 400001], {"highway": "footway", "foot": "no"}),
-                 (400001, [400000, 400003, 400001], FOOT),
-                 (400002, [400001, 400002], {"highway": "footway", "foot": "no"}),
-                 (400003, [400001, 400004, 400005, 400002], FOOT)]
+        ways += [(250000, [250000, 250001], {"highway": "cycleway"}), (250001, [250000, 250002, 250003, 250001], FOOT)]
+        n |= {
+            400000: pt(40000, 0),
+            400001: pt(40250, 0),
+            400002: pt(40500, 0),
+            400003: pt(40125, 80),
+            400004: pt(40250, 3000),
+            400005: pt(40500, 3000),
+        }
+        ways += [
+            (400000, [400000, 400001], {"highway": "footway", "foot": "no"}),
+            (400001, [400000, 400003, 400001], FOOT),
+            (400002, [400001, 400002], {"highway": "footway", "foot": "no"}),
+            (400003, [400001, 400004, 400005, 400002], FOOT),
+        ]
         write_pbf(pbf, n, ways)
         cls.n = n
         cls.ctx = fw.make_ctx(fg.load(pbf), lb.load(pbf))
@@ -192,8 +217,9 @@ class GapTest(unittest.TestCase):
         self.assertEqual(r["set"], [("L", 50001, 50002)])
         self.assertAlmostEqual(r["fixed_m"], 500, delta=10)
         c = fw.describe(self.ctx, r["set"][0])
-        self.assertEqual((c["length_m"], c["grade"], c["crosses_road"], c["override"]["nodes"]),
-                         (15, "A", False, [50001, 50002]))
+        self.assertEqual(
+            (c["length_m"], c["grade"], c["crosses_road"], c["override"]["nodes"]), (15, "A", False, [50001, 50002])
+        )
 
     def test_no_link_to_ramp(self):
         self.assertEqual(self.explain(100000, 100003, 4000)["category"], "unexplained")
@@ -273,14 +299,26 @@ class DetourScanTest(unittest.TestCase):
         self.assertEqual(len(wd.sample_pairs(origins, dests, 99, 250, 1000, random.Random(1))), 15)
 
     def test_parse_tmap(self):
-        body = {"type": "FeatureCollection", "features": [
-            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [126.9, 37.5]},
-             "properties": {"totalDistance": 812, "totalTime": 600}},
-            {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[126.9, 37.5], [126.901, 37.5]]},
-             "properties": {"distance": 88}},
-            {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[126.901, 37.5], [126.902, 37.501]]},
-             "properties": {"distance": 120}},
-        ]}
+        body = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "Point", "coordinates": [126.9, 37.5]},
+                    "properties": {"totalDistance": 812, "totalTime": 600},
+                },
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "LineString", "coordinates": [[126.9, 37.5], [126.901, 37.5]]},
+                    "properties": {"distance": 88},
+                },
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "LineString", "coordinates": [[126.901, 37.5], [126.902, 37.501]]},
+                    "properties": {"distance": 120},
+                },
+            ],
+        }
         total, line = wd.parse_tmap(body)
         self.assertEqual(total, 812.0)
         self.assertEqual(line[0], (37.5, 126.9))

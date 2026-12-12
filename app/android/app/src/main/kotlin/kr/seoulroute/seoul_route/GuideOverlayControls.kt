@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
 class GuideOverlayControls(
     private val appContext: Context,
     private val onPreview: (Float) -> Unit,
-    private val onCommit: (Float) -> Unit,
+    private val onCommit: (Float) -> Unit
 ) {
     private var windowManager: WindowManager? = null
     private var root: View? = null
@@ -76,7 +76,9 @@ class GuideOverlayControls(
 
     private fun show(expanded: Boolean) {
         val wm = windowManager
-            ?: (appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager).also { windowManager = it }
+            ?: (appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager).also {
+                windowManager = it
+            }
         root?.let { old ->
             try {
                 wm.removeView(old)
@@ -118,13 +120,18 @@ class GuideOverlayControls(
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
-            PixelFormat.TRANSLUCENT,
+            PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
             val at = handleOffset()
             x = if (expanded) 0 else at.right
             y = if (expanded) {
-                HandlePlacement.stripTop(at.top, dp(STRIP_DP), screenHeightPx(), statusBarHeightPx())
+                HandlePlacement.stripTop(
+                    at.top,
+                    dp(STRIP_DP),
+                    screenHeightPx(),
+                    statusBarHeightPx()
+                )
             } else {
                 at.top
             }
@@ -136,7 +143,13 @@ class GuideOverlayControls(
         val default = HandleOffset(dp(MARGIN_DP), statusBarHeightPx() + dp(MARGIN_DP))
         val at = handleAt ?: store.load() ?: default
         val width = appContext.resources.displayMetrics.widthPixels
-        return HandlePlacement.clamp(at, width, screenHeightPx(), dp(HANDLE_DP), statusBarHeightPx())
+        return HandlePlacement.clamp(
+            at,
+            width,
+            screenHeightPx(),
+            dp(HANDLE_DP),
+            statusBarHeightPx()
+        )
     }
 
     /** 손잡이·띠가 내려갈 수 있는 아래 끝 = 화면 높이 − 내비게이션 바. 그 아래(제스처 막대 영역)를 가로로 밀면 앱 전환
@@ -185,7 +198,10 @@ class GuideOverlayControls(
             contentDescription = "미니 지도 진하기(길게 눌러 옮기기)"
             addView(
                 icon,
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
             )
             setOnClickListener { show(expanded = true) }
             val listener = GuideOverlayHandleDrag(
@@ -198,7 +214,7 @@ class GuideOverlayControls(
                 onDrop = {
                     bg.setColor(HANDLE_COLOR)
                     store.save(handleOffset())
-                },
+                }
             )
             drag = listener
             setOnTouchListener(listener)
@@ -249,14 +265,16 @@ class GuideOverlayControls(
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
                 setColor(0xE6000000.toInt()) // 아래 안내 문구가 비쳐 보이지 않게 거의 불투명
-
             }
             setPadding(dp(12), dp(4), dp(12), dp(4))
             addView(title)
-            addView(seek, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(8)
-                marginEnd = dp(8)
-            })
+            addView(
+                seek,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(8)
+                    marginEnd = dp(8)
+                }
+            )
             addView(value)
             // 띠 밖을 누르면 접는다. 이벤트를 소비하지 않아 뒤 앱의 터치는 그대로 간다.
             setOnTouchListener { _, event ->
@@ -286,6 +304,7 @@ class GuideOverlayControls(
         private const val COLLAPSE_MS = 4000L
         private const val HANDLE_COLOR = 0xB3000000.toInt()
         private const val HANDLE_DRAG_COLOR = 0xE61E88E5.toInt() // 끄는 중임을 알리는 파란색
+
         // 화면은 5~100%, 알파는 퍼센트 × MAX_ALPHA(앱 Settings.overlayAlphaOf 와 같은 식). 0.8 은 Android 터치 차단 상한.
         private const val MIN_PERCENT = 5
         private const val MAX_PERCENT = 100

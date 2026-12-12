@@ -13,7 +13,8 @@ class _Feed {
   final detector = BoardingDetector();
 
   /// sec 초에 탑승역에서 경로선을 따라 alongM, 경로선 옆으로 lineM 떨어진 표본.
-  bool at(int sec, double alongM, {double lineM = 0, double acc = 15}) => detector.update(
+  bool at(int sec, double alongM, {double lineM = 0, double acc = 15}) =>
+      detector.update(
         lat: _lat + lineM / 111195,
         lon: _boardLon + alongM / _mPerLon,
         accuracyM: acc,
@@ -37,7 +38,11 @@ void main() {
     final f = _Feed();
     // 2초마다 2.8m(1.4m/s), 정확도 5m. 탑승역 앞 300m 에서 시작해 1.2km 까지.
     for (var i = 0; i * 2.8 < 900; i++) {
-      expect(f.at(i * 2, 300 + i * 2.8, lineM: 10, acc: 5), isFalse, reason: '${300 + i * 2.8}m');
+      expect(
+        f.at(i * 2, 300 + i * 2.8, lineM: 10, acc: 5),
+        isFalse,
+        reason: '${300 + i * 2.8}m',
+      );
     }
   });
 

@@ -25,15 +25,27 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import osmium
-
 from foot_graph import haversine
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(DIR, "data")
 POI_KEYS = {
     "leisure": {"park", "pitch", "sports_centre", "playground", "garden", "stadium", "track", "fitness_station"},
-    "amenity": {"school", "university", "college", "hospital", "library", "community_centre", "townhall",
-                "place_of_worship", "theatre", "cinema", "marketplace", "police", "post_office"},
+    "amenity": {
+        "school",
+        "university",
+        "college",
+        "hospital",
+        "library",
+        "community_centre",
+        "townhall",
+        "place_of_worship",
+        "theatre",
+        "cinema",
+        "marketplace",
+        "police",
+        "post_office",
+    },
     "tourism": {"attraction", "museum", "gallery", "viewpoint", "zoo"},
 }
 TMAP_URL = "https://apis.openapi.sk.com/tmap/routes/pedestrian?version=1&format=json"
@@ -46,7 +58,9 @@ def load_origins(gbfs_url: str) -> list[dict]:
     out = []
     with open(os.path.join(DATA, "subway-entrances.csv"), encoding="utf-8") as f:
         for r in csv.DictReader(f):
-            out.append({"lat": float(r["lat"]), "lon": float(r["lon"]), "name": f"출입구 {r['ref']} {r['name']}".strip()})
+            out.append(
+                {"lat": float(r["lat"]), "lon": float(r["lon"]), "name": f"출입구 {r['ref']} {r['name']}".strip()}
+            )
     try:
         with urllib.request.urlopen(gbfs_url, timeout=30) as r:
             for s in json.load(r)["data"]["stations"]:
@@ -105,8 +119,9 @@ def grid_index(points: list[dict]) -> dict[tuple[int, int], list[int]]:
     return g
 
 
-def sample_pairs(origins: list[dict], dests: list[dict], per_origin: int, min_m: float, max_m: float,
-                 rng: random.Random) -> list[tuple[dict, dict, float]]:
+def sample_pairs(
+    origins: list[dict], dests: list[dict], per_origin: int, min_m: float, max_m: float, rng: random.Random
+) -> list[tuple[dict, dict, float]]:
     """출발마다 직선 min_m~max_m 안 도착을 per_origin 개(없으면 있는 만큼) 뽑는다."""
     idx = grid_index(dests)
     k = int(max_m / 440) + 1
@@ -126,10 +141,15 @@ def sample_pairs(origins: list[dict], dests: list[dict], per_origin: int, min_m:
 
 
 def otp_walk(otp: str, o: dict, d: dict) -> float | None:
-    v = {"o": {"location": {"coordinate": {"latitude": o["lat"], "longitude": o["lon"]}}},
-         "d": {"location": {"coordinate": {"latitude": d["lat"], "longitude": d["lon"]}}}}
-    req = urllib.request.Request(f"{otp}/otp/gtfs/v1", json.dumps({"query": WALK_QUERY, "variables": v}).encode(),
-                                 {"Content-Type": "application/json"})
+    v = {
+        "o": {"location": {"coordinate": {"latitude": o["lat"], "longitude": o["lon"]}}},
+        "d": {"location": {"coordinate": {"latitude": d["lat"], "longitude": d["lon"]}}},
+    }
+    req = urllib.request.Request(
+        f"{otp}/otp/gtfs/v1",
+        json.dumps({"query": WALK_QUERY, "variables": v}).encode(),
+        {"Content-Type": "application/json"},
+    )
     with urllib.request.urlopen(req, timeout=60) as r:
         edges = json.load(r)["data"]["planConnection"]["edges"]
     return edges[0]["node"]["walkDistance"] if edges else None
@@ -158,8 +178,9 @@ def dotenv_value(path: str, key: str) -> str:
 
 def tmap_key() -> str:
     """환경변수가 비어 있지 않으면 그 값, 아니면 레포 루트 .env 의 값(백엔드 config.Load 와 같은 순서)."""
-    return os.environ.get("TMAP_APP_KEY", "") or dotenv_value(os.path.join(os.path.dirname(DIR), ".env"),
-                                                               "TMAP_APP_KEY")
+    return os.environ.get("TMAP_APP_KEY", "") or dotenv_value(
+        os.path.join(os.path.dirname(DIR), ".env"), "TMAP_APP_KEY"
+    )
 
 
 def is_detour(straight_m: float, walk_m: float | None, ratio: float, excess: float) -> bool:
@@ -181,10 +202,19 @@ def parse_tmap(body: dict) -> tuple[float, list[tuple[float, float]]]:
 
 
 def tmap_walk(key: str, o: dict, d: dict) -> tuple[float, list[tuple[float, float]]]:
-    body = {"startX": o["lon"], "startY": o["lat"], "endX": d["lon"], "endY": d["lat"], "startName": "start",
-            "endName": "end", "reqCoordType": "WGS84GEO", "resCoordType": "WGS84GEO"}
-    req = urllib.request.Request(TMAP_URL, json.dumps(body).encode(),
-                                 {"Content-Type": "application/json", "appKey": key})
+    body = {
+        "startX": o["lon"],
+        "startY": o["lat"],
+        "endX": d["lon"],
+        "endY": d["lat"],
+        "startName": "start",
+        "endName": "end",
+        "reqCoordType": "WGS84GEO",
+        "resCoordType": "WGS84GEO",
+    }
+    req = urllib.request.Request(
+        TMAP_URL, json.dumps(body).encode(), {"Content-Type": "application/json", "appKey": key}
+    )
     with urllib.request.urlopen(req, timeout=30) as r:
         # strict=False: 안내 문구 필드에 제어 문자가 그대로 든 응답이 있다(2026-10-01 299건 중 1건)
         return parse_tmap(json.loads(r.read().decode("utf-8"), strict=False))
@@ -197,23 +227,36 @@ def write_md(path: str, rows: list[dict], flagged: list[dict], args: argparse.Na
     def q(p: float) -> str:
         return f"{ratios[min(len(ratios) - 1, int(p * len(ratios)))]:.2f}" if ratios else "-"
 
-    lines = [f"# 도보 우회 선별 ({datetime.date.today().isoformat()})", "",
-             f"`otp/walk_detour_scan.py --per-origin {args.per_origin} --seed {args.seed}` 결과. "
-             f"기준: OTP 도보 ÷ 직선 ≥ {args.ratio}, 초과 ≥ {args.excess:.0f}m.", "",
-             "| 항목 | 값 |", "|---|---|",
-             f"| 질의한 쌍 | {len(rows)} |", f"| OTP 경로 없음 | {len(rows) - len(ok)} |",
-             f"| 비율 중앙값 / 90% / 99% | {q(0.5)} / {q(0.9)} / {q(0.99)} |",
-             f"| 걸린 쌍 | {len(flagged)} |"]
+    lines = [
+        f"# 도보 우회 선별 ({datetime.date.today().isoformat()})",
+        "",
+        f"`otp/walk_detour_scan.py --per-origin {args.per_origin} --seed {args.seed}` 결과. "
+        f"기준: OTP 도보 ÷ 직선 ≥ {args.ratio}, 초과 ≥ {args.excess:.0f}m.",
+        "",
+        "| 항목 | 값 |",
+        "|---|---|",
+        f"| 질의한 쌍 | {len(rows)} |",
+        f"| OTP 경로 없음 | {len(rows) - len(ok)} |",
+        f"| 비율 중앙값 / 90% / 99% | {q(0.5)} / {q(0.9)} / {q(0.99)} |",
+        f"| 걸린 쌍 | {len(flagged)} |",
+    ]
     with_tmap = [f for f in flagged if f.get("tmap_m")]
     if with_tmap:
         worse = [f for f in with_tmap if f["otp_m"] >= f["tmap_m"] * 1.3]
         lines.append(f"| TMap 대조 / 우리가 1.3배 이상 김 | {len(with_tmap)} / {len(worse)} |")
-    lines += ["", "## 걸린 쌍 (초과 거리 순, 최대 40건)", "",
-              "| 출발 | 도착 | 직선(m) | OTP(m) | 비율 | TMap(m) |", "|---|---|---|---|---|---|"]
+    lines += [
+        "",
+        "## 걸린 쌍 (초과 거리 순, 최대 40건)",
+        "",
+        "| 출발 | 도착 | 직선(m) | OTP(m) | 비율 | TMap(m) |",
+        "|---|---|---|---|---|---|",
+    ]
     for f in sorted(flagged, key=lambda f: f["straight_m"] - f["otp_m"])[:40]:
-        lines.append(f"| {f['o_name']} ({f['o_lat']:.5f},{f['o_lon']:.5f}) | {f['d_name']} ({f['d_lat']:.5f},"
-                     f"{f['d_lon']:.5f}) | {f['straight_m']:.0f} | {f['otp_m']:.0f} | "
-                     f"{f['otp_m'] / f['straight_m']:.1f} | {f.get('tmap_m') or '-'} |")
+        lines.append(
+            f"| {f['o_name']} ({f['o_lat']:.5f},{f['o_lon']:.5f}) | {f['d_name']} ({f['d_lat']:.5f},"
+            f"{f['d_lon']:.5f}) | {f['straight_m']:.0f} | {f['otp_m']:.0f} | "
+            f"{f['otp_m'] / f['straight_m']:.1f} | {f.get('tmap_m') or '-'} |"
+        )
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -232,8 +275,9 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--tmap-limit", type=int, default=300)
-    ap.add_argument("--out-md", default=os.path.normpath(os.path.join(DIR, "..", "docs", "eval",
-                                                                      f"walk-detour-{today}.md")))
+    ap.add_argument(
+        "--out-md", default=os.path.normpath(os.path.join(DIR, "..", "docs", "eval", f"walk-detour-{today}.md"))
+    )
     a = ap.parse_args()
     rng = random.Random(a.seed)
     origins = load_origins(a.gbfs)
@@ -255,14 +299,23 @@ def main() -> int:
 
     rows, flagged = [], []
     for (o, d, s), w in zip(pairs, walks):
-        row = {"o_name": o["name"], "o_lat": o["lat"], "o_lon": o["lon"], "d_name": d["name"], "d_kind": d["kind"],
-               "d_lat": d["lat"], "d_lon": d["lon"], "straight_m": round(s, 1), "otp_m": "" if w is None else w}
+        row = {
+            "o_name": o["name"],
+            "o_lat": o["lat"],
+            "o_lon": o["lon"],
+            "d_name": d["name"],
+            "d_kind": d["kind"],
+            "d_lat": d["lat"],
+            "d_lon": d["lon"],
+            "straight_m": round(s, 1),
+            "otp_m": "" if w is None else w,
+        }
         rows.append(row)
         if is_detour(s, w, a.ratio, a.excess):
             flagged.append(dict(row))
     key = tmap_key()
     if key:
-        for f in sorted(flagged, key=lambda f: f["straight_m"] - f["otp_m"])[:a.tmap_limit]:
+        for f in sorted(flagged, key=lambda f: f["straight_m"] - f["otp_m"])[: a.tmap_limit]:
             o, d = {"lat": f["o_lat"], "lon": f["o_lon"]}, {"lat": f["d_lat"], "lon": f["d_lon"]}
             try:
                 f["tmap_m"], f["tmap_line"] = tmap_walk(key, o, d)

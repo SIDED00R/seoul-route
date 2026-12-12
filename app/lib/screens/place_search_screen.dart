@@ -10,7 +10,12 @@ import '../util/distance_label.dart';
 /// 장소 검색. 입력 후 400ms 뒤 서버(/places/search → 카카오)를 호출하고, 고르면 Place 를 돌려준다.
 /// 화면을 열 때 사용자 위치(locate)를 받기 시작해, 받은 뒤의 검색부터 함께 보낸다(가까운 곳·거리 표시).
 class PlaceSearchScreen extends StatefulWidget {
-  const PlaceSearchScreen({super.key, required this.api, required this.title, this.locate = lastKnownLocation});
+  const PlaceSearchScreen({
+    super.key,
+    required this.api,
+    required this.title,
+    this.locate = lastKnownLocation,
+  });
 
   final ApiClient api;
   final String title;
@@ -37,7 +42,10 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
 
   void _onChanged(String q) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), () => _search(q.trim()));
+    _debounce = Timer(
+      const Duration(milliseconds: 400),
+      () => _search(q.trim()),
+    );
   }
 
   Future<void> _search(String q) async {
@@ -91,13 +99,18 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
                 suffixIcon: _busy
                     ? const Padding(
                         padding: EdgeInsets.all(12),
-                        child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
                       )
                     : null,
               ),
             ),
           ),
-          if (_error.isNotEmpty) Padding(padding: const EdgeInsets.all(8), child: Text(_error)),
+          if (_error.isNotEmpty)
+            Padding(padding: const EdgeInsets.all(8), child: Text(_error)),
           Expanded(
             child: ListView.builder(
               itemCount: _results.length,
@@ -105,11 +118,13 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
                 final p = _results[i];
                 return ListTile(
                   title: Text(p.name),
-                  subtitle: Text([
-                    if (p.distanceM != null) distanceLabel(p.distanceM!),
-                    if (p.category.isNotEmpty) p.category,
-                    p.address,
-                  ].join(' · ')),
+                  subtitle: Text(
+                    [
+                      if (p.distanceM != null) distanceLabel(p.distanceM!),
+                      if (p.category.isNotEmpty) p.category,
+                      p.address,
+                    ].join(' · '),
+                  ),
                   onTap: () => Navigator.pop(context, p),
                 );
               },

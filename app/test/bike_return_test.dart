@@ -6,25 +6,45 @@ import 'package:seoul_route/guide/bike_return.dart';
 void main() {
   final t0 = DateTime(2026, 9, 30, 9);
 
-  bool feed(BikeReturnDetector d, int sec, {double lat = 37.5, double speed = 1.2, double stationM = 400,
-      double routeM = 180, double acc = 8}) =>
-      d.update(
-        lat: lat,
-        lon: 127.0,
-        stationM: stationM,
-        routeM: routeM,
-        speedMps: speed,
-        accuracyM: acc,
-        at: t0.add(Duration(seconds: sec)),
-      );
+  bool feed(
+    BikeReturnDetector d,
+    int sec, {
+    double lat = 37.5,
+    double speed = 1.2,
+    double stationM = 400,
+    double routeM = 180,
+    double acc = 8,
+  }) => d.update(
+    lat: lat,
+    lon: 127.0,
+    stationM: stationM,
+    routeM: routeM,
+    speedMps: speed,
+    accuracyM: acc,
+    at: t0.add(Duration(seconds: sec)),
+  );
 
   /// fromSec 부터 untilSec 초까지 2초마다 북쪽으로 실제 mps 로 움직이는 표본을 넣는다(위치는 0초 기준). speed 는
   /// 보고 속도.
-  bool walk(BikeReturnDetector d, int untilSec,
-      {int fromSec = 0, double mps = 1.2, double speed = 1.2, double stationM = 400, double routeM = 180}) {
+  bool walk(
+    BikeReturnDetector d,
+    int untilSec, {
+    int fromSec = 0,
+    double mps = 1.2,
+    double speed = 1.2,
+    double stationM = 400,
+    double routeM = 180,
+  }) {
     var fired = false;
     for (var s = fromSec; s <= untilSec; s += 2) {
-      fired |= feed(d, s, lat: 37.5 + s * mps / 111195, speed: speed, stationM: stationM, routeM: routeM);
+      fired |= feed(
+        d,
+        s,
+        lat: 37.5 + s * mps / 111195,
+        speed: speed,
+        stationM: stationM,
+        routeM: routeM,
+      );
     }
     return fired;
   }
@@ -60,7 +80,10 @@ void main() {
 
   test('2m/s 안팎으로 계속 타거나 신호에 서며 타면 참이 되지 않는다', () {
     expect(walk(BikeReturnDetector(), 180, mps: 2.0, speed: 2.0), isFalse);
-    expect(walk(BikeReturnDetector(), 180, mps: 2.0, speed: 0), isFalse); // 속도 미상이어도 평균으로
+    expect(
+      walk(BikeReturnDetector(), 180, mps: 2.0, speed: 0),
+      isFalse,
+    ); // 속도 미상이어도 평균으로
     // 2.4m/s 로 40초 타고 50초 서기를 반복(평균 1.07m/s): 타는 동안의 속도 표본이 이어져 창이 지워진다
     final d = BikeReturnDetector();
     var fired = false;
@@ -83,7 +106,10 @@ void main() {
 
     final jump = BikeReturnDetector();
     feed(jump, 0);
-    expect(feed(jump, 2, lat: 37.5 + 100 / 111195, speed: 0), isFalse); // 2초에 100m
+    expect(
+      feed(jump, 2, lat: 37.5 + 100 / 111195, speed: 0),
+      isFalse,
+    ); // 2초에 100m
     expect(walk(jump, 88), isFalse); // 창이 새로 시작됐으므로 88초로는 아직
   });
 

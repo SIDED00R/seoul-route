@@ -18,7 +18,7 @@ class GuideAudioFocus(context: Context) {
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
+                        .build()
                 )
                 .setOnAudioFocusChangeListener { }
                 .build()
@@ -35,7 +35,9 @@ class GuideAudioFocus(context: Context) {
         } else {
             @Suppress("DEPRECATION")
             audioManager.requestAudioFocus(
-                null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
+                null,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
             )
         }
     }

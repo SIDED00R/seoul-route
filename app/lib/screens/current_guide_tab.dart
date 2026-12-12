@@ -23,7 +23,10 @@ class CurrentGuideTab extends StatelessWidget {
           return const Center(
             child: Padding(
               padding: EdgeInsets.all(24),
-              child: Text('안내 중인 경로가 없습니다.\n길찾기 탭에서 경로를 찾아 안내를 시작하세요.', textAlign: TextAlign.center),
+              child: Text(
+                '안내 중인 경로가 없습니다.\n길찾기 탭에서 경로를 찾아 안내를 시작하세요.',
+                textAlign: TextAlign.center,
+              ),
             ),
           );
         }
@@ -82,20 +85,27 @@ class _SummaryState extends State<_Summary> {
         Card(
           child: ListTile(
             leading: Icon(modeIcon(leg), color: modeColor(leg)),
-            title: Text(s.instr.now, style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('${at == null ? '' : '도착 예정 ${hhmm(at.toLocal())} · '}남은 ${s.remainMin}분\n'
-                '다음: ${s.instr.next}'),
+            title: Text(
+              s.instr.now,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(
+              '${at == null ? '' : '도착 예정 ${hhmm(at.toLocal())} · '}남은 ${s.remainMin}분\n'
+              '다음: ${s.instr.next}',
+            ),
             isThreeLine: true,
           ),
         ),
         ListTile(
           leading: const Icon(Icons.route),
-          title: Text('${legEndpointName(s.request, s.itinerary.legs.first.fromName,
-              s.itinerary.legs.first.fromLat, s.itinerary.legs.first.fromLon)} → '
-              '${legEndpointName(s.request, s.itinerary.legs.last.toName,
-              s.itinerary.legs.last.toLat, s.itinerary.legs.last.toLon)}'),
-          subtitle: Text('구간 ${s.tracker.index + 1}/${s.tracker.legs.length} · '
-              '${hhmm(s.startedAt.toLocal())} 시작 · ${s.status}'),
+          title: Text(
+            '${legEndpointName(s.request, s.itinerary.legs.first.fromName, s.itinerary.legs.first.fromLat, s.itinerary.legs.first.fromLon)} → '
+            '${legEndpointName(s.request, s.itinerary.legs.last.toName, s.itinerary.legs.last.toLat, s.itinerary.legs.last.toLon)}',
+          ),
+          subtitle: Text(
+            '구간 ${s.tracker.index + 1}/${s.tracker.legs.length} · '
+            '${hhmm(s.startedAt.toLocal())} 시작 · ${s.status}',
+          ),
         ),
         const SizedBox(height: 8),
         FilledButton.icon(

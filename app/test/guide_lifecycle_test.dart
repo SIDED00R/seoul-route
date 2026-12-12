@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_restore.dart';
@@ -18,6 +16,7 @@ import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/models/trace_sample.dart';
 import 'package:seoul_route/screens/home_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Geo extends GeolocatorPlatform {
   final controller = StreamController<Position>.broadcast();
@@ -37,7 +36,8 @@ class _Geo extends GeolocatorPlatform {
   Future<bool> isLocationServiceEnabled() async => serviceEnabled;
 
   @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) => controller.stream;
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
+      controller.stream;
 }
 
 class _Api extends ApiClient {
@@ -65,7 +65,8 @@ class _Api extends ApiClient {
   }
 
   @override
-  Future<void> uploadTraces(String tripId, List samples) async => uploaded.addAll(samples.cast<TraceSample>());
+  Future<void> uploadTraces(String tripId, List samples) async =>
+      uploaded.addAll(samples.cast<TraceSample>());
 
   @override
   Future<Map<String, dynamic>> endTrip(String tripId) async {
@@ -85,7 +86,8 @@ class _Api extends ApiClient {
   }
 }
 
-Position _pos(double lat, double lon, {double acc = 8, DateTime? ts}) => Position(
+Position _pos(double lat, double lon, {double acc = 8, DateTime? ts}) =>
+    Position(
       latitude: lat,
       longitude: lon,
       timestamp: ts ?? DateTime.now(),
@@ -100,27 +102,27 @@ Position _pos(double lat, double lon, {double acc = 8, DateTime? ts}) => Positio
 
 // 도착지는 (37.502, 127.0). 0.001도 ≈ 111m 라 37.5015 는 약 55m 밖, 37.50195 는 약 6m 안이다.
 Map<String, dynamic> _legJson({required String to, required double toLat}) => {
-      'mode': 'WALK',
-      'duration_sec': 300,
-      'distance_m': 222,
-      'from_name': '출발',
-      'to_name': to,
-      'from_lat': 37.5,
-      'from_lon': 127.0,
-      'to_lat': toLat,
-      'to_lon': 127.0,
-      'start': '2026-09-20T09:00:00+09:00',
-      'end': '2026-09-20T09:05:00+09:00',
-    };
+  'mode': 'WALK',
+  'duration_sec': 300,
+  'distance_m': 222,
+  'from_name': '출발',
+  'to_name': to,
+  'from_lat': 37.5,
+  'from_lon': 127.0,
+  'to_lat': toLat,
+  'to_lon': 127.0,
+  'start': '2026-09-20T09:00:00+09:00',
+  'end': '2026-09-20T09:05:00+09:00',
+};
 
 Map<String, dynamic> _itineraryJson(List<Map<String, dynamic>> legs) => {
-      'start': '2026-09-20T09:00:00+09:00',
-      'end': '2026-09-20T09:05:00+09:00',
-      'duration_sec': 300,
-      'transfers': 0,
-      'walk_distance_m': 222,
-      'legs': legs,
-    };
+  'start': '2026-09-20T09:00:00+09:00',
+  'end': '2026-09-20T09:05:00+09:00',
+  'duration_sec': 300,
+  'transfers': 0,
+  'walk_distance_m': 222,
+  'legs': legs,
+};
 
 final _oneLeg = [_legJson(to: '도착지', toLat: 37.502)];
 final _twoLegs = [
@@ -148,7 +150,8 @@ void main() {
   setUp(() {
     ActiveGuide.instance.clear();
     SharedPreferences.setMockInitialValues(<String, Object>{});
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     statusCalls = [];
     messenger.setMockMethodCallHandler(statusChannel, (call) async {
       statusCalls.add(call.method);
@@ -168,7 +171,8 @@ void main() {
 
   tearDown(() {
     ActiveGuide.instance.clear();
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     for (final c in [statusChannel, permChannel, taskChannel]) {
       messenger.setMockMethodCallHandler(c, null);
     }
@@ -264,11 +268,16 @@ void main() {
   List<String> mockTts() {
     const tts = MethodChannel('flutter_tts');
     final calls = <String>[];
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(tts, (call) async {
       // 안드로이드는 {text, focus} 맵, 그 밖의 플랫폼(테스트 호스트)은 문장만 보낸다.
       final args = call.arguments;
-      calls.add(call.method == 'speak' ? 'speak:${args is Map ? args['text'] : args}' : call.method);
+      calls.add(
+        call.method == 'speak'
+            ? 'speak:${args is Map ? args['text'] : args}'
+            : call.method,
+      );
       return switch (call.method) {
         'getEngines' => ['com.google.android.tts'],
         'isLanguageAvailable' => true,
@@ -334,7 +343,9 @@ void main() {
     final s = await startSession(_oneLeg);
     final t0 = DateTime(2026, 9, 20, 9, 4);
     for (var i = 0; i < 5; i++) {
-      await push(_pos(37.50195, 127.0, ts: t0.add(Duration(seconds: 5 * i)))); // 셋째가 도착 확정
+      await push(
+        _pos(37.50195, 127.0, ts: t0.add(Duration(seconds: 5 * i))),
+      ); // 셋째가 도착 확정
     }
     api.endFails = false;
     await s.end();
@@ -357,11 +368,21 @@ void main() {
     }
     expect(api.ended, ['T1']);
     final leg = s.tracker.current;
-    api.planGate!.complete(PlanResult(itineraries: [
-      Itinerary.fromJson(_itineraryJson([_legJson(to: '도착지', toLat: 37.502)])),
-    ]));
+    api.planGate!.complete(
+      PlanResult(
+        itineraries: [
+          Itinerary.fromJson(
+            _itineraryJson([_legJson(to: '도착지', toLat: 37.502)]),
+          ),
+        ],
+      ),
+    );
     await pumpEventQueue();
-    expect(identical(s.tracker.current, leg), isTrue, reason: '갈아 끼우면 도착 상태가 지워져 종료를 다시 보내지 않는다');
+    expect(
+      identical(s.tracker.current, leg),
+      isTrue,
+      reason: '갈아 끼우면 도착 상태가 지워져 종료를 다시 보내지 않는다',
+    );
     expect(s.status, contains('종료 실패'));
   });
 
@@ -452,7 +473,11 @@ void main() {
     now = now.add(GuideSession.tickInterval);
     await tick(tester);
     expect(api.ended, ['T1', 'T1'], reason: '아직 실패 중이면 또 보낸다');
-    expect(statusCalls, isNot(contains('cancel')), reason: '다시 보내는 동안 알림창은 그대로 둔다');
+    expect(
+      statusCalls,
+      isNot(contains('cancel')),
+      reason: '다시 보내는 동안 알림창은 그대로 둔다',
+    );
 
     api.endFails = false;
     now = now.add(GuideSession.tickInterval);
@@ -611,12 +636,14 @@ void main() {
   });
 
   testWidgets('안내 중 홈에서 뒤로가기는 앱을 끝내지 않고 뒤로 보낸다', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: HomeScreen(
-        settings: const Settings(baseUrl: '', token: ''),
-        restore: (_) async => false,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          settings: const Settings(baseUrl: '', token: ''),
+          restore: (_) async => false,
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     // 안내 중이 아니면 평소대로 뒤로가기가 먹는다(앱 종료).
@@ -644,28 +671,38 @@ void main() {
     // 09:00~09:05 경유지(코엑스, 37.501)까지 도보 → 체류 30분 → 09:35~09:40 도착지(37.502)까지 도보.
     // 시각은 지역 시간으로 만들어 기기 시간대와 무관하게 문구를 비교한다.
     DateTime at(int m) => DateTime(2026, 9, 20, 9, m);
-    Map<String, dynamic> walk(String to, double fromLat, double toLat, int from, int until, {bool stay = false}) => {
-          'mode': 'WALK',
-          'duration_sec': (until - from) * 60,
-          'distance_m': 111,
-          'from_name': 'x',
-          'to_name': to,
-          'from_lat': fromLat,
-          'from_lon': 127.0,
-          'to_lat': toLat,
-          'to_lon': 127.0,
-          'start': at(from).toIso8601String(),
-          'end': at(until).toIso8601String(),
-          if (stay) 'stay_via': 1,
-          if (stay) 'stay_sec': 1800,
-        };
+    Map<String, dynamic> walk(
+      String to,
+      double fromLat,
+      double toLat,
+      int from,
+      int until, {
+      bool stay = false,
+    }) => {
+      'mode': 'WALK',
+      'duration_sec': (until - from) * 60,
+      'distance_m': 111,
+      'from_name': 'x',
+      'to_name': to,
+      'from_lat': fromLat,
+      'from_lon': 127.0,
+      'to_lat': toLat,
+      'to_lon': 127.0,
+      'start': at(from).toIso8601String(),
+      'end': at(until).toIso8601String(),
+      if (stay) 'stay_via': 1,
+      if (stay) 'stay_sec': 1800,
+    };
     final itinerary = Itinerary.fromJson({
       'start': at(0).toIso8601String(),
       'end': at(40).toIso8601String(),
       'duration_sec': 2400,
       'transfers': 0,
       'walk_distance_m': 222,
-      'legs': [walk('코엑스', 37.5, 37.501, 0, 5, stay: true), walk('도착지', 37.501, 37.502, 35, 40)],
+      'legs': [
+        walk('코엑스', 37.5, 37.501, 0, 5, stay: true),
+        walk('도착지', 37.501, 37.502, 35, 40),
+      ],
     });
     const viaRequest = PlanRequest(
       origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
@@ -753,16 +790,22 @@ void main() {
         await push(_pos(37.5005, 127.0015)); // 첫 도보 경로선에서 약 130m — 다섯째에 재탐색 요청
       }
       expect(api.planCalls, 1);
-      api.planGate!.complete(PlanResult(itineraries: [
-        Itinerary.fromJson({
-          'start': at(3).toIso8601String(),
-          'end': at(6).toIso8601String(),
-          'duration_sec': 180,
-          'transfers': 0,
-          'walk_distance_m': 60,
-          'legs': [walk('코엑스', 37.5005, 37.501, 3, 6)], // 도보 재탐색 응답에는 체류 표식이 없다
-        }),
-      ]));
+      api.planGate!.complete(
+        PlanResult(
+          itineraries: [
+            Itinerary.fromJson({
+              'start': at(3).toIso8601String(),
+              'end': at(6).toIso8601String(),
+              'duration_sec': 180,
+              'transfers': 0,
+              'walk_distance_m': 60,
+              'legs': [
+                walk('코엑스', 37.5005, 37.501, 3, 6),
+              ], // 도보 재탐색 응답에는 체류 표식이 없다
+            }),
+          ],
+        ),
+      );
       await pumpEventQueue();
       expect(s.tracker.current.stayVia, 1);
       clock = at(10);
@@ -778,7 +821,10 @@ void main() {
         'duration_sec': 2160,
         'transfers': 0,
         'walk_distance_m': 130,
-        'legs': [walk('코엑스', 37.5, 37.501, 0, 5, stay: true), walk('도착지', 37.501, 37.5012, 35, 36)],
+        'legs': [
+          walk('코엑스', 37.5, 37.501, 0, 5, stay: true),
+          walk('도착지', 37.501, 37.5012, 35, 36),
+        ],
       });
       clock = at(10);
       final s = GuideSession(
@@ -815,7 +861,11 @@ void main() {
         stayUntil: DateTime.now().subtract(const Duration(minutes: 20)),
       );
       final heard = <String>[];
-      final resumed = GuideSession.resume(expired, api: api, speak: (t) async => heard.add(t));
+      final resumed = GuideSession.resume(
+        expired,
+        api: api,
+        speak: (t) async => heard.add(t),
+      );
       await resumed.start();
       expect(resumed.staying, isFalse);
       expect(heard.where((t) => t.contains('머무른 뒤')), isEmpty);
@@ -835,11 +885,19 @@ void main() {
     Future<GuideSession> ride(List<Map<String, dynamic>> legs) async {
       const actMethod = MethodChannel('flutter_activity_recognition/method');
       const actEvents = EventChannel('flutter_activity_recognition/updates');
-      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(actMethod, (_) async => 'GRANTED');
-      messenger.setMockStreamHandler(actEvents, MockStreamHandler.inline(onListen: (_, sink) {
-        sink.success(jsonEncode({'type': 'IN_VEHICLE', 'confidence': 'HIGH'}));
-      }));
+      messenger.setMockStreamHandler(
+        actEvents,
+        MockStreamHandler.inline(
+          onListen: (_, sink) {
+            sink.success(
+              jsonEncode({'type': 'IN_VEHICLE', 'confidence': 'HIGH'}),
+            );
+          },
+        ),
+      );
       addTearDown(() {
         messenger.setMockMethodCallHandler(actMethod, null);
         messenger.setMockStreamHandler(actEvents, null);
@@ -858,19 +916,31 @@ void main() {
       return s;
     }
 
-    Map<String, dynamic> subway(double toLat) =>
-        {..._legJson(to: '역', toLat: toLat), 'mode': 'SUBWAY', 'transit_leg': true, 'route': '2호선'};
+    Map<String, dynamic> subway(double toLat) => {
+      ..._legJson(to: '역', toLat: toLat),
+      'mode': 'SUBWAY',
+      'transit_leg': true,
+      'route': '2호선',
+    };
 
     test('열차 안 정지로 활동이 미상이 돼도 2분 동안은 지하철 끝점 위치로 넘기지 않고, 그 뒤에는 넘긴다', () async {
       const actMethod = MethodChannel('flutter_activity_recognition/method');
       const actEvents = EventChannel('flutter_activity_recognition/updates');
-      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       MockStreamHandlerEventSink? events;
       messenger.setMockMethodCallHandler(actMethod, (_) async => 'GRANTED');
-      messenger.setMockStreamHandler(actEvents, MockStreamHandler.inline(onListen: (_, sink) {
-        events = sink;
-        sink.success(jsonEncode({'type': 'IN_VEHICLE', 'confidence': 'HIGH'}));
-      }));
+      messenger.setMockStreamHandler(
+        actEvents,
+        MockStreamHandler.inline(
+          onListen: (_, sink) {
+            events = sink;
+            sink.success(
+              jsonEncode({'type': 'IN_VEHICLE', 'confidence': 'HIGH'}),
+            );
+          },
+        ),
+      );
       addTearDown(() {
         messenger.setMockMethodCallHandler(actMethod, null);
         messenger.setMockStreamHandler(actEvents, null);
@@ -881,10 +951,12 @@ void main() {
       final s = GuideSession(
         api: api,
         request: _request,
-        itinerary: Itinerary.fromJson(_itineraryJson([
-          subway(37.501),
-          {..._legJson(to: '도착지', toLat: 37.502), 'from_lat': 37.501},
-        ])),
+        itinerary: Itinerary.fromJson(
+          _itineraryJson([
+            subway(37.501),
+            {..._legJson(to: '도착지', toLat: 37.502), 'from_lat': 37.501},
+          ]),
+        ),
         speak: (t) async => spoken.add(t),
         store: store,
         clock: () => clock,
@@ -911,21 +983,32 @@ void main() {
     void Function(String type) mockActivity() {
       const actMethod = MethodChannel('flutter_activity_recognition/method');
       const actEvents = EventChannel('flutter_activity_recognition/updates');
-      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       MockStreamHandlerEventSink? events;
       messenger.setMockMethodCallHandler(actMethod, (_) async => 'GRANTED');
-      messenger.setMockStreamHandler(actEvents, MockStreamHandler.inline(onListen: (_, sink) {
-        events = sink;
-        sink.success(jsonEncode({'type': 'IN_VEHICLE', 'confidence': 'HIGH'}));
-      }));
+      messenger.setMockStreamHandler(
+        actEvents,
+        MockStreamHandler.inline(
+          onListen: (_, sink) {
+            events = sink;
+            sink.success(
+              jsonEncode({'type': 'IN_VEHICLE', 'confidence': 'HIGH'}),
+            );
+          },
+        ),
+      );
       addTearDown(() {
         messenger.setMockMethodCallHandler(actMethod, null);
         messenger.setMockStreamHandler(actEvents, null);
       });
-      return (type) => events!.success(jsonEncode({'type': type, 'confidence': 'HIGH'}));
+      return (type) =>
+          events!.success(jsonEncode({'type': type, 'confidence': 'HIGH'}));
     }
 
-    testWidgets('위치가 끊긴 지하에서 정지로 활동이 미상이 돼도 2분 동안은 시간표로 넘기지 않고, 그 뒤에는 넘긴다', (tester) async {
+    testWidgets('위치가 끊긴 지하에서 정지로 활동이 미상이 돼도 2분 동안은 시간표로 넘기지 않고, 그 뒤에는 넘긴다', (
+      tester,
+    ) async {
       final emit = mockActivity();
       // 관측 시각은 기기 시계라 세션 시계를 기기 시계 기준으로 잡는다. 지하철 t0+1분~t0+4분, 위치 표본은 없다.
       final t0 = DateTime.now();
@@ -957,47 +1040,55 @@ void main() {
       await settle(tester);
     });
 
-    test('정지로 미상이 된 뒤 2분 안에는 내려서 걷는 마지막 구간의 목적지 도착으로 끝내지 않고, 그 뒤에는 끝낸다', () async {
-      final emit = mockActivity();
-      final t0 = DateTime.now();
-      var clock = t0.add(const Duration(minutes: 1));
-      final s = GuideSession(
-        api: api,
-        request: _request,
-        itinerary: Itinerary.fromJson(_itineraryJson([
-          subway(37.501),
-          {..._legJson(to: '도착지', toLat: 37.502), 'from_lat': 37.501},
-        ])),
-        speak: (t) async => spoken.add(t),
-        store: store,
-        clock: () => clock,
-      );
-      ActiveGuide.instance.set(s);
-      await s.start();
-      await pumpEventQueue();
-      await push(_pos(37.5005, 127.0));
-      expect(s.activity, 'vehicle');
-      emit('STILL');
-      await pumpEventQueue();
-      clock = t0.add(const Duration(minutes: 3));
-      await push(_pos(37.5005, 127.0));
-      expect(s.activity, 'unknown');
-      s.nextLeg(); // 손으로 마지막 도보 구간으로 넘겼다
-      clock = t0.add(const Duration(minutes: 3, seconds: 30));
-      for (var i = 0; i < 3; i++) {
-        await push(_pos(37.50195, 127.0)); // 도착지에서 약 6m
-      }
-      expect(api.ended, isEmpty);
-      clock = t0.add(const Duration(minutes: 5, seconds: 10));
-      for (var i = 0; i < 3; i++) {
-        await push(_pos(37.50195, 127.0));
-      }
-      await pumpEventQueue();
-      expect(api.ended, ['T1']);
-    });
+    test(
+      '정지로 미상이 된 뒤 2분 안에는 내려서 걷는 마지막 구간의 목적지 도착으로 끝내지 않고, 그 뒤에는 끝낸다',
+      () async {
+        final emit = mockActivity();
+        final t0 = DateTime.now();
+        var clock = t0.add(const Duration(minutes: 1));
+        final s = GuideSession(
+          api: api,
+          request: _request,
+          itinerary: Itinerary.fromJson(
+            _itineraryJson([
+              subway(37.501),
+              {..._legJson(to: '도착지', toLat: 37.502), 'from_lat': 37.501},
+            ]),
+          ),
+          speak: (t) async => spoken.add(t),
+          store: store,
+          clock: () => clock,
+        );
+        ActiveGuide.instance.set(s);
+        await s.start();
+        await pumpEventQueue();
+        await push(_pos(37.5005, 127.0));
+        expect(s.activity, 'vehicle');
+        emit('STILL');
+        await pumpEventQueue();
+        clock = t0.add(const Duration(minutes: 3));
+        await push(_pos(37.5005, 127.0));
+        expect(s.activity, 'unknown');
+        s.nextLeg(); // 손으로 마지막 도보 구간으로 넘겼다
+        clock = t0.add(const Duration(minutes: 3, seconds: 30));
+        for (var i = 0; i < 3; i++) {
+          await push(_pos(37.50195, 127.0)); // 도착지에서 약 6m
+        }
+        expect(api.ended, isEmpty);
+        clock = t0.add(const Duration(minutes: 5, seconds: 10));
+        for (var i = 0; i < 3; i++) {
+          await push(_pos(37.50195, 127.0));
+        }
+        await pumpEventQueue();
+        expect(api.ended, ['T1']);
+      },
+    );
 
     test('지하철 끝점에 닿은 위치로도 도보 구간으로 넘기지 않는다', () async {
-      final s = await ride([subway(37.501), {..._legJson(to: '도착지', toLat: 37.502), 'from_lat': 37.501}]);
+      final s = await ride([
+        subway(37.501),
+        {..._legJson(to: '도착지', toLat: 37.502), 'from_lat': 37.501},
+      ]);
       await push(_pos(37.50095, 127.0)); // 지하철 끝점에서 약 6m
       expect(s.activity, 'vehicle');
       expect(s.tracker.index, 0);
@@ -1008,11 +1099,18 @@ void main() {
       final s = await ride([
         subway(37.52),
         {..._legJson(to: '대여소', toLat: 37.5215), 'from_lat': 37.52},
-        {..._legJson(to: '도착지', toLat: 37.53), 'from_lat': 37.5215, 'mode': 'BICYCLE', 'rented_bike': true},
+        {
+          ..._legJson(to: '도착지', toLat: 37.53),
+          'from_lat': 37.5215,
+          'mode': 'BICYCLE',
+          'rented_bike': true,
+        },
       ]);
       s.nextLeg(); // 열차 안에서 손으로 도보 구간으로 넘겼다
       for (var i = 0; i < 5; i++) {
-        await push(_pos(37.525, 127.0, acc: 49)); // 따릉이 경로선 위로 튄 위치(도보 경로선에서 약 400m)
+        await push(
+          _pos(37.525, 127.0, acc: 49),
+        ); // 따릉이 경로선 위로 튄 위치(도보 경로선에서 약 400m)
       }
       for (var i = 0; i < 5; i++) {
         await push(_pos(37.515, 127.0, acc: 30)); // 지하철 선 위(도보 경로선에서 약 560m)
@@ -1023,7 +1121,10 @@ void main() {
     });
 
     test('내려서 걷는 마지막 구간에서 도착지 옆 위치로 목적지 도착 자동 종료를 하지 않는다', () async {
-      final s = await ride([subway(37.501), {..._legJson(to: '도착지', toLat: 37.502), 'from_lat': 37.501}]);
+      final s = await ride([
+        subway(37.501),
+        {..._legJson(to: '도착지', toLat: 37.502), 'from_lat': 37.501},
+      ]);
       s.nextLeg();
       for (var i = 0; i < 3; i++) {
         await push(_pos(37.50195, 127.0)); // 도착지에서 약 6m

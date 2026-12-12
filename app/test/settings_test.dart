@@ -1,16 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
-import 'package:seoul_route/screens/place_search_screen.dart';
 import 'package:seoul_route/screens/home_screen.dart';
+import 'package:seoul_route/screens/place_search_screen.dart';
 import 'package:seoul_route/screens/settings_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'scroll_to.dart';
 

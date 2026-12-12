@@ -91,7 +91,10 @@ void main() {
 
   test('뒤로 튄 표본은 지연으로 재지 않는다', () {
     final t = StopTracker(leg, line);
-    expect(t.remaining(37.5008, 127.0, 8, at(96)), 3); // 역1 을 20여 m 앞둔 지점 — 통과로 센다
+    expect(
+      t.remaining(37.5008, 127.0, 8, at(96)),
+      3,
+    ); // 역1 을 20여 m 앞둔 지점 — 통과로 센다
     expect(t.remaining(37.5, 127.0, 8, at(240)), 3); // 출발점으로 튄 표본
     expect(t.remaining(null, null, 0, at(361)), 1); // 지연이 잡히지 않아 시간표가 그대로 센다
   });
@@ -100,7 +103,10 @@ void main() {
   test('지연은 줄어들지 않는다', () {
     final t = StopTracker(leg, line);
     expect(t.remaining(37.5, 127.0, 8, at(240)), 4); // 승강장에서 240초 기다렸다
-    expect(t.remaining(37.5005, 127.0, 8, at(250)), 4); // 계획(60초)보다 190초 늦은 지점 — 240초를 줄이지 않는다
+    expect(
+      t.remaining(37.5005, 127.0, 8, at(250)),
+      4,
+    ); // 계획(60초)보다 190초 늦은 지점 — 240초를 줄이지 않는다
     expect(t.remaining(null, null, 0, at(330)), 4);
   });
 

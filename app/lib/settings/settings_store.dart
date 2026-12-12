@@ -35,10 +35,12 @@ class Settings {
   static const minOverlayPercent = 5;
 
   /// 알파 → 화면 퍼센트(0.8 을 100 으로).
-  static int overlayPercentOf(double alpha) => (alpha / maxOverlayOpacity * 100).round();
+  static int overlayPercentOf(double alpha) =>
+      (alpha / maxOverlayOpacity * 100).round();
 
   /// 화면 퍼센트 → 알파.
-  static double overlayAlphaOf(num percent) => percent / 100 * maxOverlayOpacity;
+  static double overlayAlphaOf(num percent) =>
+      percent / 100 * maxOverlayOpacity;
 
   // dev flavor 는 서버 주소를 비워 두고 사용자가 넣게 한다. 비어 있으면 홈이 "먼저 설정하세요"를 띄운다.
   static const defaultBaseUrl = '';
@@ -58,7 +60,8 @@ class SettingsStore {
   static const _kOverlayGuide = 'overlay_guide';
   static const _kOverlayOpacity = 'overlay_opacity';
   static const _kBikeLimitMin = 'bike_limit_min';
-  static const _kProdTokenPurged = 'prod_token_purged'; // prod 첫 실행 토큰 폐기를 한 번만 하기 위한 표시
+  static const _kProdTokenPurged =
+      'prod_token_purged'; // prod 첫 실행 토큰 폐기를 한 번만 하기 위한 표시
   final TokenStorage tokenStorage;
 
   Future<Settings> load() async {
@@ -82,7 +85,9 @@ class SettingsStore {
     }
     return Settings(
       // prod 는 저장값을 무시하고 빌드에 박힌 주소만 쓴다(설정 화면에서도 못 바꾼다).
-      baseUrl: Env.isProd ? Env.fixedBaseUrl : (p.getString(_kBaseUrl) ?? Settings.defaultBaseUrl),
+      baseUrl: Env.isProd
+          ? Env.fixedBaseUrl
+          : (p.getString(_kBaseUrl) ?? Settings.defaultBaseUrl),
       token: token ?? '',
       voiceGuide: p.getBool(_kVoiceGuide) ?? true,
       overlayGuide: p.getBool(_kOverlayGuide) ?? false,
@@ -94,8 +99,11 @@ class SettingsStore {
   static int _bikeLimit(int? v) =>
       Settings.bikeLimitChoices.contains(v) ? v! : Settings.defaultBikeLimitMin;
 
-  static double _clampOpacity(double? v) => (v ?? Settings.defaultOverlayOpacity)
-      .clamp(Settings.minOverlayOpacity, Settings.maxOverlayOpacity);
+  static double _clampOpacity(double? v) =>
+      (v ?? Settings.defaultOverlayOpacity).clamp(
+        Settings.minOverlayOpacity,
+        Settings.maxOverlayOpacity,
+      );
 
   /// 미니 지도 불투명도만 저장한다(안내 중 미니 지도 손잡이 슬라이더에서 바꾼 값). 범위 밖은 자른다.
   static Future<void> saveOverlayOpacity(double value) async {

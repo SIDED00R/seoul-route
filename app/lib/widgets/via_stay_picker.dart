@@ -5,7 +5,11 @@ import '../util/stay_label.dart';
 
 /// 경유지에서 머무는 시간 선택. 자주 쓰는 값은 목록에서 한 번에 고르고, 그 밖의 값은 "직접 입력"으로 분 단위로 넣는다.
 class ViaStayPicker extends StatelessWidget {
-  const ViaStayPicker({super.key, required this.minutes, required this.onChanged});
+  const ViaStayPicker({
+    super.key,
+    required this.minutes,
+    required this.onChanged,
+  });
 
   final int minutes;
   final ValueChanged<int>? onChanged; // null 이면 바꿀 수 없다(경로 요청 중)
@@ -27,7 +31,8 @@ class ViaStayPicker extends StatelessWidget {
         DropdownButton<int>(
           value: minutes,
           items: [
-            for (final m in values) DropdownMenuItem(value: m, child: Text(stayLabel(m))),
+            for (final m in values)
+              DropdownMenuItem(value: m, child: Text(stayLabel(m))),
             const DropdownMenuItem(value: _custom, child: Text('직접 입력…')),
           ],
           onChanged: change == null
@@ -63,13 +68,21 @@ Future<int?> askStayMinutes(BuildContext context, int initial) {
             decoration: InputDecoration(
               suffixText: '분',
               helperText: '1~${ViaStayPicker.maxMinutes}분',
-              errorText: text.text.isEmpty || valid ? null : '1~${ViaStayPicker.maxMinutes}분 사이로 넣어 주세요',
+              errorText: text.text.isEmpty || valid
+                  ? null
+                  : '1~${ViaStayPicker.maxMinutes}분 사이로 넣어 주세요',
             ),
             onChanged: (_) => setState(() {}),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
-            FilledButton(onPressed: valid ? () => Navigator.pop(context, v) : null, child: const Text('확인')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('취소'),
+            ),
+            FilledButton(
+              onPressed: valid ? () => Navigator.pop(context, v) : null,
+              child: const Text('확인'),
+            ),
           ],
         );
       },

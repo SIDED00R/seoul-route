@@ -49,11 +49,19 @@ def scan(g: fg.FootGraph) -> list[dict]:
         if not rs:
             continue
         mid = g.coords[w.nodes[len(w.nodes) // 2]]
-        rows.append({
-            "way": w.id, "class": w.cls, "highway": w.tags.get("highway", ""), "name": w.tags.get("name", ""),
-            "reasons": ";".join(rs), "edited": w.timestamp, "length_m": round(w.length_m),
-            "lat": round(mid[0], 6), "lon": round(mid[1], 6),
-        })
+        rows.append(
+            {
+                "way": w.id,
+                "class": w.cls,
+                "highway": w.tags.get("highway", ""),
+                "name": w.tags.get("name", ""),
+                "reasons": ";".join(rs),
+                "edited": w.timestamp,
+                "length_m": round(w.length_m),
+                "lat": round(mid[0], 6),
+                "lon": round(mid[1], 6),
+            }
+        )
     # 이름에 폐쇄 표시가 있는 것 먼저, 그 안에서 편집이 오래된 순
     rows.sort(key=lambda r: ("~" not in r["reasons"], r["edited"] or "9999", -r["length_m"]))
     return rows
@@ -72,16 +80,28 @@ def write_md(rows: list[dict], path: str, top: int = 60) -> None:
         for x in r["reasons"].split(";"):
             key = x.split("~")[0] + ("~" if "~" in x else "")
             by_reason[key] = by_reason.get(key, 0) + 1
-    lines = [f"# OSM 보행 폐쇄 표시 조사 ({datetime.date.today().isoformat()})", "",
-             f"`otp/scan_closed_ways.py` 결과. 전체 {len(rows)}건(way 기준, 한 way 가 여러 사유에 걸릴 수 있다).", "",
-             "| 사유 | 건수 |", "|---|---|"]
+    lines = [
+        f"# OSM 보행 폐쇄 표시 조사 ({datetime.date.today().isoformat()})",
+        "",
+        f"`otp/scan_closed_ways.py` 결과. 전체 {len(rows)}건(way 기준, 한 way 가 여러 사유에 걸릴 수 있다).",
+        "",
+        "| 사유 | 건수 |",
+        "|---|---|",
+    ]
     lines += [f"| `{k}` | {v} |" for k, v in sorted(by_reason.items(), key=lambda kv: -kv[1])]
-    lines += ["", f"## 이름·메모에 폐쇄 표시가 있는 way (오래된 편집 순, 최대 {top}건)", "",
-              "| way | 분류 | highway | 이름 | 사유 | 편집일 | 길이(m) | 위치 |", "|---|---|---|---|---|---|---|---|"]
+    lines += [
+        "",
+        f"## 이름·메모에 폐쇄 표시가 있는 way (오래된 편집 순, 최대 {top}건)",
+        "",
+        "| way | 분류 | highway | 이름 | 사유 | 편집일 | 길이(m) | 위치 |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
     named = [r for r in rows if "~" in r["reasons"]][:top]
-    lines += [f"| [{r['way']}](https://www.openstreetmap.org/way/{r['way']}) | {r['class']} | {r['highway']} | "
-              f"{r['name']} | {r['reasons']} | {r['edited']} | {r['length_m']} | {r['lat']},{r['lon']} |"
-              for r in named]
+    lines += [
+        f"| [{r['way']}](https://www.openstreetmap.org/way/{r['way']}) | {r['class']} | {r['highway']} | "
+        f"{r['name']} | {r['reasons']} | {r['edited']} | {r['length_m']} | {r['lat']},{r['lon']} |"
+        for r in named
+    ]
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -91,8 +111,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pbf", default=PBF)
     ap.add_argument("--out-csv", default=os.path.join(DIR, "data", "osm-closed-ways.csv"))
-    ap.add_argument("--out-md", default=os.path.normpath(os.path.join(DIR, "..", "docs", "eval",
-                                                                      f"osm-closed-ways-{today}.md")))
+    ap.add_argument(
+        "--out-md", default=os.path.normpath(os.path.join(DIR, "..", "docs", "eval", f"osm-closed-ways-{today}.md"))
+    )
     a = ap.parse_args()
     if not os.path.exists(a.pbf):
         print(f"입력 없음: {a.pbf}", file=sys.stderr)

@@ -109,16 +109,19 @@ Instruction buildInstruction({
       return Instruction(
         now: '다음 $unit에서 내리세요 · $to$shown',
         next: next,
-        utterance: '$head다음 $unit에서 내리세요. $board${_nextAction(request, ls, legIndex)}',
+        utterance:
+            '$head다음 $unit에서 내리세요. $board${_nextAction(request, ls, legIndex)}',
         cueKey: 'L$legIndex:alight',
       );
     }
     final via = nextStopName == null ? '' : ' · 다음 정차 $nextStopName';
     return Instruction(
-      now: '$remainingStops정거장 뒤 $to에서 내리기$via${door.isEmpty ? '' : ' · $door'}',
+      now:
+          '$remainingStops정거장 뒤 $to에서 내리기$via${door.isEmpty ? '' : ' · $door'}',
       next: next,
       // 탑승 안내는 구간에 들어올 때 한 번만 읽는다. 문장의 정거장 수는 구간 전체 값이라 역을 지나도 바뀌지 않는다.
-      utterance: '${withObjectParticle(ride)} 타고 $total정거장 뒤 $to에서 내리세요${fast.isEmpty ? '' : '. $fast'}',
+      utterance:
+          '${withObjectParticle(ride)} 타고 $total정거장 뒤 $to에서 내리세요${fast.isEmpty ? '' : '. $fast'}',
       cueKey: 'L$legIndex:board',
     );
   }
@@ -197,7 +200,9 @@ String withObjectParticle(String word) {
 bool _hasFinalConsonant(String word) {
   final c = word.codeUnitAt(word.length - 1);
   if (c >= 0xAC00 && c <= 0xD7A3) return (c - 0xAC00) % 28 != 0;
-  if (c >= 0x30 && c <= 0x39) return '013678'.contains(String.fromCharCode(c)); // 영·일·삼·육·칠·팔
+  if (c >= 0x30 && c <= 0x39) {
+    return '013678'.contains(String.fromCharCode(c)); // 영·일·삼·육·칠·팔
+  }
   return false;
 }
 
@@ -233,7 +238,12 @@ String fastExitShort(Leg leg, {required bool transferAfter}) {
 /// 백엔드 칸-문 표기를 읽는 말로 바꾼다. "3-3" → "3번 칸 3번 문", "3-2,3-3 사이" → "3번 칸 2번 문과 3번 칸 3번 문 사이".
 String _doorText(String door) {
   if (door.endsWith('사이')) {
-    final ends = door.substring(0, door.length - 2).trim().split(',').map((e) => e.trim()).toList();
+    final ends = door
+        .substring(0, door.length - 2)
+        .trim()
+        .split(',')
+        .map((e) => e.trim())
+        .toList();
     if (ends.length == 2 && ends.every((e) => e.split('-').length == 2)) {
       return '${_doorText(ends[0])}과 ${_doorText(ends[1])} 사이';
     }
@@ -253,7 +263,12 @@ bool _subwayTransferAfter(List<Leg> legs, int legIndex) {
 }
 
 /// 이 구간 다음에 할 일. 환승·하차 후 출구·대여·반납·도착. withDoor 면 탑승·환승 뒤에 빠른 하차 칸-문 표기를 붙인다.
-String _nextAction(PlanRequest request, List<Leg> legs, int legIndex, {bool withDoor = false}) {
+String _nextAction(
+  PlanRequest request,
+  List<Leg> legs,
+  int legIndex, {
+  bool withDoor = false,
+}) {
   if (legIndex + 1 >= legs.length) return '도착 · ${request.destination.name}';
   final next = legs[legIndex + 1];
   final to = legEndpointName(request, next.toName, next.toLat, next.toLon);
@@ -265,7 +280,12 @@ String _nextAction(PlanRequest request, List<Leg> legs, int legIndex, {bool with
       next.fromLon,
     );
     final verb = legs[legIndex].transitLeg ? '환승' : '탑승';
-    final door = withDoor ? fastExitShort(next, transferAfter: _subwayTransferAfter(legs, legIndex + 1)) : '';
+    final door = withDoor
+        ? fastExitShort(
+            next,
+            transferAfter: _subwayTransferAfter(legs, legIndex + 1),
+          )
+        : '';
     return '$verb · ${next.label}${_headsignText(next)} · $board${door.isEmpty ? '' : ' · $door'}';
   }
   if (next.mode == 'BICYCLE') {
@@ -284,7 +304,12 @@ String _nextAction(PlanRequest request, List<Leg> legs, int legIndex, {bool with
         ride.fromLat,
         ride.fromLon,
       );
-      final door = withDoor ? fastExitShort(ride, transferAfter: _subwayTransferAfter(legs, legIndex + 2)) : '';
+      final door = withDoor
+          ? fastExitShort(
+              ride,
+              transferAfter: _subwayTransferAfter(legs, legIndex + 2),
+            )
+          : '';
       return '환승 · ${ride.label}${_headsignText(ride)} · $board${door.isEmpty ? '' : ' · $door'}';
     }
     // 출구 안내는 역 출입구를 실제로 지날 때만 한다(버스 정류장에는 출구가 없다).

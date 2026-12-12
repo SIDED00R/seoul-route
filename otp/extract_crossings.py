@@ -64,8 +64,10 @@ def main() -> int:
         w = csv.writer(f)
         w.writerow(["lat", "lon", "osm_id", "source"])
         w.writerows(rows)
-    print(f"횡단보도 노드 {nodes.total}개: 신호 태그 {len(nodes.tagged)}, 무태그 {len(nodes.unknown)} 중 간선 위 "
-          f"{len(ways.on_major)} → 신호 횡단보도 {len(rows)}개 → {DST}")
+    print(
+        f"횡단보도 노드 {nodes.total}개: 신호 태그 {len(nodes.tagged)}, 무태그 {len(nodes.unknown)} 중 간선 위 "
+        f"{len(ways.on_major)} → 신호 횡단보도 {len(rows)}개 → {DST}"
+    )
     return 0
 
 

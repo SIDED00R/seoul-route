@@ -337,8 +337,8 @@ type node struct {
 		TransitLeg bool
 		// InterlineWithPreviousLeg: 앞 구간과 같은 열차를 내리지 않고 이어 탄 구간(GTFS block_id). itinerary() 가 합친다.
 		InterlineWithPreviousLeg bool
-		Start, End struct{ ScheduledTime string }
-		From       struct {
+		Start, End               struct{ ScheduledTime string }
+		From                     struct {
 			Name     string
 			Lat, Lon float64
 			Stop     *legStop

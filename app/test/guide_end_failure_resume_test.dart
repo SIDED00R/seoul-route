@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_session.dart';
@@ -13,18 +11,21 @@ import 'package:seoul_route/models/itinerary.dart';
 import 'package:seoul_route/models/place.dart';
 import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/models/trace_sample.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Geo extends GeolocatorPlatform {
   final controller = StreamController<Position>.broadcast();
 
   @override
-  Future<LocationPermission> checkPermission() async => LocationPermission.whileInUse;
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.whileInUse;
 
   @override
   Future<bool> isLocationServiceEnabled() async => true;
 
   @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) => controller.stream;
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
+      controller.stream;
 }
 
 class _Api extends ApiClient {
@@ -56,32 +57,36 @@ class _Api extends ApiClient {
 }
 
 Position _pos(double lat, double lon) => Position(
-      latitude: lat,
-      longitude: lon,
-      timestamp: DateTime.now(),
-      accuracy: 8,
-      altitude: 0,
-      altitudeAccuracy: 0,
-      heading: 0,
-      headingAccuracy: 0,
-      speed: 0,
-      speedAccuracy: 0,
-    );
+  latitude: lat,
+  longitude: lon,
+  timestamp: DateTime.now(),
+  accuracy: 8,
+  altitude: 0,
+  altitudeAccuracy: 0,
+  heading: 0,
+  headingAccuracy: 0,
+  speed: 0,
+  speedAccuracy: 0,
+);
 
 // 출발(37.5) → 중간(37.501) → 도착지(37.502). 0.001도 ≈ 111m.
-Map<String, dynamic> _legJson({required String to, required double fromLat, required double toLat}) => {
-      'mode': 'WALK',
-      'duration_sec': 300,
-      'distance_m': 111,
-      'from_name': '출발',
-      'to_name': to,
-      'from_lat': fromLat,
-      'from_lon': 127.0,
-      'to_lat': toLat,
-      'to_lon': 127.0,
-      'start': '2026-09-20T09:00:00+09:00',
-      'end': '2026-09-20T09:05:00+09:00',
-    };
+Map<String, dynamic> _legJson({
+  required String to,
+  required double fromLat,
+  required double toLat,
+}) => {
+  'mode': 'WALK',
+  'duration_sec': 300,
+  'distance_m': 111,
+  'from_name': '출발',
+  'to_name': to,
+  'from_lat': fromLat,
+  'from_lon': 127.0,
+  'to_lat': toLat,
+  'to_lon': 127.0,
+  'start': '2026-09-20T09:00:00+09:00',
+  'end': '2026-09-20T09:05:00+09:00',
+};
 
 final _itinerary = Itinerary.fromJson({
   'start': '2026-09-20T09:00:00+09:00',
@@ -112,7 +117,8 @@ void main() {
   setUp(() {
     ActiveGuide.instance.clear();
     SharedPreferences.setMockInitialValues(<String, Object>{});
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(statusChannel, (_) async => null);
     messenger.setMockMethodCallHandler(permChannel, (_) async => true);
     geo = _Geo();
@@ -123,7 +129,8 @@ void main() {
 
   tearDown(() {
     ActiveGuide.instance.clear();
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(statusChannel, null);
     messenger.setMockMethodCallHandler(permChannel, null);
   });
@@ -209,7 +216,9 @@ void main() {
     ('서버 오류 응답', ApiException(503, '서버 없음')),
     ('연결 오류', Exception('연결 끊김')),
   ]) {
-    testWidgets('사용자가 누른 종료가 서버 종료 실패(${c.$1})로 끝난 뒤 받은 샘플을 주기 업로드로 올린다', (tester) async {
+    testWidgets('사용자가 누른 종료가 서버 종료 실패(${c.$1})로 끝난 뒤 받은 샘플을 주기 업로드로 올린다', (
+      tester,
+    ) async {
       final s = newSession();
       unawaited(s.start());
       await settle(tester);

@@ -14,7 +14,10 @@ class TtsSpeaker {
   }
 
   final FlutterTts _tts;
-  final _focus = SpeechFocus(duck: AudioFocus.duck, release: AudioFocus.release);
+  final _focus = SpeechFocus(
+    duck: AudioFocus.duck,
+    release: AudioFocus.release,
+  );
 
   // 삼성 TTS 는 2025-06 업데이트부터 다른 앱에서 쓸 수 없다. 구글 엔진이 있으면 그걸 쓴다.
   static const googleEngine = 'com.google.android.tts';
@@ -35,13 +38,13 @@ class TtsSpeaker {
   }
 
   Speak get speak => (text) async {
-        _focus.began(); // began 은 기다리지 않는다 — _tts.speak 가 부른 순서대로 큐에 들어간다
-        try {
-          if (await _tts.speak(text) != 1) _focus.ended(); // 큐에 넣지 못하면 끝 콜백이 오지 않는다
-        } catch (_) {
-          _focus.ended(); // 한 문장을 못 읽어도 안내는 이어간다
-        }
-      };
+    _focus.began(); // began 은 기다리지 않는다 — _tts.speak 가 부른 순서대로 큐에 들어간다
+    try {
+      if (await _tts.speak(text) != 1) _focus.ended(); // 큐에 넣지 못하면 끝 콜백이 오지 않는다
+    } catch (_) {
+      _focus.ended(); // 한 문장을 못 읽어도 안내는 이어간다
+    }
+  };
 
   Future<void> stop() async {
     try {

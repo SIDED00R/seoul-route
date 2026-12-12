@@ -45,7 +45,8 @@ class BoardingDetector {
       return false;
     }
     final seconds = at.difference(refAt).inMilliseconds / 1000;
-    final moved = geo.distanceM(_refLat, _refLon, lat, lon) - (_refAcc + accuracyM);
+    final moved =
+        geo.distanceM(_refLat, _refLon, lat, lon) - (_refAcc + accuracyM);
     if (seconds <= 0 || moved <= trainMps * seconds) {
       _hits = 0;
       return false;

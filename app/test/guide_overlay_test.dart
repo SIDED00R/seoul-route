@@ -48,10 +48,16 @@ void main() {
     expect((calls.last.arguments as Map)['enabled'], isFalse);
   });
 
-  testWidgets('네이티브가 보낸 update 스냅샷이 오버레이 본문(안내 문구·다음·남은 시간)으로 그려진다', (tester) async {
+  testWidgets('네이티브가 보낸 update 스냅샷이 오버레이 본문(안내 문구·다음·남은 시간)으로 그려진다', (
+    tester,
+  ) async {
     const dataChannel = MethodChannel('seoul_route/guide_overlay_data');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(dataChannel, (_) async => null); // 오버레이 엔진의 'ready' 호출 수신
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      dataChannel,
+      (_) async => null,
+    ); // 오버레이 엔진의 'ready' 호출 수신
     addTearDown(() => messenger.setMockMethodCallHandler(dataChannel, null));
 
     await tester.pumpWidget(const GuideOverlayApp());
@@ -73,7 +79,9 @@ void main() {
     ).toMap();
     await messenger.handlePlatformMessage(
       dataChannel.name,
-      const StandardMethodCodec().encodeMethodCall(MethodCall('update', snapshot)),
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall('update', snapshot),
+      ),
       (_) {},
     );
     await tester.pump();

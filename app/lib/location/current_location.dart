@@ -23,26 +23,44 @@ Future<Place> currentPlace(ApiClient api, {bool ask = true}) async {
     throw const LocationException('기기 위치 서비스가 꺼져 있습니다.');
   }
   var perm = await Geolocator.checkPermission();
-  if (perm == LocationPermission.denied && ask) perm = await Geolocator.requestPermission();
-  if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+  if (perm == LocationPermission.denied && ask) {
+    perm = await Geolocator.requestPermission();
+  }
+  if (perm == LocationPermission.denied ||
+      perm == LocationPermission.deniedForever) {
     throw const LocationException('위치 권한이 없습니다. 설정에서 허용한 뒤 다시 누르세요.');
   }
   try {
     final p = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)),
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 15),
+      ),
     );
     final accuracy = '정확도 약 ${p.accuracy.round()}m';
     // 이름 조회는 있으면 좋은 것이다. 서버 미설정(503)·오류·시간 초과면 좌표만 쓴다.
     try {
       final r = await api.reversePlace(p.latitude, p.longitude);
       if (r.name.isNotEmpty) {
-        final address = r.address.isEmpty ? accuracy : '${r.address} · $accuracy';
-        return Place(name: '현재 위치 · ${r.name}', address: address, lat: p.latitude, lon: p.longitude);
+        final address = r.address.isEmpty
+            ? accuracy
+            : '${r.address} · $accuracy';
+        return Place(
+          name: '현재 위치 · ${r.name}',
+          address: address,
+          lat: p.latitude,
+          lon: p.longitude,
+        );
       }
     } catch (_) {
       // 이름 없이 진행
     }
-    return Place(name: '현재 위치', address: accuracy, lat: p.latitude, lon: p.longitude);
+    return Place(
+      name: '현재 위치',
+      address: accuracy,
+      lat: p.latitude,
+      lon: p.longitude,
+    );
   } on TimeoutException {
     throw const LocationException('15초 안에 위치를 받지 못했습니다. 잠시 뒤 다시 누르세요.');
   }

@@ -11,12 +11,13 @@ import 'geo.dart';
 class StopTracker {
   /// shift 는 계획보다 밀린 시간(LegTracker.shift) — 다음 차를 탔으면 정차 시각도 그만큼 늦다.
   StopTracker(Leg leg, List<LatLng> points, {Duration shift = Duration.zero})
-      : stops = leg.stops,
-        _legStart = DateTime.tryParse(leg.start)?.add(shift),
-        _alongStop = [
-          for (final s in leg.stops) projectOnPolyline(s.lat, s.lon, points).alongM,
-        ],
-        _points = points;
+    : stops = leg.stops,
+      _legStart = DateTime.tryParse(leg.start)?.add(shift),
+      _alongStop = [
+        for (final s in leg.stops)
+          projectOnPolyline(s.lat, s.lon, points).alongM,
+      ],
+      _points = points;
 
   final List<TransitStop> stops;
   final DateTime? _legStart;
@@ -62,7 +63,9 @@ class StopTracker {
     if (start == null) return;
     // 위치로 이미 지난 정차보다 앞으로는 되돌리지 않는다. 바닥은 정차 단위로만 움직이므로 앞으로 튄 표본은 정거장
     // 간격만큼 튀어야 기준을 옮길 수 있다.
-    final floorM = _passedSeen > 0 && _passedSeen <= stops.length ? _alongStop[_passedSeen - 1] : 0.0;
+    final floorM = _passedSeen > 0 && _passedSeen <= stops.length
+        ? _alongStop[_passedSeen - 1]
+        : 0.0;
     final plannedSec = _plannedSec(alongM > floorM ? alongM : floorM);
     if (plannedSec == null) return;
     final late = now.difference(start.add(Duration(seconds: plannedSec)));
@@ -86,7 +89,8 @@ class StopTracker {
       if (alongM < along) {
         final span = along - prevAlong;
         if (span <= 0) return prevSec;
-        return prevSec + ((sec - prevSec) * (alongM - prevAlong) / span).round();
+        return prevSec +
+            ((sec - prevSec) * (alongM - prevAlong) / span).round();
       }
       prevAlong = along;
       prevSec = sec;
@@ -103,7 +107,12 @@ class StopTracker {
 
   /// 쓸 만한 위치면 경로선 위의 진행 거리, 아니면 null.
   double? _alongHere(double? lat, double? lon, double accuracyM) {
-    if (lat == null || lon == null || accuracyM > maxAccuracyM || _points.length < 2) return null;
+    if (lat == null ||
+        lon == null ||
+        accuracyM > maxAccuracyM ||
+        _points.length < 2) {
+      return null;
+    }
     final here = projectOnPolyline(lat, lon, _points);
     return here.distM > onRouteM ? null : here.alongM;
   }
@@ -121,7 +130,10 @@ class StopTracker {
     if (start == null) return null;
     var left = 1;
     for (final s in stops) {
-      if (s.offsetSec > 0 && start.add(Duration(seconds: s.offsetSec) + _delay).isAfter(now)) left++;
+      if (s.offsetSec > 0 &&
+          start.add(Duration(seconds: s.offsetSec) + _delay).isAfter(now)) {
+        left++;
+      }
     }
     return left;
   }

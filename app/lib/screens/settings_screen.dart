@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../api/client.dart';
 import '../auth/google_login.dart';
 import '../env.dart';
-import '../settings/settings_store.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_overlay.dart';
+import '../settings/settings_store.dart';
 
 /// 서버 주소와 토큰 입력. "연결 확인" 은 /health(무인증)와 /users/me·/users/me/speed(인증) 를 실제로 호출한다.
 /// prod flavor 는 서버 주소가 빌드에 고정돼 읽기 전용이고 개발용 토큰 칸이 없다(Env).
@@ -105,13 +105,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _status = switch (e.status) {
-        401 => '서버는 닿았지만 토큰이 없거나 만료됨 — Google 로그인(개발은 devtoken)으로 다시 받으세요',
-        _ => '실패: $e',
-      });
+      setState(
+        () => _status = switch (e.status) {
+          401 => '서버는 닿았지만 토큰이 없거나 만료됨 — Google 로그인(개발은 devtoken)으로 다시 받으세요',
+          _ => '실패: $e',
+        },
+      );
     } catch (e) {
       if (!mounted) return;
-      setState(() => _status = '서버에 닿지 않음: ${s.baseUrl} — 주소·PC 서버·Tailscale 상태를 확인하세요 ($e)');
+      setState(
+        () => _status =
+            '서버에 닿지 않음: ${s.baseUrl} — 주소·PC 서버·Tailscale 상태를 확인하세요 ($e)',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -139,9 +144,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       // 403 = 서버 허용목록(AUTH_ALLOWED_EMAILS) 밖 계정. 토큰이 발급되지 않으므로 여기서만 알려 줄 수 있다.
-      setState(() => _status = e.status == 403
-          ? '로그인 실패: 이 계정은 이 서버의 허용목록에 없습니다(서버 AUTH_ALLOWED_EMAILS 확인)'
-          : '로그인 실패: $e');
+      setState(
+        () => _status = e.status == 403
+            ? '로그인 실패: 이 계정은 이 서버의 허용목록에 없습니다(서버 AUTH_ALLOWED_EMAILS 확인)'
+            : '로그인 실패: $e',
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _status = '로그인 실패: $e');
@@ -186,8 +193,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               helperText: Env.isProd
                   ? '운영 빌드에 고정된 주소라 바꿀 수 없습니다'
                   : '개발 스택 — 폰: http://<PC>.<tailnet>.ts.net:8082 · 에뮬레이터: http://10.0.2.2:8082 · '
-                      'USB(adb reverse): http://127.0.0.1:8082',
-              errorText: Env.isProd && _url.text.isEmpty ? '빌드에 서버 주소가 없습니다(env.prod.json 의 API_BASE_URL)' : null,
+                        'USB(adb reverse): http://127.0.0.1:8082',
+              errorText: Env.isProd && _url.text.isEmpty
+                  ? '빌드에 서버 주소가 없습니다(env.prod.json 의 API_BASE_URL)'
+                  : null,
             ),
             keyboardType: TextInputType.url,
           ),
@@ -229,7 +238,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // 미니 지도 진하기. 화면은 5~100%, 내부 알파는 Settings.overlayAlphaOf 로 0.04~0.8(100% = Android 터치 차단 상한).
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text('미니 지도 진하기 ${Settings.overlayPercentOf(_overlayOpacity)}%'),
+            title: Text(
+              '미니 지도 진하기 ${Settings.overlayPercentOf(_overlayOpacity)}%',
+            ),
             subtitle: Slider(
               value: Settings.overlayPercentOf(_overlayOpacity).toDouble(),
               min: Settings.minOverlayPercent.toDouble(),
@@ -238,9 +249,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label: '${Settings.overlayPercentOf(_overlayOpacity)}%',
               onChanged: _busy || !_overlayGuide
                   ? null
-                  : (v) => setState(() => _overlayOpacity = Settings.overlayAlphaOf(v)),
+                  : (v) => setState(
+                      () => _overlayOpacity = Settings.overlayAlphaOf(v),
+                    ),
               // 안내 중이면 떠 있는 창에 바로 반영된다(저장은 "저장" 버튼).
-              onChangeEnd: (v) => GuideOverlayPlatform.setOpacity(Settings.overlayAlphaOf(v)),
+              onChangeEnd: (v) =>
+                  GuideOverlayPlatform.setOpacity(Settings.overlayAlphaOf(v)),
             ),
           ),
           // 따릉이 이용권. 대여 1회가 이 시간을 넘을 경로는 서버가 중간 대여소에서 반납 후 다시 빌리게 짠다.
@@ -256,7 +270,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
             selected: {_bikeLimitMin},
             showSelectedIcon: false,
-            onSelectionChanged: _busy ? null : (s) => setState(() => _bikeLimitMin = s.first),
+            onSelectionChanged: _busy
+                ? null
+                : (s) => setState(() => _bikeLimitMin = s.first),
           ),
           const SizedBox(height: 8),
           Row(

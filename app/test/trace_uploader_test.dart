@@ -6,7 +6,8 @@ import 'package:seoul_route/models/trace_sample.dart';
 
 /// 처음 failFirst 번은 실패하는 서버. 받은 배치를 기록한다.
 class FlakyApi extends ApiClient {
-  FlakyApi({this.failFirst = 0, this.failStatus = 500}) : super(baseUrl: 'http://x', token: 't');
+  FlakyApi({this.failFirst = 0, this.failStatus = 500})
+    : super(baseUrl: 'http://x', token: 't');
 
   int failFirst;
   final int failStatus;
@@ -23,8 +24,13 @@ class FlakyApi extends ApiClient {
   }
 }
 
-TraceSample sample(int i) =>
-    TraceSample(ts: DateTime.utc(2026, 9, 13, 9, 0, i * 5), lat: 37.55, lon: 126.97, accuracyM: 5, mode: 'walk');
+TraceSample sample(int i) => TraceSample(
+  ts: DateTime.utc(2026, 9, 13, 9, 0, i * 5),
+  lat: 37.55,
+  lon: 126.97,
+  accuracyM: 5,
+  mode: 'walk',
+);
 
 void main() {
   test('5초보다 촘촘한 샘플은 솎아 올린다(서버 속도 학습 표본 간격 유지)', () async {
@@ -32,8 +38,15 @@ void main() {
     final up = TraceUploader(api: api, tripId: 'T', batchSize: 100);
     const base = 0;
     for (final sec in [0, 2, 4, 5, 6, 10]) {
-      up.add(TraceSample(
-          ts: DateTime.utc(2026, 9, 13, 9, base, sec), lat: 37.55, lon: 126.97, accuracyM: 5, mode: 'walk'));
+      up.add(
+        TraceSample(
+          ts: DateTime.utc(2026, 9, 13, 9, base, sec),
+          lat: 37.55,
+          lon: 126.97,
+          accuracyM: 5,
+          mode: 'walk',
+        ),
+      );
     }
     expect(up.pending, 3); // 0·5·10초만 남는다
     await up.flush();

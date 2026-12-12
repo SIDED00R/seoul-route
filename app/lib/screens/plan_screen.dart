@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../api/client.dart';
 import '../location/current_location.dart';
-import '../models/place.dart';
 import '../models/favorite_place.dart';
+import '../models/place.dart';
 import '../models/plan_request.dart';
 import '../models/plan_time.dart';
 import '../settings/settings_store.dart';
 import '../widgets/plan_time_picker.dart';
 import '../widgets/via_stay_picker.dart';
-import 'place_search_screen.dart';
 import 'favorite_places_screen.dart';
+import 'place_search_screen.dart';
 import 'results_screen.dart';
 
 /// 최근 경로에서 고른 검색. 같은 값이 다시 와도 입력을 덮어쓰도록 새 객체인지로 구분한다.
@@ -116,7 +116,11 @@ class _PlanScreenState extends State<PlanScreen> {
       }
     }
     final locate = widget.locateOnOpen;
-    if (locate != null && !old.settings.ready && widget.settings.ready && _origin == null && !_autoLocating) {
+    if (locate != null &&
+        !old.settings.ready &&
+        widget.settings.ready &&
+        _origin == null &&
+        !_autoLocating) {
       _autoLocate(locate);
     }
   }
@@ -133,7 +137,9 @@ class _PlanScreenState extends State<PlanScreen> {
         ..addAll(p.request.via);
       _viaStay
         ..clear()
-        ..addAll([for (var i = 0; i < p.request.via.length; i++) p.request.stayAt(i)]);
+        ..addAll([
+          for (var i = 0; i < p.request.via.length; i++) p.request.stayAt(i),
+        ]);
       _modes
         ..clear()
         ..addAll(
@@ -359,7 +365,9 @@ class _PlanScreenState extends State<PlanScreen> {
               padding: const EdgeInsets.only(left: 16, right: 12),
               child: ViaStayPicker(
                 minutes: _viaStay[i],
-                onChanged: _busy ? null : (m) => setState(() => _viaStay[i] = m),
+                onChanged: _busy
+                    ? null
+                    : (m) => setState(() => _viaStay[i] = m),
               ),
             ),
             _segmentMode(i + 1),

@@ -18,7 +18,8 @@ class FakeGeolocator extends GeolocatorPlatform {
   bool cancelled = false;
 
   @override
-  Future<LocationPermission> checkPermission() async => LocationPermission.whileInUse;
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.whileInUse;
 
   @override
   Future<bool> isLocationServiceEnabled() async => true;
@@ -98,19 +99,27 @@ void main() {
   });
 
   tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
   });
 
   testWidgets('trip 발급 응답을 기다리기 전에 위치 스트림(포그라운드 서비스 설정)을 연다', (tester) async {
     final geo = FakeGeolocator();
     GeolocatorPlatform.instance = geo;
     final api = HeldTripApi();
-    await tester.pumpWidget(MaterialApp(home: GuideScreen(api: api, request: _request, itinerary: _itinerary)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GuideScreen(api: api, request: _request, itinerary: _itinerary),
+      ),
+    );
     await _settle(tester);
 
     expect(api.startCalls, 1);
     expect(geo.streamCalls, hasLength(1));
-    expect((geo.streamCalls.single! as AndroidSettings).foregroundNotificationConfig, isNotNull);
+    expect(
+      (geo.streamCalls.single! as AndroidSettings).foregroundNotificationConfig,
+      isNotNull,
+    );
 
     api.trip.complete('trip-1');
     await _settle(tester);
@@ -126,7 +135,11 @@ void main() {
     final geo = FakeGeolocator();
     GeolocatorPlatform.instance = geo;
     final api = HeldTripApi();
-    await tester.pumpWidget(MaterialApp(home: GuideScreen(api: api, request: _request, itinerary: _itinerary)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GuideScreen(api: api, request: _request, itinerary: _itinerary),
+      ),
+    );
     await _settle(tester);
     expect(geo.streamCalls, hasLength(1));
 
@@ -148,7 +161,11 @@ void main() {
     final geo = FakeGeolocator();
     GeolocatorPlatform.instance = geo;
     final api = HeldTripApi();
-    await tester.pumpWidget(MaterialApp(home: GuideScreen(api: api, request: _request, itinerary: _itinerary)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GuideScreen(api: api, request: _request, itinerary: _itinerary),
+      ),
+    );
     await _settle(tester);
     expect(api.startCalls, 1);
 

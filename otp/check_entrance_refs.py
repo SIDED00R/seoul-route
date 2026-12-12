@@ -64,8 +64,11 @@ def load_stations(path: str) -> dict[str, Station]:
     """GTFS 부모역 중 번호 붙은 출입구가 있는 역."""
     with zipfile.ZipFile(path) as z:
         rows = list(csv.DictReader(io.TextIOWrapper(z.open("stops.txt"), "utf-8-sig")))
-    out = {r["stop_id"]: Station(r["stop_name"], float(r["stop_lat"]), float(r["stop_lon"]))
-           for r in rows if r.get("location_type") == "1"}
+    out = {
+        r["stop_id"]: Station(r["stop_name"], float(r["stop_lat"]), float(r["stop_lon"]))
+        for r in rows
+        if r.get("location_type") == "1"
+    }
     for r in rows:
         m = REF_RE.match(r["stop_name"])
         if r.get("location_type") == "2" and m and r.get("parent_station") in out:
@@ -123,7 +126,7 @@ def search(key: str, query: str) -> list[dict]:
         except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead):
             if attempt == 2:
                 raise
-        time.sleep(2 ** attempt)
+        time.sleep(2**attempt)
     raise AssertionError("마지막 시도는 돌려주거나 오류를 낸다")
 
 
@@ -141,8 +144,7 @@ def kakao_exits(key: str, st: Station) -> dict[str, tuple[float, float]]:
         for doc in search(key, query):
             m = pattern.match(doc["place_name"])
             lat, lon = float(doc["y"]), float(doc["x"])
-            if (m and "지하철출구" in doc.get("category_name", "")
-                    and distance_m(st.lat, st.lon, lat, lon) <= STATION_M):
+            if m and "지하철출구" in doc.get("category_name", "") and distance_m(st.lat, st.lon, lat, lon) <= STATION_M:
                 found.setdefault(m["ref"], (lat, lon))
                 if m["line"] and m["line"] not in lines:
                     lines.append(m["line"])
@@ -166,7 +168,7 @@ def main() -> int:
     key = load_key(ENV)
     stations = sorted(load_stations(GTFS).values(), key=lambda s: s.base)
     if args.limit:
-        stations = stations[:args.limit]
+        stations = stations[: args.limit]
     lines, bad, none, checked, stopped = [], 0, 0, 0, ""
     for st in stations:
         try:

@@ -10,7 +10,9 @@ class ActiveGuide {
   static final ActiveGuide instance = ActiveGuide._();
 
   /// 진행 중인 안내. 없으면 null. 화면은 이 값을 듣는다.
-  final ValueNotifier<GuideSession?> session = ValueNotifier<GuideSession?>(null);
+  final ValueNotifier<GuideSession?> session = ValueNotifier<GuideSession?>(
+    null,
+  );
 
   GuideSession? get current => session.value;
 

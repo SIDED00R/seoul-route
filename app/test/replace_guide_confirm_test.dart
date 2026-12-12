@@ -6,14 +6,17 @@ import 'package:seoul_route/guide/replace_guide_confirm.dart';
 void main() {
   Future<List<bool>> host(WidgetTester tester) async {
     final answers = <bool>[];
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => TextButton(
-          onPressed: () async => answers.add(await confirmReplaceGuide(context)),
-          child: const Text('안내 시작'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async =>
+                answers.add(await confirmReplaceGuide(context)),
+            child: const Text('안내 시작'),
+          ),
         ),
       ),
-    ));
+    );
     return answers;
   }
 
@@ -22,7 +25,10 @@ void main() {
     await tester.tap(find.text('안내 시작'));
     await tester.pumpAndSettle();
     expect(find.text('하던 안내를 끝내고 새로 시작할까요?'), findsOneWidget);
-    expect(find.textContaining('표본이 충분한'), findsOneWidget); // 서버는 이동 쌍 12개 미만이면 반영하지 않는다
+    expect(
+      find.textContaining('표본이 충분한'),
+      findsOneWidget,
+    ); // 서버는 이동 쌍 12개 미만이면 반영하지 않는다
     await tester.tap(find.text('새로 시작'));
     await tester.pumpAndSettle();
     expect(answers, [true]);

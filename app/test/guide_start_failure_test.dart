@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_session.dart';
@@ -15,6 +13,7 @@ import 'package:seoul_route/models/place.dart';
 import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/screens/detail_screen.dart';
 import 'package:seoul_route/screens/guide_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _legJson = <String, dynamic>{
   'mode': 'WALK',
@@ -31,8 +30,16 @@ const _legJson = <String, dynamic>{
 };
 
 Position _at(double lat) => Position(
-  latitude: lat, longitude: 127.0, timestamp: DateTime.now(), accuracy: 5, altitude: 0,
-  altitudeAccuracy: 0, heading: 0, headingAccuracy: 0, speed: 0, speedAccuracy: 0,
+  latitude: lat,
+  longitude: 127.0,
+  timestamp: DateTime.now(),
+  accuracy: 5,
+  altitude: 0,
+  altitudeAccuracy: 0,
+  heading: 0,
+  headingAccuracy: 0,
+  speed: 0,
+  speedAccuracy: 0,
 );
 
 const _twoLegs = Itinerary(
@@ -140,14 +147,18 @@ void main() {
     ActiveGuide.instance.clear();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     statusCalls = [];
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(permission, (call) async => true);
     messenger.setMockMethodCallHandler(status, (call) async {
       statusCalls.add(call.method);
       return null;
     });
     // 안내 화면의 지도 타일 캐시가 묻는 경로. 테스트 호스트에는 플러그인이 없다.
-    messenger.setMockMethodCallHandler(pathProvider, (call) async => Directory.systemTemp.path);
+    messenger.setMockMethodCallHandler(
+      pathProvider,
+      (call) async => Directory.systemTemp.path,
+    );
     geo = _Geo();
     GeolocatorPlatform.instance = geo;
     api = _Api();
@@ -155,19 +166,28 @@ void main() {
 
   tearDown(() {
     ActiveGuide.instance.clear();
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(permission, null);
     messenger.setMockMethodCallHandler(status, null);
     messenger.setMockMethodCallHandler(pathProvider, null);
   });
 
   GuideSession newSession() {
-    final s = GuideSession(api: api, request: _request, itinerary: _itinerary, speak: (_) async {});
+    final s = GuideSession(
+      api: api,
+      request: _request,
+      itinerary: _itinerary,
+      speak: (_) async {},
+    );
     ActiveGuide.instance.set(s);
     return s;
   }
 
-  for (final p in [LocationPermission.denied, LocationPermission.deniedForever]) {
+  for (final p in [
+    LocationPermission.denied,
+    LocationPermission.deniedForever,
+  ]) {
     test('위치 권한이 없으면(${p.name}) 이유를 남기고 끝난 세션이 된다', () async {
       geo.permission = p;
       final s = newSession();
@@ -204,10 +224,20 @@ void main() {
     final s = newSession();
     final started = s.start();
     await Future<void>.delayed(Duration.zero);
-    geo.controller.add(Position(
-      latitude: 37.5, longitude: 127.0, timestamp: DateTime.now(), accuracy: 5, altitude: 0,
-      altitudeAccuracy: 0, heading: 0, headingAccuracy: 0, speed: 0, speedAccuracy: 0,
-    ));
+    geo.controller.add(
+      Position(
+        latitude: 37.5,
+        longitude: 127.0,
+        timestamp: DateTime.now(),
+        accuracy: 5,
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: 0,
+        speedAccuracy: 0,
+      ),
+    );
     await Future<void>.delayed(Duration.zero);
     expect(statusCalls, ['show']);
     api.startGate!.complete();
@@ -220,7 +250,12 @@ void main() {
   Future<GuideSession> failedAtSecondLeg(Itinerary itinerary) async {
     api.failFirst = api.startCalls + 1;
     api.startGate = Completer<void>();
-    final s = GuideSession(api: api, request: _request, itinerary: itinerary, speak: (_) async {});
+    final s = GuideSession(
+      api: api,
+      request: _request,
+      itinerary: itinerary,
+      speak: (_) async {},
+    );
     ActiveGuide.instance.set(s);
     final started = s.start();
     await Future<void>.delayed(Duration.zero);
@@ -236,7 +271,12 @@ void main() {
 
   test('시작하지 못한 세션은 구간을 옮기지 않고 진행 알림도 띄우지 않는다', () async {
     api.failFirst = 1;
-    final s = GuideSession(api: api, request: _request, itinerary: _twoLegs, speak: (_) async {});
+    final s = GuideSession(
+      api: api,
+      request: _request,
+      itinerary: _twoLegs,
+      speak: (_) async {},
+    );
     ActiveGuide.instance.set(s);
     await s.start();
     expect(s.ended, isTrue);
@@ -258,7 +298,10 @@ void main() {
       durationSec: _twoLegs.durationSec,
       transfers: 0,
       walkM: _twoLegs.walkM,
-      legs: [Leg.fromJson({..._legJson, 'stay_via': 1, 'stay_sec': 1800}), _leg],
+      legs: [
+        Leg.fromJson({..._legJson, 'stay_via': 1, 'stay_sec': 1800}),
+        _leg,
+      ],
     );
     final s = await failedAtSecondLeg(stayFirst);
     expect(s.staying, isTrue);
@@ -270,37 +313,62 @@ void main() {
   testWidgets('시작하지 못한 세션의 안내 화면은 이전·다음 구간 버튼을 끈다', (tester) async {
     api.failFirst = 1;
     api.startGate = Completer<void>();
-    await tester.pumpWidget(MaterialApp(
-      home: GuideScreen(api: api, request: _request, itinerary: _twoLegs, speak: (_) async {}),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GuideScreen(
+          api: api,
+          request: _request,
+          itinerary: _twoLegs,
+          speak: (_) async {},
+        ),
+      ),
+    );
     await tester.pump();
     geo.controller.add(_at(37.502));
     await tester.pump();
     expect(ActiveGuide.instance.current!.tracker.index, 1);
     api.startGate!.complete();
     for (var i = 0; i < 50 && !ActiveGuide.instance.current!.ended; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
       await tester.pump();
     }
     expect(ActiveGuide.instance.current!.ended, isTrue);
-    final next = tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '다음 구간'));
+    final next = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, '다음 구간'),
+    );
     expect(next.onPressed, isNull);
-    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '이전 구간')).onPressed, isNull);
+    expect(
+      tester
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '이전 구간'))
+          .onPressed,
+      isNull,
+    );
     ActiveGuide.instance.clear();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
   });
 
-  testWidgets('trip 발급 실패로 시작하지 못한 안내와 같은 여정을 상세 화면에서 다시 시작하면 새 세션으로 시작한다', (tester) async {
+  testWidgets('trip 발급 실패로 시작하지 못한 안내와 같은 여정을 상세 화면에서 다시 시작하면 새 세션으로 시작한다', (
+    tester,
+  ) async {
     api.failFirst = 1;
     final failed = newSession();
     // 위치 스트림 구독 취소는 가짜 시계 pump 로 끝나지 않는다.
     await tester.runAsync(failed.start);
     expect(api.startCalls, 1);
 
-    await tester.pumpWidget(MaterialApp(
-      home: DetailScreen(api: api, request: _request, itinerary: _itinerary, index: 0),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DetailScreen(
+          api: api,
+          request: _request,
+          itinerary: _itinerary,
+          index: 0,
+        ),
+      ),
+    );
     await tester.pump();
     await tester.tap(find.text('안내 시작'));
     await tester.pumpAndSettle();

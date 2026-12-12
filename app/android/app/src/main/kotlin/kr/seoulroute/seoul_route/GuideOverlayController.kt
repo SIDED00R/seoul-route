@@ -76,8 +76,11 @@ class GuideOverlayController(private val appContext: Context) {
     fun update(data: Map<String, Any?>) {
         latest = data
         if (enabled && android.provider.Settings.canDrawOverlays(appContext)) prepareEngine()
-        if (showing) sendLatest()
-        else if (appInBackground) show()
+        if (showing) {
+            sendLatest()
+        } else if (appInBackground) {
+            show()
+        }
     }
 
     fun onAppBackgrounded() {
@@ -91,7 +94,11 @@ class GuideOverlayController(private val appContext: Context) {
     }
 
     fun show() {
-        if (!enabled || latest == null || !android.provider.Settings.canDrawOverlays(appContext) || showing) return
+        if (!enabled || latest == null || !android.provider.Settings.canDrawOverlays(appContext) ||
+            showing
+        ) {
+            return
+        }
         if (!prepareEngine()) return
         val flutterView = view ?: return
         val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -107,7 +114,7 @@ class GuideOverlayController(private val appContext: Context) {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT,
+            PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             alpha = touchSafeAlpha()
@@ -123,7 +130,7 @@ class GuideOverlayController(private val appContext: Context) {
                 onCommit = {
                     setOpacity(it)
                     onOpacityCommitted?.invoke(it)
-                },
+                }
             ).also { it.show(opacity) }
         } catch (e: WindowManager.BadTokenException) {
             Log.w(TAG, "window token rejected", e)
@@ -222,6 +229,7 @@ class GuideOverlayController(private val appContext: Context) {
         const val DATA_CHANNEL = "seoul_route/guide_overlay_data"
         private const val TAG = "GuideOverlay"
         private const val OVERLAY_HEIGHT_DP = 260 // 미니 지도 창 높이. 손잡이 창(GuideOverlayControls)은 따로 뜨고 사용자가 옮길 수 있다
+
         // 앱이 setEnabled 로 설정값을 넘기기 전 기본. Settings.defaultOverlayOpacity 와 같다(화면 50%).
         private const val DEFAULT_OPACITY = 0.4f
     }

@@ -48,14 +48,17 @@ class LoadStationsTest(unittest.TestCase):
     def test_reads_numbered_entrances_per_parent(self):
         path = os.path.join(tempfile.mkdtemp(), "g.zip")
         with zipfile.ZipFile(path, "w") as z:
-            z.writestr("stops.txt", "﻿stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station\n"
-                       "ST_가나,가나,37.5,127.0,1,\n"
-                       "RS_1,가나(4호선),37.5,127.0,,ST_가나\n"
-                       "EN_ST_가나_1,가나 2번 출구,37.5001,127.0,2,ST_가나\n"
-                       "EN_ST_가나_2,가나 5-1번 출구,37.5002,127.0,2,ST_가나\n"
-                       "EN_ST_가나_3,가나 출입구,37.5003,127.0,2,ST_가나\n"
-                       "EN_ST_가나_4,가나 2번 출구,37.5004,127.0,2,ST_가나\n"
-                       "ST_다라,다라,37.6,127.0,1,\n")
+            z.writestr(
+                "stops.txt",
+                "﻿stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station\n"
+                "ST_가나,가나,37.5,127.0,1,\n"
+                "RS_1,가나(4호선),37.5,127.0,,ST_가나\n"
+                "EN_ST_가나_1,가나 2번 출구,37.5001,127.0,2,ST_가나\n"
+                "EN_ST_가나_2,가나 5-1번 출구,37.5002,127.0,2,ST_가나\n"
+                "EN_ST_가나_3,가나 출입구,37.5003,127.0,2,ST_가나\n"
+                "EN_ST_가나_4,가나 2번 출구,37.5004,127.0,2,ST_가나\n"
+                "ST_다라,다라,37.6,127.0,1,\n",
+            )
         stations = c.load_stations(path)
         self.assertEqual(list(stations), ["ST_가나"])  # 번호 출입구가 없는 역은 뺀다
         st = stations["ST_가나"]
@@ -118,8 +121,13 @@ class KakaoExitsTest(unittest.TestCase):
     def test_collects_exits_and_retries_missing_numbers_with_line_name(self):
         st = c.Station("가나", 37.5, 127.0, {"1": [(37.5, 127.0)], "2": [(37.501, 127.0)]})
         answers = {
-            "가나역 1번출구": [doc("가나역 4호선 1번출구", 37.5001, 127.0), doc("가나역 1번출구 앞 카페", 37.5001, 127.0, "카페")],
-            "가나역 2번출구": [doc("가나역 2번출구 앞 카페", 37.501, 127.0, "음식점 > 카페")],  # 상점에 밀려 출구가 없다
+            "가나역 1번출구": [
+                doc("가나역 4호선 1번출구", 37.5001, 127.0),
+                doc("가나역 1번출구 앞 카페", 37.5001, 127.0, "카페"),
+            ],
+            "가나역 2번출구": [
+                doc("가나역 2번출구 앞 카페", 37.501, 127.0, "음식점 > 카페")
+            ],  # 상점에 밀려 출구가 없다
             # 1.1km 쪽은 다른 역, 가까운 쪽은 '번 출구'(띄어 씀) 이름
             "가나역 3번출구": [doc("가나역 3번출구", 37.51, 127.0), doc("가나역 3번 출구", 37.5003, 127.0)],
             "가나역 4번출구": [doc("가나역 4번출구", 37.5002, 127.0, "부동산 > 중개업소")],  # 출구 분류가 아니다
@@ -135,15 +143,26 @@ class KakaoExitsTest(unittest.TestCase):
             found = c.kakao_exits("k", st)
         self.assertEqual(found, {"1": (37.5001, 127.0), "2": (37.5011, 127.0), "3": (37.5003, 127.0)})
         # 1번부터 우리 최대 번호 + EXTRA_NUMBERS 까지, 그다음 못 찾은 번호만 노선 이름을 붙여 다시
-        self.assertEqual(queries, ["가나역 1번출구", "가나역 2번출구", "가나역 3번출구", "가나역 4번출구",
-                                   "가나역 4호선 2번출구", "가나역 4호선 4번출구"])
+        self.assertEqual(
+            queries,
+            [
+                "가나역 1번출구",
+                "가나역 2번출구",
+                "가나역 3번출구",
+                "가나역 4번출구",
+                "가나역 4호선 2번출구",
+                "가나역 4호선 4번출구",
+            ],
+        )
 
 
 class MainAbortTest(unittest.TestCase):
     def test_lookup_failure_keeps_partial_report_and_fails(self):
-        stations = {"A": c.Station("가나", 37.5, 127.0, {"1": [(37.5, 127.0)]}),
-                    "B": c.Station("다라", 37.6, 127.0, {"1": [(37.6, 127.0)]}),
-                    "C": c.Station("마바", 37.7, 127.0, {"1": [(37.7, 127.0)]})}
+        stations = {
+            "A": c.Station("가나", 37.5, 127.0, {"1": [(37.5, 127.0)]}),
+            "B": c.Station("다라", 37.6, 127.0, {"1": [(37.6, 127.0)]}),
+            "C": c.Station("마바", 37.7, 127.0, {"1": [(37.7, 127.0)]}),
+        }
         looked_up = []
 
         def fake_exits(key, st):
@@ -154,10 +173,13 @@ class MainAbortTest(unittest.TestCase):
 
         out = os.path.join(tempfile.mkdtemp(), "r.md")
         printed = io.StringIO()
-        with (mock.patch.object(c, "load_key", return_value="k"),
-              mock.patch.object(c, "load_stations", return_value=stations),
-              mock.patch.object(c, "kakao_exits", fake_exits), mock.patch.object(sys, "argv", ["x", "--out", out]),
-              contextlib.redirect_stdout(printed)):
+        with (
+            mock.patch.object(c, "load_key", return_value="k"),
+            mock.patch.object(c, "load_stations", return_value=stations),
+            mock.patch.object(c, "kakao_exits", fake_exits),
+            mock.patch.object(sys, "argv", ["x", "--out", out]),
+            contextlib.redirect_stdout(printed),
+        ):
             code = c.main()
         self.assertEqual(code, 1)
         self.assertEqual(looked_up, ["가나", "다라"])  # 첫 실패에서 멈춘다(인증 오류로 나머지 역을 다 돌지 않게)

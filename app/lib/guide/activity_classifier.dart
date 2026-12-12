@@ -35,7 +35,11 @@ class ActivityClassifier {
   /// vehicle, 그 밖에는 current 와 같다. 걷기·자전거가 확정되면 바로 current 를 따른다.
   String ridingView(DateTime now) {
     final at = _vehicleDecayedAt;
-    if (current == 'unknown' && at != null && now.difference(at) < ridingGrace) return 'vehicle';
+    if (current == 'unknown' &&
+        at != null &&
+        now.difference(at) < ridingGrace) {
+      return 'vehicle';
+    }
     return current;
   }
 
@@ -73,7 +77,11 @@ class ActivityClassifier {
       return true;
     }
     final still = _stillSince;
-    if (still == null || current == 'unknown' || now.difference(still) < stillHold) return false;
+    if (still == null ||
+        current == 'unknown' ||
+        now.difference(still) < stillHold) {
+      return false;
+    }
     if (current == 'vehicle') _vehicleDecayedAt = now;
     current = 'unknown';
     return true;

@@ -31,20 +31,31 @@ Future<void> _pick(WidgetTester t, Finder opener, Place p) async {
   await _frames(t);
 }
 
-SegmentedButton<SegmentMode> _modes(WidgetTester t, int i) => t.widget<SegmentedButton<SegmentMode>>(
-    find.byWidgetPredicate((w) => w is SegmentedButton<SegmentMode>).at(i));
+SegmentedButton<SegmentMode> _modes(WidgetTester t, int i) =>
+    t.widget<SegmentedButton<SegmentMode>>(
+      find.byWidgetPredicate((w) => w is SegmentedButton<SegmentMode>).at(i),
+    );
 
 void main() {
-  testWidgets('경로 요청 중에는 도착지·경유지 추가·삭제·구간 수단을 바꿀 수 없고, 끝나면 다시 된다', (tester) async {
+  testWidgets('경로 요청 중에는 도착지·경유지 추가·삭제·구간 수단을 바꿀 수 없고, 끝나면 다시 된다', (
+    tester,
+  ) async {
     final reply = Completer<http.Response>();
     await http.runWithClient(() async {
-      await tester.pumpWidget(MaterialApp(home: PlanScreen(settings: _settings, locate: (_) async => _a)));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlanScreen(settings: _settings, locate: (_) async => _a),
+        ),
+      );
       await _pick(tester, find.text('출발지 선택'), _a);
       await _pick(tester, find.text('도착지 선택'), _b);
       await _pick(tester, find.text('경유지 추가'), _c);
       expect(find.text('경유 1: C역'), findsOneWidget);
-      TextButton addVia() => tester.widget<TextButton>(find.widgetWithText(TextButton, '경유지 추가'));
-      IconButton removeVia() => tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.close));
+      TextButton addVia() =>
+          tester.widget<TextButton>(find.widgetWithText(TextButton, '경유지 추가'));
+      IconButton removeVia() => tester.widget<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.close),
+      );
       expect(addVia().onPressed, isNotNull);
       expect(removeVia().onPressed, isNotNull);
       expect(_modes(tester, 0).onSelectionChanged, isNotNull);
@@ -60,7 +71,13 @@ void main() {
       expect(_modes(tester, 0).onSelectionChanged, isNull);
       expect(_modes(tester, 1).onSelectionChanged, isNull);
 
-      reply.complete(http.Response('{"error":"x"}', 500, headers: {'content-type': 'application/json'}));
+      reply.complete(
+        http.Response(
+          '{"error":"x"}',
+          500,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
       await _frames(tester);
       expect(addVia().onPressed, isNotNull);
       expect(removeVia().onPressed, isNotNull);

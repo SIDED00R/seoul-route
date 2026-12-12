@@ -5,8 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/models/fast_exit.dart';
@@ -17,6 +15,7 @@ import 'package:seoul_route/models/place.dart';
 import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/screens/guide_screen.dart';
 import 'package:seoul_route/util/hhmm.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/polyline_encode.dart';
 
@@ -213,7 +212,8 @@ const _request = PlanRequest(
 );
 
 // 2호선 구간(_legs[1])의 탑승 문장. 하차역 빠른 하차 자료(계단 4-2, 7-1)가 붙는다.
-const _boardLine2 = '2호선 성수 방면을 타고 3정거장 뒤 역삼에서 내리세요. '
+const _boardLine2 =
+    '2호선 성수 방면을 타고 3정거장 뒤 역삼에서 내리세요. '
     '계단과 가까운 4번 칸 2번 문이나 7번 칸 1번 문 쪽에서 타세요';
 
 Future<void> _settle(WidgetTester tester) async {
@@ -290,7 +290,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('120m 직진 후 우회전'), findsOneWidget);
-    expect(find.text('다음: 탑승 · 2호선 성수 방면 · 강남(2호선) · 계단 4-2, 7-1 쪽 탑승'), findsOneWidget);
+    expect(
+      find.text('다음: 탑승 · 2호선 성수 방면 · 강남(2호선) · 계단 4-2, 7-1 쪽 탑승'),
+      findsOneWidget,
+    );
     expect(spoken, ['120m 직진 후 우회전']);
     await _push(tester, geo, pos(37.5, 127.0));
     expect(spoken.length, 1); // 같은 문장은 되풀이하지 않는다

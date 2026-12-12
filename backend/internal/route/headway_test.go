@@ -48,4 +48,3 @@ func TestPlanAnnotatesRouteStyles(t *testing.T) {
 		t.Errorf("색이 없어야 하는 leg: %+v %+v", legs[0], legs[2])
 	}
 }
-

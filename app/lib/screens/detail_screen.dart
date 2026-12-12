@@ -32,11 +32,16 @@ class DetailScreen extends StatelessWidget {
   /// 기다리는 동안 다른 안내가 걸렸으면 시작하지 않는다.
   Future<void> _startGuide(BuildContext context) async {
     final running = ActiveGuide.instance.current;
-    if (running != null && !running.ended && !identical(running.itinerary, itinerary)) {
+    if (running != null &&
+        !running.ended &&
+        !identical(running.itinerary, itinerary)) {
       if (!await confirmReplaceGuide(context)) return;
       // end() 가 null 이면 못 보낸 샘플이 남았거나 trip 을 닫지 못한 것이다. 사용자에게 사유를 보이고 버릴지 묻는다.
       if (await running.end() == null) {
-        if (!context.mounted || !await confirmDiscardGuide(context, running.status)) return;
+        if (!context.mounted ||
+            !await confirmDiscardGuide(context, running.status)) {
+          return;
+        }
       }
       final current = ActiveGuide.instance.current;
       if (identical(current, running)) {
@@ -48,7 +53,10 @@ class DetailScreen extends StatelessWidget {
     if (!context.mounted) return;
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => GuideScreen(api: api, request: request, itinerary: itinerary)),
+      MaterialPageRoute(
+        builder: (_) =>
+            GuideScreen(api: api, request: request, itinerary: itinerary),
+      ),
     );
   }
 
@@ -61,21 +69,42 @@ class DetailScreen extends StatelessWidget {
           ? [LatLng(leg.fromLat, leg.fromLon), LatLng(leg.toLat, leg.toLon)]
           : decodePolyline(leg.polyline);
       all.addAll(pts);
-      polylines.add(Polyline(
-        points: pts,
-        color: modeColor(leg),
-        strokeWidth: leg.mode == 'WALK' ? 4 : 6,
-        pattern: leg.mode == 'WALK' ? const StrokePattern.dotted() : const StrokePattern.solid(),
-      ));
+      polylines.add(
+        Polyline(
+          points: pts,
+          color: modeColor(leg),
+          strokeWidth: leg.mode == 'WALK' ? 4 : 6,
+          pattern: leg.mode == 'WALK'
+              ? const StrokePattern.dotted()
+              : const StrokePattern.solid(),
+        ),
+      );
     }
     final markers = <Marker>[
-      _marker(LatLng(request.origin.lat, request.origin.lon), Icons.trip_origin, Colors.green),
-      for (final v in request.via) _marker(LatLng(v.lat, v.lon), Icons.flag, Colors.orange),
-      _marker(LatLng(request.destination.lat, request.destination.lon), Icons.place, Colors.red),
+      _marker(
+        LatLng(request.origin.lat, request.origin.lon),
+        Icons.trip_origin,
+        Colors.green,
+      ),
+      for (final v in request.via)
+        _marker(LatLng(v.lat, v.lon), Icons.flag, Colors.orange),
+      _marker(
+        LatLng(request.destination.lat, request.destination.lon),
+        Icons.place,
+        Colors.red,
+      ),
       for (final leg in itinerary.legs)
         if (leg.rentedBike) ...[
-          _marker(LatLng(leg.fromLat, leg.fromLon), Icons.pedal_bike, Colors.green.shade900),
-          _marker(LatLng(leg.toLat, leg.toLon), Icons.local_parking, Colors.green.shade900),
+          _marker(
+            LatLng(leg.fromLat, leg.fromLon),
+            Icons.pedal_bike,
+            Colors.green.shade900,
+          ),
+          _marker(
+            LatLng(leg.toLat, leg.toLon),
+            Icons.local_parking,
+            Colors.green.shade900,
+          ),
         ],
     ];
     if (all.isEmpty) {
@@ -86,8 +115,10 @@ class DetailScreen extends StatelessWidget {
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text('후보 $index · ${itinerary.minutes}분'
-            '${itinerary.realtimeLabel == null ? '' : ' · ${itinerary.realtimeLabel}'}'),
+        title: Text(
+          '후보 $index · ${itinerary.minutes}분'
+          '${itinerary.realtimeLabel == null ? '' : ' · ${itinerary.realtimeLabel}'}',
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _startGuide(context),
@@ -117,7 +148,9 @@ class DetailScreen extends StatelessWidget {
                 PolylineLayer(polylines: polylines),
                 MarkerLayer(markers: markers),
                 const RichAttributionWidget(
-                  attributions: [TextSourceAttribution('© VWorld(국토교통부) · OSM · 서울시 따릉이')],
+                  attributions: [
+                    TextSourceAttribution('© VWorld(국토교통부) · OSM · 서울시 따릉이'),
+                  ],
                 ),
               ],
             ),
@@ -125,37 +158,56 @@ class DetailScreen extends StatelessWidget {
           Expanded(
             flex: 2,
             child: ListView.builder(
-              padding: const EdgeInsets.only(bottom: 88), // 마지막 구간 줄이 "안내 시작" 버튼에 가리지 않게
+              padding: const EdgeInsets.only(
+                bottom: 88,
+              ), // 마지막 구간 줄이 "안내 시작" 버튼에 가리지 않게
               itemCount: itinerary.legs.length,
               itemBuilder: (context, i) {
                 final leg = itinerary.legs[i];
                 return ListTile(
                   dense: true,
                   leading: Icon(modeIcon(leg), color: modeColor(leg)),
-                  title: Text('${leg.label} · ${(leg.durationSec / 60).round()}분'
-                      '${leg.selfPowered ? ' · ${(leg.distanceM / 1000).toStringAsFixed(1)}km' : ''}'),
+                  title: Text(
+                    '${leg.label} · ${(leg.durationSec / 60).round()}분'
+                    '${leg.selfPowered ? ' · ${(leg.distanceM / 1000).toStringAsFixed(1)}km' : ''}',
+                  ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('${_name(leg.fromName, leg.fromLat, leg.fromLon)} ${leg.startClock} → '
-                          '${_name(leg.toName, leg.toLat, leg.toLon)} ${leg.endClock}'),
+                      Text(
+                        '${_name(leg.fromName, leg.fromLat, leg.fromLon)} ${leg.startClock} → '
+                        '${_name(leg.toName, leg.toLat, leg.toLon)} ${leg.endClock}',
+                      ),
                       // 대중교통: 방면·정거장 수
                       if (leg.rideLabel != null) Text(leg.rideLabel!),
                       // 따릉이: 빌릴 대여소에 남아 있는 자전거
                       if (leg.bikesLabel != null)
-                        Text(leg.bikesLabel!, style: TextStyle(color: Colors.green.shade800)),
+                        Text(
+                          leg.bikesLabel!,
+                          style: TextStyle(color: Colors.green.shade800),
+                        ),
                       // 앞뒤 차·배차: 실시간 다음 차 / 시간표 앞·뒤 열차 / 배차간격
                       if (leg.scheduleLabel != null)
-                        Text(leg.scheduleLabel!, style: TextStyle(color: Colors.teal.shade700)),
+                        Text(
+                          leg.scheduleLabel!,
+                          style: TextStyle(color: Colors.teal.shade700),
+                        ),
                       // 지하철: 하차역에서 계단·에스컬레이터·엘리베이터가 있는 칸-문
                       if (leg.fastExitLabel != null)
-                        Text(leg.fastExitLabel!, style: TextStyle(color: Colors.indigo.shade700)),
+                        Text(
+                          leg.fastExitLabel!,
+                          style: TextStyle(color: Colors.indigo.shade700),
+                        ),
                       // 도보·따릉이: 지나는 신호 횡단보도와 그 대기(소요에 포함)
                       if (leg.crossingLabel != null)
-                        Text(leg.crossingLabel!, style: TextStyle(color: Colors.orange.shade800)),
+                        Text(
+                          leg.crossingLabel!,
+                          style: TextStyle(color: Colors.orange.shade800),
+                        ),
                     ],
                   ),
-                  isThreeLine: leg.rideLabel != null ||
+                  isThreeLine:
+                      leg.rideLabel != null ||
                       leg.scheduleLabel != null ||
                       leg.crossingLabel != null ||
                       leg.bikesLabel != null ||
@@ -169,8 +221,13 @@ class DetailScreen extends StatelessWidget {
     );
   }
 
-  String _name(String n, double lat, double lon) => legEndpointName(request, n, lat, lon);
+  String _name(String n, double lat, double lon) =>
+      legEndpointName(request, n, lat, lon);
 
-  Marker _marker(LatLng p, IconData icon, Color color) =>
-      Marker(point: p, width: 32, height: 32, child: Icon(icon, color: color, size: 28));
+  Marker _marker(LatLng p, IconData icon, Color color) => Marker(
+    point: p,
+    width: 32,
+    height: 32,
+    child: Icon(icon, color: color, size: 28),
+  );
 }

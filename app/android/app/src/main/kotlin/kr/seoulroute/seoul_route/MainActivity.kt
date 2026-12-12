@@ -1,8 +1,8 @@
 package kr.seoulroute.seoul_route
 
 import android.Manifest
-import android.content.pm.PackageManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -24,17 +24,20 @@ class MainActivity : FlutterActivity() {
         guideOverlay = GuideOverlayController(applicationContext)
         audioFocus = GuideAudioFocus(applicationContext)
         // 안내 음성 동안 다른 앱 소리 줄이기(lib/guide/audio_focus.dart).
-        val audioFocusChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AUDIO_FOCUS_CHANNEL)
+        val audioFocusChannel =
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AUDIO_FOCUS_CHANNEL)
         audioFocusChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "duck" -> {
                     audioFocus.duck()
                     result.success(null)
                 }
+
                 "release" -> {
                     audioFocus.release()
                     result.success(null)
                 }
+
                 else -> result.notImplemented()
             }
         }
@@ -42,32 +45,46 @@ class MainActivity : FlutterActivity() {
         // onDestroy 가 지운다.
         val status = GuideStatusNotification(applicationContext)
         guideStatus = status
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STATUS_CHANNEL).setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STATUS_CHANNEL).setMethodCallHandler {
+                call,
+                result
+            ->
             when (call.method) {
                 "show" -> {
-                    status.show(call.argument<String>("title") ?: "", call.argument<String>("text") ?: "")
+                    status.show(
+                        call.argument<String>("title") ?: "",
+                        call.argument<String>("text") ?: ""
+                    )
                     result.success(null)
                 }
+
                 "cancel" -> {
                     status.cancel()
                     result.success(null)
                 }
+
                 else -> result.notImplemented()
             }
         }
         // 안내 중 뒤로가기(lib/util/app_task.dart). 뒤로 보내기만 한다.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TASK_CHANNEL).setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TASK_CHANNEL).setMethodCallHandler {
+                call,
+                result
+            ->
             when (call.method) {
                 "moveToBack" -> result.success(moveTaskToBack(true))
                 else -> result.notImplemented()
             }
         }
-        val overlayChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, OVERLAY_CHANNEL)
+        val overlayChannel =
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, OVERLAY_CHANNEL)
         // 미니 지도 손잡이 슬라이더에서 손을 뗀 값을 앱에 알려 설정(overlay_opacity)에 저장하게 한다.
-        guideOverlay.onOpacityCommitted = { value -> overlayChannel.invokeMethod("opacityChanged", value.toDouble()) }
+        guideOverlay.onOpacityCommitted =
+            { value -> overlayChannel.invokeMethod("opacityChanged", value.toDouble()) }
         overlayChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "requestPermission" -> requestOverlayPermission(result)
+
                 "setEnabled" -> {
                     val enabled = call.argument<Boolean>("enabled") == true
                     call.argument<Double>("opacity")?.let {
@@ -76,45 +93,66 @@ class MainActivity : FlutterActivity() {
                     guideOverlay.setEnabled(enabled)
                     result.success(null)
                 }
+
                 "setOpacity" -> {
                     val opacity = call.argument<Double>("opacity")
-                    if (opacity == null) result.error("bad_args", "opacity 가 없습니다", null)
-                    else {
+                    if (opacity == null) {
+                        result.error("bad_args", "opacity 가 없습니다", null)
+                    } else {
                         guideOverlay.setOpacity(opacity.toFloat())
                         result.success(null)
                     }
                 }
+
                 "update" -> {
                     @Suppress("UNCHECKED_CAST")
                     val data = call.arguments as? Map<String, Any?>
-                    if (data == null) result.error("bad_args", "오버레이 데이터가 없습니다", null)
-                    else {
+                    if (data == null) {
+                        result.error("bad_args", "오버레이 데이터가 없습니다", null)
+                    } else {
                         guideOverlay.update(data)
                         result.success(null)
                     }
                 }
+
                 else -> result.notImplemented()
             }
         }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler {
+                call,
+                result
+            ->
             when {
                 call.method != "request" -> result.notImplemented()
+
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ->
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED ->
                     result.success(true)
+
                 pendingNotification != null -> result.success(false)
+
                 else -> {
                     pendingNotification = result
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CODE)
+                    requestPermissions(
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        REQUEST_CODE
+                    )
                 }
             }
         }
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray
+    ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_CODE) return
-        pendingNotification?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        pendingNotification?.success(
+            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        )
         pendingNotification = null
     }
 
@@ -131,7 +169,7 @@ class MainActivity : FlutterActivity() {
         try {
             startActivityForResult(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
-                OVERLAY_REQUEST_CODE,
+                OVERLAY_REQUEST_CODE
             )
         } catch (_: Exception) {
             pendingOverlayPermission = null

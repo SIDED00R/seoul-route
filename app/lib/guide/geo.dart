@@ -7,7 +7,8 @@ double distanceM(double lat1, double lon1, double lat2, double lon2) {
   const r = 6371000.0;
   final p1 = lat1 * pi / 180, p2 = lat2 * pi / 180;
   final dp = (lat2 - lat1) * pi / 180, dl = (lon2 - lon1) * pi / 180;
-  final a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2);
+  final a =
+      sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2);
   return 2 * r * asin(sqrt(a));
 }
 
@@ -22,7 +23,9 @@ class Projection {
 /// 점을 경로선의 각 선분에 투영해 가장 가까운 지점을 찾는다. 서울 범위(위도 37도대)에서만 쓰므로 위경도를
 /// 미터 평면으로 근사한다(위도 1도 = 111,195m, 경도는 cos(위도) 배).
 Projection projectOnPolyline(double lat, double lon, List<LatLng> points) {
-  if (points.isEmpty) return const Projection(distM: double.infinity, alongM: 0);
+  if (points.isEmpty) {
+    return const Projection(distM: double.infinity, alongM: 0);
+  }
   const mPerDeg = 111195.0;
   final kx = mPerDeg * cos(lat * pi / 180), ky = mPerDeg;
   double x(LatLng p) => p.longitude * kx;

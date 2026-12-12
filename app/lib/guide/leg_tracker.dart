@@ -79,7 +79,13 @@ class LegTracker {
 
   /// 위치를 넣고 구간이 바뀌었으면 true. 마지막 구간 끝에 닿아도 index 는 마지막에 머문다.
   /// activity 는 폰 활동 인식의 보류용 활동(ActivityClassifier.ridingView)이다.
-  bool update(double lat, double lon, {double accuracyM = 0, DateTime? now, String activity = 'unknown'}) {
+  bool update(
+    double lat,
+    double lon, {
+    double accuracyM = 0,
+    DateTime? now,
+    String activity = 'unknown',
+  }) {
     final t = now ?? DateTime.now();
     if (isLast) return false;
     final good = accuracyM <= maxAccuracyM;
@@ -129,7 +135,8 @@ class LegTracker {
 
   /// 아직 탈것 안(activity == 'vehicle')이고 지금이 대중교통 구간이나 그 바로 뒤 구간(내려서 걷는 구간)이다.
   bool riding(String activity) =>
-      activity == 'vehicle' && (current.transitLeg || (index > 0 && legs[index - 1].transitLeg));
+      activity == 'vehicle' &&
+      (current.transitLeg || (index > 0 && legs[index - 1].transitLeg));
 
   /// riding 인데 대중교통이 아닌 구간으로 넘기려 하면 true. 대중교통으로, 또는 다음이 대중교통인 도보(환승 도보)로
   /// 넘기는 것은 막지 않는다.
@@ -137,15 +144,20 @@ class LegTracker {
       riding(activity) &&
       target < legs.length &&
       !legs[target].transitLeg &&
-      !(legs[target].mode == 'WALK' && target + 1 < legs.length && legs[target + 1].transitLeg);
+      !(legs[target].mode == 'WALK' &&
+          target + 1 < legs.length &&
+          legs[target + 1].transitLeg);
 
   /// 지하철·철도를 타러 가는 도보 구간이다 — 다음 구간이 지하철·철도이고 바로 앞 구간이 버스·자전거가 아니다(버스·
   /// 자전거에서 내리기 전에 구간이 먼저 넘어오면 그 탈것이 열차처럼 움직인다).
   bool get walksToBoardRail {
-    if (current.mode != 'WALK' || isLast || !legs[index + 1].ridesRail) return false;
+    if (current.mode != 'WALK' || isLast || !legs[index + 1].ridesRail) {
+      return false;
+    }
     if (index == 0) return true;
     final before = legs[index - 1];
-    return before.mode != 'BICYCLE' && !(before.transitLeg && !before.ridesRail);
+    return before.mode != 'BICYCLE' &&
+        !(before.transitLeg && !before.ridesRail);
   }
 
   /// 지하철·철도를 타러 가는 도보 구간에서 다음 구간 열차를 이미 타고 가는 것으로 판정됐으면 판정 자리의 그 경로선 위
@@ -153,8 +165,14 @@ class LegTracker {
   double? _boardedAlongM(double lat, double lon, double accuracyM, DateTime t) {
     if (!walksToBoardRail) return null;
     final p = geo.projectOnPolyline(lat, lon, points[index + 1]);
-    final boarded =
-        _boarding.update(lat: lat, lon: lon, accuracyM: accuracyM, at: t, lineM: p.distM, alongM: p.alongM);
+    final boarded = _boarding.update(
+      lat: lat,
+      lon: lon,
+      accuracyM: accuracyM,
+      at: t,
+      lineM: p.distM,
+      alongM: p.alongM,
+    );
     return boarded ? p.alongM : null;
   }
 
@@ -172,7 +190,9 @@ class LegTracker {
     for (final d in current.nextDepartures) {
       final t = DateTime.tryParse(d);
       if (t == null || t.isAfter(now)) continue;
-      if (t.difference(departed).abs() < board.difference(departed).abs()) board = t;
+      if (t.difference(departed).abs() < board.difference(departed).abs()) {
+        board = t;
+      }
     }
     final late = board.difference(start);
     return late.isNegative ? Duration.zero : late;
@@ -181,7 +201,12 @@ class LegTracker {
   static double _lengthM(List<LatLng> pts) {
     var m = 0.0;
     for (var i = 0; i + 1 < pts.length; i++) {
-      m += geo.distanceM(pts[i].latitude, pts[i].longitude, pts[i + 1].latitude, pts[i + 1].longitude);
+      m += geo.distanceM(
+        pts[i].latitude,
+        pts[i].longitude,
+        pts[i + 1].latitude,
+        pts[i + 1].longitude,
+      );
     }
     return m;
   }

@@ -23,7 +23,8 @@ void main() {
 
   test('알림 권한 요청은 네이티브 응답을 돌려주고, 채널이 없으면 false', () async {
     const channel = MethodChannel('seoul_route/notification_permission');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final calls = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);

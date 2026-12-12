@@ -6,4 +6,5 @@ analyzer:
     - android/**
 
 linter:
-  rules: {}
+  rules:
+    - directives_ordering

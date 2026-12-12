@@ -4,7 +4,8 @@ import 'package:seoul_route/guide/speech_focus.dart';
 
 void main() {
   late List<String> calls;
-  SpeechFocus focus({Duration maxQuiet = const Duration(seconds: 20)}) => SpeechFocus(
+  SpeechFocus focus({Duration maxQuiet = const Duration(seconds: 20)}) =>
+      SpeechFocus(
         duck: () async => calls.add('duck'),
         release: () async => calls.add('release'),
         maxQuiet: maxQuiet,

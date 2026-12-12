@@ -5,8 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/models/favorite_place.dart';
@@ -15,6 +13,7 @@ import 'package:seoul_route/models/leg_detail.dart';
 import 'package:seoul_route/models/place.dart';
 import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/screens/guide_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/polyline_encode.dart';
 
@@ -175,7 +174,9 @@ void main() {
       ),
     );
     await _settle(tester);
-    await tester.pump(const Duration(seconds: 3)); // start() 의 2초 대기가 끝나 거리 안내로 먼저 읽는다
+    await tester.pump(
+      const Duration(seconds: 3),
+    ); // start() 의 2초 대기가 끝나 거리 안내로 먼저 읽는다
     await _settle(tester);
     expect(api.landmarkCalls, 2);
     expect(spoken, ['120m 직진 후 우회전']);
@@ -208,9 +209,8 @@ void main() {
   });
 
   testWidgets('늦게 온 랜드마크가 실제로 붙으면 보강 문장을 한 번만 읽는다', (tester) async {
-    api.result = (lat, lon) => (lat - 37.5011).abs() < 1e-6
-        ? const GuideLandmark(name: '우리은행')
-        : null;
+    api.result = (lat, lon) =>
+        (lat - 37.5011).abs() < 1e-6 ? const GuideLandmark(name: '우리은행') : null;
     await startWalkAndReleaseLandmark(tester);
     expect(spoken.length, 2, reason: '회전점에 시설이 붙었으니 한 번 더 읽는다');
     expect(spoken.last, contains('우리은행'));

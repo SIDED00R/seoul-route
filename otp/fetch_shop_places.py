@@ -31,8 +31,15 @@ def download(path: str) -> None:
     m = re.search(r"fn_fileDataDown\('15083033',\s*'(uddi:[0-9a-f-]+)'", page)
     if not m:
         raise SystemExit(f"데이터 페이지에서 파일 정보를 찾지 못함: {PAGE}")
-    form = urllib.parse.urlencode({"publicDataPk": "15083033", "publicDataDetailPk": m.group(1), "atchFileId": "",
-                                   "fileDetailSn": "1", "publicDataTyCode": "PR0051"}).encode()
+    form = urllib.parse.urlencode(
+        {
+            "publicDataPk": "15083033",
+            "publicDataDetailPk": m.group(1),
+            "atchFileId": "",
+            "fileDetailSn": "1",
+            "publicDataTyCode": "PR0051",
+        }
+    ).encode()
     req = urllib.request.Request(META_URL, data=form, headers={**UA, "X-Requested-With": "XMLHttpRequest"})
     with urllib.request.urlopen(req, timeout=60) as r:
         meta = r.read().decode("utf-8")
@@ -83,8 +90,17 @@ def convert(src: str) -> None:
                         skipped += 1
                         continue
                     address = row[COLS["road"]].strip() or row[COLS["jibun"]].strip()
-                    w.writerow([row[COLS["id"]], row[COLS["name"]].strip(), row[COLS["branch"]].strip(),
-                                row[COLS["category"]].strip(), address, f"{lon:.7f}", f"{lat:.7f}"])
+                    w.writerow(
+                        [
+                            row[COLS["id"]],
+                            row[COLS["name"]].strip(),
+                            row[COLS["branch"]].strip(),
+                            row[COLS["category"]].strip(),
+                            address,
+                            f"{lon:.7f}",
+                            f"{lat:.7f}",
+                        ]
+                    )
                     kept += 1
         if kept == 0:
             raise SystemExit(f"{name}: 서울 상가가 0곳(열 구성이 바뀌었을 수 있음)")

@@ -44,8 +44,12 @@ def loc(c, label=None):
 
 def case(name, origin, dest, via=None, modes=None, prefs=None, first=5):
     return name, {
-        "origin": loc(origin), "destination": loc(dest), "via": via, "modes": modes,
-        "preferences": prefs, "first": first,
+        "origin": loc(origin),
+        "destination": loc(dest),
+        "via": via,
+        "modes": modes,
+        "preferences": prefs,
+        "first": first,
         "dateTime": None if DEPART == "now" else {"earliestDeparture": DEPART},
     }
 
@@ -67,34 +71,78 @@ def transit_modes(access, egress):
     return {"direct": ["WALK"], "transit": {"access": access, "egress": egress, "transfer": ["WALK"]}}
 
 
-CASES = dict([
-    case("walk_only", SEOUL_STN, YONGSAN, modes=WALK_ONLY),
-    case("walk_speed_1.0", SEOUL_STN, YONGSAN, modes=WALK_ONLY, prefs=walk_speed(1.0)),
-    case("walk_speed_1.6", SEOUL_STN, YONGSAN, modes=WALK_ONLY, prefs=walk_speed(1.6)),
-    case("rental_direct", SEOUL_STN, YEOUIDO, modes=RENTAL_DIRECT),
-    case("rental_direct_bike_speed_2.5", SEOUL_STN, YEOUIDO, modes=RENTAL_DIRECT,
-         prefs={"street": {"bicycle": {"speed": 2.5}}}),
-    case("rental_from_empty_station", SINNONHYEON, GANGNAM, modes=RENTAL_DIRECT),
-    case("via_yeouido_direct_only", SEOUL_STN, GANGNAM, via=VIA_YEOUIDO, modes=RENTAL_DIRECT),
-    # modes 를 생략하면 OTP 2.10 이 via 처리에서 NPE("modesArgs is null")를 낸다 — 항상 명시한다.
-    case("via_yeouido_transit", SEOUL_STN, GANGNAM, via=VIA_YEOUIDO,
-         modes=transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"])),
-    # 아래 둘은 GTFS 가 그래프에 들어간 뒤에만 transit leg 가 나온다.
-    case("transit_rental_access", SEOUL_STN, GANGNAM, modes=transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"])),
-    case("transit_rental_egress", SEOUL_STN, GANGNAM, modes=transit_modes(["WALK"], ["BICYCLE_RENTAL", "WALK"])),
-    # 접근/이탈을 BICYCLE_RENTAL 단독으로 제한하면 BadRequest(WALK 동반 필수, 실측) — 아래 두 케이스의 정상 결과다.
-    # 대신 걷기를 느리고 부담스럽게 줘서 대중교통+따릉이 결합 leg 가 생성되는지 본다.
-    case("transit_rental_access_only", SEOUL_STN, GANGNAM, modes={"transitOnly": True, "transit": {
-        "access": ["BICYCLE_RENTAL"], "egress": ["WALK"], "transfer": ["WALK"]}}),
-    case("transit_rental_egress_only", SEOUL_STN, GANGNAM, modes={"transitOnly": True, "transit": {
-        "access": ["WALK"], "egress": ["BICYCLE_RENTAL"], "transfer": ["WALK"]}}),
-    case("transit_rental_access_slow_walker", SEOUL_STN, GANGNAM,
-         modes=transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"]), prefs=SLOW_WALKER, first=8),
-    case("transit_rental_egress_slow_walker", SEOUL_STN, GANGNAM,
-         modes=transit_modes(["WALK"], ["BICYCLE_RENTAL", "WALK"]), prefs=SLOW_WALKER, first=8),
-    case("transit_rental_both_slow_walker_yongsan", YONGSAN, GANGNAM,
-         modes=transit_modes(["BICYCLE_RENTAL", "WALK"], ["BICYCLE_RENTAL", "WALK"]), prefs=SLOW_WALKER, first=8),
-])
+CASES = dict(
+    [
+        case("walk_only", SEOUL_STN, YONGSAN, modes=WALK_ONLY),
+        case("walk_speed_1.0", SEOUL_STN, YONGSAN, modes=WALK_ONLY, prefs=walk_speed(1.0)),
+        case("walk_speed_1.6", SEOUL_STN, YONGSAN, modes=WALK_ONLY, prefs=walk_speed(1.6)),
+        case("rental_direct", SEOUL_STN, YEOUIDO, modes=RENTAL_DIRECT),
+        case(
+            "rental_direct_bike_speed_2.5",
+            SEOUL_STN,
+            YEOUIDO,
+            modes=RENTAL_DIRECT,
+            prefs={"street": {"bicycle": {"speed": 2.5}}},
+        ),
+        case("rental_from_empty_station", SINNONHYEON, GANGNAM, modes=RENTAL_DIRECT),
+        case("via_yeouido_direct_only", SEOUL_STN, GANGNAM, via=VIA_YEOUIDO, modes=RENTAL_DIRECT),
+        # modes 를 생략하면 OTP 2.10 이 via 처리에서 NPE("modesArgs is null")를 낸다 — 항상 명시한다.
+        case(
+            "via_yeouido_transit",
+            SEOUL_STN,
+            GANGNAM,
+            via=VIA_YEOUIDO,
+            modes=transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"]),
+        ),
+        # 아래 둘은 GTFS 가 그래프에 들어간 뒤에만 transit leg 가 나온다.
+        case("transit_rental_access", SEOUL_STN, GANGNAM, modes=transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"])),
+        case("transit_rental_egress", SEOUL_STN, GANGNAM, modes=transit_modes(["WALK"], ["BICYCLE_RENTAL", "WALK"])),
+        # 접근/이탈을 BICYCLE_RENTAL 단독으로 제한하면 BadRequest(WALK 동반 필수, 실측) — 아래 두 케이스의 정상 결과다.
+        # 대신 걷기를 느리고 부담스럽게 줘서 대중교통+따릉이 결합 leg 가 생성되는지 본다.
+        case(
+            "transit_rental_access_only",
+            SEOUL_STN,
+            GANGNAM,
+            modes={
+                "transitOnly": True,
+                "transit": {"access": ["BICYCLE_RENTAL"], "egress": ["WALK"], "transfer": ["WALK"]},
+            },
+        ),
+        case(
+            "transit_rental_egress_only",
+            SEOUL_STN,
+            GANGNAM,
+            modes={
+                "transitOnly": True,
+                "transit": {"access": ["WALK"], "egress": ["BICYCLE_RENTAL"], "transfer": ["WALK"]},
+            },
+        ),
+        case(
+            "transit_rental_access_slow_walker",
+            SEOUL_STN,
+            GANGNAM,
+            modes=transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"]),
+            prefs=SLOW_WALKER,
+            first=8,
+        ),
+        case(
+            "transit_rental_egress_slow_walker",
+            SEOUL_STN,
+            GANGNAM,
+            modes=transit_modes(["WALK"], ["BICYCLE_RENTAL", "WALK"]),
+            prefs=SLOW_WALKER,
+            first=8,
+        ),
+        case(
+            "transit_rental_both_slow_walker_yongsan",
+            YONGSAN,
+            GANGNAM,
+            modes=transit_modes(["BICYCLE_RENTAL", "WALK"], ["BICYCLE_RENTAL", "WALK"]),
+            prefs=SLOW_WALKER,
+            first=8,
+        ),
+    ]
+)
 
 
 def run(name, variables):
@@ -118,8 +166,10 @@ def run(name, variables):
             f"{' ' + leg['from']['name'] + '→' + leg['to']['name'] if leg.get('rentedBike') else ''}"
             for leg in it["legs"]
         )
-        print(f"{i}. 총 {it['duration'] / 60:.1f}분  환승 {it['numberOfTransfers']}  "
-              f"도보 {it['walkDistance']:.0f}m  cost {it['generalizedCost']}")
+        print(
+            f"{i}. 총 {it['duration'] / 60:.1f}분  환승 {it['numberOfTransfers']}  "
+            f"도보 {it['walkDistance']:.0f}m  cost {it['generalizedCost']}"
+        )
         print(f"   {legs}")
 
 

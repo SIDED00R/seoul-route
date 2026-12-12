@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_session.dart';
@@ -13,18 +11,21 @@ import 'package:seoul_route/models/favorite_place.dart';
 import 'package:seoul_route/models/itinerary.dart';
 import 'package:seoul_route/models/place.dart';
 import 'package:seoul_route/models/plan_request.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Geo extends GeolocatorPlatform {
   final controller = StreamController<Position>.broadcast();
 
   @override
-  Future<LocationPermission> checkPermission() async => LocationPermission.whileInUse;
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.whileInUse;
 
   @override
   Future<bool> isLocationServiceEnabled() async => true;
 
   @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) => controller.stream;
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
+      controller.stream;
 }
 
 /// 첫 모퉁이(37.502)에만 시설(우리은행)이 있는 서버.
@@ -41,41 +42,46 @@ class _Api extends ApiClient {
   Future<Map<String, dynamic>> endTrip(String tripId) async => const {};
 
   @override
-  Future<GuideLandmark?> landmark(double lat, double lon) async => (lat - 37.502).abs() < 1e-6
-      ? const GuideLandmark(name: '우리은행')
-      : null;
+  Future<GuideLandmark?> landmark(double lat, double lon) async =>
+      (lat - 37.502).abs() < 1e-6 ? const GuideLandmark(name: '우리은행') : null;
 }
 
 Position _pos(double lat, double lon) => Position(
-      latitude: lat,
-      longitude: lon,
-      timestamp: DateTime.now(),
-      accuracy: 8,
-      altitude: 0,
-      altitudeAccuracy: 0,
-      heading: 0,
-      headingAccuracy: 0,
-      speed: 0,
-      speedAccuracy: 0,
-    );
+  latitude: lat,
+  longitude: lon,
+  timestamp: DateTime.now(),
+  accuracy: 8,
+  altitude: 0,
+  altitudeAccuracy: 0,
+  heading: 0,
+  headingAccuracy: 0,
+  speed: 0,
+  speedAccuracy: 0,
+);
 
 // 09:00~09:05 경유지(코엑스, 37.501)까지 도보 → 체류 30분 → 09:35~09:40 도착지(37.503)까지 도보.
 // 둘째 구간은 출발(37.501) → 첫 모퉁이 좌회전(37.502) → 도착지. 위도 0.001도 ≈ 111m.
 DateTime _at(int m) => DateTime(2026, 9, 20, 9, m);
 
-Map<String, dynamic> _walk(String to, double fromLat, double toLat, int from, int until) => {
-      'mode': 'WALK',
-      'duration_sec': (until - from) * 60,
-      'distance_m': 111,
-      'from_name': 'x',
-      'to_name': to,
-      'from_lat': fromLat,
-      'from_lon': 127.0,
-      'to_lat': toLat,
-      'to_lon': 127.0,
-      'start': _at(from).toIso8601String(),
-      'end': _at(until).toIso8601String(),
-    };
+Map<String, dynamic> _walk(
+  String to,
+  double fromLat,
+  double toLat,
+  int from,
+  int until,
+) => {
+  'mode': 'WALK',
+  'duration_sec': (until - from) * 60,
+  'distance_m': 111,
+  'from_name': 'x',
+  'to_name': to,
+  'from_lat': fromLat,
+  'from_lon': 127.0,
+  'to_lat': toLat,
+  'to_lon': 127.0,
+  'start': _at(from).toIso8601String(),
+  'end': _at(until).toIso8601String(),
+};
 
 final _itinerary = Itinerary.fromJson({
   'start': _at(0).toIso8601String(),
@@ -114,7 +120,8 @@ void main() {
   setUp(() {
     ActiveGuide.instance.clear();
     SharedPreferences.setMockInitialValues(<String, Object>{});
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(statusChannel, (_) async => null);
     messenger.setMockMethodCallHandler(permChannel, (_) async => true);
     geo = _Geo();
@@ -124,7 +131,8 @@ void main() {
 
   tearDown(() {
     ActiveGuide.instance.clear();
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(statusChannel, null);
     messenger.setMockMethodCallHandler(permChannel, null);
   });
@@ -154,7 +162,9 @@ void main() {
 
   test('체류를 시작할 때 체류 안내를 한 번만 읽고, 출발할 때 읽는 문장에 랜드마크가 들어간다', () async {
     final s = await stayAtVia();
-    expect(spoken.where((t) => t.contains('머무른 뒤')), ['코엑스에 도착했습니다. 30분 머무른 뒤 9시 40분에 출발합니다']);
+    expect(spoken.where((t) => t.contains('머무른 뒤')), [
+      '코엑스에 도착했습니다. 30분 머무른 뒤 9시 40분에 출발합니다',
+    ]);
 
     clock = _at(40);
     await push(_pos(37.501, 127.0));

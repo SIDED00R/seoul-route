@@ -29,11 +29,11 @@ class GuideScreen extends StatefulWidget {
 
   /// 이미 진행 중인 안내를 다시 연다("현재 경로" 탭·홈에서).
   GuideScreen.resume(GuideSession s, {super.key})
-      : api = s.api,
-        request = s.request,
-        itinerary = s.itinerary,
-        speak = s.speak,
-        clock = null;
+    : api = s.api,
+      request = s.request,
+      itinerary = s.itinerary,
+      speak = s.speak,
+      clock = null;
 
   final ApiClient api;
   final PlanRequest request;
@@ -64,7 +64,9 @@ class _GuideScreenState extends State<GuideScreen> {
     super.initState();
     final running = ActiveGuide.instance.current;
     // 같은 여정으로 이미 안내 중이면 그 안내를 이어서 보여 준다(다시 시작하지 않는다).
-    if (running != null && !running.ended && identical(running.itinerary, widget.itinerary)) {
+    if (running != null &&
+        !running.ended &&
+        identical(running.itinerary, widget.itinerary)) {
       _session = running;
     } else {
       _session = GuideSession(
@@ -86,16 +88,23 @@ class _GuideScreenState extends State<GuideScreen> {
     final here = _session.here;
     if (_follow && _mapReady && here != null && here != _lastMoved) {
       _lastMoved = here;
-      _map.move(here, _map.camera.zoom < followZoom ? followZoom : _map.camera.zoom);
+      _map.move(
+        here,
+        _map.camera.zoom < followZoom ? followZoom : _map.camera.zoom,
+      );
     }
   }
 
   Future<void> _end() async {
     final res = await _session.end();
-    if (res == null) return; // 못 보낸 샘플이 남았거나 trip 을 닫지 못했다. 사유는 세션 상태줄에 있고 다시 누르면 재시도한다
+    if (res == null) {
+      return; // 못 보낸 샘플이 남았거나 trip 을 닫지 못했다. 사유는 세션 상태줄에 있고 다시 누르면 재시도한다
+    }
     // 응답을 기다리는 동안 화면을 떠났어도 성공한 종료는 치운다. 그 사이 다른 안내를 시작했으면 그 세션을
     // 지우면 안 되므로 같은 것일 때만 치운다.
-    if (identical(ActiveGuide.instance.current, _session)) ActiveGuide.instance.clear();
+    if (identical(ActiveGuide.instance.current, _session)) {
+      ActiveGuide.instance.clear();
+    }
     if (!mounted) return;
     if (res.isNotEmpty) {
       await showDialog<void>(
@@ -103,7 +112,12 @@ class _GuideScreenState extends State<GuideScreen> {
         builder: (_) => AlertDialog(
           title: const Text('안내 종료'),
           content: Text(_summary(res)),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('확인'))],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('확인'),
+            ),
+          ],
         ),
       );
     }
@@ -123,7 +137,9 @@ class _GuideScreenState extends State<GuideScreen> {
       final mm = (t['mismatch'] as num?)?.toInt() ?? 0;
       final mmText = mm > 0 ? ' · 활동 불일치 제외 $mm쌍' : '';
       final pj = profile[mode];
-      final p = pj == null ? '' : ' · 내 속도 ${SpeedProfile.fromJson(pj as Map<String, dynamic>).label}';
+      final p = pj == null
+          ? ''
+          : ' · 내 속도 ${SpeedProfile.fromJson(pj as Map<String, dynamic>).label}';
       return '$name: $tripText$mmText$p';
     }
 
@@ -150,12 +166,18 @@ class _GuideScreenState extends State<GuideScreen> {
       final pts = tracker.points[i];
       all.addAll(pts);
       final isCurrent = i == tracker.index;
-      polylines.add(Polyline(
-        points: pts,
-        color: isCurrent ? modeColor(leg) : modeColor(leg).withValues(alpha: 0.35),
-        strokeWidth: isCurrent ? 8 : 4,
-        pattern: leg.mode == 'WALK' ? const StrokePattern.dotted() : const StrokePattern.solid(),
-      ));
+      polylines.add(
+        Polyline(
+          points: pts,
+          color: isCurrent
+              ? modeColor(leg)
+              : modeColor(leg).withValues(alpha: 0.35),
+          strokeWidth: isCurrent ? 8 : 4,
+          pattern: leg.mode == 'WALK'
+              ? const StrokePattern.dotted()
+              : const StrokePattern.solid(),
+        ),
+      );
     }
     final here = s.here;
     final leg = tracker.current;
@@ -165,7 +187,9 @@ class _GuideScreenState extends State<GuideScreen> {
         : distanceM(here.latitude, here.longitude, leg.toLat, leg.toLon);
     final up = s.uploader;
     return Scaffold(
-      appBar: AppBar(title: Text('안내 · 구간 ${tracker.index + 1}/${legs.length}')),
+      appBar: AppBar(
+        title: Text('안내 · 구간 ${tracker.index + 1}/${legs.length}'),
+      ),
       body: Column(
         children: [
           GuideCard(
@@ -195,61 +219,83 @@ class _GuideScreenState extends State<GuideScreen> {
               ),
             ),
           Expanded(
-            child: Stack(children: [
-              FlutterMap(
-                mapController: _map,
-                options: MapOptions(
-                  initialCameraFit:
-                      CameraFit.bounds(bounds: LatLngBounds.fromPoints(all), padding: const EdgeInsets.all(32)),
-                  onMapReady: () => _mapReady = true,
-                  // 손으로 지도를 옮기면 따라가기를 멈춘다. 다시 켜는 버튼은 지도 오른쪽 아래에 나온다.
-                  onPositionChanged: (_, hasGesture) {
-                    if (hasGesture && _follow) setState(() => _follow = false);
-                  },
-                ),
-                children: [
-                  TileLayer(
-                    urlTemplate: widget.api.tileUrlTemplate,
-                    tileProvider: NetworkTileProvider(headers: widget.api.tileHeaders),
-                    userAgentPackageName: 'kr.seoulroute.seoul_route',
-                    retinaMode: true,
-                  ),
-                  PolylineLayer(polylines: polylines),
-                  MarkerLayer(markers: [
-                    Marker(
-                      point: LatLng(leg.toLat, leg.toLon),
-                      width: 32,
-                      height: 32,
-                      child: const Icon(Icons.flag, color: Colors.orange, size: 28),
+            child: Stack(
+              children: [
+                FlutterMap(
+                  mapController: _map,
+                  options: MapOptions(
+                    initialCameraFit: CameraFit.bounds(
+                      bounds: LatLngBounds.fromPoints(all),
+                      padding: const EdgeInsets.all(32),
                     ),
-                    if (here != null)
-                      Marker(
-                        point: here,
-                        width: 28,
-                        height: 28,
-                        child: const Icon(Icons.my_location, color: Colors.blue, size: 26),
-                      ),
-                  ]),
-                  const RichAttributionWidget(
-                    attributions: [TextSourceAttribution('© VWorld(국토교통부) · OSM · 서울시 따릉이')],
-                  ),
-                ],
-              ),
-              if (!_follow && here != null)
-                Positioned(
-                  right: 12,
-                  bottom: 12,
-                  child: FloatingActionButton.small(
-                    heroTag: 'recenter',
-                    tooltip: '내 위치로',
-                    onPressed: () {
-                      setState(() => _follow = true);
-                      if (_mapReady) _map.move(here, followZoom);
+                    onMapReady: () => _mapReady = true,
+                    // 손으로 지도를 옮기면 따라가기를 멈춘다. 다시 켜는 버튼은 지도 오른쪽 아래에 나온다.
+                    onPositionChanged: (_, hasGesture) {
+                      if (hasGesture && _follow) {
+                        setState(() => _follow = false);
+                      }
                     },
-                    child: const Icon(Icons.my_location),
                   ),
+                  children: [
+                    TileLayer(
+                      urlTemplate: widget.api.tileUrlTemplate,
+                      tileProvider: NetworkTileProvider(
+                        headers: widget.api.tileHeaders,
+                      ),
+                      userAgentPackageName: 'kr.seoulroute.seoul_route',
+                      retinaMode: true,
+                    ),
+                    PolylineLayer(polylines: polylines),
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: LatLng(leg.toLat, leg.toLon),
+                          width: 32,
+                          height: 32,
+                          child: const Icon(
+                            Icons.flag,
+                            color: Colors.orange,
+                            size: 28,
+                          ),
+                        ),
+                        if (here != null)
+                          Marker(
+                            point: here,
+                            width: 28,
+                            height: 28,
+                            child: const Icon(
+                              Icons.my_location,
+                              color: Colors.blue,
+                              size: 26,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const RichAttributionWidget(
+                      attributions: [
+                        TextSourceAttribution(
+                          '© VWorld(국토교통부) · OSM · 서울시 따릉이',
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-            ]),
+                if (!_follow && here != null)
+                  Positioned(
+                    right: 12,
+                    bottom: 12,
+                    child: FloatingActionButton.small(
+                      heroTag: 'recenter',
+                      tooltip: '내 위치로',
+                      onPressed: () {
+                        setState(() => _follow = true);
+                        if (_mapReady) _map.move(here, followZoom);
+                      },
+                      child: const Icon(Icons.my_location),
+                    ),
+                  ),
+              ],
+            ),
           ),
           SafeArea(
             top: false,
@@ -261,22 +307,30 @@ class _GuideScreenState extends State<GuideScreen> {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(modeIcon(leg), color: modeColor(leg)),
-                    title: Text('${leg.label} · ${(leg.durationSec / 60).round()}분'),
-                    subtitle: Text('${legEndpointName(widget.request, leg.fromName, leg.fromLat, leg.fromLon)} → '
-                        '${legEndpointName(widget.request, leg.toName, leg.toLat, leg.toLon)}'
-                        '${remainM == null ? '' : ' · 끝까지 ${remainM.round()}m'}'
-                        '${leg.bikesLabel == null ? '' : '\n${leg.bikesLabel}'}'
-                        '${leg.fastExitLabel == null ? '' : '\n${leg.fastExitLabel}'}'),
+                    title: Text(
+                      '${leg.label} · ${(leg.durationSec / 60).round()}분',
+                    ),
+                    subtitle: Text(
+                      '${legEndpointName(widget.request, leg.fromName, leg.fromLat, leg.fromLon)} → '
+                      '${legEndpointName(widget.request, leg.toName, leg.toLat, leg.toLon)}'
+                      '${remainM == null ? '' : ' · 끝까지 ${remainM.round()}m'}'
+                      '${leg.bikesLabel == null ? '' : '\n${leg.bikesLabel}'}'
+                      '${leg.fastExitLabel == null ? '' : '\n${leg.fastExitLabel}'}',
+                    ),
                   ),
                   Row(
                     children: [
                       OutlinedButton(
-                        onPressed: tracker.index > 0 && !s.ending && !s.ended ? s.prevLeg : null,
+                        onPressed: tracker.index > 0 && !s.ending && !s.ended
+                            ? s.prevLeg
+                            : null,
                         child: const Text('이전 구간'),
                       ),
                       const SizedBox(width: 8),
                       OutlinedButton(
-                        onPressed: !tracker.isLast && !s.ending && !s.ended ? s.nextLeg : null,
+                        onPressed: !tracker.isLast && !s.ending && !s.ended
+                            ? s.nextLeg
+                            : null,
                         child: const Text('다음 구간'),
                       ),
                       const Spacer(),
@@ -292,14 +346,16 @@ class _GuideScreenState extends State<GuideScreen> {
                     Text(
                       '감지된 활동(${ActivityClassifier.label(s.activity)})이 이 구간과 다릅니다. '
                       '구간을 넘기거나 안내를 종료하세요 — 이 동안의 샘플은 속도 학습에서 뺍니다.',
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   Text(
                     '${s.status} · 샘플 ${s.samples}'
                     '${s.activityOn ? ' · 활동 ${ActivityClassifier.label(s.activity)}' : ''}'
                     '${s.accuracyM == null ? '' : ' · 정확도 ${s.accuracyM!.round()}m'}'
                     '${up == null ? '' : ' · 업로드 ${up.uploaded} · 대기 ${up.pending}'
-                        '${up.failures > 0 ? ' · 실패 ${up.failures}' : ''}'}',
+                              '${up.failures > 0 ? ' · 실패 ${up.failures}' : ''}'}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],

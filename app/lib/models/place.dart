@@ -19,11 +19,11 @@ class Place {
   final int? distanceM;
 
   factory Place.fromJson(Map<String, dynamic> j) => Place(
-        name: j['name'] as String,
-        address: (j['address'] as String?) ?? '',
-        category: (j['category'] as String?) ?? '',
-        lat: (j['lat'] as num).toDouble(),
-        lon: (j['lon'] as num).toDouble(),
-        distanceM: (j['distance_m'] as num?)?.toInt(),
-      );
+    name: j['name'] as String,
+    address: (j['address'] as String?) ?? '',
+    category: (j['category'] as String?) ?? '',
+    lat: (j['lat'] as num).toDouble(),
+    lon: (j['lon'] as num).toDouble(),
+    distanceM: (j['distance_m'] as num?)?.toInt(),
+  );
 }

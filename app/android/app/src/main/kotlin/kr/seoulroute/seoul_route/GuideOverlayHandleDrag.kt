@@ -58,7 +58,9 @@ class HandleGesture(private val slop: Float) {
             dragging = false
             Action.DROP
         }
+
         !moved -> Action.TAP
+
         else -> Action.NONE
     }
 
@@ -77,9 +79,10 @@ class GuideOverlayHandleDrag(
     private val view: View,
     private val onDragStart: () -> Unit,
     private val onDrag: (dx: Int, dy: Int) -> Unit,
-    private val onDrop: () -> Unit,
+    private val onDrop: () -> Unit
 ) : View.OnTouchListener {
-    private val gesture = HandleGesture(ViewConfiguration.get(view.context).scaledTouchSlop.toFloat())
+    private val gesture =
+        HandleGesture(ViewConfiguration.get(view.context).scaledTouchSlop.toFloat())
     private val handler = Handler(Looper.getMainLooper())
     private val longPress = Runnable {
         if (gesture.longPress() == HandleGesture.Action.DRAG_START) {
@@ -94,6 +97,7 @@ class GuideOverlayHandleDrag(
             handler.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
             true
         }
+
         MotionEvent.ACTION_MOVE -> {
             if (gesture.move(event.rawX, event.rawY) == HandleGesture.Action.DRAG) {
                 onDrag(gesture.dx, gesture.dy)
@@ -102,21 +106,26 @@ class GuideOverlayHandleDrag(
             }
             true
         }
+
         MotionEvent.ACTION_UP -> {
             handler.removeCallbacks(longPress)
             when (gesture.up()) {
                 // 클릭이 손잡이 창을 지우므로(띠로 바뀜) 프레임워크 클릭처럼 터치 처리가 끝난 뒤로 미룬다
                 HandleGesture.Action.TAP -> v.post { v.performClick() }
+
                 HandleGesture.Action.DROP -> onDrop()
+
                 else -> Unit
             }
             true
         }
+
         MotionEvent.ACTION_CANCEL -> {
             handler.removeCallbacks(longPress)
             if (gesture.cancel() == HandleGesture.Action.DROP) onDrop()
             true
         }
+
         else -> false // ACTION_OUTSIDE 등은 소비하지 않는다
     }
 

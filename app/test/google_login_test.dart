@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:seoul_route/auth/google_login.dart';
 import 'package:seoul_route/screens/settings_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'scroll_to.dart';
 
@@ -25,25 +24,35 @@ class MemoryTokenStorage implements TokenStorage {
 void main() {
   // push 결과 Future 는 out 에 담아 준다.
   Future<void> openAndLogin(
-      WidgetTester tester, Future<LoginResult?> Function(dynamic) login, List<Future<Settings?>> out,
-      SettingsStore settingsStore) async {
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (ctx) => ElevatedButton(
-          onPressed: () => out.add(Navigator.push<Settings>(
-            ctx,
-            MaterialPageRoute(
-              builder: (_) => SettingsScreen(
-                initial: const Settings(baseUrl: 'http://10.0.2.2:8081', token: 'OLD'),
-                login: (api) => login(api),
-                settingsStore: settingsStore,
+    WidgetTester tester,
+    Future<LoginResult?> Function(dynamic) login,
+    List<Future<Settings?>> out,
+    SettingsStore settingsStore,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (ctx) => ElevatedButton(
+            onPressed: () => out.add(
+              Navigator.push<Settings>(
+                ctx,
+                MaterialPageRoute(
+                  builder: (_) => SettingsScreen(
+                    initial: const Settings(
+                      baseUrl: 'http://10.0.2.2:8081',
+                      token: 'OLD',
+                    ),
+                    login: (api) => login(api),
+                    settingsStore: settingsStore,
+                  ),
+                ),
               ),
             ),
-          )),
-          child: const Text('open'),
+            child: const Text('open'),
+          ),
         ),
       ),
-    ));
+    );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Google 계정으로 로그인'));
@@ -54,8 +63,17 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final store = SettingsStore(tokenStorage: MemoryTokenStorage());
     final out = <Future<Settings?>>[];
-    await openAndLogin(tester, (_) async => const LoginResult(token: 'NEWJWT'), out, store);
-    expect(find.byType(SettingsScreen), findsNothing, reason: '성공하면 설정 화면이 닫혀야 한다');
+    await openAndLogin(
+      tester,
+      (_) async => const LoginResult(token: 'NEWJWT'),
+      out,
+      store,
+    );
+    expect(
+      find.byType(SettingsScreen),
+      findsNothing,
+      reason: '성공하면 설정 화면이 닫혀야 한다',
+    );
     expect((await out.single)?.token, 'NEWJWT', reason: '홈이 push 결과로 세션을 갱신한다');
     expect((await store.load()).token, 'NEWJWT');
   });

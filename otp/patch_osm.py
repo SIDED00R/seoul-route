@@ -56,7 +56,9 @@ class Overrides:
     add: dict[int, tuple[list[int], dict[str, str]]] = field(default_factory=dict)  # 새 way id → (노드, 태그)
     rules: list[Rule] = field(default_factory=list)
     node_tags: dict[int, dict[str, str]] = field(default_factory=dict)  # 노드 id → 덮어쓸 태그
-    add_nodes: dict[int, tuple[float, float, dict[str, str]]] = field(default_factory=dict)  # 새 노드 id → (위도, 경도, 태그)
+    add_nodes: dict[int, tuple[float, float, dict[str, str]]] = field(
+        default_factory=dict
+    )  # 새 노드 id → (위도, 경도, 태그)
 
 
 def _check_tags(label: str, tags) -> dict[str, str]:
@@ -103,7 +105,9 @@ def load_overrides(path: str) -> Overrides:
             raise ValueError(f"항목에 way·add_way·rule·node·add_node 가 없다: {it}")
     linked = {n for nodes, _ in out.add.values() for n in nodes} & set(out.add_nodes)
     if linked:
-        raise ValueError(f"add_way 가 add_node 노드 {sorted(linked)} 를 잇는다 — add_node 는 어느 way 에도 안 붙은 노드다")
+        raise ValueError(
+            f"add_way 가 add_node 노드 {sorted(linked)} 를 잇는다 — add_node 는 어느 way 에도 안 붙은 노드다"
+        )
     return out
 
 
@@ -174,14 +178,18 @@ def apply(src: str, dst: str, ov: Overrides) -> tuple[set[int], set[int], list[i
     return applied, need, rule_hits, applied_nodes
 
 
-def drop_missing(ov: Overrides, applied: set[int], missing_nodes: set[int], rule_hits: list[int],
-                 applied_nodes: set[int]) -> tuple[Overrides, list[str]]:
+def drop_missing(
+    ov: Overrides, applied: set[int], missing_nodes: set[int], rule_hits: list[int], applied_nodes: set[int]
+) -> tuple[Overrides, list[str]]:
     """apply 결과에서 파일에 대상이 없던 항목을 뺀 목록과 뺀 항목 설명. add_way 는 노드가 하나라도 없으면 뺀다."""
     bad_add = {wid for wid, (nodes, _) in ov.add.items() if missing_nodes & set(nodes)}
     skipped = [f"way {wid}" for wid in sorted(set(ov.tags) - applied)]
     skipped += [f"add_way {wid}(노드 {sorted(missing_nodes & set(ov.add[wid][0]))})" for wid in sorted(bad_add)]
-    skipped += [f"rule {r.match} name~{r.name_regex.pattern if r.name_regex else ''}"
-                for r, n in zip(ov.rules, rule_hits) if n == 0]
+    skipped += [
+        f"rule {r.match} name~{r.name_regex.pattern if r.name_regex else ''}"
+        for r, n in zip(ov.rules, rule_hits)
+        if n == 0
+    ]
     skipped += [f"node {nid}" for nid in sorted(set(ov.node_tags) - applied_nodes)]
     kept = Overrides(
         tags={wid: t for wid, t in ov.tags.items() if wid in applied},
@@ -210,9 +218,11 @@ def main() -> int:
     if missing or missing_nodes or empty_rules or missing_tag_nodes:
         os.remove(tmp)
         if not skip_missing:
-            print(f"way 없음: {missing}, add_way 노드 없음: {sorted(missing_nodes)}, 걸린 way 없는 규칙(순번): "
-                  f"{empty_rules}, node 없음: {missing_tag_nodes} — OSM 을 다시 받았으면 {OVERRIDES} 를 다시 확인한다",
-                  file=sys.stderr)
+            print(
+                f"way 없음: {missing}, add_way 노드 없음: {sorted(missing_nodes)}, 걸린 way 없는 규칙(순번): "
+                f"{empty_rules}, node 없음: {missing_tag_nodes} — OSM 을 다시 받았으면 {OVERRIDES} 를 다시 확인한다",
+                file=sys.stderr,
+            )
             return 1
         ov, skipped = drop_missing(ov, applied, missing_nodes, rule_hits, applied_nodes)
         applied, missing_nodes, rule_hits, applied_nodes = apply(PBF, tmp, ov)
@@ -229,8 +239,10 @@ def main() -> int:
         print(f"node {nid}: {ov.node_tags[nid]}")
     for nid, (lat, lon, tags) in ov.add_nodes.items():
         print(f"add_node {nid}: {lat},{lon} {tags}")
-    print(f"완료 {PBF}: 규칙 {sum(rule_hits)}개·way {len(applied)}개 덮어씀, {len(ov.add)}개 추가, "
-          f"노드 {len(applied_nodes)}개 덮어씀, {len(ov.add_nodes)}개 추가, {time.time() - t0:.0f}초")
+    print(
+        f"완료 {PBF}: 규칙 {sum(rule_hits)}개·way {len(applied)}개 덮어씀, {len(ov.add)}개 추가, "
+        f"노드 {len(applied_nodes)}개 덮어씀, {len(ov.add_nodes)}개 추가, {time.time() - t0:.0f}초"
+    )
     return 0
 
 
