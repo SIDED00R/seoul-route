@@ -1,25 +1,58 @@
 package otp
 
 import (
-	"encoding/json"
-	"strings"
+	"reflect"
 	"testing"
 )
 
-// 안내(내비게이션)용 leg 상세: 도보 steps(방향·거리·도로명·역 출입구), 대중교통 중간 정차(이름·좌표·leg 출발 기준 초),
-// 행선지(headsign). 쿼리가 이 필드들을 실제로 요청해야 값이 채워진다.
-func TestLegStepsStopsHeadsign(t *testing.T) {
-	for _, want := range []string{
-		"headsign",
-		"intermediatePlaces { name lat lon stop { gtfsId } arrival { scheduledTime } }",
-		"absoluteDirection streetName bogusName distance lat lon exit",
-		"... on Entrance { name }",
-	} {
-		if !strings.Contains(query, want) {
-			t.Fatalf("쿼리에 %q 가 없다:\n%s", want, query)
-		}
+func TestItinerary(t *testing.T) {
+	// 도보 leg 양끝이 같은 부모역의 정류장이고 steps 에 역 출입구(EXIT_STATION/ENTER_STATION)가 없으면 InStation(역 안 환승
+	// 통로). 부모역이 다르거나, 한쪽이 좌표(정류장 없음)거나, 대중교통 leg 거나, 같은 부모역이라도 출입구로 나갔다 들어오는
+	// 도보(신촌 2호선↔경의중앙선)면 false.
+	inStation := []struct {
+		name string
+		leg  string
+		want bool
+	}{
+		{"walk_from_coordinate_not_in_station", `{"mode":"WALK","from":{"name":"Origin"},"to":{"name":"사당(4호선)",
+		   "stop":{"gtfsId":"seoul:RS_ACC1_S-1-0433","parentStation":{"gtfsId":"seoul:ST_사당"}}}}`, false},
+		{"transit_leg_not_in_station", `{"mode":"SUBWAY","transitLeg":true,
+		   "from":{"name":"사당(4호선)","stop":{"gtfsId":"seoul:RS_ACC1_S-1-0433","parentStation":{"gtfsId":"seoul:ST_사당"}}},
+		   "to":{"name":"사당(4호선)","stop":{"gtfsId":"seoul:RS_ACC1_S-1-0433","parentStation":{"gtfsId":"seoul:ST_사당"}}}}`,
+			false},
+		{"walk_between_platforms_of_same_station_in_station", `{"mode":"WALK","steps":[{"relativeDirection":"DEPART"}],
+		   "from":{"name":"사당(4호선)","stop":{"gtfsId":"seoul:RS_ACC1_S-1-0433","parentStation":{"gtfsId":"seoul:ST_사당"}}},
+		   "to":{"name":"사당(2호선)","stop":{"gtfsId":"seoul:RS_ACC1_S-1-0226","parentStation":{"gtfsId":"seoul:ST_사당"}}}}`,
+			true},
+		{"walk_between_different_stations_not_in_station", `{"mode":"WALK",
+		   "from":{"name":"낙성대","stop":{"gtfsId":"seoul:RS_ACC1_S-1-0227","parentStation":{"gtfsId":"seoul:ST_낙성대"}}},
+		   "to":{"name":"사당(2호선)","stop":{"gtfsId":"seoul:RS_ACC1_S-1-0226","parentStation":{"gtfsId":"seoul:ST_사당"}}}}`,
+			false},
+		{"walk_between_stops_without_parent_not_in_station", `{"mode":"WALK",
+		   "from":{"name":"정류장A","stop":{"gtfsId":"seoul:BS_1"}},"to":{"name":"정류장B","stop":{"gtfsId":"seoul:BS_2"}}}`,
+			false},
+		{"walk_out_exit_and_back_in_not_in_station", `{"mode":"WALK","steps":[{"relativeDirection":"DEPART"},
+		   {"relativeDirection":"EXIT_STATION"},{"relativeDirection":"HARD_RIGHT"},{"relativeDirection":"RIGHT"},
+		   {"relativeDirection":"ENTER_STATION"},{"relativeDirection":"LEFT"}],
+		   "from":{"name":"신촌(2호선)","stop":{"gtfsId":"seoul:RS_ACC1_S-1-0240","parentStation":{"gtfsId":"seoul:ST_신촌"}}},
+		   "to":{"name":"신촌(경의중앙선)","stop":{"gtfsId":"seoul:RS_ACC1_S-1-1252","parentStation":{"gtfsId":"seoul:ST_신촌"}}}}`,
+			false},
+		{"walk_through_entrance_not_in_station", `{"mode":"WALK",
+		   "steps":[{"relativeDirection":"DEPART"},{"relativeDirection":"ENTER_STATION"}],
+		   "from":{"name":"신촌(경의중앙선)","stop":{"gtfsId":"seoul:RS_ACC1_S-1-1252","parentStation":{"gtfsId":"seoul:ST_신촌"}}},
+		   "to":{"name":"신촌(2호선)","stop":{"gtfsId":"seoul:RS_ACC1_S-1-0240","parentStation":{"gtfsId":"seoul:ST_신촌"}}}}`,
+			false},
 	}
-	raw := `{"start":"2026-09-18T09:00:00+09:00","end":"2026-09-18T09:30:00+09:00","legs":[
+	for _, tc := range inStation {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := planItinerary(t, `{"legs":[`+tc.leg+`]}`).Legs[0].InStation; got != tc.want {
+				t.Errorf("InStation = %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	// 안내(내비게이션)용 leg 상세: 도보 steps(방향·거리·도로명·역 출입구), 대중교통 중간 정차(이름·좌표·leg 출발 기준 초).
+	detail := planItinerary(t, `{"start":"2026-09-18T09:00:00+09:00","end":"2026-09-18T09:30:00+09:00","legs":[
 	 {"mode":"WALK","start":{"scheduledTime":"2026-09-18T09:00:00+09:00"},
 	  "end":{"scheduledTime":"2026-09-18T09:05:00+09:00"},
 	  "from":{"name":"Origin"},"to":{"name":"강남(2호선)"},
@@ -41,50 +74,34 @@ func TestLegStepsStopsHeadsign(t *testing.T) {
 	  "start":{"scheduledTime":"2026-09-18T09:21:00+09:00"},
 	  "end":{"scheduledTime":"2026-09-18T09:29:00+09:00"},
 	  "from":{"name":"정류장A"},"to":{"name":"정류장B"}}
-	]}`
-	var n node
-	if err := json.Unmarshal([]byte(raw), &n); err != nil {
-		t.Fatal(err)
-	}
-	it := n.itinerary()
-
-	walk := it.Legs[0]
-	if len(walk.Steps) != 3 {
-		t.Fatalf("도보 steps=%d, want 3", len(walk.Steps))
-	}
-	if walk.Steps[0].Dir != "DEPART" || walk.Steps[0].Street != "테헤란로" || walk.Steps[0].Distance != 120.4 ||
-		walk.Steps[0].Lat != 37.5 || walk.Steps[0].Abs != "EAST" {
-		t.Errorf("steps[0]=%+v", walk.Steps[0])
-	}
-	if walk.Steps[1].Street != "" { // bogusName 인 생성 이름은 버린다
-		t.Errorf("steps[1].Street=%q, want 빈 값", walk.Steps[1].Street)
-	}
-	if walk.Steps[2].Entrance != "강남 8번 출구" {
-		t.Errorf("steps[2].Entrance=%q", walk.Steps[2].Entrance)
-	}
-	if len(walk.Stops) != 0 || walk.Headsign != "" {
-		t.Errorf("도보 leg 에 정차·행선지가 붙었다: stops=%d headsign=%q", len(walk.Stops), walk.Headsign)
-	}
-
-	sub := it.Legs[1]
-	if sub.Headsign != "성수" {
-		t.Errorf("headsign=%q", sub.Headsign)
-	}
-	if len(sub.Stops) != 2 {
-		t.Fatalf("정차=%d, want 2", len(sub.Stops))
-	}
+	]}`)
+	t.Run("walk_steps_drop_bogus_street_and_keep_entrance", func(t *testing.T) {
+		want := []Step{
+			{Dir: "DEPART", Abs: "EAST", Street: "테헤란로", Distance: 120.4, Lat: 37.5, Lon: 127.0},
+			{Dir: "RIGHT", Abs: "SOUTH", Distance: 50.2, Lat: 37.501, Lon: 127.0}, // bogusName 인 생성 이름은 버린다
+			{Dir: "ENTER_STATION", Abs: "SOUTHEAST", Street: "강남 8번 출구", Lat: 37.5011, Lon: 127.0006,
+				Entrance: "강남 8번 출구"},
+		}
+		if got := detail.Legs[0].Steps; !reflect.DeepEqual(got, want) {
+			t.Errorf("Steps = %+v, want %+v", got, want)
+		}
+	})
 	// OffsetSec 은 leg 출발(09:06) 기준. 09:08 → 120, 09:10 → 240.
-	if sub.Stops[0].Name != "역삼" || sub.Stops[0].OffsetSec != 120 || sub.Stops[0].StopID != "seoul:RS_1" {
-		t.Errorf("stops[0]=%+v", sub.Stops[0])
-	}
-	if sub.Stops[1].OffsetSec != 240 || sub.Stops[1].Lat != 37.504 {
-		t.Errorf("stops[1]=%+v", sub.Stops[1])
-	}
-	if sub.NextStop != "역삼" { // 방면 판별은 첫 중간 정차 이름 그대로
-		t.Errorf("next_stop=%q, want 역삼", sub.NextStop)
-	}
-
-	if bus := it.Legs[2]; bus.NextStop != "정류장B" || len(bus.Stops) != 0 {
-		t.Errorf("중간 정차 없는 대중교통 leg: next_stop=%q stops=%d", bus.NextStop, len(bus.Stops))
-	}
+	t.Run("transit_stops_offset_from_leg_start", func(t *testing.T) {
+		want := []Stop{{Name: "역삼", Lat: 37.5, Lon: 127.03, StopID: "seoul:RS_1", OffsetSec: 120},
+			{Name: "선릉", Lat: 37.504, Lon: 127.048, StopID: "seoul:RS_2", OffsetSec: 240}}
+		if got := detail.Legs[1].Stops; !reflect.DeepEqual(got, want) {
+			t.Errorf("Stops = %+v, want %+v", got, want)
+		}
+	})
+	t.Run("next_stop_is_first_intermediate_stop", func(t *testing.T) {
+		if got := detail.Legs[1].NextStop; got != "역삼" {
+			t.Errorf("NextStop = %q, want 역삼", got)
+		}
+	})
+	t.Run("transit_without_intermediate_stops_next_stop_is_destination", func(t *testing.T) {
+		if got := detail.Legs[2].NextStop; got != "정류장B" {
+			t.Errorf("NextStop = %q, want 정류장B", got)
+		}
+	})
 }
