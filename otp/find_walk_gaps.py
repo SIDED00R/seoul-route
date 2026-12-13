@@ -160,7 +160,7 @@ def explain(ctx: Ctx, f: dict) -> dict:
     return res
 
 
-def point_line_m(lat: float, lon: float, line: list[tuple[float, float]]) -> float:
+def point_line_meters(lat: float, lon: float, line: list[tuple[float, float]]) -> float:
     """(lat, lon) 에서 경로선(꼭짓점 목록)까지 최소 거리(m). 선분까지 잰다 — TMap 선은 직선 구간에 꼭짓점이 드물다
     (양평 나들목→테니스장 805m 에 37개)."""
     if not line:
@@ -189,7 +189,7 @@ def on_tmap(ctx: Ctx, key: tuple, line: list[tuple[float, float]]) -> bool:
     TMAP_NEAR 안인 점의 길이 합이 min(TMAP_MIN_OVERLAP, way 길이 절반) 이상."""
     g = ctx.g
     if key[0] == "L":
-        return all(point_line_m(*g.coords[n], line) <= TMAP_NEAR for n in key[1:])
+        return all(point_line_meters(*g.coords[n], line) <= TMAP_NEAR for n in key[1:])
     w = g.ways[key[1]]
     near = 0.0
     for a, b in zip(w.nodes, w.nodes[1:], strict=False):
@@ -197,9 +197,9 @@ def on_tmap(ctx: Ctx, key: tuple, line: list[tuple[float, float]]) -> bool:
         n = max(1, int(fg.haversine(la1, lo1, la2, lo2) / TMAP_SAMPLE))
         for i in range(n):
             t = (i + 0.5) / n
-            if point_line_m(la1 + (la2 - la1) * t, lo1 + (lo2 - lo1) * t, line) <= TMAP_NEAR:
+            if point_line_meters(la1 + (la2 - la1) * t, lo1 + (lo2 - lo1) * t, line) <= TMAP_NEAR:
                 near += fg.haversine(la1, lo1, la2, lo2) / n
-    return near >= min(TMAP_MIN_OVERLAP, w.length_m / 2)
+    return near >= min(TMAP_MIN_OVERLAP, w.length_meters / 2)
 
 
 SHORT_LINK = 20.0  # 이보다 짧고 큰길을 가로지르지 않는 L 은 등급 A(지도 그릴 때 덜 이은 것일 가능성이 크다)
@@ -221,7 +221,7 @@ def describe(ctx: Ctx, key: tuple) -> dict:
             "foot": w.tags.get("foot", ""),
             "access": w.tags.get("access", ""),
             "edited": w.timestamp,
-            "length_m": round(w.length_m),
+            "length_m": round(w.length_meters),
             "lat": round(mid[0], 6),
             "lon": round(mid[1], 6),
             "override": {"way": w.id, "tags": {"foot": "yes"}},

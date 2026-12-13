@@ -57,7 +57,7 @@ def scan(g: fg.FootGraph) -> list[dict]:
                 "name": w.tags.get("name", ""),
                 "reasons": ";".join(rs),
                 "edited": w.timestamp,
-                "length_m": round(w.length_m),
+                "length_m": round(w.length_meters),
                 "lat": round(mid[0], 6),
                 "lon": round(mid[1], 6),
             }

@@ -19,9 +19,9 @@ LAT0, LON0 = 37.5, 126.9
 DLAT, DLON = 1 / 111_000, 1 / 88_000  # 1m 를 도로 거칠게
 
 
-def pt(x_m: float, y_m: float) -> tuple[float, float]:
-    """원점에서 동쪽 x_m, 북쪽 y_m 인 (lat, lon)."""
-    return LAT0 + y_m * DLAT, LON0 + x_m * DLON
+def pt(x_meters: float, y_meters: float) -> tuple[float, float]:
+    """원점에서 동쪽 x_meters, 북쪽 y_meters 인 (lat, lon)."""
+    return LAT0 + y_meters * DLAT, LON0 + x_meters * DLON
 
 
 def write_pbf(path: str, nodes: dict[int, tuple[float, float]], ways: list[tuple[int, list[int], dict]]) -> None:
@@ -110,11 +110,11 @@ class GraphTest(unittest.TestCase):
         cls.g = fg.load(cls.pbf)
 
     def test_load_way_length_m_sums_segments(self):
-        self.assertAlmostEqual(self.g.ways[11].length_m, 2500, delta=30)
+        self.assertAlmostEqual(self.g.ways[11].length_meters, 2500, delta=30)
 
     def test_shortest_blocked_way_takes_walkable_detour(self):
-        distance_m, used = fg.shortest(self.g, 1, 2, self.BBOX)
-        self.assertAlmostEqual(distance_m, 2500, delta=30)
+        distance_meters, used = fg.shortest(self.g, 1, 2, self.BBOX)
+        self.assertAlmostEqual(distance_meters, 2500, delta=30)
         self.assertEqual(used, [])
 
     def test_shortest_extra_edge_used_and_reported(self):
@@ -328,14 +328,14 @@ class GapTest(unittest.TestCase):
 
     def test_point_line_m_point_beside_segment_measures_to_segment(self):
         line = [pt(0, 0), pt(500, 0)]  # 꼭짓점 2개, 500m
-        self.assertAlmostEqual(fw.point_line_m(*pt(250, 10), line), 10, delta=1)
+        self.assertAlmostEqual(fw.point_line_meters(*pt(250, 10), line), 10, delta=1)
 
     def test_point_line_m_point_past_end_measures_to_end(self):
         line = [pt(0, 0), pt(500, 0)]
-        self.assertAlmostEqual(fw.point_line_m(*pt(600, 0), line), 100, delta=2)
+        self.assertAlmostEqual(fw.point_line_meters(*pt(600, 0), line), 100, delta=2)
 
     def test_point_line_m_empty_line_is_infinite(self):
-        self.assertEqual(fw.point_line_m(*pt(0, 0), []), math.inf)
+        self.assertEqual(fw.point_line_meters(*pt(0, 0), []), math.inf)
 
     def test_on_tmap_blocked_way_touching_line_only_at_end_false(self):
         line = [pt(0, -10), pt(0, 3000)]  # 서쪽 끝(x=0)을 따라 북쪽으로

@@ -86,7 +86,7 @@ class Way:
     nodes: list[int]
     tags: dict[str, str]
     timestamp: str  # ISO 날짜(편집일). pbf 에 없으면 빈 값
-    length_m: float
+    length_meters: float
 
 
 CELL = 0.001  # 격자 칸(도). 위도 약 111m
@@ -120,16 +120,16 @@ class FootGraph:
             lat, lon = self.coords[nid]
             self.grid.setdefault((int(lat / CELL), int(lon / CELL)), []).append(nid)
 
-    def near(self, lat: float, lon: float, radius_m: float) -> list[tuple[float, int]]:
-        """(lat, lon) 에서 radius_m 안의 걷는 그래프 노드를 가까운 순으로."""
-        k = int(radius_m / 80) + 1  # 경도 칸은 서울에서 약 88m
+    def near(self, lat: float, lon: float, radius_meters: float) -> list[tuple[float, int]]:
+        """(lat, lon) 에서 radius_meters 안의 걷는 그래프 노드를 가까운 순으로."""
+        k = int(radius_meters / 80) + 1  # 경도 칸은 서울에서 약 88m
         ci, cj = int(lat / CELL), int(lon / CELL)
         out = []
         for i in range(ci - k, ci + k + 1):
             for j in range(cj - k, cj + k + 1):
                 for nid in self.grid.get((i, j), ()):
                     d = haversine(lat, lon, *self.coords[nid])
-                    if d <= radius_m:
+                    if d <= radius_meters:
                         out.append((d, nid))
         out.sort()
         return out

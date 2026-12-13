@@ -120,11 +120,16 @@ def grid_index(points: list[dict]) -> dict[tuple[int, int], list[int]]:
 
 
 def sample_pairs(
-    origins: list[dict], dests: list[dict], per_origin: int, min_m: float, max_m: float, rng: random.Random
+    origins: list[dict],
+    dests: list[dict],
+    per_origin: int,
+    min_meters: float,
+    max_meters: float,
+    rng: random.Random,
 ) -> list[tuple[dict, dict, float]]:
-    """출발마다 직선 min_m~max_m 안 도착을 per_origin 개(없으면 있는 만큼) 뽑는다."""
+    """출발마다 직선 min_meters~max_meters 안 도착을 per_origin 개(없으면 있는 만큼) 뽑는다."""
     idx = grid_index(dests)
-    k = int(max_m / 440) + 1
+    k = int(max_meters / 440) + 1
     pairs = []
     for o in origins:
         ci, cj = int(o["lat"] / CELL), int(o["lon"] / CELL)
@@ -133,7 +138,7 @@ def sample_pairs(
             for j in range(cj - k, cj + k + 1):
                 for di in idx.get((i, j), ()):
                     d = haversine(o["lat"], o["lon"], dests[di]["lat"], dests[di]["lon"])
-                    if min_m <= d <= max_m:
+                    if min_meters <= d <= max_meters:
                         cand.append((di, d))
         for di, d in rng.sample(cand, min(per_origin, len(cand))):
             pairs.append((o, dests[di], d))
@@ -183,8 +188,10 @@ def tmap_key() -> str:
     )
 
 
-def is_detour(straight_m: float, walk_m: float | None, ratio: float, excess: float) -> bool:
-    return walk_m is not None and walk_m >= straight_m * ratio and walk_m - straight_m >= excess
+def is_detour(straight_meters: float, walk_meters: float | None, ratio: float, excess: float) -> bool:
+    return (
+        walk_meters is not None and walk_meters >= straight_meters * ratio and walk_meters - straight_meters >= excess
+    )
 
 
 def parse_tmap(body: dict) -> tuple[float, list[tuple[float, float]]]:
