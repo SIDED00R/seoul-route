@@ -274,6 +274,28 @@ def aggregate(ctx: Ctx, flagged: list[dict], results: list[dict]) -> list[dict]:
     return sorted(agg.values(), key=lambda c: (-c["pairs"] * c["best_saving_m"], c["length_m"]))
 
 
+def candidate_row(c: dict) -> str:
+    """후보 하나의 마크다운 표 행."""
+    if c["type"] == "R":
+        osm = f"[way {c['way']}](https://www.openstreetmap.org/way/{c['way']})"
+        tag = f"{c['highway']} {c['name']} foot={c['foot'] or '-'} access={c['access'] or '-'}"
+        if c["cycle_only"]:
+            tag += " (보행 표시 없는 자전거길)"
+    else:
+        osm = (
+            f"[node {c['from_node']}](https://www.openstreetmap.org/node/{c['from_node']}) → "
+            f"[node {c['to_node']}](https://www.openstreetmap.org/node/{c['to_node']})"
+        )
+        tag = f"way {c['from_way']} 끝 → way {','.join(map(str, c['to_ways']))}"
+        if c["crosses_road"]:
+            tag += " (큰길 가로지름)"
+    tm = f"{c['tmap_on']}/{c['tmap_off']}" if c["tmap_on"] or c["tmap_off"] else "-"
+    return (
+        f"| {c['grade']} | {osm} | {tag} | {c['length_m']} | {c.get('edited', '')} | {c['pairs']} | "
+        f"{c['solo']} | {c['best_saving_m']} | {tm} | {c['lat']},{c['lon']} |"
+    )
+
+
 def write_md(path: str, flagged: list[dict], results: list[dict], cands: list[dict], top: int = 60) -> None:
     cnt: dict[str, int] = {}
     for r in results:
@@ -302,25 +324,7 @@ def write_md(path: str, flagged: list[dict], results: list[dict], cands: list[di
         "| 등급 | OSM | 이름·태그 | 길이(m) | 편집일 | 쌍 | 단독 | 최대 절감(m) | TMap | 위치 |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
-    for c in cands[:top]:
-        if c["type"] == "R":
-            osm = f"[way {c['way']}](https://www.openstreetmap.org/way/{c['way']})"
-            tag = f"{c['highway']} {c['name']} foot={c['foot'] or '-'} access={c['access'] or '-'}"
-            if c["cycle_only"]:
-                tag += " (보행 표시 없는 자전거길)"
-        else:
-            osm = (
-                f"[node {c['from_node']}](https://www.openstreetmap.org/node/{c['from_node']}) → "
-                f"[node {c['to_node']}](https://www.openstreetmap.org/node/{c['to_node']})"
-            )
-            tag = f"way {c['from_way']} 끝 → way {','.join(map(str, c['to_ways']))}"
-            if c["crosses_road"]:
-                tag += " (큰길 가로지름)"
-        tm = f"{c['tmap_on']}/{c['tmap_off']}" if c["tmap_on"] or c["tmap_off"] else "-"
-        lines.append(
-            f"| {c['grade']} | {osm} | {tag} | {c['length_m']} | {c.get('edited', '')} | {c['pairs']} | "
-            f"{c['solo']} | {c['best_saving_m']} | {tm} | {c['lat']},{c['lon']} |"
-        )
+    lines += [candidate_row(c) for c in cands[:top]]
     if priv:
         lines += ["", "## model 판정 쌍이 지난 private way (많은 순, 최대 20건)", "", "| way | 쌍 |", "|---|---|"]
         lines += [

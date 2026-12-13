@@ -67,6 +67,15 @@ def _check_tags(label: str, tags) -> dict[str, str]:
     return tags
 
 
+def _parse_rule(item: dict) -> Rule:
+    r = item["rule"]
+    match = r.get("match") or {}
+    if not match or any(not isinstance(v, str) for v in match.values()):
+        raise ValueError(f"rule {r}: match 는 비지 않은 문자열 사전이어야 한다")
+    regex = re.compile(r["name_regex"]) if r.get("name_regex") else None
+    return Rule(match, regex, list(r.get("unset", [])), _check_tags(f"rule {r}", item["tags"]))
+
+
 def load_overrides(path: str) -> Overrides:
     with open(path, encoding="utf-8") as f:
         items = json.load(f)
@@ -84,12 +93,7 @@ def load_overrides(path: str) -> Overrides:
                 raise ValueError(f"add_way {wid}: id 중복이거나 노드가 2개 미만")
             out.add[wid] = (nodes, _check_tags(f"add_way {wid}", it["tags"]))
         elif "rule" in it:
-            r = it["rule"]
-            match = r.get("match") or {}
-            if not match or any(not isinstance(v, str) for v in match.values()):
-                raise ValueError(f"rule {r}: match 는 비지 않은 문자열 사전이어야 한다")
-            regex = re.compile(r["name_regex"]) if r.get("name_regex") else None
-            out.rules.append(Rule(match, regex, list(r.get("unset", [])), _check_tags(f"rule {r}", it["tags"])))
+            out.rules.append(_parse_rule(it))
         elif "node" in it:
             nid = int(it["node"])
             if nid in out.node_tags:
@@ -122,26 +126,8 @@ def apply(src: str, dst: str, ov: Overrides) -> tuple[set[int], set[int], list[i
     applied_nodes: set[int] = set()
     rule_hits = [0] * len(ov.rules)
     need = {n for nodes, _ in ov.add.values() for n in nodes}
-    added = False
-    nodes_added = False
     with osmium.SimpleWriter(dst) as writer:
-
-        def flush_nodes() -> None:
-            nonlocal nodes_added
-            if nodes_added:
-                return
-            nodes_added = True
-            for nid, (lat, lon, tags) in sorted(ov.add_nodes.items()):
-                writer.add(osmium.osm.mutable.Node(id=nid, location=(lon, lat), tags=tags))
-
-        def flush_added() -> None:
-            nonlocal added
-            if added:
-                return
-            added = True
-            for wid, (nodes, tags) in ov.add.items():
-                writer.add(osmium.osm.mutable.Way(id=wid, nodes=nodes, tags=tags))
-
+        additions = _Additions(writer, ov)
         for o in osmium.FileProcessor(src):
             if o.is_node():
                 need.discard(o.id)
@@ -152,30 +138,60 @@ def apply(src: str, dst: str, ov: Overrides) -> tuple[set[int], set[int], list[i
                     applied_nodes.add(o.id)
                     continue
             elif o.is_way():
-                flush_nodes()
+                additions.flush_nodes()
                 if o.id in ov.add:
-                    continue  # 이전 패치가 만든 way — flush_added 가 목록의 것으로 다시 쓴다
-                tags = dict(o.tags)
-                changed = False
-                for i, r in enumerate(ov.rules):
-                    if r.matches(tags):
-                        tags.update(r.tags)
-                        rule_hits[i] += 1
-                        changed = True
-                if o.id in ov.tags:
-                    tags.update(ov.tags[o.id])
-                    applied.add(o.id)
-                    changed = True
-                if changed:
+                    continue  # 이전 패치가 만든 way — flush_ways 가 목록의 것으로 다시 쓴다
+                tags = _override_way_tags(o, ov, rule_hits, applied)
+                if tags is not None:
                     writer.add(o.replace(tags=tags))
                     continue
             else:
-                flush_nodes()
-                flush_added()
+                additions.flush_nodes()
+                additions.flush_ways()
             writer.add(o)
-        flush_nodes()
-        flush_added()
+        additions.flush_nodes()
+        additions.flush_ways()
     return applied, need, rule_hits, applied_nodes
+
+
+class _Additions:
+    """ov.add_nodes 의 노드와 ov.add 의 way 를 각각 한 번만 쓴다."""
+
+    def __init__(self, writer, ov: Overrides) -> None:
+        self._writer = writer
+        self._ov = ov
+        self._nodes_added = False
+        self._ways_added = False
+
+    def flush_nodes(self) -> None:
+        if self._nodes_added:
+            return
+        self._nodes_added = True
+        for nid, (lat, lon, tags) in sorted(self._ov.add_nodes.items()):
+            self._writer.add(osmium.osm.mutable.Node(id=nid, location=(lon, lat), tags=tags))
+
+    def flush_ways(self) -> None:
+        if self._ways_added:
+            return
+        self._ways_added = True
+        for wid, (nodes, tags) in self._ov.add.items():
+            self._writer.add(osmium.osm.mutable.Way(id=wid, nodes=nodes, tags=tags))
+
+
+def _override_way_tags(way, ov: Overrides, rule_hits: list[int], applied: set[int]) -> dict[str, str] | None:
+    """규칙과 ov.tags 를 적용한 way 태그. 바뀐 것이 없으면 None 이다. 걸린 규칙은 rule_hits 에, way id 는 applied 에 적는다."""
+    tags = dict(way.tags)
+    changed = False
+    for i, r in enumerate(ov.rules):
+        if r.matches(tags):
+            tags.update(r.tags)
+            rule_hits[i] += 1
+            changed = True
+    if way.id in ov.tags:
+        tags.update(ov.tags[way.id])
+        applied.add(way.id)
+        changed = True
+    return tags if changed else None
 
 
 def drop_missing(
@@ -229,6 +245,15 @@ def main() -> int:
         for s in skipped:
             print(f"건너뜀(OSM 에 대상 없음): {s}")
     os.replace(tmp, PBF)
+    _print_applied(ov, applied, rule_hits, applied_nodes)
+    print(
+        f"완료 {PBF}: 규칙 {sum(rule_hits)}개·way {len(applied)}개 덮어씀, {len(ov.add)}개 추가, "
+        f"노드 {len(applied_nodes)}개 덮어씀, {len(ov.add_nodes)}개 추가, {time.time() - t0:.0f}초"
+    )
+    return 0
+
+
+def _print_applied(ov: Overrides, applied: set[int], rule_hits: list[int], applied_nodes: set[int]) -> None:
     for r, n in zip(ov.rules, rule_hits, strict=True):
         print(f"rule {r.match} name~{r.name_regex.pattern if r.name_regex else ''}: way {n}개 {r.tags}")
     for wid in sorted(applied):
@@ -239,11 +264,6 @@ def main() -> int:
         print(f"node {nid}: {ov.node_tags[nid]}")
     for nid, (lat, lon, tags) in ov.add_nodes.items():
         print(f"add_node {nid}: {lat},{lon} {tags}")
-    print(
-        f"완료 {PBF}: 규칙 {sum(rule_hits)}개·way {len(applied)}개 덮어씀, {len(ov.add)}개 추가, "
-        f"노드 {len(applied_nodes)}개 덮어씀, {len(ov.add_nodes)}개 추가, {time.time() - t0:.0f}초"
-    )
-    return 0
 
 
 if __name__ == "__main__":

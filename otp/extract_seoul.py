@@ -55,7 +55,12 @@ def main() -> int:
                 keep_rels.add(r.id)
                 break
     log(f"3/4 relation {len(keep_rels):,}")
+    log(f"4/4 완료 {DST}: {write_kept(keep_nodes, keep_ways, keep_rels)}")
+    return 0
 
+
+def write_kept(keep_nodes: set[int], keep_ways: set[int], keep_rels: set[int]) -> dict[str, int]:
+    """채택한 노드·way·relation 만 DST 에 쓰고 종류별로 쓴 개수를 돌려준다."""
     written = {"node": 0, "way": 0, "relation": 0}
     with osmium.SimpleWriter(DST) as writer:
         for o in osmium.FileProcessor(SRC):
@@ -68,8 +73,7 @@ def main() -> int:
             if keep:
                 writer.add(o)
                 written[t] += 1
-    log(f"4/4 완료 {DST}: {written}")
-    return 0
+    return written
 
 
 if __name__ == "__main__":

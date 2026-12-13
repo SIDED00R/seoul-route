@@ -268,7 +268,7 @@ def write_md(path: str, rows: list[dict], flagged: list[dict], args: argparse.Na
         fh.write("\n".join(lines) + "\n")
 
 
-def main() -> int:
+def parse_arguments() -> argparse.Namespace:
     today = datetime.date.today().isoformat()
     ap = argparse.ArgumentParser()
     ap.add_argument("--otp", default="http://127.0.0.1:8083")
@@ -285,25 +285,28 @@ def main() -> int:
     ap.add_argument(
         "--out-md", default=os.path.normpath(os.path.join(DIR, "..", "docs", "eval", f"walk-detour-{today}.md"))
     )
-    a = ap.parse_args()
-    rng = random.Random(a.seed)
-    origins = load_origins(a.gbfs)
-    dests = load_shops() + load_osm_pois(a.pbf)
-    pairs = sample_pairs(origins, dests, a.per_origin, a.min_m, a.max_m, rng)
-    print(f"출발 {len(origins)}, 도착 후보 {len(dests)}, 쌍 {len(pairs)}")
+    return ap.parse_args()
+
+
+def measure_walks(otp_url: str, pairs: list, worker_count: int) -> list:
+    """쌍마다 OTP 도보 거리를 잰다. 실패한 쌍은 None 이다."""
 
     def run(p):
         try:
-            return otp_walk(a.otp, p[0], p[1])
+            return otp_walk(otp_url, p[0], p[1])
         except OSError as e:
             print(f"OTP 오류: {e}", file=sys.stderr)
             return None
 
     t0 = time.time()
-    with ThreadPoolExecutor(a.workers) as ex:
+    with ThreadPoolExecutor(worker_count) as ex:
         walks = list(ex.map(run, pairs))
     print(f"OTP {len(pairs)}건 {time.time() - t0:.0f}초")
+    return walks
 
+
+def collect_rows(pairs: list, walks: list, ratio: float, excess: float) -> tuple[list[dict], list[dict]]:
+    """쌍마다 한 행을 만들고, 우회로 판정된 행의 사본을 따로 모은다."""
     rows, flagged = [], []
     for (o, d, s), w in zip(pairs, walks, strict=True):
         row = {
@@ -318,17 +321,35 @@ def main() -> int:
             "otp_m": "" if w is None else w,
         }
         rows.append(row)
-        if is_detour(s, w, a.ratio, a.excess):
+        if is_detour(s, w, ratio, excess):
             flagged.append(dict(row))
+    return rows, flagged
+
+
+def add_tmap_walks(flagged: list[dict], limit: int) -> None:
+    """TMap 키가 있으면 초과 거리가 큰 순으로 limit 쌍까지 TMap 도보 거리와 경로선을 붙인다."""
     key = tmap_key()
-    if key:
-        for f in sorted(flagged, key=lambda f: f["straight_m"] - f["otp_m"])[: a.tmap_limit]:
-            o, d = {"lat": f["o_lat"], "lon": f["o_lon"]}, {"lat": f["d_lat"], "lon": f["d_lon"]}
-            try:
-                f["tmap_m"], f["tmap_line"] = tmap_walk(key, o, d)
-            except (OSError, ValueError, KeyError) as e:
-                print(f"TMap 실패: {e}", file=sys.stderr)
-            time.sleep(0.2)
+    if not key:
+        return
+    for f in sorted(flagged, key=lambda f: f["straight_m"] - f["otp_m"])[:limit]:
+        o, d = {"lat": f["o_lat"], "lon": f["o_lon"]}, {"lat": f["d_lat"], "lon": f["d_lon"]}
+        try:
+            f["tmap_m"], f["tmap_line"] = tmap_walk(key, o, d)
+        except (OSError, ValueError, KeyError) as e:
+            print(f"TMap 실패: {e}", file=sys.stderr)
+        time.sleep(0.2)
+
+
+def main() -> int:
+    a = parse_arguments()
+    rng = random.Random(a.seed)
+    origins = load_origins(a.gbfs)
+    dests = load_shops() + load_osm_pois(a.pbf)
+    pairs = sample_pairs(origins, dests, a.per_origin, a.min_m, a.max_m, rng)
+    print(f"출발 {len(origins)}, 도착 후보 {len(dests)}, 쌍 {len(pairs)}")
+    walks = measure_walks(a.otp, pairs, a.workers)
+    rows, flagged = collect_rows(pairs, walks, a.ratio, a.excess)
+    add_tmap_walks(flagged, a.tmap_limit)
     with open(os.path.join(DATA, "walk-detour-pairs.csv"), "w", encoding="utf-8", newline="") as fh:
         wr = csv.DictWriter(fh, fieldnames=list(rows[0]))
         wr.writeheader()

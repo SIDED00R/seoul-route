@@ -72,59 +72,71 @@ def call(key: str, path: str, **params) -> list:
     return []
 
 
+def fetch_station_timetable(key: str, pilot: str, opr: str, ln: str, station_code: str) -> list[list]:
+    """역 하나의 요일별 시각표 행을 받는다."""
+    rows = []
+    for day in DAYS:
+        for r in call(
+            key, "convenientInfo/stationTimetable", railOprIsttCd=opr, lnCd=ln, stinCd=station_code, dayCd=day
+        ):
+            rows.append(
+                [
+                    pilot,
+                    day,
+                    r["trnNo"],
+                    station_code,
+                    r.get("arvTm") or "",
+                    r.get("dptTm") or "",
+                    r.get("orgStinCd") or "",
+                    r.get("tmnStinCd") or "",
+                ]
+            )
+        time.sleep(PAUSE)
+    return rows
+
+
+def fetch_line(key: str, pilot: str, opr: str, ln: str) -> tuple[list[list], list[list]]:
+    """노선 하나의 역 행과 시각표 행을 받는다."""
+    t0 = time.time()
+    route = [
+        s for s in call(key, "trainUseInfo/subwayRouteInfo", mreaWideCd="01", lnCd=ln) if s.get("railOprIsttCd") == opr
+    ]
+    route.sort(key=lambda s: int(s["stinConsOrdr"]))
+    coords = {s["stinCd"]: s for s in call(key, "convenientInfo/stationInfo", railOprIsttCd=opr, lnCd=ln)}
+    name = route[0]["routNm"] if route else ""
+    station_rows, timetable_rows = [], []
+    for s in route:
+        c = coords.get(s["stinCd"], {})
+        station_rows.append(
+            [
+                pilot,
+                opr,
+                ln,
+                name,
+                s["stinCd"],
+                s["stinConsOrdr"],
+                s["stinNm"].strip(),
+                c.get("stinLocLat") or "",
+                c.get("stinLocLon") or "",
+            ]
+        )
+        timetable_rows += fetch_station_timetable(key, pilot, opr, ln, s["stinCd"])
+    print(
+        f"{pilot} {name}: 역 {len(route)}, 좌표 {sum(1 for s in route if s['stinCd'] in coords)}, "
+        f"시각표 행 {len(timetable_rows)} ({time.time() - t0:.0f}초)",
+        flush=True,
+    )
+    return station_rows, timetable_rows
+
+
 def main() -> int:
     key = env_key()
     stations_rows = []
     tt_rows = []
     for pilot, opr, ln in TARGETS:
-        t0 = time.time()
-        route = [
-            s
-            for s in call(key, "trainUseInfo/subwayRouteInfo", mreaWideCd="01", lnCd=ln)
-            if s.get("railOprIsttCd") == opr
-        ]
-        route.sort(key=lambda s: int(s["stinConsOrdr"]))
-        coords = {s["stinCd"]: s for s in call(key, "convenientInfo/stationInfo", railOprIsttCd=opr, lnCd=ln)}
-        name = route[0]["routNm"] if route else ""
-        n_rows = 0
-        for s in route:
-            c = coords.get(s["stinCd"], {})
-            stations_rows.append(
-                [
-                    pilot,
-                    opr,
-                    ln,
-                    name,
-                    s["stinCd"],
-                    s["stinConsOrdr"],
-                    s["stinNm"].strip(),
-                    c.get("stinLocLat") or "",
-                    c.get("stinLocLon") or "",
-                ]
-            )
-            for day in DAYS:
-                for r in call(
-                    key, "convenientInfo/stationTimetable", railOprIsttCd=opr, lnCd=ln, stinCd=s["stinCd"], dayCd=day
-                ):
-                    tt_rows.append(
-                        [
-                            pilot,
-                            day,
-                            r["trnNo"],
-                            s["stinCd"],
-                            r.get("arvTm") or "",
-                            r.get("dptTm") or "",
-                            r.get("orgStinCd") or "",
-                            r.get("tmnStinCd") or "",
-                        ]
-                    )
-                    n_rows += 1
-                time.sleep(PAUSE)
-        print(
-            f"{pilot} {name}: 역 {len(route)}, 좌표 {sum(1 for s in route if s['stinCd'] in coords)}, "
-            f"시각표 행 {n_rows} ({time.time() - t0:.0f}초)",
-            flush=True,
-        )
+        station_rows, timetable_rows = fetch_line(key, pilot, opr, ln)
+        stations_rows += station_rows
+        tt_rows += timetable_rows
     with open(OUT_STATIONS, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["line", "opr", "ln_cd", "ln_name", "stin_cd", "order", "name", "lat", "lon"])
