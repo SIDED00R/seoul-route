@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
+import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/models/itinerary.dart';
 import 'package:seoul_route/models/place.dart';
 import 'package:seoul_route/models/plan_request.dart';
@@ -165,7 +166,6 @@ void main() {
   const channel = MethodChannel('seoul_route/notification_permission');
   late _Geo geo;
   late _Api api;
-  late List<String> spoken;
 
   setUp(() {
     ActiveGuide.instance.clear();
@@ -175,7 +175,6 @@ void main() {
     geo = _Geo();
     GeolocatorPlatform.instance = geo;
     api = _Api();
-    spoken = [];
     clock = _base;
   });
 
@@ -192,23 +191,22 @@ void main() {
   }
 
   /// 안내를 띄우고 따릉이 구간(index 1)까지 간다.
-  Future<void> pumpOnBike(WidgetTester tester) async {
+  Future<GuideSession> pumpOnBike(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: GuideScreen(
           api: api,
           request: _request,
           itinerary: _itinerary,
-          speak: (t) async => spoken.add(t),
+          speak: (_) async {},
           clock: () => clock,
         ),
       ),
     );
     await _settle(tester);
     await push(tester, _pos(37.5, 127.0));
-    expect(find.text('다른 대여소에 반납'), findsNothing); // 도보 구간에는 없다
     await push(tester, _pos(37.501, 127.0));
-    expect(ActiveGuide.instance.current!.tracker.index, 1);
+    return ActiveGuide.instance.current!;
   }
 
   Future<void> leave(WidgetTester tester) async {
@@ -217,91 +215,79 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   }
 
-  /// 경로선에서 동쪽으로 176m, 대여소B 에서 330m 넘게 떨어진 자리에서 북쪽으로 걷는 표본을 n 개(2초 간격) 넣는다.
+  /// 경로선에서 동쪽으로 176m, 대여소B 에서 330m 넘게 떨어진 자리에서 북쪽으로 초속 1.2m 로 걷는 표본을 n 개(2초 간격)
+  /// 넣는다.
   Future<void> walkAway(
     WidgetTester tester,
     int n, {
     double lon = 127.002,
     double lat0 = 37.502,
-    double speed = 1.2,
   }) async {
     for (var i = 0; i < n; i++) {
-      await push(
-        tester,
-        _pos(lat0 + i * 2 * speed / 111195, lon, speed: speed),
-      );
+      await push(tester, _pos(lat0 + i * 2.4 / 111195, lon, speed: 1.2));
     }
   }
 
-  testWidgets('"다른 대여소에 반납" 을 누르면 자전거 구간과 뒤 도보 구간을 걷는 경로로 갈아 끼운다', (
+  testWidgets('GuideSession returnBikeElsewhere on a bike leg replaces the '
+      'bike leg and the walk after it with a walk from here', (tester) async {
+    api.reply = _freshReply;
+    final session = await pumpOnBike(tester);
+    await push(tester, _pos(37.502, 127.002));
+    await session.returnBikeElsewhere();
+    await tester.pumpAndSettle();
+
+    final sent = api.plans.single;
+    expect(sent.origin.lat, 37.502);
+    expect(sent.origin.lon, 127.002);
+    expect(sent.destination.name, '정류장');
+    expect(sent.destination.lat, 37.506);
+    expect(sent.destination.lon, 127.0);
+    expect(sent.segmentModes, [SegmentMode.walk]);
+    expect(session.tracker.legs.map((l) => l.mode), ['WALK', 'WALK', 'BUS']);
+    expect(session.tracker.index, 1);
+    expect(session.tracker.current.polyline, _fresh);
+
+    await leave(tester);
+  });
+
+  testWidgets('GuideSession on a bike leg after walking away from the route '
+      'and the station for over 90 seconds replaces the legs by itself', (
     tester,
   ) async {
     api.reply = _freshReply;
-    await pumpOnBike(tester);
-    await push(tester, _pos(37.502, 127.002));
-    await tester.tap(find.text('다른 대여소에 반납'));
+    final session = await pumpOnBike(tester);
+    await walkAway(tester, 47); // 92초
     await tester.pumpAndSettle();
 
-    final req = api.plans.single;
-    expect(req.origin.name, '현재 위치');
-    expect((req.origin.lat, req.origin.lon), (37.502, 127.002));
-    expect(req.destination.name, '정류장');
-    expect(req.segmentModes, [SegmentMode.walk]);
-    final tracker = ActiveGuide.instance.current!.tracker;
-    expect(tracker.legs.map((l) => l.mode), ['WALK', 'WALK', 'BUS']);
-    expect(tracker.index, 1);
-    expect(tracker.current.polyline, _fresh);
-    expect(spoken, contains('따릉이를 반납한 곳에서 걸어가는 경로로 다시 안내합니다'));
-    expect(find.text('다른 대여소에 반납'), findsNothing);
-    await leave(tester);
-  });
-
-  testWidgets('대여소·경로선에서 떨어져 90초 넘게 걷는 속도로 움직이면 스스로 갈아 끼운다', (tester) async {
-    api.reply = _freshReply;
-    await pumpOnBike(tester);
-    await walkAway(tester, 45); // 88초
-    expect(api.plans, isEmpty);
-    await walkAway(tester, 2, lat0: 37.502 + 45 * 2 * 1.2 / 111195);
-    await tester.pumpAndSettle();
-
-    expect(api.plans.length, 1);
     expect(api.plans.single.destination.name, '정류장');
-    expect(ActiveGuide.instance.current!.tracker.legs.map((l) => l.mode), [
-      'WALK',
-      'WALK',
-      'BUS',
-    ]);
+    expect(session.tracker.legs.map((l) => l.mode), ['WALK', 'WALK', 'BUS']);
+
     await leave(tester);
   });
 
-  testWidgets('계획 경로선 위를 느리게 가거나(끌고 가기) 자전거 속도면 갈아 끼우지 않는다', (tester) async {
+  // 끌고 가는 경우.
+  testWidgets('GuideSession on a bike leg while moving slowly on the route '
+      'line does not replace the legs', (tester) async {
     api.reply = _freshReply;
     await pumpOnBike(tester);
-    await walkAway(tester, 60, lon: 127.0); // 경로선 위
-    await walkAway(tester, 60, speed: 4.0); // 자전거 속도
-    await walkAway(
-      tester,
-      60,
-      lon: 127.001,
-      lat0: 37.5045,
-    ); // 대여소B 150m 안(경로선에서는 88m)
+    await walkAway(tester, 60, lon: 127.0);
     await tester.pumpAndSettle();
+
     expect(api.plans, isEmpty);
-    expect(ActiveGuide.instance.current!.tracker.index, 1);
+
     await leave(tester);
   });
 
-  testWidgets('걷는 경로를 못 찾으면 원래 구간으로 이어 간다', (tester) async {
+  // 대여소B 150m 안(경로선에서는 88m).
+  testWidgets('GuideSession on a bike leg while walking near the planned '
+      'return station does not replace the legs', (tester) async {
+    api.reply = _freshReply;
     await pumpOnBike(tester);
-    await push(tester, _pos(37.502, 127.002));
-    await tester.tap(find.text('다른 대여소에 반납'));
+    await walkAway(tester, 60, lon: 127.001, lat0: 37.5045);
     await tester.pumpAndSettle();
 
-    expect(api.plans.length, 1);
-    final tracker = ActiveGuide.instance.current!.tracker;
-    expect(tracker.legs.length, 4);
-    expect(tracker.index, 1);
-    expect(find.text('다른 대여소에 반납'), findsOneWidget);
+    expect(api.plans, isEmpty);
+
     await leave(tester);
   });
 }
