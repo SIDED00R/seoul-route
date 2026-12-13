@@ -1,4 +1,4 @@
-package kr.seoulroute.seoul_route
+package kr.seoulroute.seoulroute
 
 import android.content.Context
 import android.media.AudioAttributes

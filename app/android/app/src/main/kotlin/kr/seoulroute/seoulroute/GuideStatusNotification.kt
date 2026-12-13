@@ -1,4 +1,4 @@
-package kr.seoulroute.seoul_route
+package kr.seoulroute.seoulroute
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -11,7 +11,8 @@ import android.os.Build
 // 알림창의 안내 진행 알림(지금 할 일·도착 예정·남은 시간). lib/guide/status_notification.dart 가 내용을 보낸다.
 // 위치 포그라운드 서비스의 "안내 중" 알림은 geolocator 가 띄우며 문구를 바꿀 수 없어서 따로 둔다.
 class GuideStatusNotification(private val context: Context) {
-    private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private val manager =
+        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     fun show(title: String, text: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

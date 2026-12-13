@@ -1,4 +1,4 @@
-package kr.seoulroute.seoul_route
+package kr.seoulroute.seoulroute
 
 import android.os.Handler
 import android.os.Looper
@@ -24,18 +24,18 @@ class HandleGesture(private val slop: Float) {
         private set
 
     /** 누른 곳에서 지금까지 움직인 양(px). DRAG 일 때 쓴다. */
-    var dx = 0
+    var deltaX = 0
         private set
-    var dy = 0
+    var deltaY = 0
         private set
 
-    fun down(x: Float, y: Float) {
+    fun pressDown(x: Float, y: Float) {
         downX = x
         downY = y
         moved = false
         dragging = false
-        dx = 0
-        dy = 0
+        deltaX = 0
+        deltaY = 0
     }
 
     /** 길게 누르기 시간이 지났을 때. 그 사이 움직이지 않았으면 끌기를 시작한다. */
@@ -46,14 +46,14 @@ class HandleGesture(private val slop: Float) {
     }
 
     fun move(x: Float, y: Float): Action {
-        dx = (x - downX).roundToInt()
-        dy = (y - downY).roundToInt()
+        deltaX = (x - downX).roundToInt()
+        deltaY = (y - downY).roundToInt()
         if (dragging) return Action.DRAG
         if (abs(x - downX) > slop || abs(y - downY) > slop) moved = true
         return Action.NONE
     }
 
-    fun up(): Action = when {
+    fun lift(): Action = when {
         dragging -> {
             dragging = false
             Action.DROP
@@ -78,7 +78,7 @@ class HandleGesture(private val slop: Float) {
 class GuideOverlayHandleDrag(
     private val view: View,
     private val onDragStart: () -> Unit,
-    private val onDrag: (dx: Int, dy: Int) -> Unit,
+    private val onDrag: (deltaX: Int, deltaY: Int) -> Unit,
     private val onDrop: () -> Unit
 ) : View.OnTouchListener {
     private val gesture =
@@ -91,16 +91,17 @@ class GuideOverlayHandleDrag(
         }
     }
 
-    override fun onTouch(v: View, event: MotionEvent): Boolean = when (event.actionMasked) {
+    // when 식 하나라 길어도 나누지 않는다.
+    override fun onTouch(touched: View, event: MotionEvent): Boolean = when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
-            gesture.down(event.rawX, event.rawY)
+            gesture.pressDown(event.rawX, event.rawY)
             handler.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
             true
         }
 
         MotionEvent.ACTION_MOVE -> {
             if (gesture.move(event.rawX, event.rawY) == HandleGesture.Action.DRAG) {
-                onDrag(gesture.dx, gesture.dy)
+                onDrag(gesture.deltaX, gesture.deltaY)
             } else if (gesture.moved) {
                 handler.removeCallbacks(longPress)
             }
@@ -109,9 +110,9 @@ class GuideOverlayHandleDrag(
 
         MotionEvent.ACTION_UP -> {
             handler.removeCallbacks(longPress)
-            when (gesture.up()) {
+            when (gesture.lift()) {
                 // 클릭이 손잡이 창을 지우므로(띠로 바뀜) 프레임워크 클릭처럼 터치 처리가 끝난 뒤로 미룬다
-                HandleGesture.Action.TAP -> v.post { v.performClick() }
+                HandleGesture.Action.TAP -> touched.post { touched.performClick() }
 
                 HandleGesture.Action.DROP -> onDrop()
 

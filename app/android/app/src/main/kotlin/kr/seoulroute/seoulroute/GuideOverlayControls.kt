@@ -1,4 +1,4 @@
-package kr.seoulroute.seoul_route
+package kr.seoulroute.seoulroute
 
 import android.content.Context
 import android.content.res.ColorStateList
@@ -29,7 +29,7 @@ import kotlin.math.roundToInt
  * 손잡이는 처음엔 오른쪽 위에 뜨고, 길게 눌러 끌면 옮겨지며 놓은 자리를 [GuideOverlayHandleStore] 에 저장한다.
  */
 class GuideOverlayControls(
-    private val appContext: Context,
+    private val applicationContext: Context,
     private val onPreview: (Float) -> Unit,
     private val onCommit: (Float) -> Unit
 ) {
@@ -40,7 +40,7 @@ class GuideOverlayControls(
     private var opacity = 0.5f
     private val handler = Handler(Looper.getMainLooper())
     private val collapse = Runnable { if (expanded) show(expanded = false) }
-    private val store = GuideOverlayHandleStore(appContext)
+    private val store = GuideOverlayHandleStore(applicationContext)
     private var handleAt: HandleOffset? = null // 이번 실행에서 정한 손잡이 위치(px). 없으면 저장값·기본값
     private var drag: GuideOverlayHandleDrag? = null
     private var dragStart = HandleOffset(0, 0)
@@ -54,7 +54,7 @@ class GuideOverlayControls(
     /** 앱 쪽에서 값이 바뀌었을 때 띠의 표시만 맞춘다. */
     fun setOpacity(value: Float) {
         opacity = value
-        label?.text = percent(value)
+        label?.text = formatPercent(value)
     }
 
     fun hide() {
@@ -75,13 +75,12 @@ class GuideOverlayControls(
     }
 
     private fun show(expanded: Boolean) {
-        val wm = windowManager
-            ?: (appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager).also {
-                windowManager = it
-            }
+        val manager = windowManager
+            ?: (applicationContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+                .also { windowManager = it }
         root?.let { old ->
             try {
-                wm.removeView(old)
+                manager.removeView(old)
             } catch (_: IllegalArgumentException) {
                 // 이미 제거됨
             }
@@ -93,7 +92,7 @@ class GuideOverlayControls(
         this.expanded = expanded
         val view = if (expanded) buildStrip() else buildHandle()
         try {
-            wm.addView(view, params(expanded))
+            manager.addView(view, buildLayoutParams(expanded))
             root = view
         } catch (e: WindowManager.BadTokenException) {
             Log.w(TAG, "controls window rejected", e)
@@ -101,12 +100,16 @@ class GuideOverlayControls(
             Log.w(TAG, "controls window permission rejected", e)
         }
         handler.removeCallbacks(collapse)
-        if (expanded) handler.postDelayed(collapse, COLLAPSE_MS)
+        if (expanded) handler.postDelayed(collapse, COLLAPSE_DELAY_MILLISECONDS)
     }
 
-    private fun params(expanded: Boolean): WindowManager.LayoutParams {
-        val height = dp(if (expanded) STRIP_DP else HANDLE_DP)
-        val width = if (expanded) WindowManager.LayoutParams.MATCH_PARENT else dp(HANDLE_DP)
+    private fun buildLayoutParams(expanded: Boolean): WindowManager.LayoutParams {
+        val height = convertDpToPixels(if (expanded) STRIP_DP else HANDLE_DP)
+        val width = if (expanded) {
+            WindowManager.LayoutParams.MATCH_PARENT
+        } else {
+            convertDpToPixels(HANDLE_DP)
+        }
         return WindowManager.LayoutParams(
             width,
             height,
@@ -123,78 +126,80 @@ class GuideOverlayControls(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            val at = handleOffset()
-            x = if (expanded) 0 else at.right
+            val offset = resolveHandleOffset()
+            x = if (expanded) 0 else offset.right
             y = if (expanded) {
-                HandlePlacement.stripTop(
-                    at.top,
-                    dp(STRIP_DP),
-                    screenHeightPx(),
-                    statusBarHeightPx()
+                HandlePlacement.calculateStripTop(
+                    offset.top,
+                    convertDpToPixels(STRIP_DP),
+                    measureScreenHeightPixels(),
+                    measureStatusBarHeightPixels()
                 )
             } else {
-                at.top
+                offset.top
             }
         }
     }
 
     /** 손잡이 위치(px): 이번에 끈 자리 > 저장된 자리 > 오른쪽 위(상태 표시줄 아래) 순, 지금 화면 안으로 자른다. */
-    private fun handleOffset(): HandleOffset {
-        val default = HandleOffset(dp(MARGIN_DP), statusBarHeightPx() + dp(MARGIN_DP))
-        val at = handleAt ?: store.load() ?: default
-        val width = appContext.resources.displayMetrics.widthPixels
+    private fun resolveHandleOffset(): HandleOffset {
+        val margin = convertDpToPixels(MARGIN_DP)
+        val default = HandleOffset(margin, measureStatusBarHeightPixels() + margin)
+        val offset = handleAt ?: store.load() ?: default
+        val width = applicationContext.resources.displayMetrics.widthPixels
         return HandlePlacement.clamp(
-            at,
+            offset,
             width,
-            screenHeightPx(),
-            dp(HANDLE_DP),
-            statusBarHeightPx()
+            measureScreenHeightPixels(),
+            convertDpToPixels(HANDLE_DP),
+            measureStatusBarHeightPixels()
         )
     }
 
     /** 손잡이·띠가 내려갈 수 있는 아래 끝 = 화면 높이 − 내비게이션 바. 그 아래(제스처 막대 영역)를 가로로 밀면 앱 전환
      *  제스처가 된다. */
-    private fun screenHeightPx(): Int {
-        val res = appContext.resources
-        val id = res.getIdentifier("navigation_bar_height", "dimen", "android")
-        val nav = if (id > 0) res.getDimensionPixelSize(id) else 0
-        return res.displayMetrics.heightPixels - nav
+    private fun measureScreenHeightPixels(): Int {
+        val resources = applicationContext.resources
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        val navigationBarHeight = if (id > 0) resources.getDimensionPixelSize(id) else 0
+        return resources.displayMetrics.heightPixels - navigationBarHeight
     }
 
     private fun moveHandle(to: HandleOffset) {
         val view = root ?: return
-        val wm = windowManager ?: return
-        val params = view.layoutParams as? WindowManager.LayoutParams ?: return
+        val manager = windowManager ?: return
+        val layoutParams = view.layoutParams as? WindowManager.LayoutParams ?: return
         handleAt = to
-        val at = handleOffset()
-        params.x = at.right
-        params.y = at.top
+        val offset = resolveHandleOffset()
+        layoutParams.x = offset.right
+        layoutParams.y = offset.top
         try {
-            wm.updateViewLayout(view, params)
+            manager.updateViewLayout(view, layoutParams)
         } catch (_: IllegalArgumentException) {
             // 창이 이미 제거됐다.
         }
     }
 
     /** 미니 지도 창은 화면 맨 위(LAYOUT_IN_SCREEN)부터라 상태 표시줄 높이만큼 내려야 손잡이가 시계·아이콘과 안 겹친다. */
-    private fun statusBarHeightPx(): Int {
-        val id = appContext.resources.getIdentifier("status_bar_height", "dimen", "android")
-        return if (id > 0) appContext.resources.getDimensionPixelSize(id) else dp(24)
+    private fun measureStatusBarHeightPixels(): Int {
+        val resources = applicationContext.resources
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else convertDpToPixels(24)
     }
 
     private fun buildHandle(): View {
-        val icon = ImageView(appContext).apply {
+        val icon = ImageView(applicationContext).apply {
             setImageResource(android.R.drawable.ic_menu_preferences)
             imageTintList = ColorStateList.valueOf(Color.WHITE)
-            val pad = dp(6)
-            setPadding(pad, pad, pad, pad)
+            val padding = convertDpToPixels(6)
+            setPadding(padding, padding, padding, padding)
         }
-        val bg = GradientDrawable().apply {
+        val handleBackground = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(HANDLE_COLOR)
         }
-        return FrameLayout(appContext).apply {
-            background = bg
+        return FrameLayout(applicationContext).apply {
+            background = handleBackground
             contentDescription = "미니 지도 진하기(길게 눌러 옮기기)"
             addView(
                 icon,
@@ -207,13 +212,15 @@ class GuideOverlayControls(
             val listener = GuideOverlayHandleDrag(
                 this,
                 onDragStart = {
-                    dragStart = handleOffset()
-                    bg.setColor(HANDLE_DRAG_COLOR)
+                    dragStart = resolveHandleOffset()
+                    handleBackground.setColor(HANDLE_DRAG_COLOR)
                 },
-                onDrag = { dx, dy -> moveHandle(HandlePlacement.dragged(dragStart, dx, dy)) },
+                onDrag = { deltaX, deltaY ->
+                    moveHandle(HandlePlacement.applyDrag(dragStart, deltaX, deltaY))
+                },
                 onDrop = {
-                    bg.setColor(HANDLE_COLOR)
-                    store.save(handleOffset())
+                    handleBackground.setColor(HANDLE_COLOR)
+                    store.save(resolveHandleOffset())
                 }
             )
             drag = listener
@@ -222,57 +229,35 @@ class GuideOverlayControls(
     }
 
     private fun buildStrip(): View {
-        val title = TextView(appContext).apply {
+        val title = TextView(applicationContext).apply {
             text = "진하기"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         }
-        val value = TextView(appContext).apply {
-            text = percent(opacity)
+        val value = TextView(applicationContext).apply {
+            text = formatPercent(opacity)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            minWidth = dp(44)
+            minWidth = convertDpToPixels(44)
             gravity = Gravity.END
         }
         label = value
-        val seek = SeekBar(appContext).apply {
-            max = MAX_PERCENT - MIN_PERCENT
-            progress = percentOf(opacity) - MIN_PERCENT
-            progressTintList = ColorStateList.valueOf(Color.WHITE)
-            thumbTintList = ColorStateList.valueOf(Color.WHITE)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                    if (!fromUser) return
-                    opacity = (progress + MIN_PERCENT) / 100f * MAX_ALPHA
-                    value.text = percent(opacity)
-                    onPreview(opacity)
-                    restartCollapse()
-                }
-
-                override fun onStartTrackingTouch(bar: SeekBar) {
-                    handler.removeCallbacks(collapse)
-                }
-
-                override fun onStopTrackingTouch(bar: SeekBar) {
-                    onCommit(opacity)
-                    restartCollapse()
-                }
-            })
-        }
-        return LinearLayout(appContext).apply {
+        val horizontalPadding = convertDpToPixels(12)
+        val verticalPadding = convertDpToPixels(4)
+        return LinearLayout(applicationContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
+                cornerRadius = convertDpToPixels(12).toFloat()
                 setColor(0xE6000000.toInt()) // 아래 안내 문구가 비쳐 보이지 않게 거의 불투명
             }
-            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
             addView(title)
             addView(
-                seek,
+                buildSeekBar(value),
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = dp(8)
-                    marginEnd = dp(8)
+                    marginStart = convertDpToPixels(8)
+                    marginEnd = convertDpToPixels(8)
                 }
             )
             addView(value)
@@ -284,24 +269,50 @@ class GuideOverlayControls(
         }
     }
 
+    private fun buildSeekBar(valueLabel: TextView): SeekBar = SeekBar(applicationContext).apply {
+        max = MAX_PERCENT - MIN_PERCENT
+        progress = toPercent(opacity) - MIN_PERCENT
+        progressTintList = ColorStateList.valueOf(Color.WHITE)
+        thumbTintList = ColorStateList.valueOf(Color.WHITE)
+        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                opacity = (progress + MIN_PERCENT) / 100f * MAX_ALPHA
+                valueLabel.text = formatPercent(opacity)
+                onPreview(opacity)
+                restartCollapse()
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar) {
+                handler.removeCallbacks(collapse)
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar) {
+                onCommit(opacity)
+                restartCollapse()
+            }
+        })
+    }
+
     private fun restartCollapse() {
         handler.removeCallbacks(collapse)
-        handler.postDelayed(collapse, COLLAPSE_MS)
+        handler.postDelayed(collapse, COLLAPSE_DELAY_MILLISECONDS)
     }
 
     /** 알파 → 화면 퍼센트. 100% = MAX_ALPHA(Settings.overlayPercentOf 와 같은 식). */
-    private fun percentOf(alpha: Float): Int = (alpha / MAX_ALPHA * 100).roundToInt()
+    private fun toPercent(alpha: Float): Int = (alpha / MAX_ALPHA * 100).roundToInt()
 
-    private fun percent(value: Float): String = "${percentOf(value)}%"
+    private fun formatPercent(value: Float): String = "${toPercent(value)}%"
 
-    private fun dp(value: Int): Int = (value * appContext.resources.displayMetrics.density).toInt()
+    private fun convertDpToPixels(value: Int): Int =
+        (value * applicationContext.resources.displayMetrics.density).toInt()
 
     companion object {
         private const val TAG = "GuideOverlayControls"
         private const val HANDLE_DP = 32 // 손잡이 지름. 뒤 앱을 가리는(터치를 가로채는) 영역도 이만큼뿐이다
         private const val STRIP_DP = 56
         private const val MARGIN_DP = 8
-        private const val COLLAPSE_MS = 4000L
+        private const val COLLAPSE_DELAY_MILLISECONDS = 4000L
         private const val HANDLE_COLOR = 0xB3000000.toInt()
         private const val HANDLE_DRAG_COLOR = 0xE61E88E5.toInt() // 끄는 중임을 알리는 파란색
 
