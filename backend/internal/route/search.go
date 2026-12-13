@@ -221,7 +221,10 @@ func (p *Planner) segmented(ctx context.Context, req PlanRequest) ([]otp.Itinera
 		}
 		beam = prune(next)
 	}
+	return completeItineraries(beam), nil
+}
 
+func completeItineraries(beam []partial) []otp.Itinerary {
 	out := make([]otp.Itinerary, 0, len(beam))
 	for _, candidate := range beam {
 		start, err := time.Parse(time.RFC3339, candidate.start)
@@ -233,10 +236,32 @@ func (p *Planner) segmented(ctx context.Context, req PlanRequest) ([]otp.Itinera
 			Transfers: candidate.transfers, WalkDistanceMeters: candidate.walk, Legs: candidate.legs,
 		})
 	}
-	return out, nil
+	return out
 }
 
 func (p *Planner) extend(ctx context.Context, req PlanRequest, points []Point, segment int, candidate partial) ([]partial, error) {
+	request := p.segmentRequest(req, points, segment, candidate)
+	itineraries, err := p.OTP.Plan(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	itineraries = p.fitRentals(ctx, req, points[segment], points[segment+1], request.Depart, itineraries)
+	var out []partial
+	for _, itinerary := range itineraries {
+		if !satisfies(req.Modes[segment], itinerary) {
+			continue
+		}
+		end, err := time.Parse(time.RFC3339, itinerary.End)
+		if err != nil {
+			continue
+		}
+		out = append(out, appendSegment(candidate, itinerary, end, points[segment], segment, request.OriginStop != ""))
+	}
+	return out, nil
+}
+
+// segmentRequest 는 segment 번째 구간의 OTP 요청이다. 둘째 구간부터는 앞 구간 도착에 체류나 환승 여유를 더해 출발한다.
+func (p *Planner) segmentRequest(req PlanRequest, points []Point, segment int, candidate partial) otp.Request {
 	request := otp.Request{
 		Origin:       coord(points[segment]),
 		Destination:  coord(points[segment+1]),
@@ -261,46 +286,37 @@ func (p *Planner) extend(ctx context.Context, req PlanRequest, points []Point, s
 		}
 		request.Depart = &depart
 	}
+	return request
+}
 
-	itineraries, err := p.OTP.Plan(ctx, request)
-	if err != nil {
-		return nil, err
+// appendSegment 는 candidate 뒤에 segment 번째 구간의 itinerary 를 이은 후보다. from 은 그 구간의 출발 지점,
+// anchored 는 출발 지점을 역 ID 로 요청했는지다.
+func appendSegment(
+	candidate partial, itinerary otp.Itinerary, end time.Time, from Point, segment int, anchored bool,
+) partial {
+	next := partial{
+		legs:      append(append([]otp.Leg(nil), candidate.legs...), itinerary.Legs...),
+		start:     candidate.start,
+		end:       end,
+		endStr:    itinerary.End,
+		transfers: candidate.transfers + itinerary.Transfers,
+		walk:      candidate.walk + itinerary.WalkDistanceMeters,
 	}
-	itineraries = p.fitRentals(ctx, req, points[segment], points[segment+1], request.Depart, itineraries)
-	var out []partial
-	for _, itinerary := range itineraries {
-		if !satisfies(req.Modes[segment], itinerary) {
-			continue
-		}
-		end, err := time.Parse(time.RFC3339, itinerary.End)
-		if err != nil {
-			continue
-		}
-		next := partial{
-			legs:      append(append([]otp.Leg(nil), candidate.legs...), itinerary.Legs...),
-			start:     candidate.start,
-			end:       end,
-			endStr:    itinerary.End,
-			transfers: candidate.transfers + itinerary.Transfers,
-			walk:      candidate.walk + itinerary.WalkDistanceMeters,
-		}
-		if next.start == "" {
-			next.start = itinerary.Start
-		}
-		if stay := points[segment].StayMinutes; segment > 0 && stay > 0 && len(candidate.legs) > 0 {
-			arrive := &next.legs[len(candidate.legs)-1]
-			arrive.StayVia, arrive.StaySeconds = segment, float64(stay*60)
-		}
-		if segment > 0 && request.OriginStop != "" && points[segment].StayMinutes == 0 && len(candidate.legs) > 0 {
-			next.legs[len(candidate.legs)-1].ViaTransferSeconds = ViaTransferSeconds
-		}
-		if len(candidate.legs) > 0 && points[segment].StayMinutes == 0 &&
-			(lastVehicle(candidate.legs) != "WALK" || firstVehicle(itinerary.Legs) != "WALK") {
-			next.transfers++
-		}
-		out = append(out, next)
+	if next.start == "" {
+		next.start = itinerary.Start
 	}
-	return out, nil
+	if stay := from.StayMinutes; segment > 0 && stay > 0 && len(candidate.legs) > 0 {
+		arrive := &next.legs[len(candidate.legs)-1]
+		arrive.StayVia, arrive.StaySeconds = segment, float64(stay*60)
+	}
+	if segment > 0 && anchored && from.StayMinutes == 0 && len(candidate.legs) > 0 {
+		next.legs[len(candidate.legs)-1].ViaTransferSeconds = ViaTransferSeconds
+	}
+	if len(candidate.legs) > 0 && from.StayMinutes == 0 &&
+		(lastVehicle(candidate.legs) != "WALK" || firstVehicle(itinerary.Legs) != "WALK") {
+		next.transfers++
+	}
+	return next
 }
 
 type partial struct {

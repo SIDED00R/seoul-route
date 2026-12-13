@@ -71,6 +71,22 @@ func (c *BusClient) Arrival(ctx context.Context, routeID, stID string) (BusArriv
 	return out, true, nil
 }
 
+type busArrivalResponse struct {
+	MsgHeader struct {
+		HeaderCd  string `json:"headerCd"`
+		HeaderMsg string `json:"headerMsg"`
+	} `json:"msgHeader"`
+	MsgBody struct {
+		ItemList []struct {
+			StID    string `json:"stId"`
+			Arrmsg1 string `json:"arrmsg1"`
+			Arrmsg2 string `json:"arrmsg2"`
+			Exps1   string `json:"exps1"`
+			Exps2   string `json:"exps2"`
+		} `json:"itemList"`
+	} `json:"msgBody"`
+}
+
 func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusArrival, error) {
 	base := c.Base
 	if base == "" {
@@ -88,21 +104,7 @@ func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusAr
 		return nil, fmt.Errorf("bus arrival: 요청 실패")
 	}
 	defer resp.Body.Close()
-	var out struct {
-		MsgHeader struct {
-			HeaderCd  string `json:"headerCd"`
-			HeaderMsg string `json:"headerMsg"`
-		} `json:"msgHeader"`
-		MsgBody struct {
-			ItemList []struct {
-				StID    string `json:"stId"`
-				Arrmsg1 string `json:"arrmsg1"`
-				Arrmsg2 string `json:"arrmsg2"`
-				Exps1   string `json:"exps1"`
-				Exps2   string `json:"exps2"`
-			} `json:"itemList"`
-		} `json:"msgBody"`
-	}
+	var out busArrivalResponse
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&out); err != nil {
 		return nil, fmt.Errorf("bus arrival: 응답 파싱 실패 (HTTP %d)", resp.StatusCode)
 	}

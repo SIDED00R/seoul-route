@@ -63,6 +63,20 @@ func (c *SubwayClient) Trains(ctx context.Context, station string) ([]SubwayTrai
 	return out, nil
 }
 
+type subwayArrivalResponse struct {
+	ErrorMessage struct {
+		Status  int    `json:"status"`
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"errorMessage"`
+	List []struct {
+		SubwayID    string `json:"subwayId"`
+		TrainLineNm string `json:"trainLineNm"`
+		BarvlDt     string `json:"barvlDt"`
+		ArvlCd      string `json:"arvlCd"`
+	} `json:"realtimeArrivalList"`
+}
+
 func (c *SubwayClient) fetch(ctx context.Context, station string) ([]SubwayTrain, error) {
 	base := c.Base
 	if base == "" {
@@ -78,19 +92,7 @@ func (c *SubwayClient) fetch(ctx context.Context, station string) ([]SubwayTrain
 		return nil, fmt.Errorf("subway arrival: 요청 실패") // URL 에 키가 있어 원문은 남기지 않는다
 	}
 	defer resp.Body.Close()
-	var out struct {
-		ErrorMessage struct {
-			Status  int    `json:"status"`
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"errorMessage"`
-		List []struct {
-			SubwayID    string `json:"subwayId"`
-			TrainLineNm string `json:"trainLineNm"`
-			BarvlDt     string `json:"barvlDt"`
-			ArvlCd      string `json:"arvlCd"`
-		} `json:"realtimeArrivalList"`
-	}
+	var out subwayArrivalResponse
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
 		return nil, fmt.Errorf("subway arrival: 응답 파싱 실패 (HTTP %d)", resp.StatusCode)
 	}

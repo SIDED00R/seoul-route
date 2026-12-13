@@ -76,9 +76,42 @@ func main() {
 	on := flag.String("on", "", "출발 날짜 YYYY-MM-DD(-at 과 함께). 비우면 오늘. 지하철 시간표가 요일별이라 평일 비교는 평일 날짜로")
 	ref := flag.String("ref", "", "이전 결과 json. 주면 ODsay 를 호출하지 않고 그 파일의 ODsay 값을 재사용한다(0콜)")
 	flag.Parse()
+	refRows := loadReferenceRows(*ref, *n)
+	depart := parseDeparture(*at, *on)
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if cfg.ODsayKey == "" && *ref == "" {
+		fmt.Fprintln(os.Stderr, "ODSAY_API_KEY 가 없다. lab.odsay.com 에서 키를 받아 .env 에 넣는다(개인 무료 30콜/일).")
+		os.Exit(2)
+	}
+	ctx := context.Background()
+	planner := newPlanner(ctx, cfg)
+	started := time.Now()
+	var rows []row
+	for i, o := range ods {
+		if i >= *n {
+			break
+		}
+		r := compare(ctx, planner, cfg.ODsayKey, o, depart, refRows)
+		fmt.Printf("%-16s ours %5.1f분(+대기 %4.1f) %-32s | odsay %5.1f분 %-32s | Δ %+5.1f %s %s\n",
+			r.Name, r.OursMinutes, r.OursWait, r.OursSig, r.OdsayMinutes, r.OdsaySig, r.DeltaMinutes, mark(r.Top3Match), r.Err)
+		rows = append(rows, r)
+		time.Sleep(300 * time.Millisecond)
+	}
+	if err := write(rows, started, depart, *ref); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// loadReferenceRows 는 -ref 파일에서 오류 없는 행을 OD 이름으로 모은다. 파일이 없거나 선택한 OD 가 빠져 있으면 종료한다.
+func loadReferenceRows(path string, count int) map[string]row {
 	refRows := map[string]row{}
-	if *ref != "" {
-		b, err := os.ReadFile(*ref)
+	if path != "" {
+		b, err := os.ReadFile(path)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
@@ -96,7 +129,7 @@ func main() {
 		// 참조 모드는 0콜이 약속이다. 선택한 OD 가 하나라도 빠져 있으면(-n 5 산출물, 오류 행) 호출로 폴백하지 않고 끝낸다.
 		var missing []string
 		for i, o := range ods {
-			if i < *n {
+			if i < count {
 				if _, ok := refRows[o.Name]; !ok {
 					missing = append(missing, o.Name)
 				}
@@ -107,18 +140,23 @@ func main() {
 			os.Exit(2)
 		}
 	}
+	return refRows
+}
+
+// parseDeparture 는 -at·-on 을 출발 시각으로 바꾼다. -at 이 비면 nil(지금 출발)이다.
+func parseDeparture(at, on string) *time.Time {
 	var depart *time.Time
-	if *at != "" {
-		hm, err := time.Parse("15:04", *at)
+	if at != "" {
+		hm, err := time.Parse("15:04", at)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "-at 은 HH:MM 형식이다:", *at)
+			fmt.Fprintln(os.Stderr, "-at 은 HH:MM 형식이다:", at)
 			os.Exit(2)
 		}
 		y, m, d := time.Now().Date()
-		if *on != "" {
-			day, err := time.ParseInLocation("2006-01-02", *on, time.Local)
+		if on != "" {
+			day, err := time.ParseInLocation("2006-01-02", on, time.Local)
 			if err != nil {
-				fmt.Fprintln(os.Stderr, "-on 은 YYYY-MM-DD 형식이다:", *on)
+				fmt.Fprintln(os.Stderr, "-on 은 YYYY-MM-DD 형식이다:", on)
 				os.Exit(2)
 			}
 			y, m, d = day.Date()
@@ -126,16 +164,11 @@ func main() {
 		t := time.Date(y, m, d, hm.Hour(), hm.Minute(), 0, 0, time.Local)
 		depart = &t
 	}
-	cfg, err := config.Load()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	if cfg.ODsayKey == "" && *ref == "" {
-		fmt.Fprintln(os.Stderr, "ODSAY_API_KEY 가 없다. lab.odsay.com 에서 키를 받아 .env 에 넣는다(개인 무료 30콜/일).")
-		os.Exit(2)
-	}
-	ctx := context.Background()
+	return depart
+}
+
+// newPlanner 는 서버(cmd/api)와 같은 조건(횡단보도 대기, 역 앵커링, 실시간 보정)의 Planner 를 만든다.
+func newPlanner(ctx context.Context, cfg config.Config) *route.Planner {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	otpClient := &otp.Client{URL: cfg.OTPURL, HTTP: &http.Client{Timeout: 90 * time.Second}}
 	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
@@ -164,56 +197,48 @@ func main() {
 	if rt.Bus != nil || rt.Subway != nil {
 		planner.Realtime = rt
 	}
+	return planner
+}
 
-	started := time.Now()
-	var rows []row
-	for i, o := range ods {
-		if i >= *n {
-			break
+// compare 는 OD 하나를 Planner 와 ODsay(또는 -ref 값)로 구해 한 행으로 만든다.
+func compare(
+	ctx context.Context, planner *route.Planner, odsayKey string, o od, depart *time.Time, refRows map[string]row,
+) row {
+	r := row{Name: o.Name}
+	its, err := planner.Plan(ctx, route.PlanRequest{
+		Origin:      route.Point{Lat: o.OLat, Lon: o.OLon, Name: o.OName},
+		Destination: route.Point{Lat: o.DLat, Lon: o.DLon, Name: o.DName},
+		Depart:      depart,
+	})
+	if err != nil {
+		r.Err = "ours: " + err.Error()
+	} else if len(its) > 0 {
+		r.OursMinutes = its[0].DurationSeconds / 60
+		r.OursWait = its[0].DepartInSeconds / 60
+		r.OursSig = sigOurs(its[0])
+		for _, it := range its[:min(3, len(its))] {
+			r.OursTop3 = append(r.OursTop3, sigOurs(it))
 		}
-		r := row{Name: o.Name}
-		its, err := planner.Plan(ctx, route.PlanRequest{
-			Origin:      route.Point{Lat: o.OLat, Lon: o.OLon, Name: o.OName},
-			Destination: route.Point{Lat: o.DLat, Lon: o.DLon, Name: o.DName},
-			Depart:      depart,
-		})
-		if err != nil {
-			r.Err = "ours: " + err.Error()
-		} else if len(its) > 0 {
-			r.OursMinutes = its[0].DurationSeconds / 60
-			r.OursWait = its[0].DepartInSeconds / 60
-			r.OursSig = sigOurs(its[0])
-			for _, it := range its[:min(3, len(its))] {
-				r.OursTop3 = append(r.OursTop3, sigOurs(it))
+	}
+	var om float64
+	var osig string
+	if rr, ok := refRows[o.Name]; ok {
+		om, osig, err = rr.OdsayMinutes, rr.OdsaySig, nil
+	} else {
+		om, osig, err = odsay(ctx, odsayKey, o)
+	}
+	if err != nil {
+		r.Err += " odsay: " + err.Error()
+	} else {
+		r.OdsayMinutes, r.OdsaySig = om, osig
+		r.DeltaMinutes = r.OursMinutes - om
+		for _, s := range r.OursTop3 {
+			if s == osig {
+				r.Top3Match = true
 			}
 		}
-		var om float64
-		var osig string
-		if rr, ok := refRows[o.Name]; ok {
-			om, osig, err = rr.OdsayMinutes, rr.OdsaySig, nil
-		} else {
-			om, osig, err = odsay(ctx, cfg.ODsayKey, o)
-		}
-		if err != nil {
-			r.Err += " odsay: " + err.Error()
-		} else {
-			r.OdsayMinutes, r.OdsaySig = om, osig
-			r.DeltaMinutes = r.OursMinutes - om
-			for _, s := range r.OursTop3 {
-				if s == osig {
-					r.Top3Match = true
-				}
-			}
-		}
-		fmt.Printf("%-16s ours %5.1f분(+대기 %4.1f) %-32s | odsay %5.1f분 %-32s | Δ %+5.1f %s %s\n",
-			r.Name, r.OursMinutes, r.OursWait, r.OursSig, r.OdsayMinutes, r.OdsaySig, r.DeltaMinutes, mark(r.Top3Match), r.Err)
-		rows = append(rows, r)
-		time.Sleep(300 * time.Millisecond)
 	}
-	if err := write(rows, started, depart, *ref); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	return r
 }
 
 func mark(b bool) string {
@@ -253,6 +278,22 @@ func normLine(s string) string {
 // odsayHTTP 는 ODsay 전용 클라이언트. 응답이 멈추면 그 행만 오류로 남기고 다음 OD 로 넘어가도록 상한을 둔다.
 var odsayHTTP = &http.Client{Timeout: 20 * time.Second}
 
+type odsayResponse struct {
+	Error  json.RawMessage `json:"error"`
+	Result struct {
+		Path []struct {
+			Info    struct{ TotalTime float64 } `json:"info"`
+			SubPath []struct {
+				TrafficType int `json:"trafficType"` // 1 지하철 2 버스 3 도보
+				Lane        []struct {
+					Name  string `json:"name"`
+					BusNo string `json:"busNo"`
+				} `json:"lane"`
+			} `json:"subPath"`
+		} `json:"path"`
+	} `json:"result"`
+}
+
 // odsay 는 searchPubTransPathT 의 1순위 totalTime(분)과 수단열을 돌려준다.
 func odsay(ctx context.Context, key string, o od) (float64, string, error) {
 	q := url.Values{
@@ -270,21 +311,7 @@ func odsay(ctx context.Context, key string, o od) (float64, string, error) {
 		return 0, "", fmt.Errorf("요청 실패") // URL 에 키가 있어 원문은 남기지 않는다(타임아웃 오류도 URL 을 담는다)
 	}
 	defer resp.Body.Close()
-	var out struct {
-		Error  json.RawMessage `json:"error"`
-		Result struct {
-			Path []struct {
-				Info    struct{ TotalTime float64 } `json:"info"`
-				SubPath []struct {
-					TrafficType int `json:"trafficType"` // 1 지하철 2 버스 3 도보
-					Lane        []struct {
-						Name  string `json:"name"`
-						BusNo string `json:"busNo"`
-					} `json:"lane"`
-				} `json:"subPath"`
-			} `json:"path"`
-		} `json:"result"`
-	}
+	var out odsayResponse
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&out); err != nil {
 		return 0, "", fmt.Errorf("응답 파싱 실패 (HTTP %d)", resp.StatusCode)
 	}
@@ -332,6 +359,15 @@ func write(rows []row, started time.Time, depart *time.Time, ref string) error {
 	if err := os.WriteFile(base+".json", js, 0o644); err != nil {
 		return err
 	}
+	if err := os.WriteFile(base+".md", []byte(renderReport(rows, started, depart, ref)), 0o644); err != nil {
+		return err
+	}
+	fmt.Println("→", base+".md")
+	return nil
+}
+
+// renderReport 는 대조 결과의 요약과 OD 별 표를 마크다운으로 만든다.
+func renderReport(rows []row, started time.Time, depart *time.Time, ref string) string {
 	var deltas []float64
 	match, ok := 0, 0
 	for _, r := range rows {
@@ -357,17 +393,7 @@ func write(rows []row, started time.Time, depart *time.Time, ref string) error {
 	fmt.Fprintf(&b, "OD %d쌍, 유효 %d. 우리 쪽은 %s. %s. "+
 		"소요 = 출발부터 도착(출발 대기 제외, ODsay totalTime 과 같은 기준). Δ = 우리 − ODsay(분).\n\n", len(rows), ok, when, src)
 	if ok > 0 {
-		sort.Float64s(deltas)
-		abs := append([]float64(nil), deltas...)
-		for i := range abs {
-			if abs[i] < 0 {
-				abs[i] = -abs[i]
-			}
-		}
-		sort.Float64s(abs)
-		fmt.Fprintf(&b, "- Δ 중앙값 %+.1f분 (사분위 %+.1f ~ %+.1f), |Δ| 중앙값 %.1f분\n", deltas[len(deltas)/2],
-			deltas[len(deltas)/4], deltas[len(deltas)*3/4], abs[len(abs)/2])
-		fmt.Fprintf(&b, "- ODsay 1순위 수단열이 우리 상위 3개 안: %d/%d (%.0f%%)\n\n", match, ok, 100*float64(match)/float64(ok))
+		writeDeltaSummary(&b, deltas, match)
 	}
 	b.WriteString("| OD | 우리 1순위 | 대기 | ODsay 1순위 | Δ | top3 |\n|---|---|---|---|---|---|\n")
 	for _, r := range rows {
@@ -378,11 +404,23 @@ func write(rows []row, started time.Time, depart *time.Time, ref string) error {
 		fmt.Fprintf(&b, "| %s | %.1f분 %s | %.1f분 | %.1f분 %s | %+.1f | %s |\n", r.Name, r.OursMinutes, r.OursSig, r.OursWait,
 			r.OdsayMinutes, r.OdsaySig, r.DeltaMinutes, mark(r.Top3Match))
 	}
-	if err := os.WriteFile(base+".md", []byte(b.String()), 0o644); err != nil {
-		return err
+	return b.String()
+}
+
+// writeDeltaSummary 는 유효 행의 Δ 중앙값·사분위와 top3 일치율 두 줄을 쓴다. deltas 를 정렬한다.
+func writeDeltaSummary(b *strings.Builder, deltas []float64, match int) {
+	sort.Float64s(deltas)
+	abs := append([]float64(nil), deltas...)
+	for i := range abs {
+		if abs[i] < 0 {
+			abs[i] = -abs[i]
+		}
 	}
-	fmt.Println("→", base+".md")
-	return nil
+	sort.Float64s(abs)
+	fmt.Fprintf(b, "- Δ 중앙값 %+.1f분 (사분위 %+.1f ~ %+.1f), |Δ| 중앙값 %.1f분\n", deltas[len(deltas)/2],
+		deltas[len(deltas)/4], deltas[len(deltas)*3/4], abs[len(abs)/2])
+	valid := len(deltas)
+	fmt.Fprintf(b, "- ODsay 1순위 수단열이 우리 상위 3개 안: %d/%d (%.0f%%)\n\n", match, valid, 100*float64(match)/float64(valid))
 }
 
 func repoRoot() (string, error) {

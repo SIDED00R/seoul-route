@@ -97,16 +97,20 @@ func (s *Server) saveRecentRoute(ctx context.Context, userID string, req route.P
 		s.Log.Warn("recent route save", "err", err)
 		return
 	}
-	// 오래된 줄 정리. 지우는 데 실패해도 목록은 LIMIT 로 잘려 나가므로 로그만 남긴다.
+	s.trimRecentRoutes(ctx, tx, userID)
+	if err := tx.Commit(ctx); err != nil {
+		s.Log.Warn("recent route commit", "err", err)
+	}
+}
+
+// trimRecentRoutes 는 오래된 줄을 지운다. 지우는 데 실패해도 목록은 LIMIT 로 잘려 나가므로 로그만 남긴다.
+func (s *Server) trimRecentRoutes(ctx context.Context, tx pgx.Tx, userID string) {
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM recent_routes
 		WHERE user_id = $1 AND dedup_key NOT IN (
 			SELECT dedup_key FROM recent_routes WHERE user_id = $1 ORDER BY searched_at DESC LIMIT $2)`,
 		userID, RecentRoutesKept); err != nil {
 		s.Log.Warn("recent route trim", "err", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		s.Log.Warn("recent route commit", "err", err)
 	}
 }
 

@@ -101,6 +101,25 @@ func (ix *Index) CountAlong(path []Point) int {
 	if ix == nil || len(path) < 2 {
 		return 0
 	}
+	// 붙어 있는 노드 병합
+	var kept []Point
+	for _, h := range ix.hitsAlong(path) {
+		merged := false
+		for _, k := range kept {
+			if distanceMeters(h, k) <= MergeMeters {
+				merged = true
+				break
+			}
+		}
+		if !merged {
+			kept = append(kept, h)
+		}
+	}
+	return len(kept)
+}
+
+// hitsAlong 은 경로에서 MatchRadiusMeters 안에 있는 횡단보도 노드를 겹치지 않게 모은다.
+func (ix *Index) hitsAlong(path []Point) []Point {
 	var hits []Point
 	seenCell := map[[2]int]bool{}
 	for i := 1; i < len(path); i++ {
@@ -125,23 +144,7 @@ func (ix *Index) CountAlong(path []Point) int {
 			}
 		}
 	}
-	// 붙어 있는 노드 병합
-	n := 0
-	var kept []Point
-	for _, h := range hits {
-		merged := false
-		for _, k := range kept {
-			if distanceMeters(h, k) <= MergeMeters {
-				merged = true
-				break
-			}
-		}
-		if !merged {
-			kept = append(kept, h)
-			n++
-		}
-	}
-	return n
+	return hits
 }
 
 // segmentDistanceMeters 는 점 p 에서 선분 ab 까지의 거리(m). 서울 위도의 등장방형 근사(오차 0.1% 미만).

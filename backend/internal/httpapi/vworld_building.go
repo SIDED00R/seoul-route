@@ -64,13 +64,7 @@ func (s *Server) buildingsNear(ctx context.Context, lat, lon float64) []nearBuil
 	}
 	ctx, cancel := context.WithTimeout(ctx, buildingTimeout)
 	defer cancel()
-	params := url.Values{
-		"service": {"data"}, "request": {"GetFeature"}, "data": {"LT_C_SPBD"}, "key": {s.VWorldKey},
-		"format": {"json"}, "crs": {"EPSG:4326"}, "geometry": {"true"}, "size": {"30"},
-		"geomFilter": {"POINT(" + strconv.FormatFloat(lon, 'f', 7, 64) + " " + strconv.FormatFloat(lat, 'f', 7, 64) + ")"},
-		"buffer":     {strconv.Itoa(buildingRadiusMeters)},
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.vworldBase()+"/req/data?"+params.Encode(), nil)
+	req, err := s.buildingRequest(ctx, lat, lon)
 	if err != nil {
 		return nil
 	}
@@ -103,6 +97,21 @@ func (s *Server) buildingsNear(ctx context.Context, lat, lon float64) []nearBuil
 		s.Log.Warn("vworld building", "status", out.Response.Status, "code", out.Response.Error.Code)
 		return nil
 	}
+	return rankBuildings(out, lat, lon)
+}
+
+func (s *Server) buildingRequest(ctx context.Context, lat, lon float64) (*http.Request, error) {
+	params := url.Values{
+		"service": {"data"}, "request": {"GetFeature"}, "data": {"LT_C_SPBD"}, "key": {s.VWorldKey},
+		"format": {"json"}, "crs": {"EPSG:4326"}, "geometry": {"true"}, "size": {"30"},
+		"geomFilter": {"POINT(" + strconv.FormatFloat(lon, 'f', 7, 64) + " " + strconv.FormatFloat(lat, 'f', 7, 64) + ")"},
+		"buffer":     {strconv.Itoa(buildingRadiusMeters)},
+	}
+	return http.NewRequestWithContext(ctx, http.MethodGet, s.vworldBase()+"/req/data?"+params.Encode(), nil)
+}
+
+// rankBuildings 는 응답의 건물을 좌표에서 가까운 순으로 돌려준다. 좌표를 읽지 못한 건물은 뺀다.
+func rankBuildings(out vworldBuildings, lat, lon float64) []nearBuilding {
 	var near []nearBuilding
 	for _, f := range out.Response.Result.FeatureCollection.Features {
 		d := math.Inf(1)

@@ -68,6 +68,10 @@ func Load() (Config, error) {
 		ODsayKey:            get("ODSAY_API_KEY", ""),
 	}
 	c.PublicURL = strings.TrimRight(get("PUBLIC_URL", "http://localhost:"+c.Port), "/")
+	return c, c.validate()
+}
+
+func (c Config) validate() error {
 	var missing []string
 	if c.DatabaseURL == "" {
 		missing = append(missing, "DATABASE_URL")
@@ -76,9 +80,9 @@ func Load() (Config, error) {
 		missing = append(missing, "JWT_SECRET(32자 이상)")
 	}
 	if len(missing) > 0 {
-		return c, fmt.Errorf("설정 누락: %s", strings.Join(missing, ", "))
+		return fmt.Errorf("설정 누락: %s", strings.Join(missing, ", "))
 	}
-	return c, nil
+	return nil
 }
 
 func readDotEnv(path string, into map[string]string) {

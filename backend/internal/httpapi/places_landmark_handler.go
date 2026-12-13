@@ -59,12 +59,7 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := fmt.Sprintf("%.4f,%.4f", lat, lon)
-	if c, ok := s.freshLandmark(key); ok {
-		if c.failed {
-			writeError(w, http.StatusBadGateway, "랜드마크 조회 실패")
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"landmark": c.value})
+	if s.writeCachedLandmark(w, key) {
 		return
 	}
 
@@ -87,6 +82,20 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 	}
 	s.cacheLandmark(key, best, ttl)
 	writeJSON(w, http.StatusOK, map[string]any{"landmark": best})
+}
+
+// writeCachedLandmark 는 만료되지 않은 캐시 결과가 있으면 그것으로 응답하고 true 를 돌려준다.
+func (s *Server) writeCachedLandmark(w http.ResponseWriter, key string) bool {
+	cached, ok := s.freshLandmark(key)
+	if !ok {
+		return false
+	}
+	if cached.failed {
+		writeError(w, http.StatusBadGateway, "랜드마크 조회 실패")
+		return true
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"landmark": cached.value})
+	return true
 }
 
 // freshLandmark 는 캐시에 있고 아직 만료되지 않은 결과다.

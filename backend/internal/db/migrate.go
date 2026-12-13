@@ -35,6 +35,29 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	applied, err := appliedMigrations(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	names, err := fs.Glob(migrationFS, "migrations/*.sql")
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(names)
+	var done []string
+	for _, name := range names {
+		if applied[name] {
+			continue
+		}
+		if err := applyMigration(ctx, pool, name); err != nil {
+			return nil, err
+		}
+		done = append(done, name)
+	}
+	return done, nil
+}
+
+func appliedMigrations(ctx context.Context, pool *pgxpool.Pool) (map[string]bool, error) {
 	applied := map[string]bool{}
 	rows, err := pool.Query(ctx, `SELECT name FROM schema_migrations`)
 	if err != nil {
@@ -53,37 +76,26 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	return applied, nil
+}
 
-	names, err := fs.Glob(migrationFS, "migrations/*.sql")
+// applyMigration 은 마이그레이션 파일 하나와 그 적용 기록을 한 트랜잭션으로 넣는다.
+func applyMigration(ctx context.Context, pool *pgxpool.Pool, name string) error {
+	sqlText, err := migrationFS.ReadFile(name)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	sort.Strings(names)
-	var done []string
-	for _, name := range names {
-		if applied[name] {
-			continue
-		}
-		sqlText, err := migrationFS.ReadFile(name)
-		if err != nil {
-			return nil, err
-		}
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := tx.Exec(ctx, string(sqlText)); err != nil {
-			tx.Rollback(ctx)
-			return nil, fmt.Errorf("migrate %s: %w", name, err)
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations(name) VALUES ($1)`, name); err != nil {
-			tx.Rollback(ctx)
-			return nil, err
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return nil, err
-		}
-		done = append(done, name)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
 	}
-	return done, nil
+	if _, err := tx.Exec(ctx, string(sqlText)); err != nil {
+		tx.Rollback(ctx)
+		return fmt.Errorf("migrate %s: %w", name, err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations(name) VALUES ($1)`, name); err != nil {
+		tx.Rollback(ctx)
+		return err
+	}
+	return tx.Commit(ctx)
 }

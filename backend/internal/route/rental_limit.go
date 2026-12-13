@@ -203,8 +203,34 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 	if snap == nil {
 		return Point{}, false
 	}
-	type mark struct{ lat, lon, seconds float64 }
-	var marks []mark // 대여 시작부터 걸린 시간 순
+	marks := p.rentalMarks(legs, run, limit)
+	// SplitStationMeters 를 위경도 차로 거칠게 먼저 거른다(서울 위도에서 위도 0.002° ≈ 222m, 경도 0.0025° ≈ 221m).
+	const dLat, dLon = 0.002, 0.0025
+	best, bestSeconds := -1, limit/2
+	for i, s := range snap.Stations {
+		for m := len(marks) - 1; m >= 0 && marks[m].seconds > bestSeconds; m-- {
+			if math.Abs(marks[m].lat-s.Lat) > dLat || math.Abs(marks[m].lon-s.Lon) > dLon {
+				continue
+			}
+			if geo.DistanceMeters(marks[m].lat, marks[m].lon, s.Lat, s.Lon) <= SplitStationMeters {
+				best, bestSeconds = i, marks[m].seconds
+				break
+			}
+		}
+	}
+	if best < 0 {
+		return Point{}, false
+	}
+	s := snap.Stations[best]
+	return Point{Lat: s.Lat, Lon: s.Lon, Name: s.Name}, true
+}
+
+// rentalMark 는 대여 묶음 경로선 위의 한 점과 대여 시작부터 그 점까지 걸린 시간이다.
+type rentalMark struct{ lat, lon, seconds float64 }
+
+// rentalMarks 는 run 대여 묶음의 경로선 점 중 대여 시작 뒤 limit 초 안에 닿는 것을 걸린 시간 순으로 돌려준다.
+func (p *Planner) rentalMarks(legs []otp.Leg, run [2]int, limit float64) []rentalMark {
+	var marks []rentalMark
 	elapsed := 0.0
 	for k := run[0]; k <= run[1]; k++ {
 		pts := crossing.DecodePolyline(legs[k].Polyline)
@@ -225,29 +251,11 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 			if seconds > limit {
 				break
 			}
-			marks = append(marks, mark{pt.Lat, pt.Lon, seconds})
+			marks = append(marks, rentalMark{pt.Lat, pt.Lon, seconds})
 		}
 		elapsed += legSeconds
 	}
-	// SplitStationMeters 를 위경도 차로 거칠게 먼저 거른다(서울 위도에서 위도 0.002° ≈ 222m, 경도 0.0025° ≈ 221m).
-	const dLat, dLon = 0.002, 0.0025
-	best, bestSeconds := -1, limit/2
-	for i, s := range snap.Stations {
-		for m := len(marks) - 1; m >= 0 && marks[m].seconds > bestSeconds; m-- {
-			if math.Abs(marks[m].lat-s.Lat) > dLat || math.Abs(marks[m].lon-s.Lon) > dLon {
-				continue
-			}
-			if geo.DistanceMeters(marks[m].lat, marks[m].lon, s.Lat, s.Lon) <= SplitStationMeters {
-				best, bestSeconds = i, marks[m].seconds
-				break
-			}
-		}
-	}
-	if best < 0 {
-		return Point{}, false
-	}
-	s := snap.Stations[best]
-	return Point{Lat: s.Lat, Lon: s.Lon, Name: s.Name}, true
+	return marks
 }
 
 // joinItineraries 는 a 다음에 b 를 이은 여정. 반납 후 재대여는 환승으로 세지 않는다.

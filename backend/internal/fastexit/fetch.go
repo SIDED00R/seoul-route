@@ -36,56 +36,68 @@ type page struct {
 func FetchEscalators(hc *http.Client, base, key string) ([]json.RawMessage, error) {
 	var out []json.RawMessage
 	for start := 1; ; start += pageSize {
-		u := fmt.Sprintf("%s/%s/json/%s/%d/%d/", base, url.PathEscape(key), EscalatorService, start, start+pageSize-1)
-		resp, err := hc.Get(u)
+		rows, last, err := fetchEscalatorPage(hc, base, key, start)
 		if err != nil {
-			var ue *url.Error
-			if errors.As(err, &ue) {
-				err = ue.Err
-			}
-			return nil, fmt.Errorf("에스컬레이터 API %d행부터: %w", start, err)
+			return nil, err
 		}
-		body, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if err != nil {
-			return nil, fmt.Errorf("에스컬레이터 API %d행부터: %w", start, err)
-		}
-		// 오류는 HTTP 200 으로 오고 봉투가 세 가지다: 서비스 래퍼 안(RESULT), 래퍼 없는 최상위 RESULT, 평면 CODE.
-		// 잘못된 키는 /json/ 요청에도 XML 로 오므로 위 Unmarshal 이 막는다.
-		var p struct {
-			Result struct {
-				Code    string `json:"CODE"`
-				Message string `json:"MESSAGE"`
-			} `json:"RESULT"`
-			Code    string `json:"CODE"`
-			Message string `json:"MESSAGE"`
-			Body    struct {
-				Result struct {
-					Code    string `json:"CODE"`
-					Message string `json:"MESSAGE"`
-				} `json:"RESULT"`
-				Row []json.RawMessage `json:"row"`
-			} `json:"tbTrfcEscalInstlPrst"`
-		}
-		if err := json.Unmarshal(body, &p); err != nil {
-			return nil, fmt.Errorf("에스컬레이터 API %d행부터: HTTP %d, JSON 아님: %.120s", start, resp.StatusCode, body)
-		}
-		for _, r := range [...]struct{ code, message string }{
-			{p.Result.Code, p.Result.Message}, {p.Code, p.Message}, {p.Body.Result.Code, p.Body.Result.Message},
-		} {
-			switch r.code {
-			case "", "INFO-000":
-			case "INFO-200": // 범위 밖 = 빈 페이지. 모아 둔 행을 그대로 돌려준다(전체가 1,000의 배수일 때 온다)
-				return out, nil
-			default:
-				return nil, fmt.Errorf("에스컬레이터 API %d행부터: %s %s", start, r.code, r.message)
-			}
-		}
-		out = append(out, p.Body.Row...)
-		if len(p.Body.Row) < pageSize {
+		out = append(out, rows...)
+		if last {
 			return out, nil
 		}
 	}
+}
+
+// escalatorPage 는 에스컬레이터 API 응답 봉투다. 오류는 HTTP 200 으로 오고 봉투가 세 가지다: 서비스 래퍼 안(RESULT),
+// 래퍼 없는 최상위 RESULT, 평면 CODE.
+type escalatorPage struct {
+	Result struct {
+		Code    string `json:"CODE"`
+		Message string `json:"MESSAGE"`
+	} `json:"RESULT"`
+	Code    string `json:"CODE"`
+	Message string `json:"MESSAGE"`
+	Body    struct {
+		Result struct {
+			Code    string `json:"CODE"`
+			Message string `json:"MESSAGE"`
+		} `json:"RESULT"`
+		Row []json.RawMessage `json:"row"`
+	} `json:"tbTrfcEscalInstlPrst"`
+}
+
+// fetchEscalatorPage 는 start 행부터 한 페이지를 받는다. last 는 더 받을 행이 없다는 뜻이다.
+func fetchEscalatorPage(hc *http.Client, base, key string, start int) (rows []json.RawMessage, last bool, err error) {
+	u := fmt.Sprintf("%s/%s/json/%s/%d/%d/", base, url.PathEscape(key), EscalatorService, start, start+pageSize-1)
+	resp, err := hc.Get(u)
+	if err != nil {
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return nil, false, fmt.Errorf("에스컬레이터 API %d행부터: %w", start, err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		return nil, false, fmt.Errorf("에스컬레이터 API %d행부터: %w", start, err)
+	}
+	// 잘못된 키는 /json/ 요청에도 XML 로 오므로 이 Unmarshal 이 막는다.
+	var p escalatorPage
+	if err := json.Unmarshal(body, &p); err != nil {
+		return nil, false, fmt.Errorf("에스컬레이터 API %d행부터: HTTP %d, JSON 아님: %.120s", start, resp.StatusCode, body)
+	}
+	for _, r := range [...]struct{ code, message string }{
+		{p.Result.Code, p.Result.Message}, {p.Code, p.Message}, {p.Body.Result.Code, p.Body.Result.Message},
+	} {
+		switch r.code {
+		case "", "INFO-000":
+		case "INFO-200": // 범위 밖 = 빈 페이지. 받은 행 없이 끝낸다(전체가 1,000의 배수일 때 온다)
+			return nil, true, nil
+		default:
+			return nil, false, fmt.Errorf("에스컬레이터 API %d행부터: %s %s", start, r.code, r.message)
+		}
+	}
+	return p.Body.Row, len(p.Body.Row) < pageSize, nil
 }
 
 // Fetch 는 전체 행을 API 응답 그대로 모아 돌려준다. 키는 요청 URL 에만 들어가므로 오류에는 URL 을 싣지 않는다.

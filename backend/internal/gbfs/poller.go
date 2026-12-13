@@ -144,6 +144,23 @@ func (r row) station() (Station, error) {
 	return Station{ID: r.StationID, Name: r.Name, Lat: lat, Lon: lon, Capacity: rack, Bikes: bikes}, nil
 }
 
+type bikeListResponse struct {
+	Status struct {
+		Result struct {
+			Code    string `json:"CODE"`
+			Message string `json:"MESSAGE"`
+		} `json:"RESULT"`
+		Row []row `json:"row"`
+	} `json:"rentBikeStatus"`
+	Result struct {
+		Code    string `json:"CODE"`
+		Message string `json:"MESSAGE"`
+	} `json:"RESULT"`
+	// 범위 밖 요청의 INFO-200 응답은 빈 페이지로 처리한다.
+	Code    string `json:"CODE"`
+	Message string `json:"MESSAGE"`
+}
+
 func (p *Poller) fetchPage(ctx context.Context, start, end int) ([]row, error) {
 	url := fmt.Sprintf("%s/%s/json/bikeList/%d/%d/", p.BaseURL, p.key, start, end)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -163,22 +180,7 @@ func (p *Poller) fetchPage(ctx context.Context, start, end int) ([]row, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	var body struct {
-		Status struct {
-			Result struct {
-				Code    string `json:"CODE"`
-				Message string `json:"MESSAGE"`
-			} `json:"RESULT"`
-			Row []row `json:"row"`
-		} `json:"rentBikeStatus"`
-		Result struct {
-			Code    string `json:"CODE"`
-			Message string `json:"MESSAGE"`
-		} `json:"RESULT"`
-		// 범위 밖 요청의 INFO-200 응답은 빈 페이지로 처리한다.
-		Code    string `json:"CODE"`
-		Message string `json:"MESSAGE"`
-	}
+	var body bikeListResponse
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&body); err != nil {
 		return nil, errors.New("JSON 아님")
 	}

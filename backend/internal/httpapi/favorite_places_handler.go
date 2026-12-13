@@ -118,26 +118,7 @@ func (s *Server) handleCreateFavoritePlace(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer tx.Rollback(r.Context())
-	var activeUser int
-	err = tx.QueryRow(r.Context(),
-		`SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, userID).Scan(&activeUser)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusUnauthorized, "사용자 없음")
-		return
-	}
-	if err != nil {
-		s.Log.Error("favorite place lock user", "err", err)
-		writeError(w, http.StatusInternalServerError, "즐겨찾기 추가 실패")
-		return
-	}
-	var n int
-	if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM favorite_places WHERE user_id = $1`, userID).Scan(&n); err != nil {
-		s.Log.Error("favorite place count", "err", err)
-		writeError(w, http.StatusInternalServerError, "즐겨찾기 추가 실패")
-		return
-	}
-	if n >= favoritePlacesLimit {
-		writeError(w, http.StatusConflict, "즐겨찾기는 20개까지")
+	if !s.lockUserUnderFavoriteLimit(w, r, tx, userID) {
 		return
 	}
 	var f favoritePlace
@@ -162,6 +143,33 @@ func (s *Server) handleCreateFavoritePlace(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusCreated, f)
+}
+
+// lockUserUnderFavoriteLimit 는 사용자 행을 잠그고 즐겨찾기가 한도 미만인지 본다. 아니면 오류 응답을 쓰고 false 를 돌려준다.
+func (s *Server) lockUserUnderFavoriteLimit(w http.ResponseWriter, r *http.Request, tx pgx.Tx, userID string) bool {
+	var activeUser int
+	err := tx.QueryRow(r.Context(),
+		`SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, userID).Scan(&activeUser)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusUnauthorized, "사용자 없음")
+		return false
+	}
+	if err != nil {
+		s.Log.Error("favorite place lock user", "err", err)
+		writeError(w, http.StatusInternalServerError, "즐겨찾기 추가 실패")
+		return false
+	}
+	var n int
+	if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM favorite_places WHERE user_id = $1`, userID).Scan(&n); err != nil {
+		s.Log.Error("favorite place count", "err", err)
+		writeError(w, http.StatusInternalServerError, "즐겨찾기 추가 실패")
+		return false
+	}
+	if n >= favoritePlacesLimit {
+		writeError(w, http.StatusConflict, "즐겨찾기는 20개까지")
+		return false
+	}
+	return true
 }
 
 func (s *Server) handleUpdateFavoritePlace(w http.ResponseWriter, r *http.Request) {

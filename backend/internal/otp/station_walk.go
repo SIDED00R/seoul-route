@@ -15,22 +15,7 @@ func trimStationWalk(leg *Leg) {
 	if leg.Mode != "WALK" || len(leg.Steps) == 0 {
 		return
 	}
-	var gates []int // 출입구 단계 번호
-	for i, s := range leg.Steps {
-		if s.Direction == "ENTER_STATION" || s.Direction == "EXIT_STATION" {
-			gates = append(gates, i)
-		}
-	}
-	if len(gates) == 0 {
-		return
-	}
-	enter, exit := -1, -1
-	if last := gates[len(gates)-1]; leg.Steps[last].Direction == "ENTER_STATION" {
-		enter = last
-	}
-	if first := gates[0]; leg.Steps[first].Direction == "EXIT_STATION" {
-		exit = first
-	}
+	enter, exit := stationGates(leg.Steps)
 	if enter < 0 && exit < 0 {
 		return
 	}
@@ -41,17 +26,7 @@ func trimStationWalk(leg *Leg) {
 	if enter >= 0 {
 		to = enter
 	}
-	pts := crossing.DecodePolyline(leg.Polyline)
-	lo, hi := 0, len(pts)-1
-	if exit >= 0 {
-		lo = nearestVertex(pts, 0, leg.Steps[exit])
-	}
-	if enter >= 0 {
-		hi = nearestVertex(pts, lo, leg.Steps[enter])
-	}
-	if len(pts) >= 2 && hi > lo {
-		leg.Polyline = encodePolyline(pts[lo : hi+1])
-	}
+	trimPolyline(leg, enter, exit)
 	leg.Steps = append([]Step(nil), leg.Steps[from:to+1]...)
 	if exit >= 0 {
 		s := leg.Steps[0]
@@ -67,6 +42,42 @@ func trimStationWalk(leg *Leg) {
 			leg.ToName = s.Entrance
 		}
 	}
+}
+
+// trimPolyline 은 경로선을 출입구 단계(enter·exit, 없으면 -1)에 가장 가까운 점 사이로 자른다.
+func trimPolyline(leg *Leg, enter, exit int) {
+	pts := crossing.DecodePolyline(leg.Polyline)
+	lo, hi := 0, len(pts)-1
+	if exit >= 0 {
+		lo = nearestVertex(pts, 0, leg.Steps[exit])
+	}
+	if enter >= 0 {
+		hi = nearestVertex(pts, lo, leg.Steps[enter])
+	}
+	if len(pts) >= 2 && hi > lo {
+		leg.Polyline = encodePolyline(pts[lo : hi+1])
+	}
+}
+
+// stationGates 는 역으로 들어가는 출입구 단계 번호(enter)와 역에서 나오는 출입구 단계 번호(exit)다. 없으면 -1.
+func stationGates(steps []Step) (enter, exit int) {
+	var gates []int // 출입구 단계 번호
+	for i, s := range steps {
+		if s.Direction == "ENTER_STATION" || s.Direction == "EXIT_STATION" {
+			gates = append(gates, i)
+		}
+	}
+	enter, exit = -1, -1
+	if len(gates) == 0 {
+		return enter, exit
+	}
+	if last := gates[len(gates)-1]; steps[last].Direction == "ENTER_STATION" {
+		enter = last
+	}
+	if first := gates[0]; steps[first].Direction == "EXIT_STATION" {
+		exit = first
+	}
+	return enter, exit
 }
 
 // nearestVertex 는 pts[start:] 중 단계 지점에 가장 가까운 점의 번호.

@@ -183,6 +183,25 @@ var ErrNoRoute = errors.New("경로 없음")
 
 // Plan 은 planConnection 을 호출해 itinerary 목록을 돌려준다. 경로가 없으면 ErrNoRoute(원인 포함).
 func (c *Client) Plan(ctx context.Context, r Request) ([]Itinerary, error) {
+	var out response
+	if err := c.query(ctx, map[string]any{"query": query, "variables": queryVariables(r)}, 16<<20, &out); err != nil {
+		return nil, err
+	}
+	pc := out.Data.PlanConnection
+	if len(pc.Edges) == 0 {
+		if len(pc.RoutingErrors) > 0 {
+			return nil, fmt.Errorf("%w: %s", ErrNoRoute, pc.RoutingErrors[0].Code)
+		}
+		return nil, ErrNoRoute
+	}
+	its := make([]Itinerary, 0, len(pc.Edges))
+	for _, e := range pc.Edges {
+		its = append(its, e.Node.itinerary())
+	}
+	return its, nil
+}
+
+func queryVariables(r Request) map[string]any {
 	vars := map[string]any{
 		"origin":      loc(r.Origin, r.OriginStop),
 		"destination": loc(r.Destination, r.DestStop),
@@ -211,22 +230,7 @@ func (c *Client) Plan(ctx context.Context, r Request) ([]Itinerary, error) {
 	case r.Depart != nil:
 		vars["dateTime"] = map[string]any{"earliestDeparture": r.Depart.Format(time.RFC3339)}
 	}
-	var out response
-	if err := c.query(ctx, map[string]any{"query": query, "variables": vars}, 16<<20, &out); err != nil {
-		return nil, err
-	}
-	pc := out.Data.PlanConnection
-	if len(pc.Edges) == 0 {
-		if len(pc.RoutingErrors) > 0 {
-			return nil, fmt.Errorf("%w: %s", ErrNoRoute, pc.RoutingErrors[0].Code)
-		}
-		return nil, ErrNoRoute
-	}
-	its := make([]Itinerary, 0, len(pc.Edges))
-	for _, e := range pc.Edges {
-		its = append(its, e.Node.itinerary())
-	}
-	return its, nil
+	return vars
 }
 
 // BikeWalkReluctance 2.0: 자전거를 끌고 걷는 시간에 곱하는 비용. OTP 기본 5.0 에서는 끌어야 지나가는 구간
@@ -331,43 +335,46 @@ type node struct {
 	Duration          float64
 	NumberOfTransfers int
 	WalkDistance      float64
-	Legs              []struct {
-		Mode       string
-		Duration   float64
-		Distance   float64
-		RentedBike bool
-		TransitLeg bool
-		// InterlineWithPreviousLeg: 앞 구간과 같은 열차를 내리지 않고 이어 탄 구간(GTFS block_id). itinerary() 가 합친다.
-		InterlineWithPreviousLeg bool
-		Start, End               struct{ ScheduledTime string }
-		From                     struct {
-			Name     string
-			Lat, Lon float64
-			Stop     *legStop
-		}
-		To struct {
-			Name     string
-			Lat, Lon float64
-			Stop     *legStop
-		}
-		Route *struct {
-			ShortName string
-			GtfsID    string `json:"gtfsId"`
-		}
-		Headsign           string
-		IntermediatePlaces []struct {
-			Name     string
-			Lat, Lon float64
-			Stop     *struct {
-				GtfsID string `json:"gtfsId"`
-			}
-			Arrival *struct{ ScheduledTime string }
-		}
-		LegGeometry  *struct{ Points string }
-		Steps        []legStep
-		PreviousLegs []legTime
-		NextLegs     []legTime
+	Legs              []nodeLeg
+}
+
+// nodeLeg 는 OTP leg 원문.
+type nodeLeg struct {
+	Mode       string
+	Duration   float64
+	Distance   float64
+	RentedBike bool
+	TransitLeg bool
+	// InterlineWithPreviousLeg: 앞 구간과 같은 열차를 내리지 않고 이어 탄 구간(GTFS block_id). itinerary() 가 합친다.
+	InterlineWithPreviousLeg bool
+	Start, End               struct{ ScheduledTime string }
+	From                     struct {
+		Name     string
+		Lat, Lon float64
+		Stop     *legStop
 	}
+	To struct {
+		Name     string
+		Lat, Lon float64
+		Stop     *legStop
+	}
+	Route *struct {
+		ShortName string
+		GtfsID    string `json:"gtfsId"`
+	}
+	Headsign           string
+	IntermediatePlaces []struct {
+		Name     string
+		Lat, Lon float64
+		Stop     *struct {
+			GtfsID string `json:"gtfsId"`
+		}
+		Arrival *struct{ ScheduledTime string }
+	}
+	LegGeometry  *struct{ Points string }
+	Steps        []legStep
+	PreviousLegs []legTime
+	NextLegs     []legTime
 }
 
 // legStep 은 OTP step 원문. Feature 는 union(Entrance·StairsUse 등)이라 Entrance 가 아니면 Name 이 빈다.
@@ -438,55 +445,7 @@ func (n node) itinerary() Itinerary {
 		WalkDistanceMeters: n.WalkDistance}
 	prevTo := "" // 앞 구간 하차 정류장 gtfsId(이어 탄 구간을 합칠 때 중간 정차로 넣는다)
 	for _, l := range n.Legs {
-		leg := Leg{Mode: l.Mode, Start: l.Start.ScheduledTime, End: l.End.ScheduledTime, DurationSeconds: l.Duration,
-			DistanceMeters: l.Distance, FromName: l.From.Name, FromLatitude: l.From.Lat, FromLongitude: l.From.Lon,
-			ToName: l.To.Name, ToLatitude: l.To.Lat, ToLongitude: l.To.Lon, RentedBike: l.RentedBike, TransitLeg: l.TransitLeg}
-		if l.Route != nil {
-			leg.Route = l.Route.ShortName
-			leg.RouteID = l.Route.GtfsID
-		}
-		if l.TransitLeg && !strings.HasPrefix(leg.RouteID, "seoul:B_") { // 버스(배차 기반)는 HeadwaySeconds 로
-			leg.PreviousDepartures = nearbyDepartures(l.PreviousLegs, leg.Start, leg.DurationSeconds)
-			leg.NextDepartures = nearbyDepartures(l.NextLegs, leg.Start, leg.DurationSeconds)
-		}
-		if l.From.Stop != nil {
-			leg.FromStopID = l.From.Stop.GtfsID
-		}
-		leg.InStation = l.Mode == "WALK" && sameParentStation(l.From.Stop, l.To.Stop) && !leavesStation(l.Steps)
-		if len(l.IntermediatePlaces) > 0 {
-			leg.NextStop = l.IntermediatePlaces[0].Name
-		} else if l.TransitLeg {
-			leg.NextStop = l.To.Name
-		}
-		if l.LegGeometry != nil {
-			leg.Polyline = l.LegGeometry.Points
-		}
-		leg.Headsign = line2Headsign(leg.Route, leg.FromName, leg.NextStop, l.Headsign)
-		for _, s := range l.Steps {
-			step := Step{Direction: s.RelativeDirection, AbsoluteDirection: s.AbsoluteDirection,
-				DistanceMeters: s.Distance, Lat: s.Lat, Lon: s.Lon, Exit: s.Exit}
-			if !s.BogusName { // OTP 가 이름 없는 길에 붙이는 생성 이름(path·sidewalk·pathway)은 안내에 쓰지 않는다
-				step.Street = s.StreetName
-			}
-			if s.Feature != nil {
-				step.Entrance = s.Feature.Name
-			}
-			leg.Steps = append(leg.Steps, step)
-		}
-		trimStationWalk(&leg)
-		legStart, startErr := time.Parse(time.RFC3339, leg.Start)
-		for _, p := range l.IntermediatePlaces {
-			stop := Stop{Name: p.Name, Lat: p.Lat, Lon: p.Lon}
-			if p.Stop != nil {
-				stop.StopID = p.Stop.GtfsID
-			}
-			if startErr == nil && p.Arrival != nil {
-				if t, err := time.Parse(time.RFC3339, p.Arrival.ScheduledTime); err == nil {
-					stop.OffsetSeconds = int(t.Sub(legStart).Seconds())
-				}
-			}
-			leg.Stops = append(leg.Stops, stop)
-		}
+		leg := l.leg()
 		if last := len(it.Legs) - 1; l.InterlineWithPreviousLeg && last >= 0 && it.Legs[last].TransitLeg && leg.TransitLeg {
 			it.Legs[last] = joinInterlined(it.Legs[last], leg, prevTo)
 		} else {
@@ -498,4 +457,71 @@ func (n node) itinerary() Itinerary {
 		}
 	}
 	return it
+}
+
+// leg 는 OTP leg 원문을 응답 Leg 로 바꾼다. 역 안 통로는 출입구에서 자른다(trimStationWalk).
+func (l nodeLeg) leg() Leg {
+	leg := Leg{Mode: l.Mode, Start: l.Start.ScheduledTime, End: l.End.ScheduledTime, DurationSeconds: l.Duration,
+		DistanceMeters: l.Distance, FromName: l.From.Name, FromLatitude: l.From.Lat, FromLongitude: l.From.Lon,
+		ToName: l.To.Name, ToLatitude: l.To.Lat, ToLongitude: l.To.Lon, RentedBike: l.RentedBike, TransitLeg: l.TransitLeg}
+	if l.Route != nil {
+		leg.Route = l.Route.ShortName
+		leg.RouteID = l.Route.GtfsID
+	}
+	if l.TransitLeg && !strings.HasPrefix(leg.RouteID, "seoul:B_") { // 버스(배차 기반)는 HeadwaySeconds 로
+		leg.PreviousDepartures = nearbyDepartures(l.PreviousLegs, leg.Start, leg.DurationSeconds)
+		leg.NextDepartures = nearbyDepartures(l.NextLegs, leg.Start, leg.DurationSeconds)
+	}
+	if l.From.Stop != nil {
+		leg.FromStopID = l.From.Stop.GtfsID
+	}
+	leg.InStation = l.Mode == "WALK" && sameParentStation(l.From.Stop, l.To.Stop) && !leavesStation(l.Steps)
+	if len(l.IntermediatePlaces) > 0 {
+		leg.NextStop = l.IntermediatePlaces[0].Name
+	} else if l.TransitLeg {
+		leg.NextStop = l.To.Name
+	}
+	if l.LegGeometry != nil {
+		leg.Polyline = l.LegGeometry.Points
+	}
+	leg.Headsign = line2Headsign(leg.Route, leg.FromName, leg.NextStop, l.Headsign)
+	leg.Steps = l.steps()
+	trimStationWalk(&leg)
+	leg.Stops = l.stops(leg.Start)
+	return leg
+}
+
+func (l nodeLeg) steps() []Step {
+	var steps []Step
+	for _, s := range l.Steps {
+		step := Step{Direction: s.RelativeDirection, AbsoluteDirection: s.AbsoluteDirection,
+			DistanceMeters: s.Distance, Lat: s.Lat, Lon: s.Lon, Exit: s.Exit}
+		if !s.BogusName { // OTP 가 이름 없는 길에 붙이는 생성 이름(path·sidewalk·pathway)은 안내에 쓰지 않는다
+			step.Street = s.StreetName
+		}
+		if s.Feature != nil {
+			step.Entrance = s.Feature.Name
+		}
+		steps = append(steps, step)
+	}
+	return steps
+}
+
+// stops 는 중간 정차 목록이다. start 는 leg 출발 시각(RFC3339)이고 정차마다 그 시각 기준 초를 붙인다.
+func (l nodeLeg) stops(start string) []Stop {
+	var stops []Stop
+	legStart, startErr := time.Parse(time.RFC3339, start)
+	for _, p := range l.IntermediatePlaces {
+		stop := Stop{Name: p.Name, Lat: p.Lat, Lon: p.Lon}
+		if p.Stop != nil {
+			stop.StopID = p.Stop.GtfsID
+		}
+		if startErr == nil && p.Arrival != nil {
+			if t, err := time.Parse(time.RFC3339, p.Arrival.ScheduledTime); err == nil {
+				stop.OffsetSeconds = int(t.Sub(legStart).Seconds())
+			}
+		}
+		stops = append(stops, stop)
+	}
+	return stops
 }

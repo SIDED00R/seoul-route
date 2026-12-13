@@ -125,6 +125,12 @@ func (p *Planner) applyCrossings(ctx context.Context, its []otp.Itinerary, req P
 			its[i] = tail
 		}
 	}
+	return dropInferiorReplans(its, replanAt)
+}
+
+// dropInferiorReplans 는 재탐색 후보 중, 탑승을 놓치지 않는 후보와 같은 차를 타는 것과 같은 차·같은 방향의 재탐색 후보
+// 가운데 점수가 가장 좋은 것이 아닌 것을 뺀다. replanAt 은 addCrossingWaits 가 돌려준 재탐색 leg 인덱스다.
+func dropInferiorReplans(its []otp.Itinerary, replanAt []int) []otp.Itinerary {
 	kept := map[string]bool{}
 	bestReplan := map[string]int{} // 대중교통 열+다음 정차역 → 그렇게 타는 재탐색 후보 중 점수가 가장 좋은 인덱스
 	for i, it := range its {
@@ -200,6 +206,11 @@ func (p *Planner) replanFrom(ctx context.Context, it otp.Itinerary, k int, wait 
 	}
 	// 뒤 구간 도보 leg 의 대기도 더한다(재탐색은 다시 하지 않는다).
 	addCrossingWaits(&best, p.Crossings, waitPer)
+	return joinReplanned(it, k, best, destAnchored), true
+}
+
+// joinReplanned 는 it 의 leg k 까지에 재탐색 결과 best 를 이어 붙이고 도착 시각·소요·대기·도보 거리·환승을 다시 센다.
+func joinReplanned(it otp.Itinerary, k int, best otp.Itinerary, destAnchored bool) otp.Itinerary {
 	out := it
 	out.Legs = append(append([]otp.Leg(nil), it.Legs[:k+1]...), best.Legs...)
 	out.End = best.End
@@ -227,7 +238,7 @@ func (p *Planner) replanFrom(ctx context.Context, it otp.Itinerary, k int, wait 
 		out.Transfers = 0
 	}
 	out.Replanned = true
-	return out, true
+	return out
 }
 
 func sortIdxByScore(its []otp.Itinerary, idx []int) {

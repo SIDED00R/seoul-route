@@ -31,25 +31,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "system_information.json":
 		data = map[string]any{"system_id": SystemID, "language": "ko", "name": "서울 따릉이", "timezone": "Asia/Seoul"}
 	case "station_information.json":
-		list := make([]map[string]any, 0, len(snap.Stations))
-		for _, s := range snap.Stations {
-			list = append(list, map[string]any{"station_id": s.ID, "name": s.Name, "lat": s.Lat, "lon": s.Lon,
-				"capacity": s.Capacity})
-		}
-		data = map[string]any{"stations": list}
+		data = map[string]any{"stations": stationInformation(snap)}
 	case "station_status.json":
-		list := make([]map[string]any, 0, len(snap.Stations))
-		for _, s := range snap.Stations {
-			docks := s.Capacity - s.Bikes
-			if docks < 0 {
-				docks = 0 // 따릉이는 만차여도 반납이 되므로 OTP updater 의 overloadingAllowed 로 흡수한다
-			}
-			list = append(list, map[string]any{
-				"station_id": s.ID, "num_bikes_available": s.Bikes, "num_docks_available": docks,
-				"is_installed": true, "is_renting": !stale, "is_returning": true, "last_reported": ts,
-			})
-		}
-		data = map[string]any{"stations": list}
+		data = map[string]any{"stations": stationStatusFeed(snap, stale)}
 	default:
 		http.NotFound(w, r)
 		return
@@ -61,4 +45,29 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{
 		"last_updated": ts, "ttl": int(PollInterval.Seconds()), "version": "2.3", "data": data,
 	})
+}
+
+func stationInformation(snap *Snapshot) []map[string]any {
+	list := make([]map[string]any, 0, len(snap.Stations))
+	for _, s := range snap.Stations {
+		list = append(list, map[string]any{"station_id": s.ID, "name": s.Name, "lat": s.Lat, "lon": s.Lon,
+			"capacity": s.Capacity})
+	}
+	return list
+}
+
+// stationStatusFeed 는 대여소별 대여 가능 대수와 빈 거치대 수다. stale 이면 대여 불가로 표시한다.
+func stationStatusFeed(snap *Snapshot, stale bool) []map[string]any {
+	list := make([]map[string]any, 0, len(snap.Stations))
+	for _, s := range snap.Stations {
+		docks := s.Capacity - s.Bikes
+		if docks < 0 {
+			docks = 0 // 따릉이는 만차여도 반납이 되므로 OTP updater 의 overloadingAllowed 로 흡수한다
+		}
+		list = append(list, map[string]any{
+			"station_id": s.ID, "num_bikes_available": s.Bikes, "num_docks_available": docks,
+			"is_installed": true, "is_renting": !stale, "is_returning": true, "last_reported": snap.FetchedAt.Unix(),
+		})
+	}
+	return list
 }
