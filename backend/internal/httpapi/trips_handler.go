@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -82,6 +83,37 @@ func (s *Server) ownTrip(w http.ResponseWriter, r *http.Request) (id string, end
 	return
 }
 
+// valid 는 샘플의 필수 값과 수단·활동 이름이 받을 수 있는 것인지 본다. 좌표 범위와 미래 시각은 traceInserts 가 거른다.
+func (p traceSample) valid() bool {
+	if p.Timestamp.IsZero() || p.AccuracyMeters < 0 {
+		return false
+	}
+	if speed.MaxSpeed[p.Mode] == 0 && p.Mode != "transit" || p.Activity != "" && !speed.Activities[p.Activity] {
+		return false
+	}
+	return len(p.ActivityRaw) <= MaxActivityRawLen && len(p.ActivityConfidence) <= MaxActivityRawLen
+}
+
+// traceInserts 는 샘플을 INSERT 배치로 만든다. 서울 밖 좌표와 now 보다 MaxClockSkew 넘게 미래인 ts 는 그 샘플만
+// 건너뛰고 건너뛴 수를 돌려준다.
+func traceInserts(tripID string, samples []traceSample, now time.Time) (*pgx.Batch, int) {
+	latest := now.Add(MaxClockSkew)
+	batch := &pgx.Batch{}
+	skipped := 0
+	for _, p := range samples {
+		if p.Timestamp.After(latest) || p.Lat < route.MinLat || p.Lat > route.MaxLat ||
+			p.Lon < route.MinLon || p.Lon > route.MaxLon {
+			skipped++
+			continue
+		}
+		batch.Queue(`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity, activity_raw, activity_conf)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
+			tripID, p.Timestamp, p.Lat, p.Lon, p.AccuracyMeters, p.Mode, nullIfEmpty(p.Activity),
+			nullIfEmpty(p.ActivityRaw), nullIfEmpty(p.ActivityConfidence))
+	}
+	return batch, skipped
+}
+
 // handleUploadTraces 는 샘플 배치를 저장한다. (trip_id, ts) 가 같은 행은 무시하므로 앱이 실패분을 재전송해도 된다.
 func (s *Server) handleUploadTraces(w http.ResponseWriter, r *http.Request) {
 	id, ended, ok := s.ownTrip(w, r)
@@ -104,30 +136,14 @@ func (s *Server) handleUploadTraces(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, p := range body.Samples {
-		if p.Timestamp.IsZero() || p.AccuracyMeters < 0 ||
-			speed.MaxSpeed[p.Mode] == 0 && p.Mode != "transit" || p.Activity != "" && !speed.Activities[p.Activity] ||
-			len(p.ActivityRaw) > MaxActivityRawLen || len(p.ActivityConfidence) > MaxActivityRawLen {
+		if !p.valid() {
 			writeError(w, http.StatusBadRequest,
 				"샘플 오류(timestamp·accuracy_meters·mode walk/bicycle/transit·"+
 					"activity walk/bicycle/vehicle/still/unknown)")
 			return
 		}
 	}
-	// 서울 밖 좌표와 미래 ts 는 그 샘플만 건너뛰고 나머지를 저장한다.
-	latest := time.Now().Add(MaxClockSkew)
-	batch := &pgx.Batch{}
-	skipped := 0
-	for _, p := range body.Samples {
-		if p.Timestamp.After(latest) || p.Lat < route.MinLat || p.Lat > route.MaxLat ||
-			p.Lon < route.MinLon || p.Lon > route.MaxLon {
-			skipped++
-			continue
-		}
-		batch.Queue(`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity, activity_raw, activity_conf)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
-			id, p.Timestamp, p.Lat, p.Lon, p.AccuracyMeters, p.Mode, nullIfEmpty(p.Activity), nullIfEmpty(p.ActivityRaw),
-			nullIfEmpty(p.ActivityConfidence))
-	}
+	batch, skipped := traceInserts(id, body.Samples, time.Now())
 	if batch.Len() > 0 {
 		if err := s.DB.SendBatch(r.Context(), batch).Close(); err != nil {
 			s.Log.Error("upload traces", "trip", id, "err", err)
@@ -157,37 +173,13 @@ func (s *Server) handleEndTrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	est := speed.TripSpeeds(samples)
-	tx, err := s.DB.Begin(ctx)
+	closed, err := s.closeTrip(ctx, id, userID, est)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "종료 실패")
-		return
-	}
-	defer tx.Rollback(ctx)
-	tripOut := map[string]any{}
-	for _, mode := range []string{"walk", "bicycle"} {
-		e, has := est[mode]
-		entry := map[string]any{"pairs": e.Pairs, "mismatch": e.Mismatch, "used": has && e.OK}
-		if has && e.Pairs > 0 { // 활동 불일치로만 채워진 수단은 속도가 없다(Mismatch 만 보고)
-			entry["speed_mps"] = e.SpeedMPS
-		}
-		tripOut[mode] = entry
-	}
-	// 프로파일 반영과 종료는 speed.Apply 가 한다 — 오래 조용한 trip 을 자동으로 닫는 speed.CloseStaleTrips 와
-	// 같은 계산을 쓰게 한 곳에 뒀다. ended_at IS NULL 조건이 종료 권한이라, 같은 trip 의 /end 가 겹치면(앱 타임아웃
-	// 뒤 재시도) 뒤진 쪽은 false 를 받고 프로파일 갱신까지 롤백된다 — ownTrip 의 사전 검사는 트랜잭션 밖이라 이를
-	// 막지 못한다.
-	closed, err := speed.Apply(ctx, tx, id, userID, est, Priors)
-	if err != nil {
-		s.Log.Error("end trip apply", "err", err)
 		writeError(w, http.StatusInternalServerError, "종료 실패")
 		return
 	}
 	if !closed {
 		writeError(w, http.StatusConflict, "이미 종료된 trip")
-		return
-	}
-	if err := tx.Commit(ctx); err != nil {
-		writeError(w, http.StatusInternalServerError, "종료 실패")
 		return
 	}
 	profile, err := s.speedProfile(r)
@@ -197,7 +189,43 @@ func (s *Server) handleEndTrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"trip_id": id, "samples": len(samples), "trip": tripOut, "profile": profile})
+		"trip_id": id, "samples": len(samples), "trip": tripSummary(est), "profile": profile})
+}
+
+// tripSummary 는 이번 trip 에서 수단별로 잰 것을 응답 형태로 만든다.
+func tripSummary(est map[string]speed.Estimate) map[string]any {
+	out := map[string]any{}
+	for _, mode := range []string{"walk", "bicycle"} {
+		e, has := est[mode]
+		entry := map[string]any{"pairs": e.Pairs, "mismatch": e.Mismatch, "used": has && e.OK}
+		if has && e.Pairs > 0 { // 활동 불일치로만 채워진 수단은 속도가 없다(Mismatch 만 보고)
+			entry["speed_mps"] = e.SpeedMPS
+		}
+		out[mode] = entry
+	}
+	return out
+}
+
+// closeTrip 은 한 트랜잭션에서 프로파일 반영과 종료를 한다. 이미 닫힌 trip 이면 false 다.
+func (s *Server) closeTrip(ctx context.Context, id, userID string, est map[string]speed.Estimate) (bool, error) {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	// 프로파일 반영과 종료는 speed.Apply 가 한다 — 오래 조용한 trip 을 자동으로 닫는 speed.CloseStaleTrips 와
+	// 같은 계산을 쓰게 한 곳에 뒀다. ended_at IS NULL 조건이 종료 권한이라, 같은 trip 의 /end 가 겹치면(앱 타임아웃
+	// 뒤 재시도) 뒤진 쪽은 false 를 받고 프로파일 갱신까지 롤백된다 — ownTrip 의 사전 검사는 트랜잭션 밖이라 이를
+	// 막지 못한다.
+	closed, err := speed.Apply(ctx, tx, id, userID, est, Priors)
+	if err != nil {
+		s.Log.Error("end trip apply", "err", err)
+		return false, err
+	}
+	if !closed {
+		return false, nil
+	}
+	return true, tx.Commit(ctx)
 }
 
 // handleGetSpeed: GET /users/me/speed. 수단별 {speed_mps, trip_count, prior_mps}. 표본이 없으면 speed_mps = prior_mps.

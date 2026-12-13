@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/SIDED00R/seoul-route/backend/internal/auth"
 	"github.com/SIDED00R/seoul-route/backend/internal/config"
 	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
@@ -53,41 +55,86 @@ func main() {
 		os.Exit(1)
 	}
 	log.Info("migrate", "applied", applied)
-	// 원본 궤적 30일 보관(speed.TraceRetention)과 오래 조용한 trip 마감(speed.StaleAfter). 기동 직후 한 번, 이후 1시간마다.
-	go func() {
-		for {
-			if n, err := speed.PurgeOldTraces(ctx, pool, time.Now()); err != nil {
-				log.Warn("trace purge", "err", err)
-			} else if n > 0 {
-				log.Info("trace purge", "deleted", n)
-			}
-			if n, err := speed.CloseStaleTrips(ctx, pool, httpapi.Priors, time.Now()); err != nil {
-				log.Warn("stale trip close", "err", err)
-			} else if n > 0 {
-				log.Info("stale trip close", "closed", n)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(time.Hour):
-			}
-		}
-	}()
+	go cleanHourly(ctx, pool, log)
+	if err := serve(ctx, newServer(ctx, pool, cfg, log), cfg, log); err != nil {
+		log.Error("serve", "err", err)
+		os.Exit(1)
+	}
+}
 
-	var google auth.GoogleVerifier
-	googleClientID := ""
+func newServer(ctx context.Context, pool *pgxpool.Pool, cfg config.Config, log *slog.Logger) *httpapi.Server {
+	srv := &httpapi.Server{
+		DB: pool, JWT: auth.NewJWT(cfg.JWTSecret), OTPURL: cfg.OTPURL, Log: log, Version: version,
+		KakaoKey: cfg.KakaoRESTKey, VWorldKey: cfg.VWorldKey,
+	}
+	setGoogleLogin(srv, cfg, log)
+	srv.HTTP = &http.Client{Timeout: 30 * time.Second}
+	otpClient := &otp.Client{URL: cfg.OTPURL, HTTP: &http.Client{Timeout: httpapi.PlanTimeout}}
+	planner := newPlanner(cfg, otpClient, log)
+	go loadStations(ctx, otpClient, planner, log)
+	srv.Planner = planner
+	setPlaceSources(ctx, srv, planner, cfg, log)
+	return srv
+}
+
+// serve 는 ctx 가 끝날 때까지 요청을 받는다. 정상 종료면 nil 이다.
+func serve(ctx context.Context, srv *httpapi.Server, cfg config.Config, log *slog.Logger) error {
+	// ReadTimeout 은 본문까지 포함한 요청 전체 읽기 상한.
+	// IdleTimeout 을 안 주면 keep-alive 유휴 연결도 ReadTimeout 에 닫힌다.
+	hs := &http.Server{
+		Addr: ":" + cfg.Port, Handler: srv.Router(),
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
+	}
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		hs.Shutdown(shutdownCtx)
+	}()
+	log.Info("listen", "addr", hs.Addr, "otp", cfg.OTPURL)
+	if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// cleanHourly 는 원본 궤적 30일 보관(speed.TraceRetention)과 오래 조용한 trip 마감(speed.StaleAfter)을 기동 직후 한 번,
+// 이후 1시간마다 한다.
+func cleanHourly(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
+	for {
+		if n, err := speed.PurgeOldTraces(ctx, pool, time.Now()); err != nil {
+			log.Warn("trace purge", "err", err)
+		} else if n > 0 {
+			log.Info("trace purge", "deleted", n)
+		}
+		if n, err := speed.CloseStaleTrips(ctx, pool, httpapi.Priors, time.Now()); err != nil {
+			log.Warn("stale trip close", "err", err)
+		} else if n > 0 {
+			log.Info("stale trip close", "closed", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour):
+		}
+	}
+}
+
+func setGoogleLogin(srv *httpapi.Server, cfg config.Config, log *slog.Logger) {
 	if g, err := auth.NewGoogleVerifier(cfg.GoogleOAuthClientID); err == nil {
-		google = g
-		googleClientID = cfg.GoogleOAuthClientID
+		srv.Google = g
+		srv.GoogleClientID = cfg.GoogleOAuthClientID
 	} else {
 		log.Warn("google login disabled", "reason", err.Error())
 	}
-	allowed := auth.ParseEmailAllowlist(cfg.AuthAllowedEmails)
-	if google != nil && allowed.Empty() {
+	srv.Allowed = auth.ParseEmailAllowlist(cfg.AuthAllowedEmails)
+	if srv.Google != nil && srv.Allowed.Empty() {
 		log.Warn("google login open to any account", "reason", "AUTH_ALLOWED_EMAILS 없음")
 	}
-	httpClient := &http.Client{Timeout: 30 * time.Second}
-	otpClient := &otp.Client{URL: cfg.OTPURL, HTTP: &http.Client{Timeout: httpapi.PlanTimeout}}
+}
+
+// newPlanner 는 경로 계산기를 만들고 있는 데이터 파일만 붙인다. 파일이 없으면 그 표시·보정만 빠진다.
+func newPlanner(cfg config.Config, otpClient *otp.Client, log *slog.Logger) *route.Planner {
 	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
 	// 신호 횡단보도 대기(otp/extract_crossings.py 산출). 없으면 도보 시간에 대기가 빠진 채 계산된다.
 	if ix, err := crossing.Load(cfg.CrossingsCSV); err != nil {
@@ -117,7 +164,12 @@ func main() {
 		planner.FastExits = fx
 		log.Info("fast exits loaded", "stations", fx.Len())
 	}
-	// 첫 탑승 실시간 보정. 키가 있는 수단만 켠다.
+	setRealtime(planner, cfg, log)
+	return planner
+}
+
+// setRealtime 은 첫 탑승 실시간 보정을 키가 있는 수단만 켠다.
+func setRealtime(planner *route.Planner, cfg config.Config, log *slog.Logger) {
 	rt := &realtime.Corrector{Log: log}
 	rtHTTP := &http.Client{Timeout: 5 * time.Second}
 	if cfg.BusArrivalKey != "" {
@@ -137,29 +189,29 @@ func main() {
 	if rt.Bus != nil || rt.Subway != nil {
 		planner.Realtime = rt
 	}
-	// 부모역 목록은 OTP 에서 한 번 받는다.
-	// 될 때까지 30초마다 재시도하고, 그동안은 앵커링 없이(좌표로) 동작한다.
-	go func() {
-		for {
-			sts, err := otpClient.Stations(ctx)
-			if err == nil {
-				planner.SetStations(sts)
-				log.Info("stations loaded", "n", len(sts))
-				return
-			}
-			log.Warn("stations load failed, retrying in 30s", "err", err)
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(30 * time.Second):
-			}
+}
+
+// loadStations 는 부모역 목록을 OTP 에서 한 번 받는다. 될 때까지 30초마다 재시도하고, 그동안은 앵커링 없이(좌표로) 동작한다.
+func loadStations(ctx context.Context, otpClient *otp.Client, planner *route.Planner, log *slog.Logger) {
+	for {
+		sts, err := otpClient.Stations(ctx)
+		if err == nil {
+			planner.SetStations(sts)
+			log.Info("stations loaded", "n", len(sts))
+			return
 		}
-	}()
-	srv := &httpapi.Server{
-		DB: pool, JWT: auth.NewJWT(cfg.JWTSecret), Google: google, GoogleClientID: googleClientID, Allowed: allowed,
-		OTPURL: cfg.OTPURL, HTTP: httpClient, Log: log, Version: version,
-		Planner: planner, KakaoKey: cfg.KakaoRESTKey, VWorldKey: cfg.VWorldKey,
+		log.Warn("stations load failed, retrying in 30s", "err", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(30 * time.Second):
+		}
 	}
+}
+
+// setPlaceSources 는 장소 검색·지도·따릉이처럼 키나 파일이 있어야 켜지는 것을 붙인다.
+func setPlaceSources(ctx context.Context, srv *httpapi.Server, planner *route.Planner, cfg config.Config,
+	log *slog.Logger) {
 	if cfg.KakaoRESTKey == "" {
 		log.Warn("places search disabled", "reason", "KAKAO_REST_API_KEY 없음")
 	}
@@ -180,22 +232,5 @@ func main() {
 		planner.Bikes = poller // 따릉이 구간에 남은 대수를 붙인다
 	} else {
 		log.Warn("gbfs disabled", "reason", "SEOUL_OPENAPI_KEY 없음")
-	}
-	// ReadTimeout 은 본문까지 포함한 요청 전체 읽기 상한.
-	// IdleTimeout 을 안 주면 keep-alive 유휴 연결도 ReadTimeout 에 닫힌다.
-	hs := &http.Server{
-		Addr: ":" + cfg.Port, Handler: srv.Router(),
-		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
-	}
-	go func() {
-		<-ctx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		hs.Shutdown(shutdownCtx)
-	}()
-	log.Info("listen", "addr", hs.Addr, "otp", cfg.OTPURL)
-	if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Error("serve", "err", err)
-		os.Exit(1)
 	}
 }

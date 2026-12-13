@@ -72,19 +72,30 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 			at.with(url.Values{"query": {q + "역"}, "category_group_code": {"SW8"}, "size": {"15"}, "rect": {rect}}), &stations)
 		cancel()
 	}
-	// 카카오가 검색어를 다른 단어로 쪼개 읽었으면(입력 중인 단어) 상가 이름 부분 일치를 앞에 둔다.
-	var shopDocs []kakaoPlaceDoc
-	if s.Shops != nil && !kakaoUnderstood(q, main.Documents) {
-		for _, m := range s.Shops.Search(q, at.lat, at.lon, at.ok, shopMax) {
-			d := kakaoPlaceDoc{ID: "shop:" + m.ID, PlaceName: m.Name, RoadAddress: m.Address, Category: m.Category,
-				X: strconv.FormatFloat(m.Lon, 'f', 7, 64), Y: strconv.FormatFloat(m.Lat, 'f', 7, 64)}
-			if at.ok {
-				d.Distance = strconv.Itoa(int(math.Round(m.DistanceMeters)))
-			}
-			shopDocs = append(shopDocs, d)
-		}
+	docs := rankPlaces(q, main, stations.Documents, s.shopDocs(q, at, main))
+	writeJSON(w, http.StatusOK, map[string]any{"places": placesFromDocs(docs)})
+}
+
+// shopDocs 는 상가 이름 부분 일치를 카카오 문서 형태로 돌려준다. 카카오가 검색어를 다른 단어로 쪼개 읽었을 때만(입력 중인
+// 단어) 찾는다.
+func (s *Server) shopDocs(q string, at searchPoint, main kakaoKeywordResult) []kakaoPlaceDoc {
+	if s.Shops == nil || kakaoUnderstood(q, main.Documents) {
+		return nil
 	}
-	docs := rankPlaces(q, main, stations.Documents, shopDocs)
+	var docs []kakaoPlaceDoc
+	for _, m := range s.Shops.Search(q, at.lat, at.lon, at.ok, shopMax) {
+		d := kakaoPlaceDoc{ID: "shop:" + m.ID, PlaceName: m.Name, RoadAddress: m.Address, Category: m.Category,
+			X: strconv.FormatFloat(m.Lon, 'f', 7, 64), Y: strconv.FormatFloat(m.Lat, 'f', 7, 64)}
+		if at.ok {
+			d.Distance = strconv.Itoa(int(math.Round(m.DistanceMeters)))
+		}
+		docs = append(docs, d)
+	}
+	return docs
+}
+
+// placesFromDocs 는 좌표를 읽을 수 있는 문서만 응답 형태로 바꾼다.
+func placesFromDocs(docs []kakaoPlaceDoc) []Place {
 	places := make([]Place, 0, len(docs))
 	for _, d := range docs {
 		lon, errX := strconv.ParseFloat(d.X, 64)
@@ -100,7 +111,7 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 		places = append(places,
 			Place{Name: d.PlaceName, Address: addr, Category: d.Category, Lat: lat, Lon: lon, DistanceMeters: distance})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"places": places})
+	return places
 }
 
 // searchPoint 는 검색 요청의 사용자 위치다. ok 가 false 면 위치 없이 검색한다.

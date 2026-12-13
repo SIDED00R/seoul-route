@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"math"
 	"net/http"
 	"net/url"
@@ -29,17 +30,7 @@ func (s *Server) handlePlacesReverse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	params := url.Values{"x": {strconv.FormatFloat(lon, 'f', 7, 64)}, "y": {strconv.FormatFloat(lat, 'f', 7, 64)}}
-	var out struct {
-		Documents []struct {
-			RoadAddress *struct {
-				BuildingName string `json:"building_name"`
-				AddressName  string `json:"address_name"`
-			} `json:"road_address"`
-			Address *struct {
-				AddressName string `json:"address_name"`
-			} `json:"address"`
-		} `json:"documents"`
-	}
+	var out kakaoAddressResult
 	switch s.kakaoGet(r.Context(), "kakao coord2address", "/v2/local/geo/coord2address.json", params, &out) {
 	case kakaoBadRequest:
 		writeError(w, http.StatusInternalServerError, "요청 생성 실패")
@@ -51,35 +42,64 @@ func (s *Server) handlePlacesReverse(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "주소 응답 파싱 실패")
 		return
 	}
-	name, address := "", ""
-	if len(out.Documents) > 0 {
-		d := out.Documents[0]
-		if d.RoadAddress != nil {
-			name, address = d.RoadAddress.BuildingName, d.RoadAddress.AddressName
-		}
-		if address == "" && d.Address != nil {
-			address = d.Address.AddressName
-		}
-	}
-	fav := s.favoriteNear(r.Context(), userIDFrom(r.Context()), lat, lon)
-	if fav != "" {
-		name = fav
-	} else if blds := s.buildingsNear(r.Context(), lat, lon); len(blds) > 0 {
-		if name == "" {
-			// 가장 가까운 건물에 건물명이 없으면(상세 건물명만 있는 "1동" 포함) 아래에서 주소를 쓴다.
-			if blds[0].name != "" {
-				name = strings.TrimSpace(blds[0].name + " " + blds[0].detail)
-			}
-		} else if b, ok := sameComplexDong(name, blds); ok {
-			name = b.name + " " + b.detail
-		}
-		// 그 밖에는 카카오 이름을 둔다(같은 건물이 카카오 "코엑스", VWorld "ASEM 및 한국종합무역센타단지 컨벤션센터").
-	}
+	name, address := out.first()
+	name = s.placeName(r.Context(), name, lat, lon)
 	// 건물 이름은 도로명주소 대장에 있는 좌표에만 있다. 없으면 주소를 이름으로 쓴다.
 	if name == "" {
 		name = address
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"name": name, "address": address})
+}
+
+// kakaoAddressResult 는 카카오 좌표→주소 응답에서 쓰는 필드.
+type kakaoAddressResult struct {
+	Documents []struct {
+		RoadAddress *struct {
+			BuildingName string `json:"building_name"`
+			AddressName  string `json:"address_name"`
+		} `json:"road_address"`
+		Address *struct {
+			AddressName string `json:"address_name"`
+		} `json:"address"`
+	} `json:"documents"`
+}
+
+// first 는 첫 문서의 건물 이름과 주소(도로명주소, 없으면 지번주소)다.
+func (res kakaoAddressResult) first() (name, address string) {
+	if len(res.Documents) == 0 {
+		return "", ""
+	}
+	d := res.Documents[0]
+	if d.RoadAddress != nil {
+		name, address = d.RoadAddress.BuildingName, d.RoadAddress.AddressName
+	}
+	if address == "" && d.Address != nil {
+		address = d.Address.AddressName
+	}
+	return name, address
+}
+
+// placeName 은 카카오 건물 이름 kakaoName 을 즐겨찾기나 가까운 VWorld 건물로 바꿀 수 있으면 바꾼 이름을 돌려준다.
+func (s *Server) placeName(ctx context.Context, kakaoName string, lat, lon float64) string {
+	if fav := s.favoriteNear(ctx, userIDFrom(ctx), lat, lon); fav != "" {
+		return fav
+	}
+	blds := s.buildingsNear(ctx, lat, lon)
+	if len(blds) == 0 {
+		return kakaoName
+	}
+	if kakaoName == "" {
+		// 가장 가까운 건물에 건물명이 없으면(상세 건물명만 있는 "1동" 포함) 호출한 쪽이 주소를 쓴다.
+		if blds[0].name != "" {
+			return strings.TrimSpace(blds[0].name + " " + blds[0].detail)
+		}
+		return ""
+	}
+	if b, ok := sameComplexDong(kakaoName, blds); ok {
+		return b.name + " " + b.detail
+	}
+	// 그 밖에는 카카오 이름을 둔다(같은 건물이 카카오 "코엑스", VWorld "ASEM 및 한국종합무역센타단지 컨벤션센터").
+	return kakaoName
 }
 
 // sameComplexDong 은 가까운 순 건물 중 카카오 이름("가나아파트 105동")이 그 건물명으로 시작하고(같은 단지) 상세

@@ -48,13 +48,7 @@ func (c *Corrector) Adjust(ctx context.Context, its []otp.Itinerary) []otp.Itine
 
 // adjustOne 은 첫 탑승을 보정한 사본과 보정 여부, 첫 탑승 버스가 endedDrops 조건에서 "운행종료" 인지를 돌려준다.
 func (c *Corrector) adjustOne(ctx context.Context, now time.Time, it otp.Itinerary) (otp.Itinerary, bool, bool) {
-	k := -1
-	for i, l := range it.Legs {
-		if l.TransitLeg {
-			k = i
-			break
-		}
-	}
+	k := firstTransit(it.Legs)
 	if k < 0 {
 		return it, false, false
 	}
@@ -64,19 +58,7 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, it otp.Itinera
 	if err != nil {
 		return it, false, false
 	}
-	// 탑승 정류장까지 걸리는 시간(초): 접근 leg 합 + 경유지 체류·앵커링 경유지 환승 여유. 시간표상 대기는 넣지 않는다
-	// (그 사이 오는 차는 탄다)
-	var access float64
-	for _, l := range it.Legs[:k] {
-		access += l.DurationSeconds + l.StaySeconds + l.ViaTransferSeconds
-	}
-	// 역 앵커링이 여정 Start 앞에 벌려 둔 역 진입 틈(route.applyStationSlack)도 접근시간이다.
-	if st, e1 := time.Parse(time.RFC3339, it.Start); e1 == nil {
-		if f, e2 := time.Parse(time.RFC3339, it.Legs[0].Start); e2 == nil && f.After(st) {
-			access += f.Sub(st).Seconds()
-		}
-	}
-	earliest := now.Add(time.Duration(access) * time.Second) // 이보다 먼저 오는 차는 못 탄다
+	earliest := now.Add(time.Duration(accessSeconds(it, k)) * time.Second) // 이보다 먼저 오는 차는 못 탄다
 	var eta []int
 	switch {
 	case leg.Mode == "BUS" && c.Bus != nil:
@@ -91,14 +73,7 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, it otp.Itinera
 	}
 	// 상류 API의 응답 순서는 보장되지 않는다. 가장 빨리 탈 수 있는 차를 고르고 앱의 다음 차 목록도 시간순으로 보낸다.
 	sort.Ints(eta)
-	board := time.Time{}
-	for _, s := range eta {
-		t := now.Add(time.Duration(s) * time.Second)
-		if !t.Before(earliest) {
-			board = t
-			break
-		}
-	}
+	board := firstAfter(eta, now, earliest)
 	// 앱의 "다음 차 N분 후" 표시용. 이미 지나간 차(음수)는 뺀다.
 	for _, s := range eta {
 		if s >= 0 && len(it.Legs[k].RealtimeArrivalsSeconds) < 3 {
@@ -108,7 +83,48 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, it otp.Itinera
 	if board.IsZero() {
 		return it, false, false
 	}
-	delta := board.Sub(sched)
+	it, ok := shiftToBoarding(it, k, board.Sub(sched), now)
+	return it, ok, false
+}
+
+// firstAfter 는 now 에서 eta 초 뒤에 오는 차 가운데 earliest 이후 첫 차의 시각이다. 없으면 zero. eta 는 오름차순이어야 한다.
+func firstAfter(eta []int, now, earliest time.Time) time.Time {
+	for _, s := range eta {
+		if t := now.Add(time.Duration(s) * time.Second); !t.Before(earliest) {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+// firstTransit 은 첫 대중교통 leg 의 위치다. 없으면 -1.
+func firstTransit(legs []otp.Leg) int {
+	for i, l := range legs {
+		if l.TransitLeg {
+			return i
+		}
+	}
+	return -1
+}
+
+// accessSeconds 는 k 번째 leg 의 탑승 정류장까지 걸리는 시간(초): 접근 leg 합 + 경유지 체류·앵커링 경유지 환승 여유.
+// 시간표상 대기는 넣지 않는다(그 사이 오는 차는 탄다).
+func accessSeconds(it otp.Itinerary, k int) float64 {
+	var access float64
+	for _, l := range it.Legs[:k] {
+		access += l.DurationSeconds + l.StaySeconds + l.ViaTransferSeconds
+	}
+	// 역 앵커링이 여정 Start 앞에 벌려 둔 역 진입 틈(route.applyStationSlack)도 접근시간이다.
+	if st, e1 := time.Parse(time.RFC3339, it.Start); e1 == nil {
+		if f, e2 := time.Parse(time.RFC3339, it.Legs[0].Start); e2 == nil && f.After(st) {
+			access += f.Sub(st).Seconds()
+		}
+	}
+	return access
+}
+
+// shiftToBoarding 은 k 번째 leg 의 탑승이 delta 만큼 옮겨진 여정과, 옮겼는지를 돌려준다.
+func shiftToBoarding(it otp.Itinerary, k int, delta time.Duration, now time.Time) (otp.Itinerary, bool) {
 	// 첫 탑승 leg 부터 다음 대중교통 탑승 직전 leg 까지는 delta 만큼 옮기고, 탑승 전 leg 와 출발도 같이 옮기되
 	// 출발이 now 보다 앞서지는 않게 한다(그만큼은 정류장에서 기다린다). 다음 대중교통 탑승부터의 leg 와 End 의
 	// 이동량은 laterShifts(transfer_connect.go)가 정한다. RealtimeDeltaSeconds 는 End 이동량(tail)이다.
@@ -117,7 +133,7 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, it otp.Itinera
 	later, tail := laterShifts(it.Legs, k, delta)
 	start, err := time.Parse(time.RFC3339, it.Start)
 	if err != nil {
-		return it, false, false
+		return it, false
 	}
 	extra := 0.0
 	if e0, err0 := time.Parse(time.RFC3339, it.End); err0 == nil {
@@ -147,7 +163,7 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, it otp.Itinera
 	}
 	it.Realtime = true
 	it.RealtimeDeltaSeconds = tail.Seconds()
-	return it, true, false
+	return it, true
 }
 
 // busETA: RouteID "seoul:B_100100063" → busRouteId, FromStopID "seoul:BS_123000354" → stId. 두 번째 값은 그 정류장이

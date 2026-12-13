@@ -59,9 +59,7 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := fmt.Sprintf("%.4f,%.4f", lat, lon)
-	s.landmarkMu.Lock()
-	if c, ok := s.landmarks[key]; ok && time.Now().Before(c.expires) {
-		s.landmarkMu.Unlock()
+	if c, ok := s.freshLandmark(key); ok {
 		if c.failed {
 			writeError(w, http.StatusBadGateway, "랜드마크 조회 실패")
 			return
@@ -69,31 +67,8 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"landmark": c.value})
 		return
 	}
-	s.landmarkMu.Unlock()
 
-	results := make(chan landmarkResult, len(landmarkCategories))
-	var wg sync.WaitGroup
-	for _, category := range landmarkCategories {
-		wg.Add(1)
-		go func(category string) {
-			defer wg.Done()
-			results <- s.fetchLandmarkCategory(r.Context(), category, lat, lon)
-		}(category)
-	}
-	wg.Wait()
-	close(results)
-	var best *landmark
-	succeeded, partial := false, false
-	for result := range results {
-		if !result.ok {
-			partial = true
-			continue
-		}
-		succeeded = true
-		if result.value != nil && (best == nil || result.value.DistanceMeters < best.DistanceMeters) {
-			best = result.value
-		}
-	}
+	best, succeeded, partial := s.nearestLandmark(r.Context(), lat, lon)
 	if !succeeded {
 		// 전부 실패한 결과는 landmarkPartialTTL 동안 502 로 캐시한다. 요청이 취소돼 실패한 것은 캐시하지 않는다.
 		if r.Context().Err() == nil {
@@ -112,6 +87,41 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 	}
 	s.cacheLandmark(key, best, ttl)
 	writeJSON(w, http.StatusOK, map[string]any{"landmark": best})
+}
+
+// freshLandmark 는 캐시에 있고 아직 만료되지 않은 결과다.
+func (s *Server) freshLandmark(key string) (cachedLandmark, bool) {
+	s.landmarkMu.Lock()
+	defer s.landmarkMu.Unlock()
+	c, ok := s.landmarks[key]
+	return c, ok && time.Now().Before(c.expires)
+}
+
+// nearestLandmark 는 카테고리를 한꺼번에 조회해 가장 가까운 시설을 고른다. succeeded 는 한 카테고리라도 답했는지,
+// partial 은 실패한 카테고리가 있는지다.
+func (s *Server) nearestLandmark(ctx context.Context, lat, lon float64) (best *landmark, succeeded, partial bool) {
+	results := make(chan landmarkResult, len(landmarkCategories))
+	var wg sync.WaitGroup
+	for _, category := range landmarkCategories {
+		wg.Add(1)
+		go func(category string) {
+			defer wg.Done()
+			results <- s.fetchLandmarkCategory(ctx, category, lat, lon)
+		}(category)
+	}
+	wg.Wait()
+	close(results)
+	for result := range results {
+		if !result.ok {
+			partial = true
+			continue
+		}
+		succeeded = true
+		if result.value != nil && (best == nil || result.value.DistanceMeters < best.DistanceMeters) {
+			best = result.value
+		}
+	}
+	return best, succeeded, partial
 }
 
 func (s *Server) cacheLandmark(key string, value *landmark, ttl time.Duration) {

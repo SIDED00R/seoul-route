@@ -103,6 +103,22 @@ func (p *Planner) Plan(ctx context.Context, req PlanRequest) ([]otp.Itinerary, e
 		req.BikeSpeedMPS = DefaultBike
 	}
 
+	its, err := p.search(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if its, err = p.applyTimes(ctx, its, req); err != nil {
+		return nil, err
+	}
+	its = rank(its)
+	p.annotateTransitMetadata(its)
+	p.annotateBikeStations(its)
+	p.annotateFastExits(its)
+	return its, nil
+}
+
+// search 는 요청 형태(수단 고정·경유지·체류)에 맞는 탐색을 고른다.
+func (p *Planner) search(ctx context.Context, req PlanRequest) ([]otp.Itinerary, error) {
 	locked := false
 	for _, mode := range req.Modes {
 		if mode != ModeAny {
@@ -110,25 +126,20 @@ func (p *Planner) Plan(ctx context.Context, req PlanRequest) ([]otp.Itinerary, e
 			break
 		}
 	}
-
-	var (
-		its []otp.Itinerary
-		err error
-	)
 	switch {
 	case locked:
-		its, err = p.segmented(ctx, req)
+		return p.segmented(ctx, req)
 	case len(req.Via) == 0:
-		its, err = p.single(ctx, req)
+		return p.single(ctx, req)
 	case hasStay(req.Via):
-		its, err = p.segmented(ctx, req)
+		return p.segmented(ctx, req)
 	default:
-		its, err = p.viaBoth(ctx, req)
+		return p.viaBoth(ctx, req)
 	}
-	if err != nil {
-		return nil, err
-	}
+}
 
+// applyTimes 는 찾은 후보에 역 진입·이탈 시간, 횡단보도 대기, 도착 시각 거르기, 첫 탑승 실시간 보정을 적용한다.
+func (p *Planner) applyTimes(ctx context.Context, its []otp.Itinerary, req PlanRequest) ([]otp.Itinerary, error) {
 	if req.Arrive == nil { // 도착 시각 요청은 대기를 더하고 지정 시각으로 거른 뒤에 합친다
 		its = dedupe(its, false)
 	}
@@ -162,11 +173,6 @@ func (p *Planner) Plan(ctx context.Context, req PlanRequest) ([]otp.Itinerary, e
 		its = p.Realtime.Adjust(ctx, its)
 		setDepartIn(its, nil, now)
 	}
-
-	its = rank(its)
-	p.annotateTransitMetadata(its)
-	p.annotateBikeStations(its)
-	p.annotateFastExits(its)
 	return its, nil
 }
 

@@ -71,6 +71,31 @@ func firstVehicle(legs []otp.Leg) string {
 
 // single 은 전체 수단, 지하철 전용, 버스 전용 탐색 결과를 합친다.
 func (p *Planner) single(ctx context.Context, req PlanRequest) ([]otp.Itinerary, error) {
+	base := p.singleRequest(req)
+	merged, firstErr, err := p.planVariants(ctx, base, singleVariants(req, base))
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case len(req.Via) > 0:
+		// OTP via 후보는 경유지 사이에 구간을 나눌 수 없어 한도를 넘는 대여는 빼기만 한다(구간별 탐색이 나눈 후보를 낸다).
+		merged = p.dropLongRentals(req, merged)
+	case req.Arrive != nil:
+		merged = p.dropLongRentals(req, merged) // 나누기는 출발 시각에서 앞으로 다시 탐색한다(arrive_by.go)
+	default:
+		merged = p.fitRentals(ctx, req, req.Origin, req.Destination, req.Depart, merged)
+	}
+	if len(merged) > 0 {
+		return merged, nil
+	}
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return nil, otp.ErrNoRoute
+}
+
+// singleRequest 는 수단만 빼고 다 채운 OTP 요청이다.
+func (p *Planner) singleRequest(req PlanRequest) otp.Request {
 	base := otp.Request{
 		Origin:       coord(req.Origin),
 		Destination:  coord(req.Destination),
@@ -91,31 +116,42 @@ func (p *Planner) single(ctx context.Context, req PlanRequest) ([]otp.Itinerary,
 		base.Via = append(base.Via, coord(via))
 		base.ViaStops = append(base.ViaStops, p.anchor(via))
 	}
+	return base
+}
 
-	// 변형: 전체 수단·지하철 전용·버스 전용. 첫 변형(전체 수단)의 오류가 대표 오류다.
-	type variant struct {
-		modes  otp.Modes
-		arrive *time.Time
-		keep   func(otp.Itinerary) bool
-	}
+// searchVariant 는 같은 요청을 수단·도착 시각만 바꿔 보내는 탐색 하나와 그 결과에서 쓸 후보를 고르는 keep.
+type searchVariant struct {
+	modes  otp.Modes
+	arrive *time.Time
+	keep   func(otp.Itinerary) bool
+}
+
+// singleVariants 는 전체 수단·지하철 전용·버스 전용 변형이다. 첫 변형(전체 수단)의 오류가 대표 오류다.
+func singleVariants(req PlanRequest, base otp.Request) []searchVariant {
 	all := func(otp.Itinerary) bool { return true }
-	variants := []variant{
-		{modesFor(ModeAny), base.Arrive, all},
-		{transitOnlyModes("SUBWAY"), base.Arrive, all},
-		{transitOnlyModes("BUS"), base.Arrive, all},
-	}
-	if req.Arrive != nil && base.DestStop != "" {
-		// 승강장에서 내리는 후보는 이탈시간만큼 일찍 승강장에 닿아야 하므로 지정 시각 − 이탈시간으로 따로 찾는다.
-		// 전체 수단은 두 번 요청해 지정 시각 결과에서 승강장에서 내리지 않는 후보를, 앞당긴 결과에서 내리는 후보를 쓴다.
-		exit := req.Arrive.Add(-time.Duration(StationExitSeconds) * time.Second)
-		notRail := func(it otp.Itinerary) bool { return !alightsStationLast(it) }
-		variants = []variant{
-			{modesFor(ModeAny), base.Arrive, notRail},
-			{modesFor(ModeAny), &exit, alightsStationLast},
-			{transitOnlyModes("SUBWAY"), &exit, all},
+	if req.Arrive == nil || base.DestStop == "" {
+		return []searchVariant{
+			{modesFor(ModeAny), base.Arrive, all},
+			{transitOnlyModes("SUBWAY"), base.Arrive, all},
 			{transitOnlyModes("BUS"), base.Arrive, all},
 		}
 	}
+	// 승강장에서 내리는 후보는 이탈시간만큼 일찍 승강장에 닿아야 하므로 지정 시각 − 이탈시간으로 따로 찾는다.
+	// 전체 수단은 두 번 요청해 지정 시각 결과에서 승강장에서 내리지 않는 후보를, 앞당긴 결과에서 내리는 후보를 쓴다.
+	exit := req.Arrive.Add(-time.Duration(StationExitSeconds) * time.Second)
+	notRail := func(it otp.Itinerary) bool { return !alightsStationLast(it) }
+	return []searchVariant{
+		{modesFor(ModeAny), base.Arrive, notRail},
+		{modesFor(ModeAny), &exit, alightsStationLast},
+		{transitOnlyModes("SUBWAY"), &exit, all},
+		{transitOnlyModes("BUS"), base.Arrive, all},
+	}
+}
+
+// planVariants 는 변형을 한꺼번에 탐색해 keep 이 고른 후보를 합친다. 경로 없음이 아닌 오류가 하나라도 있으면 err 이고,
+// firstErr 는 첫 변형의 오류다.
+func (p *Planner) planVariants(ctx context.Context, base otp.Request,
+	variants []searchVariant) (merged []otp.Itinerary, firstErr, err error) {
 	results := make([][]otp.Itinerary, len(variants))
 	errs := make([]error, len(variants))
 	var group sync.WaitGroup
@@ -131,10 +167,9 @@ func (p *Planner) single(ctx context.Context, req PlanRequest) ([]otp.Itinerary,
 	}
 	group.Wait()
 
-	var merged []otp.Itinerary
 	for i, v := range variants {
 		if errs[i] != nil && !errors.Is(errs[i], otp.ErrNoRoute) {
-			return nil, errs[i]
+			return nil, nil, errs[i]
 		}
 		for _, it := range results[i] {
 			if v.keep(it) {
@@ -142,22 +177,7 @@ func (p *Planner) single(ctx context.Context, req PlanRequest) ([]otp.Itinerary,
 			}
 		}
 	}
-	switch {
-	case len(req.Via) > 0:
-		// OTP via 후보는 경유지 사이에 구간을 나눌 수 없어 한도를 넘는 대여는 빼기만 한다(구간별 탐색이 나눈 후보를 낸다).
-		merged = p.dropLongRentals(req, merged)
-	case req.Arrive != nil:
-		merged = p.dropLongRentals(req, merged) // 나누기는 출발 시각에서 앞으로 다시 탐색한다(arrive_by.go)
-	default:
-		merged = p.fitRentals(ctx, req, req.Origin, req.Destination, req.Depart, merged)
-	}
-	if len(merged) > 0 {
-		return merged, nil
-	}
-	if errs[0] != nil {
-		return nil, errs[0]
-	}
-	return nil, otp.ErrNoRoute
+	return merged, errs[0], nil
 }
 
 func transitOnlyModes(mode string) otp.Modes {
