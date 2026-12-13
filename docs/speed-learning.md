@@ -53,7 +53,7 @@ $env:TEST_DATABASE_URL='postgres://seoul:seoul@localhost:5433/seoul_route_test?s
 go test ./internal/speed ./internal/httpapi
 
 Set-Location ../app
-flutter test test/trace_uploader_test.dart test/activity_classifier_test.dart test/guide_lifecycle_test.dart
+flutter test test/trace_uploader_test.dart test/activity_classifier_test.dart test/guide_arrival_test.dart
 ```
 
 실기기 검증에서는 화면을 끈 상태의 업로드, 활동 불일치 제외, 종료 재시도, 프로파일 반영 뒤 경로 응답의 `walk_speed_mps`·`bike_speed_mps`를 확인합니다.
