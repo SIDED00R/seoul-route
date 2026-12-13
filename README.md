@@ -1,35 +1,41 @@
 # seoul-route
 
-서울 안에서 대중교통·따릉이·도보를 조합하는 Android 길찾기 프로젝트입니다. Flutter 앱이 Go API를 호출하고, API가 OpenTripPlanner(OTP)의 후보에 실시간 첫 탑승 정보, 횡단보도 대기, 사용자별 이동 속도를 반영합니다.
+서울 안에서 대중교통, 따릉이, 도보를 조합하는 Android 길찾기입니다. Flutter 앱이 Go API를 호출하고, API가 OpenTripPlanner(OTP)의 후보에 실시간 첫 탑승 정보, 횡단보도 대기, 사용자별 이동 속도를 반영합니다.
 
-개인용 로컬 실행을 전제로 하며 공개 배포 환경은 제공하지 않습니다.
+```powershell
+docker compose --env-file .env.dev -f deploy/compose.dev.yml up -d   # 서버: PostgreSQL, OTP, API
+Set-Location app; flutter run --flavor dev                            # 앱
+```
+
+개인용 로컬 실행을 전제로 하며 공개 배포 환경은 제공하지 않습니다. 서버를 띄우기 전에 아래 [설정](#설정)과 [데이터 준비](#데이터-준비)가 필요합니다.
 
 ## 구성
 
 ```text
 app/       Flutter Android 앱
-backend/   인증, 경로 보정, 외부 API 프록시, 궤적·속도 학습
+backend/   인증, 경로 보정, 외부 API 프록시, 궤적과 속도 학습
 gtfs/      서울 버스와 도시철도 데이터를 합치는 GTFS 생성기
 otp/       OTP 설정과 데이터 전처리 스크립트
-deploy/    PostgreSQL·OTP·API Docker Compose
+deploy/    PostgreSQL, OTP, API Docker Compose와 배포 스크립트
 docs/      모델 근거, 운영 절차, 정확도 평가
 ```
 
-앱과 OTP는 API를 통해서만 통신합니다. 카카오·VWorld 등 외부 API 키는 앱에 넣지 않습니다.
+앱과 OTP는 API를 통해서만 통신합니다. 카카오, VWorld 같은 외부 API 키는 앱에 넣지 않습니다.
 
 ## 주요 기능
 
-- 대중교통·따릉이·도보 경로, 경유지 최대 5개(경유지별 체류 시간), 구간별 수단 고정
-- 지금 출발·출발 시각·도착 시각 지정(도착 시각은 경유지·구간 수단 고정 없이), 출발지 현재 위치 자동 채움, 출발·도착 바꾸기
-- 결과에 출발·도착 시각, 상세에 구간별 시각과 대중교통 방면·정거장 수
-- 따릉이 이용권(1시간권·2시간권) 한도를 넘는 대여는 중간 대여소 반납 후 재대여로 탐색
-- 결과 목록은 최소시간순, 전환하면 출발 대기와 환승·대여 비용을 포함한 추천순
-- 서울 버스·지하철 첫 탑승 실시간 도착 보정
+- 대중교통, 따릉이, 도보 경로. 경유지는 최대 5개이고 경유지마다 체류 시간을 줄 수 있으며, 구간마다 수단을 고정할 수 있습니다.
+- 지금 출발, 출발 시각, 도착 시각 지정. 도착 시각 지정은 경유지와 구간 수단 고정 없이만 됩니다.
+- 출발지 현재 위치 자동 채움, 출발지와 도착지 바꾸기
+- 결과 목록에 출발 시각과 도착 시각, 상세에 구간별 시각과 대중교통 방면, 정거장 수
+- 따릉이 이용권(1시간권, 2시간권) 한도를 넘는 대여는 중간 대여소에 반납하고 다시 빌리는 경로로 탐색
+- 결과 목록은 최소시간순이고, 전환하면 출발 대기와 환승, 대여 비용을 포함한 추천순
+- 서울 버스와 지하철 첫 탑승의 실시간 도착 보정
 - 버스 배차, 지하철 앞뒤 열차, 따릉이 잔여 대수 표시
 - 신호 횡단보도 기대 대기와 탑승 실패 시 재탐색
-- 위치·활동 샘플 기반 개인 걷기·자전거 속도 학습
+- 위치와 활동 샘플로 배우는 개인 걷기 속도와 자전거 속도
 - 화면을 벗어나도 유지되는 안내 세션과 Android 위치 포그라운드 서비스
-- 안내 중 도보 경로 이탈 재탐색, 지하철에서 다른 역에 내려 걷거나 다른 열차로 가면 그 상태(도보·열차 안)에 맞춘 남은 여정 재탐색
+- 안내 중 도보 경로를 벗어나면 재탐색. 지하철에서 다른 역에 내려 걷거나 다른 열차를 타면 그 상태에 맞춰 남은 여정을 재탐색
 - Google 로그인 또는 개발용 JWT 인증
 
 ## 요구 환경
@@ -58,23 +64,23 @@ Copy-Item .env.example .env
 | `SEOUL_OPENAPI_KEY` | 따릉이 GBFS |
 | `DATA_GO_KR_KEY` | 서울 버스 데이터와 실시간 도착 |
 | `SEOUL_SUBWAY_REALTIME_KEY` | 지하철 실시간 도착 |
-| `KRIC_API_KEY` | 코레일·민자 노선 시간표 |
-| `KAKAO_REST_API_KEY` | 장소 검색·역지오코딩 |
+| `KRIC_API_KEY` | 코레일과 민자 노선 시간표 |
+| `KAKAO_REST_API_KEY` | 장소 검색과 역지오코딩 |
 | `VWORLD_API_KEY` | 지도 타일 |
 | `GOOGLE_OAUTH_CLIENT_ID` | Google 로그인 |
 | `AUTH_ALLOWED_EMAILS` | Google 로그인 허용 계정(쉼표 구분). 비우면 전부 허용, 목록 밖은 403 |
 | `ODSAY_API_KEY` | 경로 정확도 대조 |
-| `TMAP_APP_KEY` | 도보 우회 대조(선택, `otp/walk_detour_scan.py`만 읽음) |
+| `TMAP_APP_KEY` | 도보 우회 대조(`otp/walk_detour_scan.py`만 읽음) |
 
 값에 `$`가 있으면 Compose 보간을 막도록 작은따옴표로 감쌉니다. `.env`, API 키, OTP jar, 원천 데이터와 생성물은 커밋하지 않습니다.
 
-## 데이터와 실행
+## 데이터 준비
 
 OTP jar, South Korea OSM PBF, 국가교통DB GTFS 파일럿을 `otp/data/`에 준비한 뒤 필요한 데이터를 생성합니다.
 
 ```powershell
 python otp/extract_seoul.py
-python otp/patch_osm.py           # otp/osm-overrides.json 의 오버라이드(낡은 OSM 태그·끊긴 길·출입구 번호 보정). 추출 뒤 매번
+python otp/patch_osm.py           # otp/osm-overrides.json 적용(낡은 OSM 태그, 끊긴 길, 출입구 번호 보정). 추출 뒤 매번
 python otp/extract_entrances.py
 python otp/extract_stations.py    # 출입구 통로 거리를 잴 승강장 중심(OSM 역 노드)
 python otp/extract_crossings.py
@@ -101,7 +107,9 @@ java -Xmx4G -jar otp-shaded-2.10.0.jar --load .
 
 `Transit built. |Stops|=` 값이 0이면 GTFS가 빠진 그래프입니다.
 
-백엔드는 PostgreSQL을 준비한 뒤 실행합니다.
+## 실행
+
+백엔드만 띄울 때는 PostgreSQL을 준비한 뒤 실행합니다.
 
 ```powershell
 Set-Location ../backend
@@ -109,54 +117,56 @@ go run ./cmd/api
 go run ./cmd/devtoken local-user  # Google 로그인 전 개발 토큰
 ```
 
-전체 서버 스택은 루트에서 실행할 수 있습니다. 운영과 개발은 프로젝트명·DB 볼륨·포트·환경 파일이 다른 두 스택으로 나란히 돕니다.
+전체 서버 스택은 루트에서 Compose로 띄웁니다. 운영과 개발은 프로젝트명, DB 볼륨, 포트, 환경 파일이 다른 두 스택으로 나란히 돕니다.
 
 ```powershell
-# 운영: .env, OTP 8080 · API 8081 (앱 prod flavor 가 붙는다)
-docker compose --env-file .env -f deploy/compose.yml up -d
-# 개발: .env.dev, OTP 8083 · API 8082 · DB 5433 (앱 dev flavor 가 붙는다)
-docker compose --env-file .env.dev -f deploy/compose.dev.yml up -d
+docker compose --env-file .env -f deploy/compose.yml up -d           # 운영
+docker compose --env-file .env.dev -f deploy/compose.dev.yml up -d   # 개발
 ```
 
 | | 운영 | 개발 |
 |---|---|---|
 | 파일 | `deploy/compose.yml` + `.env` | `deploy/compose.dev.yml` + `.env.dev` |
-| API / OTP / DB | 8081 / 8080 / 내부만 | 8082 / 8083 / 5433 |
+| API / OTP / DB 포트 | 8081 / 8080 / 내부만 | 8082 / 8083 / 5433 |
+| 붙는 앱 | prod flavor | dev flavor |
 | `AUTH_ALLOWED_EMAILS` | 실제 개인 계정만 | 테스트 계정만 |
-| `JWT_SECRET` | 서로 다른 값 | 서로 다른 값(운영 토큰이 개발에서 안 통한다) |
+| `JWT_SECRET` | 개발과 다른 값 | 운영과 다른 값(운영 토큰이 개발에서 안 통한다) |
 
-배포는 스크립트로 합니다. 현재 체크아웃이 깨끗한지 확인하고, 그 커밋을 이미지에 박아(`GIT_SHA` → `/health`의 `version`) 올린 뒤, 실제 경로를 호출하는 스모크가 통과해야 끝납니다.
+`.env.dev`는 `.env.example`을 한 번 더 복사해 만듭니다. 그래프와 `otp/data/`는 두 스택이 같은 `otp/`를 읽기 전용으로 공유하고, `OTP_DIR`로 다른 경로를 줄 수 있습니다. Compose 실행 전 `otp/graph.obj`와 `otp/data/` 생성물이 필요합니다. 모든 포트는 loopback에만 바인딩됩니다.
+
+앱 실행 방법과 Google OAuth 설정은 [앱 README](app/README.md)를 따릅니다.
+
+## 배포와 운영
+
+배포는 스크립트로 합니다. 현재 체크아웃이 깨끗한지 확인하고, 그 커밋을 이미지에 넣어 올린 뒤(`GIT_SHA`가 `/health`의 `version`으로 나갑니다), 실제 경로를 호출하는 스모크가 통과해야 끝납니다.
 
 ```powershell
-.\deploy\release.ps1 prod    # 운영: .env + compose.yml → 8081, 공개·보호(401) 경로 스모크
-.\deploy\release.ps1 dev     # 개발: .env.dev + compose.dev.yml → 8082, devtoken 으로 경로 탐색까지 스모크
+.\deploy\release.ps1 prod    # 운영: 공개 경로와 보호 경로(401) 스모크
+.\deploy\release.ps1 dev     # 개발: devtoken 으로 경로 탐색까지 스모크
 bash deploy/smoke.sh http://localhost:8081            # 스모크만 다시 돌릴 때
 ```
 
-스모크는 보호 경로가 404이면 실패합니다(그 빌드에 API가 없다는 뜻). `version`이 체크아웃 커밋과 다르면 다른 트리에서 빌드한 이미지입니다.
+스모크는 보호 경로가 404이면 실패합니다. 그 빌드에 API가 없다는 뜻입니다. `version`이 체크아웃 커밋과 다르면 다른 트리에서 빌드한 이미지입니다.
 
-운영 DB는 `.\deploy\backup-db.ps1`이 `%USERPROFILE%\seoul-route-db-backup`에 최근 14개를 남깁니다(작업 스케줄러: 로그인 5분 뒤·매일 21:00, `-Register`로 등록). `release.ps1 prod`도 배포 직전에 한 번 뜹니다. 복구 절차는 [DB 백업·복구](docs/db-backup.md)에 있습니다.
+운영 DB는 `.\deploy\backup-db.ps1`이 `%USERPROFILE%\seoul-route-db-backup`에 최근 14개를 남깁니다. `-Register`로 작업 스케줄러에 등록하면 로그인 5분 뒤와 매일 21:00에 돕니다. `release.ps1 prod`도 배포 직전에 한 번 뜹니다. 복구 절차는 [DB 백업과 복구](docs/db-backup.md)에 있습니다.
 
-경로 데이터(OSM·지하철 시간표·버스 노선)는 `.\deploy\refresh-data.ps1`이 매달 1일 다시 받아(버스 노선은 하루 한도 때문에 28일과 나눠 받음) GTFS·그래프를 만들고, 개발 OTP에서 대표 OD 대조를 통과하면 운영에 반영합니다(실패하거나 PC가 꺼져 중간에 끊기면 되돌림, `-Register`로 등록). 출구 번호를 카카오 장소와 대조한 보고서도 남깁니다. 절차·기준은 [경로 데이터 갱신](docs/data-refresh.md)에 있습니다.
-
-`.env.dev`는 `.env.example`을 한 번 더 복사해 만들고, 그래프와 `otp/data/`는 두 스택이 같은 `otp/`를 읽기 전용으로 공유합니다(`OTP_DIR`로 다른 경로 지정 가능). 개발 DB의 `seoul_route_test`는 백엔드 통합 테스트(`TEST_DATABASE_URL=postgres://seoul:seoul@localhost:5433/seoul_route_test?sslmode=disable`)에 씁니다. Compose 실행 전 `otp/graph.obj`와 `otp/data/` 생성물이 필요합니다. 모든 포트는 loopback에만 바인딩됩니다.
-
-앱 실행 방법과 Google OAuth 설정은 [앱 README](app/README.md)를 따릅니다.
+경로 데이터(OSM, 지하철 시간표, 버스 노선)는 `.\deploy\refresh-data.ps1`이 매달 1일 다시 받습니다. 버스 노선은 하루 한도 때문에 28일과 나눠 받습니다. 받은 데이터로 GTFS와 그래프를 만들고, 개발 OTP에서 대표 OD 대조를 통과하면 운영에 반영합니다. 실패하거나 PC가 꺼져 중간에 끊기면 되돌립니다. 출구 번호를 카카오 장소와 대조한 보고서도 남깁니다. 등록 방법과 기준은 [경로 데이터 갱신](docs/data-refresh.md)에 있습니다.
 
 ## API
 
 | 경로 | 인증 | 설명 |
 |---|---:|---|
-| `GET /health` | 아니요 | DB·OTP 상태 |
+| `GET /health` | 아니요 | DB와 OTP 상태 |
 | `GET /auth/config` | 아니요 | Google 웹 client ID |
 | `POST /auth/google` | 아니요 | Google ID token을 서버 JWT로 교환 |
 | `GET /gbfs/*.json` | 아니요 | OTP용 따릉이 GBFS |
 | `POST /routes/plan` | 예 | 경로 탐색 |
-| `GET`, `DELETE /routes/recent` | 예 | 최근 경로 조회·삭제 |
-| `GET /places/search`, `/places/reverse`, `/places/landmark` | 예 | 장소 검색·역지오코딩·회전점 랜드마크 |
+| `GET`, `DELETE /routes/recent` | 예 | 최근 경로 조회와 삭제 |
+| `GET /places/search`, `/places/reverse`, `/places/landmark` | 예 | 장소 검색, 역지오코딩, 회전점 랜드마크 |
 | `GET /tiles/{z}/{x}/{y}.png` | 예 | 지도 타일 |
-| `GET`, `POST /users/me/favorites` | 예 | 자주 가는 곳 조회·추가 |
-| `PUT`, `DELETE /users/me/favorites/{id}` | 예 | 자주 가는 곳 수정·삭제 |
+| `GET`, `DELETE /users/me` | 예 | 내 계정 조회와 탈퇴 |
+| `GET`, `POST /users/me/favorites` | 예 | 자주 가는 곳 조회와 추가 |
+| `PUT`, `DELETE /users/me/favorites/{id}` | 예 | 자주 가는 곳 수정과 삭제 |
 | `POST /trips`, `/trips/{id}/traces`, `/trips/{id}/end` | 예 | 안내 궤적과 속도 학습 |
 | `GET /users/me/speed` | 예 | 개인 속도 |
 
@@ -170,20 +180,23 @@ go test ./...
 Set-Location ../backend
 $env:TEST_DATABASE_URL='postgres://seoul:seoul@localhost:5433/seoul_route_test?sslmode=disable'
 go vet ./...
-go test ./...
+go test -p 1 ./...
+
+Set-Location ../otp
+python -m pytest
 
 Set-Location ../app
 flutter analyze
 flutter test
 ```
 
-DB 통합 테스트는 `TEST_DATABASE_URL`이 없으면 완전한 검증이 아닙니다. 서버 변경은 `/health`, 미인증 요청, 정상 경로, 잘못된 좌표 요청의 실제 응답도 확인합니다. 앱 변경은 검색 → 결과 → 상세 → 안내 → 종료 흐름과 콘솔 오류를 에뮬레이터 또는 실기기에서 확인합니다.
+백엔드 DB 통합 테스트는 개발 스택 DB의 `seoul_route_test`를 쓰고, `TEST_DATABASE_URL`이 없으면 건너뛰므로 완전한 검증이 아닙니다. 서버 변경은 `/health`, 미인증 요청, 정상 경로, 잘못된 좌표 요청의 실제 응답도 확인합니다. 앱 변경은 검색, 결과, 상세, 안내, 종료로 이어지는 흐름과 콘솔 오류를 에뮬레이터나 실기기에서 확인합니다.
 
 ## 제한과 보안
 
 - 버스 GTFS는 평균 배차와 구간 속도에 기반한 근사값입니다.
 - 일부 도시철도 노선은 원천 시간표가 없어 파일럿 데이터가 남아 있습니다.
-- 원본 위치 궤적은 30일 후 삭제하고, 탈퇴 시 trip·속도 프로파일과 함께 삭제합니다.
+- 원본 위치 궤적은 30일 후 삭제하고, 탈퇴하면 trip, 속도 프로파일과 함께 삭제합니다.
 - 앱 JWT는 Android Keystore 기반 저장소에 보관합니다.
 - 로컬 개발용 평문 HTTP가 허용되어 있으므로 공개 배포 전 TLS와 Android network security 설정이 필요합니다.
 
@@ -194,10 +207,13 @@ DB 통합 테스트는 `TEST_DATABASE_URL`이 없으면 완전한 검증이 아�
 - [도보 OSM 결함 점검](docs/walk-audit.md)
 - [자전거 라우팅](docs/bicycle-routing.md)
 - [횡단보도 대기](docs/crossing-wait.md)
-- [안내·경로 이탈](docs/guide-navigation.md)
+- [경유지 체류와 따릉이 대여 한도](docs/via-stay-bike-limit.md)
+- [장소 검색 순서](docs/place-search.md)
+- [안내와 경로 이탈](docs/guide-navigation.md)
 - [속도 학습](docs/speed-learning.md)
 - [빠른 하차](docs/fast-exit.md)
+- [OTP와 외부 API 제약](docs/spike-report.md)
 
 ## 라이선스
 
-작성한 소스 코드는 [MIT License](LICENSE)를 따릅니다. 지도·교통 데이터와 스크린샷의 권리는 각 제공자에게 있습니다.
+작성한 소스 코드는 [MIT License](LICENSE)를 따릅니다. 지도와 교통 데이터, 스크린샷의 권리는 각 제공자에게 있습니다.
