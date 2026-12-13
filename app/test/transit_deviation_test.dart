@@ -95,11 +95,11 @@ class _Feed {
 
   /// start 초 뒤부터 2초마다 40초 동안, 서 있던 자리에서 0.5m/s² 로 출발하는 표본.
   List<TransitDeviation> accelerate(int start, {required double accuracy}) => [
-    for (var tau = 2; tau <= 40; tau += 2)
+    for (var seconds = 2; seconds <= 40; seconds += 2)
       at(
-        start + tau,
+        start + seconds,
         37.5,
-        127.02 + 0.25 * tau * tau / _metersPerLongitude,
+        127.02 + 0.25 * seconds * seconds / _metersPerLongitude,
         accuracy: accuracy,
       ),
   ];

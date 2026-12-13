@@ -26,12 +26,12 @@ class PlaceSearchScreen extends StatefulWidget {
 }
 
 class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
-  final _ctl = TextEditingController();
+  final _controller = TextEditingController();
   Timer? _debounce;
   List<Place> _results = const [];
   String _error = '';
   bool _busy = false;
-  int _gen = 0; // 검색 세대. 늦게 도착한 이전 요청의 응답은 버린다.
+  int _generation = 0; // 검색 세대. 늦게 도착한 이전 요청의 응답은 버린다.
   ({double latitude, double longitude})? _near;
 
   @override
@@ -49,7 +49,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
   }
 
   Future<void> _search(String query) async {
-    final generation = ++_gen;
+    final generation = ++_generation;
     if (query.isEmpty) {
       setState(() {
         _results = const [];
@@ -63,20 +63,20 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
     });
     try {
       final places = await widget.api.searchPlaces(query, near: _near);
-      if (!mounted || generation != _gen) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _results = places);
     } catch (e) {
-      if (!mounted || generation != _gen) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _error = '검색 실패: $e');
     } finally {
-      if (mounted && generation == _gen) setState(() => _busy = false);
+      if (mounted && generation == _generation) setState(() => _busy = false);
     }
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _ctl.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -103,7 +103,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
   Widget _searchField() => Padding(
     padding: const EdgeInsets.all(12),
     child: TextField(
-      controller: _ctl,
+      controller: _controller,
       autofocus: true,
       onChanged: _onChanged,
       onSubmitted: (query) => _search(query.trim()),

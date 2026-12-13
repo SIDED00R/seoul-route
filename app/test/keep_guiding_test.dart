@@ -123,8 +123,8 @@ void main() {
       'the discard prompt is cancelled keeps the running guide', (
     tester,
   ) async {
-    final geo = FakeGeolocator();
-    GeolocatorPlatform.instance = geo;
+    final geolocator = FakeGeolocator();
+    GeolocatorPlatform.instance = geolocator;
     final api = _UploadFailingApi();
     await tester.pumpWidget(
       MaterialApp(
@@ -140,7 +140,7 @@ void main() {
     );
     await _settle(tester);
     final running = ActiveGuide.instance.current;
-    geo.controller.add(position(37.5005, 127.0)); // 올리지 못할 샘플 하나
+    geolocator.controller.add(position(37.5005, 127.0)); // 올리지 못할 샘플 하나
     await _settle(tester);
     await tester.pumpWidget(
       MaterialApp(

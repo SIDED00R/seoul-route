@@ -55,10 +55,10 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
   }
 
   /// 조회 세대. 요청이 겹치면 마지막 것만 화면에 반영한다.
-  int _loadGen = 0;
+  int _loadGeneration = 0;
 
   Future<void> _load() async {
-    final gen = ++_loadGen;
+    final generation = ++_loadGeneration;
     final api = widget.api;
     setState(() {
       _busy = true;
@@ -66,9 +66,11 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
     });
     try {
       final routes = await api.recentRoutes();
-      if (mounted && gen == _loadGen) setState(() => _routes = routes);
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _routes = routes);
+      }
     } on ApiException catch (e) {
-      if (mounted && gen == _loadGen) {
+      if (mounted && generation == _loadGeneration) {
         setState(
           () => _error = e.status == 401
               ? '토큰이 없거나 만료됨 — 설정에서 입력'
@@ -76,9 +78,13 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
         );
       }
     } catch (e) {
-      if (mounted && gen == _loadGen) setState(() => _error = '연결 실패: $e');
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _error = '연결 실패: $e');
+      }
     } finally {
-      if (mounted && gen == _loadGen) setState(() => _busy = false);
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -103,11 +109,11 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
     if (yes != true) return;
     // 세대를 올리면 진행 중인 조회의 결과가 버려진다. 삭제를 기다리는 동안 시작된 조회도 버려야 해서 끝난 뒤
     // 한 번 더 올린다. 버려진 조회는 _busy 를 못 내리니 여기서 내린다.
-    _loadGen++;
+    _loadGeneration++;
     setState(() => _busy = false);
     try {
       await widget.api.clearRecentRoutes();
-      _loadGen++;
+      _loadGeneration++;
       if (mounted) {
         setState(() {
           _routes = [];

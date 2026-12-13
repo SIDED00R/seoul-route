@@ -45,15 +45,21 @@ class PlanTimePicker extends StatelessWidget {
       lastDate: first.add(const Duration(days: 30)),
     );
     if (day == null || !context.mounted) return;
-    final tod = await showTimePicker(
+    final timeOfDay = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(base),
     );
-    if (tod == null) return;
+    if (timeOfDay == null) return;
     onChanged?.call(
       PlanTime(
         value.kind,
-        DateTime(day.year, day.month, day.day, tod.hour, tod.minute),
+        DateTime(
+          day.year,
+          day.month,
+          day.day,
+          timeOfDay.hour,
+          timeOfDay.minute,
+        ),
       ),
     );
   }

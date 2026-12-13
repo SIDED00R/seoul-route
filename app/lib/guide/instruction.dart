@@ -138,8 +138,8 @@ Instruction buildInstruction({
     leg.toLongitude,
   );
   if (leg.steps.isEmpty) {
-    final mins = (leg.durationSeconds / 60).round();
-    final text = '$to까지 ${leg.label} $mins분';
+    final minutes = (leg.durationSeconds / 60).round();
+    final text = '$to까지 ${leg.label} $minutes분';
     return Instruction(
       now: text,
       next: next,

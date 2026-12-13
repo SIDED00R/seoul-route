@@ -11,13 +11,13 @@ String legEndpointName(
   if (name != 'Origin' && name != 'Destination') return name;
   final candidates = [request.origin, ...request.via, request.destination];
   var best = candidates.first;
-  var bestD = double.infinity;
+  var bestSquared = double.infinity;
   for (final p in candidates) {
     final squared =
         (p.latitude - latitude) * (p.latitude - latitude) +
         (p.longitude - longitude) * (p.longitude - longitude);
-    if (squared < bestD) {
-      bestD = squared;
+    if (squared < bestSquared) {
+      bestSquared = squared;
       best = p;
     }
   }
