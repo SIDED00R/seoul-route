@@ -92,10 +92,9 @@ func (tt *Timetable) loadTrains(path string) error {
 	if err != nil {
 		return err
 	}
-	type key struct{ line, day, no string }
-	trains := map[key]*Train{}
-	seen := map[key]map[string]bool{}
-	var order []key
+	trains := map[trainKey]*Train{}
+	seen := map[trainKey]map[string]bool{}
+	var order []trainKey
 	for _, r := range trows {
 		l := tt.Lines[r["line"]]
 		if l == nil {
@@ -104,7 +103,7 @@ func (tt *Timetable) loadTrains(path string) error {
 		if r["day"] == "7" {
 			l.HasSat = true
 		}
-		k := key{r["line"], r["day"], r["trn_no"]}
+		k := trainKey{r["line"], r["day"], r["trn_no"]}
 		t := trains[k]
 		if t == nil {
 			t = &Train{Line: k.line, Day: k.day, No: k.no, Tmn: r["tmn"]}
@@ -119,6 +118,19 @@ func (tt *Timetable) loadTrains(path string) error {
 		seen[k][r["stin_cd"]] = true
 		t.Stops = append(t.Stops, StopTime{Code: r["stin_cd"], Arr: hhmmss(r["arv"]), Dep: hhmmss(r["dep"])})
 	}
+	sortTrainKeys(order)
+	for _, k := range order {
+		t := trains[k]
+		sort.SliceStable(t.Stops, func(i, j int) bool { return timeKey(t.Stops[i]) < timeKey(t.Stops[j]) })
+		tt.Trains = append(tt.Trains, *t)
+	}
+	return nil
+}
+
+// trainKey 는 열차 하나를 가리키는 노선·요일·열차번호다.
+type trainKey struct{ line, day, no string }
+
+func sortTrainKeys(order []trainKey) {
 	sort.Slice(order, func(i, j int) bool {
 		a, b := order[i], order[j]
 		if a.line != b.line {
@@ -129,12 +141,6 @@ func (tt *Timetable) loadTrains(path string) error {
 		}
 		return a.no < b.no
 	})
-	for _, k := range order {
-		t := trains[k]
-		sort.SliceStable(t.Stops, func(i, j int) bool { return timeKey(t.Stops[i]) < timeKey(t.Stops[j]) })
-		tt.Trains = append(tt.Trains, *t)
-	}
-	return nil
 }
 
 // hhmmss: "050100" → "05:01:00", "" → "", "001730"(자정 이후) → "24:17:30".

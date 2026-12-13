@@ -108,11 +108,25 @@ func (c *Client) get(op string, q url.Values, cacheName string, out any) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
+	if err := checkResponse(op, resp.StatusCode, body); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	if err := os.MkdirAll(c.CacheDir, 0o755); err != nil {
+		return err
+	}
+	return writeAtomic(path, body)
+}
+
+// checkResponse 는 HTTP 상태, 게이트웨이 오류 XML, msgHeader 의 headerCd 순으로 응답이 정상인지 본다.
+func checkResponse(op string, statusCode int, body []byte) error {
 	// 2xx 가 아니면 상태와 본문 첫 줄을 오류로 낸다(본문에 키는 없다). 실측: 상세기능별 일일 트래픽(1,000건)을 넘긴
 	// 조회는 msgHeader 없이 HTTP 401 "유효하지 않은 서비스키입니다: 등록되지 않은 서비스키" 로 답한다. 노선 오류로 내고
 	// 받기 전체를 멈추지는 않는다 — fetch -budget 이 한도 안에서만 부른다.
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("%s: HTTP %d %s", op, resp.StatusCode, firstLine(body))
+	if statusCode < 200 || statusCode > 299 {
+		return fmt.Errorf("%s: HTTP %d %s", op, statusCode, firstLine(body))
 	}
 	// 게이트웨이 오류는 XML(OpenAPI_ServiceResponse) 로 온다. 키는 URL 에만 있으므로 본문 출력은 안전하다.
 	if strings.Contains(string(body), "OpenAPI_ServiceResponse") {
@@ -132,13 +146,7 @@ func (c *Client) get(op string, q url.Values, cacheName string, out any) error {
 	if hdr.MsgHeader.HeaderCd != "0" && hdr.MsgHeader.HeaderCd != "4" { // 4 = 결과 없음
 		return fmt.Errorf("%s: headerCd=%s %s", op, hdr.MsgHeader.HeaderCd, hdr.MsgHeader.HeaderMsg)
 	}
-	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	if err := os.MkdirAll(c.CacheDir, 0o755); err != nil {
-		return err
-	}
-	return writeAtomic(path, body)
+	return nil
 }
 
 func firstLine(b []byte) string {

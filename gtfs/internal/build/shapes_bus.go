@@ -81,24 +81,10 @@ func matchBusStops(pts []geo.Point, cum []float64, stops []seoulbus.Stop) []busS
 // OTP 는 shape_dist_traveled 자리가 정류장에서 150m 넘게 떨어진 trip 을 통째로 직선으로 되돌린다(2.10 실측).
 func busShape(pts []geo.Point, cum []float64, m []busStopMatch, stops []seoulbus.Stop, inside []int) (
 	shape []geo.Point, dists []float64, ok bool) {
-	if len(pts) < 2 || len(inside) < 2 {
+	if len(pts) < 2 || len(inside) < 2 || !busMatchesUsable(m, inside) {
 		return nil, nil, false
 	}
 	first, last := inside[0], inside[len(inside)-1]
-	off := 0
-	for n, i := range inside {
-		if m[i].distanceMeters > BusFarMeters {
-			return nil, nil, false
-		}
-		if m[i].distanceMeters > BusSnapMeters && i != first && i != last {
-			if off++; off > BusMaxOffStops {
-				return nil, nil, false
-			}
-		}
-		if n > 0 && m[i].alongMeters <= m[inside[n-1]].alongMeters {
-			return nil, nil, false
-		}
-	}
 	at := make([]int, len(inside)) // 정류장마다 그 정류장 자리인 shape 점의 번호
 	k := 0
 	for n, i := range inside {
@@ -132,6 +118,27 @@ func busShape(pts []geo.Point, cum []float64, m []busStopMatch, stops []seoulbus
 		dists[n] = shapeCum[at[n]]
 	}
 	return shape, dists, true
+}
+
+// busMatchesUsable 은 기록 정류장(inside)의 붙은 자리로 shape 를 만들 수 있는지 본다: BusFarMeters 보다 먼 정류장이 없고,
+// 어긋난 가운데 정류장이 BusMaxOffStops 이하이고, 붙은 자리가 앞 정류장보다 나아간다.
+func busMatchesUsable(m []busStopMatch, inside []int) bool {
+	first, last := inside[0], inside[len(inside)-1]
+	off := 0
+	for n, i := range inside {
+		if m[i].distanceMeters > BusFarMeters {
+			return false
+		}
+		if m[i].distanceMeters > BusSnapMeters && i != first && i != last {
+			if off++; off > BusMaxOffStops {
+				return false
+			}
+		}
+		if n > 0 && m[i].alongMeters <= m[inside[n-1]].alongMeters {
+			return false
+		}
+	}
+	return true
 }
 
 // pointAt 은 경로를 alongMeters 만큼 따라간 자리의 점.

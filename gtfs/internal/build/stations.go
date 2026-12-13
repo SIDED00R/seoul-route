@@ -24,38 +24,7 @@ const StationRadiusMeters = 800
 // StationRadiusMeters 이내. 부모 좌표는 자식 평균. 반환: 부모 행(stop_id, stop_name, lat, lon), stop_id → 부모 id.
 // 역 단위로 묶어 두면 OTP 가 stopLocation 요청에서 여정에 맞는 stop 을 고른다.
 func stationGroups(stops []ktdb.Row) (parents [][]string, parentOf map[string]string) {
-	type cluster struct {
-		ids      []string
-		lat, lon float64 // 누적 합
-	}
-	// 입력은 ktdb.Load 의 맵 순회 결과라 순서가 매번 다르다. stop_id 로 정렬해야 동명이역(양평)의
-	// 부모 ID 접미사와 부모 좌표가 빌드마다 같다.
-	sorted := append([]ktdb.Row(nil), stops...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i]["stop_id"] < sorted[j]["stop_id"] })
-	byBase := map[string][]*cluster{}
-	var order []string
-	for _, s := range sorted {
-		base := baseName(s["stop_name"])
-		lat, lon := parseF(s["stop_lat"]), parseF(s["stop_lon"])
-		var joined *cluster
-		for _, c := range byBase[base] {
-			n := float64(len(c.ids))
-			if haversineMeters(lat, lon, c.lat/n, c.lon/n) <= StationRadiusMeters {
-				joined = c
-				break
-			}
-		}
-		if joined == nil {
-			if _, ok := byBase[base]; !ok {
-				order = append(order, base)
-			}
-			joined = &cluster{}
-			byBase[base] = append(byBase[base], joined)
-		}
-		joined.ids = append(joined.ids, s["stop_id"])
-		joined.lat += lat
-		joined.lon += lon
-	}
+	byBase, order := clusterStations(stops)
 	parentOf = map[string]string{}
 	sort.Strings(order)
 	for _, base := range order {
@@ -72,6 +41,44 @@ func stationGroups(stops []ktdb.Row) (parents [][]string, parentOf map[string]st
 		}
 	}
 	return parents, parentOf
+}
+
+// stationCluster 는 한 부모역으로 묶인 stop 들이다.
+type stationCluster struct {
+	ids      []string
+	lat, lon float64 // 누적 합
+}
+
+// clusterStations 는 stop 을 기준명별 묶음으로 나눈다. order 는 기준명이 처음 나온 순서다.
+func clusterStations(stops []ktdb.Row) (byBase map[string][]*stationCluster, order []string) {
+	// 입력은 ktdb.Load 의 맵 순회 결과라 순서가 매번 다르다. stop_id 로 정렬해야 동명이역(양평)의
+	// 부모 ID 접미사와 부모 좌표가 빌드마다 같다.
+	sorted := append([]ktdb.Row(nil), stops...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i]["stop_id"] < sorted[j]["stop_id"] })
+	byBase = map[string][]*stationCluster{}
+	for _, s := range sorted {
+		base := baseName(s["stop_name"])
+		lat, lon := parseF(s["stop_lat"]), parseF(s["stop_lon"])
+		var joined *stationCluster
+		for _, c := range byBase[base] {
+			n := float64(len(c.ids))
+			if haversineMeters(lat, lon, c.lat/n, c.lon/n) <= StationRadiusMeters {
+				joined = c
+				break
+			}
+		}
+		if joined == nil {
+			if _, ok := byBase[base]; !ok {
+				order = append(order, base)
+			}
+			joined = &stationCluster{}
+			byBase[base] = append(byBase[base], joined)
+		}
+		joined.ids = append(joined.ids, s["stop_id"])
+		joined.lat += lat
+		joined.lon += lon
+	}
+	return byBase, order
 }
 
 // baseName 은 "서울(4호선)" → "서울". 괄호가 없으면 그대로.

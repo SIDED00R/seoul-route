@@ -35,14 +35,9 @@ func LoadRailWays(path string) ([]RailWay, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: 헤더 없음: %w", path, err)
 	}
-	col := map[string]int{}
-	for i, h := range header {
-		col[strings.TrimPrefix(strings.TrimSpace(h), "\xef\xbb\xbf")] = i // UTF-8 BOM
-	}
-	for _, k := range []string{"ref", "way_id", "node_id", "lat", "lon"} {
-		if _, ok := col[k]; !ok {
-			return nil, fmt.Errorf("%s: %s 열 없음", path, k)
-		}
+	col, err := railColumns(header, path)
+	if err != nil {
+		return nil, err
 	}
 	var out []RailWay
 	for line := 2; ; line++ {
@@ -68,4 +63,18 @@ func LoadRailWays(path string) ([]RailWay, error) {
 		w.Nodes = append(w.Nodes, RailNode{ID: nodeID, Lat: lat, Lon: lon})
 	}
 	return out, nil
+}
+
+// railColumns 는 헤더의 열 이름 → 열 번호 표다. 필요한 열이 없으면 오류를 돌려준다.
+func railColumns(header []string, path string) (map[string]int, error) {
+	col := map[string]int{}
+	for i, h := range header {
+		col[strings.TrimPrefix(strings.TrimSpace(h), "\xef\xbb\xbf")] = i // UTF-8 BOM
+	}
+	for _, k := range []string{"ref", "way_id", "node_id", "lat", "lon"} {
+		if _, ok := col[k]; !ok {
+			return nil, fmt.Errorf("%s: %s 열 없음", path, k)
+		}
+	}
+	return col, nil
 }

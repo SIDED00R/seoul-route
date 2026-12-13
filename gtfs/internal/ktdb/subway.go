@@ -58,6 +58,20 @@ func Load(dir string, bbox BBox) (*Subway, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.keepUsed(stopByID, usedStops)
+	transfers, err := s.read(dir, "transfers.txt")
+	if err != nil {
+		return nil, err
+	}
+	s.Transfers = filter(transfers, func(r Row) bool { return usedStops[r["from_stop_id"]] && usedStops[r["to_stop_id"]] })
+	if len(s.Trips) == 0 {
+		return nil, fmt.Errorf("ktdb: bbox 안 도시철도 trip 이 없다 (%s)", dir)
+	}
+	return s, nil
+}
+
+// keepUsed 는 남긴 trip 이 쓰는 노선만 s.Routes 에 남기고, 그 trip 이 서는 정류장을 s.Stops 에 담는다.
+func (s *Subway) keepUsed(stopByID map[string]Row, usedStops map[string]bool) {
 	usedRoutes := map[string]bool{}
 	for _, t := range s.Trips {
 		usedRoutes[t["route_id"]] = true
@@ -68,15 +82,6 @@ func Load(dir string, bbox BBox) (*Subway, error) {
 			s.Stops = append(s.Stops, r)
 		}
 	}
-	transfers, err := s.read(dir, "transfers.txt")
-	if err != nil {
-		return nil, err
-	}
-	s.Transfers = filter(transfers, func(r Row) bool { return usedStops[r["from_stop_id"]] && usedStops[r["to_stop_id"]] })
-	if len(s.Trips) == 0 {
-		return nil, fmt.Errorf("ktdb: bbox 안 도시철도 trip 이 없다 (%s)", dir)
-	}
-	return s, nil
 }
 
 // readRoutes 는 도시철도(route_type 1) 노선을 s.Routes 에 담고 그 route_id 집합을 돌려준다.

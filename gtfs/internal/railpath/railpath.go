@@ -106,8 +106,29 @@ func (g *Graph) Path(a, b geo.Point) ([]geo.Point, bool) {
 	if len(src) == 0 || len(dst) == 0 {
 		return nil, false
 	}
+	goal, from := g.shortest(src, dst)
+	if goal < 0 {
+		return nil, false
+	}
+	var rev []geo.Point
+	for v := goal; v >= 0; v = from[v] {
+		rev = append(rev, g.pts[v])
+	}
+	path := make([]geo.Point, len(rev))
+	for i, p := range rev {
+		path[len(rev)-1-i] = p
+	}
+	if cum := geo.Cumulative(path); cum[len(cum)-1] > geo.DistanceMeters(a, b)*DetourFactor+DetourSlackMeters {
+		return nil, false
+	}
+	return path, true
+}
+
+// shortest 는 src 점들(점 번호 → 역까지 거리)에서 dst 점들까지 비용이 가장 작은 도착 점 번호와 되짚을 앞 점 표를 돌려준다.
+// 이어지지 않으면 goal 이 -1 이다.
+func (g *Graph) shortest(src, dst map[int]float64) (goal int, from map[int]int) {
 	distance := map[int]float64{}
-	from := map[int]int{}
+	from = map[int]int{}
 	pq := &queue{}
 	for i, d := range src {
 		distance[i] = d * SnapPenalty
@@ -137,21 +158,7 @@ func (g *Graph) Path(a, b geo.Point) ([]geo.Point, bool) {
 			}
 		}
 	}
-	if goal < 0 {
-		return nil, false
-	}
-	var rev []geo.Point
-	for v := goal; v >= 0; v = from[v] {
-		rev = append(rev, g.pts[v])
-	}
-	path := make([]geo.Point, len(rev))
-	for i, p := range rev {
-		path[len(rev)-1-i] = p
-	}
-	if cum := geo.Cumulative(path); cum[len(cum)-1] > geo.DistanceMeters(a, b)*DetourFactor+DetourSlackMeters {
-		return nil, false
-	}
-	return path, true
+	return goal, from
 }
 
 type item struct {

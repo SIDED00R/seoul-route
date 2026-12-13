@@ -102,17 +102,19 @@ func loopEnds(trips, stopTimes [][]string, stopName map[string]string) (arrivals
 			}
 		}
 	}
-	byTime := func(es []loopEnd) {
-		sort.Slice(es, func(i, j int) bool {
-			if es[i].seconds != es[j].seconds {
-				return es[i].seconds < es[j].seconds
-			}
-			return es[i].trip < es[j].trip
-		})
-	}
-	byTime(arrivals)
-	byTime(departures)
+	sortLoopEnds(arrivals)
+	sortLoopEnds(departures)
 	return arrivals, departures
+}
+
+// sortLoopEnds 는 시각순으로, 시각이 같으면 trip 순으로 정렬한다.
+func sortLoopEnds(ends []loopEnd) {
+	sort.Slice(ends, func(i, j int) bool {
+		if ends[i].seconds != ends[j].seconds {
+			return ends[i].seconds < ends[j].seconds
+		}
+		return ends[i].trip < ends[j].trip
+	})
 }
 
 // linkLoopTrips 는 도착마다 같은 노선·요일에서 loopBlockMaxGapSeconds 안에 이어지는 첫 출발을 짝짓는다. next 는 도착
