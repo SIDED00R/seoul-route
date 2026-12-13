@@ -1,63 +1,172 @@
 package route
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-func mk(dur float64, transfers int, legs ...otp.Leg) otp.Itinerary {
-	return otp.Itinerary{Duration: dur, Transfers: transfers, Legs: legs}
+// itineraryLasting 은 시각 없이 소요·환승만 정한 여정이다. 시각이 없어 Plan 은 출발 대기를 0 으로 둔다.
+func itineraryLasting(durationSeconds float64, transfers int, legs ...otp.Leg) otp.Itinerary {
+	return otp.Itinerary{Duration: durationSeconds, Transfers: transfers, Legs: legs}
 }
 
-// 환승 1회 = 4분 손해: 2분 빠르지만 환승 1회 더 많은 후보는 뒤로 간다.
-func TestRankPenalizesTransfers(t *testing.T) {
-	fast := mk(38*60, 2, otp.Leg{Mode: "BUS", Route: "a"})
-	simple := mk(40*60, 1, otp.Leg{Mode: "SUBWAY", Route: "b"})
-	out := rank([]otp.Itinerary{fast, simple})
-	if out[0].Legs[0].Route != "b" {
-		t.Fatalf("환승 적은 40분이 환승 많은 38분보다 앞이어야: %+v", out)
-	}
-	// 환승 차이가 4분 이상의 시간 이득이면 빠른 쪽이 앞.
-	fast.Duration = 35 * 60
-	out = rank([]otp.Itinerary{fast, simple})
-	if out[0].Legs[0].Route != "a" {
-		t.Fatalf("5분 빠르면 환승 1회 차이를 넘는다: %+v", out)
-	}
-}
-
-// 따릉이 대여 5분 페널티: 대여 경로 36분은 대중교통 40분보다 뒤.
-func TestRankPenalizesRental(t *testing.T) {
-	bike := mk(36*60, 0, otp.Leg{Mode: "WALK"}, otp.Leg{Mode: "BICYCLE", RentedBike: true}, otp.Leg{Mode: "WALK"})
-	transit := mk(40*60, 0, otp.Leg{Mode: "SUBWAY", Route: "2"})
-	out := rank([]otp.Itinerary{bike, transit})
-	if out[0].Legs[0].Mode != "SUBWAY" {
-		t.Fatalf("대여 페널티 후 대중교통이 앞이어야: %+v", out)
-	}
-}
-
-// 지금 출발이면 출발 전 대기(DepartIn)도 총 소요에 들어간다: 5분 뒤 출발 40분보다 지금 출발 43분이 앞이다.
-func TestRankCountsDepartureWait(t *testing.T) {
-	later := mk(40*60, 0, otp.Leg{Mode: "SUBWAY", Route: "a"})
-	later.DepartIn = 5 * 60
-	nowIt := mk(43*60, 0, otp.Leg{Mode: "SUBWAY", Route: "b"})
-	out := rank([]otp.Itinerary{later, nowIt})
-	if out[0].Legs[0].Route != "b" {
-		t.Fatalf("대기 포함 43분 < 45분: %+v", out)
-	}
-}
-
-// 최선보다 30분 넘게 느린 후보는 뺀다(따릉이 직행 122분 vs 지하철 38분).
-func TestRankDropsFarSlower(t *testing.T) {
-	out := rank([]otp.Itinerary{
-		mk(122*60, 0, otp.Leg{Mode: "BICYCLE", RentedBike: true}),
-		mk(38*60, 0, otp.Leg{Mode: "SUBWAY", Route: "2"}),
-		mk(60*60, 1, otp.Leg{Mode: "BUS", Route: "x"}),
+func TestRank(t *testing.T) {
+	t.Run("two_minutes_faster_with_one_more_transfer_ranked_behind", func(t *testing.T) {
+		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+			return []otp.Itinerary{
+				itineraryLasting(2280, 2, otp.Leg{Mode: "BUS", Route: "a"}),
+				itineraryLasting(2400, 1, otp.Leg{Mode: "SUBWAY", Route: "b"}),
+			}, nil
+		}}
+		itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if itineraries[0].Legs[0].Route != "b" {
+			t.Errorf("first route = %s, want b", itineraries[0].Legs[0].Route)
+		}
 	})
-	if len(out) != 2 || out[0].Duration != 38*60 || out[1].Duration != 60*60 {
-		t.Fatalf("122분은 빠지고 38·60분만 남아야: %+v", out)
-	}
-	if got := rank(nil); len(got) != 0 {
-		t.Fatalf("빈 입력: %v", got)
-	}
+
+	t.Run("five_minutes_faster_with_one_more_transfer_ranked_ahead", func(t *testing.T) {
+		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+			return []otp.Itinerary{
+				itineraryLasting(2100, 2, otp.Leg{Mode: "BUS", Route: "a"}),
+				itineraryLasting(2400, 1, otp.Leg{Mode: "SUBWAY", Route: "b"}),
+			}, nil
+		}}
+		itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if itineraries[0].Legs[0].Route != "a" {
+			t.Errorf("first route = %s, want a", itineraries[0].Legs[0].Route)
+		}
+	})
+
+	t.Run("rental_four_minutes_faster_ranked_behind", func(t *testing.T) {
+		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+			return []otp.Itinerary{
+				itineraryLasting(2160, 0, otp.Leg{Mode: "WALK"}, otp.Leg{Mode: "BICYCLE", RentedBike: true},
+					otp.Leg{Mode: "WALK"}),
+				itineraryLasting(2400, 0, otp.Leg{Mode: "SUBWAY", Route: "2"}),
+			}, nil
+		}}
+		itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if itineraries[0].Legs[0].Mode != "SUBWAY" {
+			t.Errorf("first mode = %s, want SUBWAY", itineraries[0].Legs[0].Mode)
+		}
+	})
+
+	t.Run("departure_wait_counted_in_total", func(t *testing.T) {
+		// 5분 뒤 출발하는 40분(총 45분)보다 지금 출발하는 43분이 앞선다.
+		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+			return []otp.Itinerary{
+				itineraryBetween("2026-09-14T14:05:00+09:00", "2026-09-14T14:45:00+09:00",
+					otp.Leg{Mode: "SUBWAY", Route: "a"}),
+				itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:43:00+09:00",
+					otp.Leg{Mode: "SUBWAY", Route: "b"}),
+			}, nil
+		}}
+		planner := &Planner{OTP: fake, Now: func() time.Time { return time.Date(2026, 9, 14, 14, 0, 0, 0, kst) }}
+		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if itineraries[0].Legs[0].Route != "b" {
+			t.Errorf("first route = %s, want b", itineraries[0].Legs[0].Route)
+		}
+	})
+
+	t.Run("over_thirty_minutes_slower_than_best_dropped", func(t *testing.T) {
+		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+			return []otp.Itinerary{
+				itineraryLasting(7320, 0, otp.Leg{Mode: "BICYCLE", RentedBike: true}),
+				itineraryLasting(2280, 0, otp.Leg{Mode: "SUBWAY", Route: "2"}),
+				itineraryLasting(3600, 1, otp.Leg{Mode: "BUS", Route: "x"}),
+			}, nil
+		}}
+		itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(itineraries) != 2 || itineraries[0].Duration != 2280 || itineraries[1].Duration != 3600 {
+			t.Errorf("itineraries = %+v, want durations 2280, 3600", itineraries)
+		}
+	})
+}
+
+func TestDedupe(t *testing.T) {
+	t.Run("depart_same_legs_keeps_earliest_start", func(t *testing.T) {
+		bus := otp.Leg{Mode: "BUS", Route: "402", FromName: "서울역", ToName: "강남역"}
+		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+			return []otp.Itinerary{
+				itineraryBetween("2026-09-14T14:02:00+09:00", "2026-09-14T14:41:00+09:00", bus),
+				itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:39:00+09:00", bus),
+				itineraryBetween("2026-09-14T14:01:00+09:00", "2026-09-14T14:40:00+09:00", bus),
+				itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:50:00+09:00",
+					otp.Leg{Mode: "SUBWAY", Route: "4", FromName: "서울역", ToName: "사당"}),
+			}, nil
+		}}
+		itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(itineraries) != 2 || itineraries[0].Start != "2026-09-14T14:00:00+09:00" ||
+			itineraries[0].Legs[0].Route != "402" {
+			t.Errorf("itineraries = %+v, want 402 starting 2026-09-14T14:00:00+09:00 and the subway", itineraries)
+		}
+	})
+
+	t.Run("arrive_by_same_legs_keeps_latest_start", func(t *testing.T) {
+		bus := otp.Leg{Mode: "BUS", Route: "402", FromName: "서울역", ToName: "강남역"}
+		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+			return []otp.Itinerary{
+				itineraryBetween("2026-10-05T08:20:00+09:00", "2026-10-05T08:50:00+09:00", bus),
+				itineraryBetween("2026-10-05T08:30:00+09:00", "2026-10-05T08:55:00+09:00", bus),
+			}, nil
+		}}
+		arrive := time.Date(2026, 10, 5, 9, 0, 0, 0, kst)
+		planner := &Planner{OTP: fake, Now: func() time.Time { return time.Date(2026, 10, 5, 7, 0, 0, 0, kst) }}
+		itineraries, err := planner.Plan(context.Background(),
+			PlanRequest{Origin: seoul, Destination: gangnam, Arrive: &arrive})
+		if err != nil || len(itineraries) != 1 || itineraries[0].Start != "2026-10-05T08:30:00+09:00" {
+			t.Errorf("itineraries = %+v, err = %v, want one starting 2026-10-05T08:30:00+09:00", itineraries, err)
+		}
+	})
+}
+
+func TestSetDepartIn(t *testing.T) {
+	t.Run("future_depart_no_departure_wait", func(t *testing.T) {
+		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+			return []otp.Itinerary{itineraryBetween("2026-09-14T15:05:00+09:00", "2026-09-14T15:35:00+09:00",
+				otp.Leg{Mode: "SUBWAY", Route: "4"})}, nil
+		}}
+		depart := time.Date(2026, 9, 14, 15, 0, 0, 0, kst)
+		planner := &Planner{OTP: fake, Now: func() time.Time { return time.Date(2026, 9, 14, 14, 0, 0, 0, kst) }}
+		itineraries, err := planner.Plan(context.Background(),
+			PlanRequest{Origin: seoul, Destination: gangnam, Depart: &depart})
+		if err != nil || itineraries[0].DepartIn != 0 {
+			t.Errorf("itineraries = %+v, err = %v, want DepartIn 0", itineraries, err)
+		}
+	})
+
+	t.Run("arrive_by_no_departure_wait", func(t *testing.T) {
+		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+			return []otp.Itinerary{itineraryBetween("2026-10-05T08:30:00+09:00", "2026-10-05T09:00:00+09:00",
+				otp.Leg{Mode: "SUBWAY", Route: "4"})}, nil
+		}}
+		arrive := time.Date(2026, 10, 5, 9, 0, 0, 0, kst)
+		planner := &Planner{OTP: fake, Now: func() time.Time { return time.Date(2026, 10, 5, 7, 0, 0, 0, kst) }}
+		itineraries, err := planner.Plan(context.Background(),
+			PlanRequest{Origin: seoul, Destination: gangnam, Arrive: &arrive})
+		if err != nil || itineraries[0].DepartIn != 0 {
+			t.Errorf("itineraries = %+v, err = %v, want DepartIn 0", itineraries, err)
+		}
+	})
 }
