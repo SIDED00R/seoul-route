@@ -12,20 +12,20 @@ import (
 
 // fakeOTP 는 요청마다 answer 가 정한 itinerary 를 돌려준다. 탐색 변형·구간을 여러 goroutine 에서 부르므로 잠근다.
 type fakeOTP struct {
-	mu     sync.Mutex
+	mutex  sync.Mutex
 	answer func(otp.Request) ([]otp.Itinerary, error)
 }
 
 func (f *fakeOTP) Plan(_ context.Context, request otp.Request) ([]otp.Itinerary, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
 	return f.answer(request)
 }
 
 var (
-	seoul   = Point{Lat: 37.5547, Lon: 126.9707}
-	yeouido = Point{Lat: 37.5216, Lon: 126.9243}
-	gangnam = Point{Lat: 37.4979, Lon: 127.0276}
+	seoul   = Point{Latitude: 37.5547, Longitude: 126.9707}
+	yeouido = Point{Latitude: 37.5216, Longitude: 126.9243}
+	gangnam = Point{Latitude: 37.4979, Longitude: 127.0276}
 )
 
 // itineraryBetween 은 start~end 여정이다. Duration 은 두 시각의 차다.
@@ -90,7 +90,7 @@ func TestSingle(t *testing.T) {
 		}}
 		planner := &Planner{OTP: fake, Now: func() time.Time { return time.Date(2026, 10, 5, 7, 0, 0, 0, kst) }}
 		planner.SetStations([]otp.Station{seoulStation})
-		destination := Point{Lat: 37.55407, Lon: 126.97070, Name: "서울역"}
+		destination := Point{Latitude: 37.55407, Longitude: 126.97070, Name: "서울역"}
 		itineraries, err := planner.Plan(context.Background(),
 			PlanRequest{Origin: gangnam, Destination: destination, Arrive: &arrive})
 		if err != nil {
@@ -162,9 +162,9 @@ func TestExtend(t *testing.T) {
 		}
 		return itineraries
 	}
-	stayVia := Point{Lat: seoul.Lat, Lon: seoul.Lon, StayMinutes: 30}
-	anchoredVia := Point{Lat: 37.55407, Lon: 126.97070, Name: "서울역"}
-	anchoredStayVia := Point{Lat: 37.55407, Lon: 126.97070, Name: "서울역", StayMinutes: 30}
+	stayVia := Point{Latitude: seoul.Latitude, Longitude: seoul.Longitude, StayMinutes: 30}
+	anchoredVia := Point{Latitude: 37.55407, Longitude: 126.97070, Name: "서울역"}
+	anchoredStayVia := Point{Latitude: 37.55407, Longitude: 126.97070, Name: "서울역", StayMinutes: 30}
 
 	t.Run("next_segment_departs_at_previous_arrival", func(t *testing.T) {
 		fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {

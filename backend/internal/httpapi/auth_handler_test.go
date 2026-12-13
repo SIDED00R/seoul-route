@@ -9,26 +9,26 @@ import (
 )
 
 func TestHandleAuthGoogle(t *testing.T) {
-	s, pool := testServer(t)
-	h := s.Router()
+	server, pool := testServer(t)
+	handler := server.Router()
 	ctx := context.Background()
 	signIn := func(t *testing.T, idToken string) (int, map[string]any) {
 		t.Helper()
-		rr, out := do(t, h, http.MethodPost, "/auth/google", `{"id_token":"`+idToken+`"}`, "")
-		return rr.Code, out
+		recorder, out := do(t, handler, http.MethodPost, "/auth/google", `{"id_token":"`+idToken+`"}`, "")
+		return recorder.Code, out
 	}
 	// allow 는 이 하위 테스트 동안만 허용목록(AUTH_ALLOWED_EMAILS)을 건다.
 	allow := func(t *testing.T, emails string) {
-		s.Allowed = auth.ParseEmailAllowlist(emails)
-		t.Cleanup(func() { s.Allowed = auth.EmailAllowlist{} })
+		server.Allowed = auth.ParseEmailAllowlist(emails)
+		t.Cleanup(func() { server.Allowed = auth.EmailAllowlist{} })
 	}
 	userCount := func(t *testing.T, sub string) int {
 		t.Helper()
-		var n int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM users WHERE google_sub = $1`, sub).Scan(&n); err != nil {
+		var count int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM users WHERE google_sub = $1`, sub).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
-		return n
+		return count
 	}
 
 	t.Run("invalid_google_token_returns_401", func(t *testing.T) {
@@ -46,7 +46,7 @@ func TestHandleAuthGoogle(t *testing.T) {
 		if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE google_sub = $1`, sub).Scan(&userID); err != nil {
 			t.Fatal(err)
 		}
-		tokenUser, err := s.JWT.Verify(out["token"].(string))
+		tokenUser, err := server.JWT.Verify(out["token"].(string))
 		if err != nil || tokenUser != userID || out["user_id"] != userID {
 			t.Fatalf("token user=%q err=%v body=%v, want user %s", tokenUser, err, out, userID)
 		}

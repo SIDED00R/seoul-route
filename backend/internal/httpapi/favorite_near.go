@@ -13,7 +13,7 @@ const favoriteNearRadiusMeters = 50
 
 // favoriteNear 는 사용자 즐겨찾기 중 favoriteNearRadiusMeters 안에서 가장 가까운 곳의 장소 이름을 돌려준다.
 // 없거나 조회에 실패하면 빈 문자열(이름은 건물·주소로 대신한다).
-func (s *Server) favoriteNear(ctx context.Context, userID string, lat, lon float64) string {
+func (s *Server) favoriteNear(ctx context.Context, userID string, latitude, longitude float64) string {
 	rows, err := s.DB.Query(ctx, `SELECT place_name, lat, lon FROM favorite_places WHERE user_id = $1`, userID)
 	if err != nil {
 		s.Log.Error("favorite near query", "err", err)
@@ -22,14 +22,14 @@ func (s *Server) favoriteNear(ctx context.Context, userID string, lat, lon float
 	defer rows.Close()
 	name, best := "", float64(favoriteNearRadiusMeters)
 	for rows.Next() {
-		var n string
+		var favoriteName string
 		var flat, flon float64
-		if err := rows.Scan(&n, &flat, &flon); err != nil {
+		if err := rows.Scan(&favoriteName, &flat, &flon); err != nil {
 			s.Log.Error("favorite near scan", "err", err)
 			return ""
 		}
-		if d := geo.DistanceMeters(lat, lon, flat, flon); d <= best {
-			name, best = n, d
+		if meters := geo.DistanceMeters(latitude, longitude, flat, flon); meters <= best {
+			name, best = favoriteName, meters
 		}
 	}
 	if err := rows.Err(); err != nil {

@@ -15,12 +15,12 @@ import "time"
 const MaxStayMinutes = 180
 
 func hasStay(via []Point) bool {
-	for _, v := range via {
-		if v.StayMinutes > 0 {
+	for _, via := range via {
+		if via.StayMinutes > 0 {
 			return true
 		}
 	}
 	return false
 }
 
-func stayOf(v Point) time.Duration { return time.Duration(v.StayMinutes) * time.Minute }
+func stayOf(via Point) time.Duration { return time.Duration(via.StayMinutes) * time.Minute }

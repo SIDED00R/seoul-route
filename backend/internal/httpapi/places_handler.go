@@ -26,8 +26,8 @@ type Place struct {
 	Name           string  `json:"name"`
 	Address        string  `json:"address"`
 	Category       string  `json:"category,omitempty"`
-	Lat            float64 `json:"latitude"`
-	Lon            float64 `json:"longitude"`
+	Latitude       float64 `json:"latitude"`
+	Longitude      float64 `json:"longitude"`
 	DistanceMeters int     `json:"distance_meters,omitempty"` // 검색 요청에 위치가 있을 때 그 위치에서 직선거리
 }
 
@@ -40,8 +40,8 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "장소 검색 미설정")
 		return
 	}
-	q := strings.TrimSpace(r.URL.Query().Get("query"))
-	if q == "" || utf8.RuneCountInString(q) > 100 {
+	query := strings.TrimSpace(r.URL.Query().Get("query"))
+	if query == "" || utf8.RuneCountInString(query) > 100 {
 		writeError(w, http.StatusBadRequest, "query 는 1~100자")
 		return
 	}
@@ -50,10 +50,11 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "latitude·longitude 는 둘 다 숫자여야 한다")
 		return
 	}
-	rect := fmt.Sprintf("%.2f,%.2f,%.2f,%.2f", route.MinLon, route.MinLat, route.MaxLon, route.MaxLat)
+	rect := fmt.Sprintf("%.2f,%.2f,%.2f,%.2f",
+		route.MinLongitude, route.MinLatitude, route.MaxLongitude, route.MaxLatitude)
 	var main kakaoKeywordResult
 	switch s.kakaoGet(r.Context(), "kakao search", "/v2/local/search/keyword.json",
-		at.with(url.Values{"query": {q}, "size": {"15"}, "rect": {rect}}), &main) {
+		at.with(url.Values{"query": {query}, "size": {"15"}, "rect": {rect}}), &main) {
 	case kakaoBadRequest:
 		writeError(w, http.StatusInternalServerError, "요청 생성 실패")
 		return
@@ -66,30 +67,36 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	// 역 검색은 순서만 보탠다. 실패하거나 stationTimeout 안에 답하지 않으면 없는 셈 치고 카카오 순서로 답한다.
 	var stations kakaoKeywordResult
-	if needsStationBoost(q, main) {
+	if needsStationBoost(query, main) {
 		ctx, cancel := context.WithTimeout(r.Context(), stationTimeout)
-		s.kakaoGet(ctx, "kakao search stations", "/v2/local/search/keyword.json",
-			at.with(url.Values{"query": {q + "역"}, "category_group_code": {"SW8"}, "size": {"15"}, "rect": {rect}}), &stations)
+		params := url.Values{"query": {query + "역"}, "category_group_code": {"SW8"}, "size": {"15"}, "rect": {rect}}
+		s.kakaoGet(ctx, "kakao search stations", "/v2/local/search/keyword.json", at.with(params), &stations)
 		cancel()
 	}
-	docs := rankPlaces(q, main, stations.Documents, s.shopDocs(q, at, main))
+	docs := rankPlaces(query, main, stations.Documents, s.shopDocs(query, at, main))
 	writeJSON(w, http.StatusOK, map[string]any{"places": placesFromDocs(docs)})
 }
 
 // shopDocs 는 상가 이름 부분 일치를 카카오 문서 형태로 돌려준다. 카카오가 검색어를 다른 단어로 쪼개 읽었을 때만(입력 중인
 // 단어) 찾는다.
-func (s *Server) shopDocs(q string, at searchPoint, main kakaoKeywordResult) []kakaoPlaceDoc {
-	if s.Shops == nil || kakaoUnderstood(q, main.Documents) {
+func (s *Server) shopDocs(query string, at searchPoint, main kakaoKeywordResult) []kakaoPlaceDoc {
+	if s.Shops == nil || kakaoUnderstood(query, main.Documents) {
 		return nil
 	}
 	var docs []kakaoPlaceDoc
-	for _, m := range s.Shops.Search(q, at.lat, at.lon, at.ok, shopMax) {
-		d := kakaoPlaceDoc{ID: "shop:" + m.ID, PlaceName: m.Name, RoadAddress: m.Address, Category: m.Category,
-			X: strconv.FormatFloat(m.Lon, 'f', 7, 64), Y: strconv.FormatFloat(m.Lat, 'f', 7, 64)}
-		if at.ok {
-			d.Distance = strconv.Itoa(int(math.Round(m.DistanceMeters)))
+	for _, match := range s.Shops.Search(query, at.latitude, at.longitude, at.ok, shopMax) {
+		doc := kakaoPlaceDoc{
+			ID:          "shop:" + match.ID,
+			PlaceName:   match.Name,
+			RoadAddress: match.Address,
+			Category:    match.Category,
+			X:           strconv.FormatFloat(match.Longitude, 'f', 7, 64),
+			Y:           strconv.FormatFloat(match.Latitude, 'f', 7, 64),
 		}
-		docs = append(docs, d)
+		if at.ok {
+			doc.Distance = strconv.Itoa(int(math.Round(match.DistanceMeters)))
+		}
+		docs = append(docs, doc)
 	}
 	return docs
 }
@@ -97,52 +104,62 @@ func (s *Server) shopDocs(q string, at searchPoint, main kakaoKeywordResult) []k
 // placesFromDocs 는 좌표를 읽을 수 있는 문서만 응답 형태로 바꾼다.
 func placesFromDocs(docs []kakaoPlaceDoc) []Place {
 	places := make([]Place, 0, len(docs))
-	for _, d := range docs {
-		lon, errX := strconv.ParseFloat(d.X, 64)
-		lat, errY := strconv.ParseFloat(d.Y, 64)
+	for _, doc := range docs {
+		longitude, errX := strconv.ParseFloat(doc.X, 64)
+		latitude, errY := strconv.ParseFloat(doc.Y, 64)
 		if errX != nil || errY != nil {
 			continue
 		}
-		addr := d.RoadAddress
+		addr := doc.RoadAddress
 		if addr == "" {
-			addr = d.Address
+			addr = doc.Address
 		}
-		distance, _ := strconv.Atoi(d.Distance)
-		places = append(places,
-			Place{Name: d.PlaceName, Address: addr, Category: d.Category, Lat: lat, Lon: lon, DistanceMeters: distance})
+		distance, _ := strconv.Atoi(doc.Distance)
+		places = append(
+			places,
+			Place{
+				Name:           doc.PlaceName,
+				Address:        addr,
+				Category:       doc.Category,
+				Latitude:       latitude,
+				Longitude:      longitude,
+				DistanceMeters: distance,
+			},
+		)
 	}
 	return places
 }
 
 // searchPoint 는 검색 요청의 사용자 위치다. ok 가 false 면 위치 없이 검색한다.
 type searchPoint struct {
-	lat, lon float64
-	ok       bool
+	latitude, longitude float64
+	ok                  bool
 }
 
 // with 는 위치가 있으면 카카오 요청에 x(경도)·y(위도)를 더한다.
-func (p searchPoint) with(v url.Values) url.Values {
+func (p searchPoint) with(values url.Values) url.Values {
 	if p.ok {
-		v.Set("x", strconv.FormatFloat(p.lon, 'f', 7, 64))
-		v.Set("y", strconv.FormatFloat(p.lat, 'f', 7, 64))
+		values.Set("x", strconv.FormatFloat(p.longitude, 'f', 7, 64))
+		values.Set("y", strconv.FormatFloat(p.latitude, 'f', 7, 64))
 	}
-	return v
+	return values
 }
 
 // searchLocation 은 latitude·longitude 쿼리를 읽는다. 둘 다 없으면 위치 없음, 하나만 있거나 숫자가 아니면 ok=false(400).
 // 서울 bbox 밖 위치는 위치 없음으로 본다(검색 대상은 bbox 안이고, 서울 밖에서도 검색은 된다).
-func searchLocation(v url.Values) (searchPoint, bool) {
-	latStr, lonStr := v.Get("latitude"), v.Get("longitude")
-	if latStr == "" && lonStr == "" {
+func searchLocation(values url.Values) (searchPoint, bool) {
+	latitudeText, longitudeText := values.Get("latitude"), values.Get("longitude")
+	if latitudeText == "" && longitudeText == "" {
 		return searchPoint{}, true
 	}
-	lat, errLat := strconv.ParseFloat(latStr, 64)
-	lon, errLon := strconv.ParseFloat(lonStr, 64)
-	if errLat != nil || errLon != nil || math.IsNaN(lat) || math.IsNaN(lon) {
+	latitude, errLatitude := strconv.ParseFloat(latitudeText, 64)
+	longitude, errLongitude := strconv.ParseFloat(longitudeText, 64)
+	if errLatitude != nil || errLongitude != nil || math.IsNaN(latitude) || math.IsNaN(longitude) {
 		return searchPoint{}, false
 	}
-	if lat < route.MinLat || lat > route.MaxLat || lon < route.MinLon || lon > route.MaxLon {
+	if latitude < route.MinLatitude || latitude > route.MaxLatitude || longitude < route.MinLongitude ||
+		longitude > route.MaxLongitude {
 		return searchPoint{}, true
 	}
-	return searchPoint{lat: lat, lon: lon, ok: true}, true
+	return searchPoint{latitude: latitude, longitude: longitude, ok: true}, true
 }

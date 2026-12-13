@@ -13,24 +13,25 @@ const AnchorRadiusMeters = 1000
 // anchor 는 장소명이 역이면 그 역의 gtfsId 를, 아니면 "" 를 돌려준다. 열차 안 출발지는 이름 대신 가장 가까운 역이다
 // (on_board.go).
 // 역 ID를 사용하면 OTP가 여정에 맞는 정차점을 고른다.
-func (p *Planner) anchor(pt Point) string {
-	if pt.OnBoard {
-		return p.nearestStation(pt, OnBoardRadiusMeters)
+func (p *Planner) anchor(point Point) string {
+	if point.OnBoard {
+		return p.nearestStation(point, OnBoardRadiusMeters)
 	}
-	base := stationBase(pt.Name)
+	base := stationBase(point.Name)
 	if base == "" {
 		return ""
 	}
-	p.mu.RLock()
+	p.mutex.RLock()
 	stations := p.stations
-	p.mu.RUnlock()
+	p.mutex.RUnlock()
 	bestID, bestD := "", math.Inf(1)
-	for _, s := range stations {
-		if s.Name != base {
+	for _, station := range stations {
+		if station.Name != base {
 			continue
 		}
-		if d := geo.DistanceMeters(pt.Lat, pt.Lon, s.Lat, s.Lon); d <= AnchorRadiusMeters && d < bestD {
-			bestID, bestD = s.ID, d
+		meters := geo.DistanceMeters(point.Latitude, point.Longitude, station.Latitude, station.Longitude)
+		if meters <= AnchorRadiusMeters && meters < bestD {
+			bestID, bestD = station.ID, meters
 		}
 	}
 	return bestID
@@ -43,9 +44,9 @@ func stationBase(name string) string {
 	if len(first) == 0 {
 		return ""
 	}
-	w := first[0]
-	if !strings.HasSuffix(w, "역") || len(w) <= len("역") {
+	word := first[0]
+	if !strings.HasSuffix(word, "역") || len(word) <= len("역") {
 		return ""
 	}
-	return strings.TrimSuffix(w, "역")
+	return strings.TrimSuffix(word, "역")
 }

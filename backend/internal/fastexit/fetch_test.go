@@ -22,16 +22,16 @@ func TestFetch(t *testing.T) {
 			"2": pageBody(3, `{"stnNm":"서울역"}`),
 		}
 		var pages []string
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			q := r.URL.Query()
-			if q.Get("serviceKey") != "k+/=" || q.Get("dataType") != "JSON" || q.Get("numOfRows") != "1000" {
-				t.Errorf("query = %v", q)
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			query := r.URL.Query()
+			if query.Get("serviceKey") != "k+/=" || query.Get("dataType") != "JSON" || query.Get("numOfRows") != "1000" {
+				t.Errorf("query = %v", query)
 			}
-			pages = append(pages, q.Get("pageNo"))
-			fmt.Fprint(w, bodies[q.Get("pageNo")])
+			pages = append(pages, query.Get("pageNo"))
+			fmt.Fprint(w, bodies[query.Get("pageNo")])
 		}))
-		defer srv.Close()
-		rows, err := Fetch(srv.Client(), srv.URL, "k+/=")
+		defer upstream.Close()
+		rows, err := Fetch(upstream.Client(), upstream.URL, "k+/=")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,18 +45,18 @@ func TestFetch(t *testing.T) {
 		}
 	})
 	t.Run("non_00_result_code_returns_error", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, `{"response":{"header":{"resultCode":"22","resultMsg":"LIMITED"},"body":{}}}`)
 		}))
-		defer srv.Close()
-		if rows, err := Fetch(srv.Client(), srv.URL, "secret-key"); err == nil {
+		defer upstream.Close()
+		if rows, err := Fetch(upstream.Client(), upstream.URL, "secret-key"); err == nil {
 			t.Errorf("Fetch = %s, nil; want error", rows)
 		}
 	})
 	t.Run("connection_error_omits_key_and_url", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-		srv.Close()
-		_, err := Fetch(srv.Client(), srv.URL, "secret-key")
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+		upstream.Close()
+		_, err := Fetch(upstream.Client(), upstream.URL, "secret-key")
 		if err == nil || strings.Contains(err.Error(), "secret-key") || strings.Contains(err.Error(), "serviceKey") {
 			t.Errorf("err = %v, want error without key or URL", err)
 		}
@@ -85,13 +85,13 @@ func TestFetchEscalators(t *testing.T) {
 		{"wrapped_result_error_returns_error",
 			`{"tbTrfcEscalInstlPrst":{"RESULT":{"CODE":"ERROR-600","MESSAGE":"DB 오류"}}}`},
 	}
-	for _, tc := range envelopes {
-		t.Run(tc.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				fmt.Fprint(w, tc.body)
+	for _, testCase := range envelopes {
+		t.Run(testCase.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprint(w, testCase.body)
 			}))
-			defer srv.Close()
-			rows, err := FetchEscalators(srv.Client(), srv.URL, "secret-key")
+			defer upstream.Close()
+			rows, err := FetchEscalators(upstream.Client(), upstream.URL, "secret-key")
 			if err == nil || strings.Contains(err.Error(), "secret-key") {
 				t.Errorf("rows=%d err=%v, want error without key", len(rows), err)
 			}
@@ -102,12 +102,12 @@ func TestFetchEscalators(t *testing.T) {
 	t.Run("info_200_after_full_page_returns_collected_rows", func(t *testing.T) {
 		bodies := []string{fullEscPage(), `{"RESULT":{"CODE":"INFO-200","MESSAGE":"해당하는 데이터가 없습니다."}}`}
 		calls := 0
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, bodies[calls])
 			calls++
 		}))
-		defer srv.Close()
-		rows, err := FetchEscalators(srv.Client(), srv.URL, "k")
+		defer upstream.Close()
+		rows, err := FetchEscalators(upstream.Client(), upstream.URL, "k")
 		if err != nil || len(rows) != 1000 {
 			t.Fatalf("rows=%d err=%v, want 1000 rows and nil", len(rows), err)
 		}

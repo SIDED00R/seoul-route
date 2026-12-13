@@ -43,10 +43,10 @@ func TestItinerary(t *testing.T) {
 		   "to":{"name":"신촌(2호선)","stop":{"gtfsId":"seoul:RS_ACC1_S-1-0240","parentStation":{"gtfsId":"seoul:ST_신촌"}}}}`,
 			false},
 	}
-	for _, tc := range inStation {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := planItinerary(t, `{"legs":[`+tc.leg+`]}`).Legs[0].InStation; got != tc.want {
-				t.Errorf("InStation = %v, want %v", got, tc.want)
+	for _, testCase := range inStation {
+		t.Run(testCase.name, func(t *testing.T) {
+			if got := planItinerary(t, `{"legs":[`+testCase.leg+`]}`).Legs[0].InStation; got != testCase.want {
+				t.Errorf("InStation = %v, want %v", got, testCase.want)
 			}
 		})
 	}
@@ -77,11 +77,24 @@ func TestItinerary(t *testing.T) {
 	]}`)
 	t.Run("walk_steps_drop_bogus_street_and_keep_entrance", func(t *testing.T) {
 		want := []Step{
-			{Direction: "DEPART", AbsoluteDirection: "EAST", Street: "테헤란로", DistanceMeters: 120.4, Lat: 37.5, Lon: 127.0},
+			{
+				Direction:         "DEPART",
+				AbsoluteDirection: "EAST",
+				Street:            "테헤란로",
+				DistanceMeters:    120.4,
+				Latitude:          37.5,
+				Longitude:         127.0,
+			},
 			// bogusName 인 생성 이름은 버린다
-			{Direction: "RIGHT", AbsoluteDirection: "SOUTH", DistanceMeters: 50.2, Lat: 37.501, Lon: 127.0},
-			{Direction: "ENTER_STATION", AbsoluteDirection: "SOUTHEAST", Street: "강남 8번 출구", Lat: 37.5011, Lon: 127.0006,
-				Entrance: "강남 8번 출구"},
+			{Direction: "RIGHT", AbsoluteDirection: "SOUTH", DistanceMeters: 50.2, Latitude: 37.501, Longitude: 127.0},
+			{
+				Direction:         "ENTER_STATION",
+				AbsoluteDirection: "SOUTHEAST",
+				Street:            "강남 8번 출구",
+				Latitude:          37.5011,
+				Longitude:         127.0006,
+				Entrance:          "강남 8번 출구",
+			},
 		}
 		if got := detail.Legs[0].Steps; !reflect.DeepEqual(got, want) {
 			t.Errorf("Steps = %+v, want %+v", got, want)
@@ -89,8 +102,8 @@ func TestItinerary(t *testing.T) {
 	})
 	// OffsetSeconds 는 leg 출발(09:06) 기준. 09:08 → 120, 09:10 → 240.
 	t.Run("transit_stops_offset_from_leg_start", func(t *testing.T) {
-		want := []Stop{{Name: "역삼", Lat: 37.5, Lon: 127.03, StopID: "seoul:RS_1", OffsetSeconds: 120},
-			{Name: "선릉", Lat: 37.504, Lon: 127.048, StopID: "seoul:RS_2", OffsetSeconds: 240}}
+		want := []Stop{{Name: "역삼", Latitude: 37.5, Longitude: 127.03, StopID: "seoul:RS_1", OffsetSeconds: 120},
+			{Name: "선릉", Latitude: 37.504, Longitude: 127.048, StopID: "seoul:RS_2", OffsetSeconds: 240}}
 		if got := detail.Legs[1].Stops; !reflect.DeepEqual(got, want) {
 			t.Errorf("Stops = %+v, want %+v", got, want)
 		}

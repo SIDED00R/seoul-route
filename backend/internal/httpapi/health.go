@@ -41,18 +41,18 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 // 그래프가 비어 있는(|Stops|=0) OTP 도 이 질의에는 정상 응답하므로 기능 검증은 아니다.
 func (s *Server) otpAlive(ctx context.Context) error {
 	body := strings.NewReader(`{"query":"{ __typename }"}`)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.OTPURL+"/otp/gtfs/v1", body)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.OTPURL+"/otp/gtfs/v1", body)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := s.HTTP.Do(req)
+	request.Header.Set("Content-Type", "application/json")
+	response, err := s.HTTP.Do(request)
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return &httpStatusError{resp.StatusCode}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return &httpStatusError{response.StatusCode}
 	}
 	var out struct {
 		Data struct {
@@ -60,7 +60,7 @@ func (s *Server) otpAlive(ctx context.Context) error {
 		} `json:"data"`
 		Errors []json.RawMessage `json:"errors"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&out); err != nil {
 		return errors.New("GraphQL 응답 아님")
 	}
 	if len(out.Errors) > 0 || out.Data.Typename == "" {

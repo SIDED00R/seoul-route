@@ -32,26 +32,26 @@ func (s *Server) kakaoBase() string {
 // kakaoGet 은 카카오 로컬 API 를 호출해 JSON 을 out 에 담는다. op 는 로그에 남길 이름이다.
 // url.Error 에는 검색어·좌표가 든 요청 URL 이 실리므로 껍질을 벗기고 원인만 남긴다.
 func (s *Server) kakaoGet(ctx context.Context, op, path string, params url.Values, out any) kakaoFail {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.kakaoBase()+path+"?"+params.Encode(), nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.kakaoBase()+path+"?"+params.Encode(), nil)
 	if err != nil {
 		return kakaoBadRequest
 	}
-	req.Header.Set("Authorization", "KakaoAK "+s.KakaoKey)
-	resp, err := s.HTTP.Do(req)
+	request.Header.Set("Authorization", "KakaoAK "+s.KakaoKey)
+	response, err := s.HTTP.Do(request)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
 		}
 		s.Log.Warn(op, "err", err)
 		return kakaoCallFailed
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		s.Log.Warn(op, "status", resp.StatusCode)
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		s.Log.Warn(op, "status", response.StatusCode)
 		return kakaoCallFailed
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(out); err != nil {
 		return kakaoBadBody
 	}
 	return kakaoOK

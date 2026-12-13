@@ -20,12 +20,12 @@ const MinQueryRunes = 2
 
 // Shop 은 상가 한 곳이다. Name 은 상호명과 지점명을 이은 이름이다("스타벅스 무교로점").
 type Shop struct {
-	ID       string
-	Name     string
-	Category string // 상권업종 소분류명(예: "백반/한정식")
-	Address  string // 도로명주소, 없으면 지번주소
-	Lat, Lon float64
-	key      string // Key(Name): 검색 대상
+	ID                  string
+	Name                string
+	Category            string // 상권업종 소분류명(예: "백반/한정식")
+	Address             string // 도로명주소, 없으면 지번주소
+	Latitude, Longitude float64
+	key                 string // Key(Name): 검색 대상
 }
 
 // Index 는 상가 목록이다.
@@ -35,28 +35,28 @@ type Index struct{ shops []Shop }
 func (x *Index) Len() int { return len(x.shops) }
 
 // Key 는 비교용 이름이다: 공백을 없애고 소문자로.
-func Key(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), "")) }
+func Key(name string) string { return strings.ToLower(strings.Join(strings.Fields(name), "")) }
 
 // New 는 상가 목록으로 색인을 만든다.
 func New(list []Shop) *Index {
 	x := &Index{shops: make([]Shop, len(list))}
-	for i, s := range list {
-		s.key = Key(s.Name)
-		x.shops[i] = s
+	for i, shop := range list {
+		shop.key = Key(shop.Name)
+		x.shops[i] = shop
 	}
 	return x
 }
 
 // Load 는 shop-places-seoul.csv(id,name,branch,category,address,lon,lat)를 읽는다.
 func Load(path string) (*Index, error) {
-	f, err := os.Open(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	r := csv.NewReader(f)
-	r.ReuseRecord = true
-	header, err := r.Read()
+	defer file.Close()
+	reader := csv.NewReader(file)
+	reader.ReuseRecord = true
+	header, err := reader.Read()
 	if err != nil {
 		return nil, fmt.Errorf("%s: 헤더 없음: %w", path, err)
 	}
@@ -66,23 +66,26 @@ func Load(path string) (*Index, error) {
 	}
 	var list []Shop
 	for line := 2; ; line++ {
-		rec, err := r.Read()
+		record, err := reader.Read()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s:%d: %w", path, line, err)
 		}
-		lon, errX := strconv.ParseFloat(rec[5], 64)
-		lat, errY := strconv.ParseFloat(rec[6], 64)
+		longitude, errX := strconv.ParseFloat(record[5], 64)
+		latitude, errY := strconv.ParseFloat(record[6], 64)
 		if errX != nil || errY != nil {
-			return nil, fmt.Errorf("%s:%d: 좌표 %q,%q", path, line, rec[5], rec[6])
+			return nil, fmt.Errorf("%s:%d: 좌표 %q,%q", path, line, record[5], record[6])
 		}
-		name := rec[1]
-		if rec[2] != "" {
-			name += " " + rec[2]
+		name := record[1]
+		if record[2] != "" {
+			name += " " + record[2]
 		}
-		list = append(list, Shop{ID: rec[0], Name: name, Category: rec[3], Address: rec[4], Lat: lat, Lon: lon})
+		list = append(
+			list,
+			Shop{ID: record[0], Name: name, Category: record[3], Address: record[4], Latitude: latitude, Longitude: longitude},
+		)
 	}
 	return New(list), nil
 }
@@ -93,50 +96,52 @@ type Match struct {
 	DistanceMeters float64
 }
 
-// Search 는 이름(공백·대소문자 무시)이 q 를 품은 상가를 최대 limit 곳 돌려준다. 이름이 q 로 시작하는 곳이 먼저이고,
-// 그 안에서 located 면 (lat, lon) 에서 가까운 순, 아니면 이름이 짧은 순이다. q 가 MinQueryRunes 글자보다 짧으면 nil.
+// Search 는 이름(공백·대소문자 무시)이 query 를 품은 상가를 최대 limit 곳 돌려준다. 이름이 query 로 시작하는 곳이
+// 먼저이고, 그 안에서 located 면 (latitude, longitude) 에서 가까운 순, 아니면 이름이 짧은 순이다.
+// query 가 MinQueryRunes 글자보다 짧으면 nil.
 type searchHit struct {
 	i      int
 	prefix bool
-	d      float64
+	meters float64
 }
 
-func (x *Index) Search(q string, lat, lon float64, located bool, limit int) []Match {
-	k := Key(q)
-	if utf8.RuneCountInString(k) < MinQueryRunes {
+func (x *Index) Search(query string, latitude, longitude float64, located bool, limit int) []Match {
+	key := Key(query)
+	if utf8.RuneCountInString(key) < MinQueryRunes {
 		return nil
 	}
 	var hits []searchHit
 	for i := range x.shops {
-		s := &x.shops[i]
-		if !strings.Contains(s.key, k) {
+		shop := &x.shops[i]
+		if !strings.Contains(shop.key, key) {
 			continue
 		}
-		h := searchHit{i: i, prefix: strings.HasPrefix(s.key, k)}
+		hit := searchHit{i: i, prefix: strings.HasPrefix(shop.key, key)}
 		if located {
-			h.d = geo.DistanceMeters(lat, lon, s.Lat, s.Lon)
+			hit.meters = geo.DistanceMeters(latitude, longitude, shop.Latitude, shop.Longitude)
 		}
-		hits = append(hits, h)
+		hits = append(hits, hit)
 	}
-	sort.Slice(hits, func(a, b int) bool {
-		ha, hb := hits[a], hits[b]
-		if ha.prefix != hb.prefix {
-			return ha.prefix
+	sort.Slice(hits, func(first, second int) bool {
+		firstHit, secondHit := hits[first], hits[second]
+		if firstHit.prefix != secondHit.prefix {
+			return firstHit.prefix
 		}
-		if located && ha.d != hb.d {
-			return ha.d < hb.d
+		if located && firstHit.meters != secondHit.meters {
+			return firstHit.meters < secondHit.meters
 		}
-		if la, lb := len(x.shops[ha.i].key), len(x.shops[hb.i].key); la != lb {
-			return la < lb
+		firstLength, secondLength := len(x.shops[firstHit.i].key), len(x.shops[secondHit.i].key)
+		if firstLength != secondLength {
+			return firstLength < secondLength
 		}
-		return ha.i < hb.i
+		return firstHit.i < secondHit.i
 	})
 	if len(hits) > limit {
 		hits = hits[:limit]
 	}
 	out := make([]Match, len(hits))
-	for j, h := range hits {
-		out[j] = Match{Shop: x.shops[h.i], DistanceMeters: h.d}
+	for j, hit := range hits {
+		out[j] = Match{Shop: x.shops[hit.i], DistanceMeters: hit.meters}
 	}
 	return out
 }

@@ -6,37 +6,38 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-func validate(req *PlanRequest) error {
-	points := append([]Point{req.Origin, req.Destination}, req.Via...)
+func validate(request *PlanRequest) error {
+	points := append([]Point{request.Origin, request.Destination}, request.Via...)
 	for _, point := range points {
-		if point.Lon < MinLon || point.Lon > MaxLon || point.Lat < MinLat || point.Lat > MaxLat {
-			return fmt.Errorf("%w: 좌표가 서울 범위 밖 (%.4f, %.4f)", ErrBadRequest, point.Lat, point.Lon)
+		if point.Longitude < MinLongitude || point.Longitude > MaxLongitude || point.Latitude < MinLatitude ||
+			point.Latitude > MaxLatitude {
+			return fmt.Errorf("%w: 좌표가 서울 범위 밖 (%.4f, %.4f)", ErrBadRequest, point.Latitude, point.Longitude)
 		}
 	}
-	if len(req.Via) > 5 {
+	if len(request.Via) > 5 {
 		return fmt.Errorf("%w: 경유지는 5개까지", ErrBadRequest)
 	}
-	for _, v := range req.Via {
-		if v.StayMinutes < 0 || v.StayMinutes > MaxStayMinutes {
+	for _, via := range request.Via {
+		if via.StayMinutes < 0 || via.StayMinutes > MaxStayMinutes {
 			return fmt.Errorf("%w: 경유지 체류는 0~%d분", ErrBadRequest, MaxStayMinutes)
 		}
 	}
-	switch req.BikeLimitMinutes {
+	switch request.BikeLimitMinutes {
 	case 0, 60, 120:
 	default:
 		return fmt.Errorf("%w: bike_limit_minutes 는 0·60·120", ErrBadRequest)
 	}
-	wantModes := len(req.Via) + 1
-	if len(req.Modes) == 0 {
-		req.Modes = make([]SegmentMode, wantModes)
+	wantModes := len(request.Via) + 1
+	if len(request.Modes) == 0 {
+		request.Modes = make([]SegmentMode, wantModes)
 	}
-	if len(req.Modes) != wantModes {
+	if len(request.Modes) != wantModes {
 		return fmt.Errorf("%w: segment_modes 길이는 경유지 수+1 (%d)", ErrBadRequest, wantModes)
 	}
-	for i, mode := range req.Modes {
+	for i, mode := range request.Modes {
 		switch mode {
 		case "", ModeAny:
-			req.Modes[i] = ModeAny
+			request.Modes[i] = ModeAny
 		case ModeWalk, ModeBike, ModeTransit:
 		default:
 			return fmt.Errorf("%w: segment_modes 값 %q", ErrBadRequest, mode)
@@ -60,7 +61,9 @@ func modesFor(mode SegmentMode) otp.Modes {
 	}
 }
 
-func coord(point Point) otp.Coord { return otp.Coord{Lat: point.Lat, Lon: point.Lon} }
+func coord(point Point) otp.Coord {
+	return otp.Coord{Latitude: point.Latitude, Longitude: point.Longitude}
+}
 
 func satisfies(mode SegmentMode, itinerary otp.Itinerary) bool {
 	for _, leg := range itinerary.Legs {

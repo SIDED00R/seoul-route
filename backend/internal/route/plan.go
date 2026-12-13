@@ -15,17 +15,17 @@ import (
 
 // 학습한 이동 속도를 OTP 라우팅 속도로 변환하는 계수다.
 const (
-	MinLon, MinLat, MaxLon, MaxLat = 126.70, 37.38, 127.25, 37.75
-	DefaultWalk                    = 1.23
-	DefaultBike                    = 5.0
-	walkEffective                  = 0.973
-	bikeEffective                  = 0.89
-	BeamWidth                      = 3
-	DefaultFirst                   = 10
+	MinLongitude, MinLatitude, MaxLongitude, MaxLatitude = 126.70, 37.38, 127.25, 37.75
+	DefaultWalk                                          = 1.23
+	DefaultBike                                          = 5.0
+	walkEffective                                        = 0.973
+	bikeEffective                                        = 0.89
+	BeamWidth                                            = 3
+	DefaultFirst                                         = 10
 )
 
-func WalkOTPSpeed(avg float64) float64 { return avg / walkEffective }
-func BikeOTPSpeed(avg float64) float64 { return avg / bikeEffective }
+func WalkOTPSpeed(average float64) float64 { return average / walkEffective }
+func BikeOTPSpeed(average float64) float64 { return average / bikeEffective }
 
 type SegmentMode string
 
@@ -37,9 +37,9 @@ const (
 )
 
 type Point struct {
-	Lat  float64 `json:"latitude"`
-	Lon  float64 `json:"longitude"`
-	Name string  `json:"name,omitempty"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Name      string  `json:"name,omitempty"`
 	// StayMinutes 는 경유지에서 머무는 분(0 = 바로 통과). 경유지에만 쓰고 출발지·도착지 값은 무시한다.
 	StayMinutes int `json:"stay_minutes,omitempty"`
 	// OnBoard 는 출발지가 열차 안이라는 뜻이다(앱 안내가 열차로 계획과 다르게 간다고 볼 때). 출발지에만 쓴다. 규칙은 on_board.go
@@ -73,54 +73,54 @@ type Planner struct {
 	RouteStyles     map[string]routestyle.Style
 	Bikes           BikeStations
 	FastExits       *fastexit.Index
-	mu              sync.RWMutex
+	mutex           sync.RWMutex
 	stations        []otp.Station
 }
 
 func (p *Planner) SetStations(stations []otp.Station) {
-	p.mu.Lock()
+	p.mutex.Lock()
 	p.stations = stations
-	p.mu.Unlock()
+	p.mutex.Unlock()
 }
 
 var ErrBadRequest = errors.New("bad request")
 
 // Plan 은 요청 형태에 맞는 탐색을 실행한 뒤 시간·실시간·표시 메타데이터를 적용한다.
-func (p *Planner) Plan(ctx context.Context, req PlanRequest) ([]otp.Itinerary, error) {
-	if err := validate(&req); err != nil {
+func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
+	if err := validate(&request); err != nil {
 		return nil, err
 	}
-	if err := validateArrive(req, p.now()); err != nil {
+	if err := validateArrive(request, p.now()); err != nil {
 		return nil, err
 	}
-	if req.Origin.OnBoard && p.anchor(req.Origin) == "" {
+	if request.Origin.OnBoard && p.anchor(request.Origin) == "" {
 		return nil, fmt.Errorf("%w: 열차 안 출발지 %dm 안에 역이 없습니다", otp.ErrNoRoute, OnBoardRadiusMeters)
 	}
-	if req.WalkSpeedMPS <= 0 {
-		req.WalkSpeedMPS = DefaultWalk
+	if request.WalkSpeedMPS <= 0 {
+		request.WalkSpeedMPS = DefaultWalk
 	}
-	if req.BikeSpeedMPS <= 0 {
-		req.BikeSpeedMPS = DefaultBike
+	if request.BikeSpeedMPS <= 0 {
+		request.BikeSpeedMPS = DefaultBike
 	}
 
-	its, err := p.search(ctx, req)
+	itineraries, err := p.search(ctx, request)
 	if err != nil {
 		return nil, err
 	}
-	if its, err = p.applyTimes(ctx, its, req); err != nil {
+	if itineraries, err = p.applyTimes(ctx, itineraries, request); err != nil {
 		return nil, err
 	}
-	its = rank(its)
-	p.annotateTransitMetadata(its)
-	p.annotateBikeStations(its)
-	p.annotateFastExits(its)
-	return its, nil
+	itineraries = rank(itineraries)
+	p.annotateTransitMetadata(itineraries)
+	p.annotateBikeStations(itineraries)
+	p.annotateFastExits(itineraries)
+	return itineraries, nil
 }
 
 // search 는 요청 형태(수단 고정·경유지·체류)에 맞는 탐색을 고른다.
-func (p *Planner) search(ctx context.Context, req PlanRequest) ([]otp.Itinerary, error) {
+func (p *Planner) search(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
 	locked := false
-	for _, mode := range req.Modes {
+	for _, mode := range request.Modes {
 		if mode != ModeAny {
 			locked = true
 			break
@@ -128,52 +128,54 @@ func (p *Planner) search(ctx context.Context, req PlanRequest) ([]otp.Itinerary,
 	}
 	switch {
 	case locked:
-		return p.segmented(ctx, req)
-	case len(req.Via) == 0:
-		return p.single(ctx, req)
-	case hasStay(req.Via):
-		return p.segmented(ctx, req)
+		return p.segmented(ctx, request)
+	case len(request.Via) == 0:
+		return p.single(ctx, request)
+	case hasStay(request.Via):
+		return p.segmented(ctx, request)
 	default:
-		return p.viaBoth(ctx, req)
+		return p.viaBoth(ctx, request)
 	}
 }
 
 // applyTimes 는 찾은 후보에 역 진입·이탈 시간, 횡단보도 대기, 도착 시각 거르기, 첫 탑승 실시간 보정을 적용한다.
-func (p *Planner) applyTimes(ctx context.Context, its []otp.Itinerary, req PlanRequest) ([]otp.Itinerary, error) {
-	if req.Arrive == nil { // 도착 시각 요청은 대기를 더하고 지정 시각으로 거른 뒤에 합친다
-		its = dedupe(its, false)
+func (p *Planner) applyTimes(
+	ctx context.Context, itineraries []otp.Itinerary, request PlanRequest,
+) ([]otp.Itinerary, error) {
+	if request.Arrive == nil { // 도착 시각 요청은 대기를 더하고 지정 시각으로 거른 뒤에 합친다
+		itineraries = dedupe(itineraries, false)
 	}
 	now := p.now()
-	destAnchored := anchorsSegment(req.Modes[len(req.Modes)-1]) && p.anchor(req.Destination) != ""
+	destAnchored := anchorsSegment(request.Modes[len(request.Modes)-1]) && p.anchor(request.Destination) != ""
 	var base *time.Time // 출발 시각 요청의 기준 시각. 도착 시각 요청은 nil
-	if req.Arrive == nil {
-		b := now
-		if req.Depart != nil {
-			b = *req.Depart
+	if request.Arrive == nil {
+		start := now
+		if request.Depart != nil {
+			start = *request.Depart
 		}
-		base = &b
+		base = &start
 	}
-	applyStationSlack(its, anchorsSegment(req.Modes[0]) && p.anchor(req.Origin) != "" && entersStation(req.Origin),
-		destAnchored, base)
-	timed := req.Depart
-	if req.Arrive != nil {
-		timed = req.Arrive
+	originAnchored := anchorsSegment(request.Modes[0]) && p.anchor(request.Origin) != "" && entersStation(request.Origin)
+	applyStationSlack(itineraries, originAnchored, destAnchored, base)
+	timed := request.Depart
+	if request.Arrive != nil {
+		timed = request.Arrive
 	}
-	setDepartIn(its, timed, now)
+	setDepartIn(itineraries, timed, now)
 	if p.Crossings != nil {
-		its = p.applyCrossings(ctx, its, req, p.CrossingSeconds, destAnchored)
+		itineraries = p.applyCrossings(ctx, itineraries, request, p.CrossingSeconds, destAnchored)
 	}
-	if req.Arrive != nil {
-		if its = dedupe(byArrival(its, *req.Arrive), true); len(its) == 0 {
+	if request.Arrive != nil {
+		if itineraries = dedupe(byArrival(itineraries, *request.Arrive), true); len(itineraries) == 0 {
 			return nil, fmt.Errorf("%w: 그 시각까지 도착하는 경로가 없습니다", otp.ErrNoRoute)
 		}
 	}
 	if p.Realtime != nil && timed == nil {
-		sortByScore(its)
-		its = p.Realtime.Adjust(ctx, its)
-		setDepartIn(its, nil, now)
+		sortByScore(itineraries)
+		itineraries = p.Realtime.Adjust(ctx, itineraries)
+		setDepartIn(itineraries, nil, now)
 	}
-	return its, nil
+	return itineraries, nil
 }
 
 func (p *Planner) now() time.Time {

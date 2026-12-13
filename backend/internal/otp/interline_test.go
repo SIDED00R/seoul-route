@@ -12,7 +12,7 @@ import (
 // 경로선 odgdF{|jfWfuAk_AnPwt@ = (37.5612,127.0371) (37.5474,127.0474) (37.5446,127.056),
 // w|cdF_snfWfYoqA = (37.5446,127.056) (37.5404,127.0692).
 func TestJoinInterlined(t *testing.T) {
-	it := planItinerary(t, `{"start":"2026-10-06T07:55:00+09:00","end":"2026-10-06T08:10:00+09:00",
+	itinerary := planItinerary(t, `{"start":"2026-10-06T07:55:00+09:00","end":"2026-10-06T08:10:00+09:00",
 	 "numberOfTransfers":0,"legs":[
 	 {"mode":"WALK","start":{"scheduledTime":"2026-10-06T07:55:00+09:00"},
 	  "end":{"scheduledTime":"2026-10-06T07:56:00+09:00"},"from":{"name":"Origin"},"to":{"name":"왕십리(2호선)"}},
@@ -31,12 +31,12 @@ func TestJoinInterlined(t *testing.T) {
 	  "legGeometry":{"points":"w|cdF_snfWfYoqA"}},
 	 {"mode":"WALK","start":{"scheduledTime":"2026-10-06T08:04:30+09:00"},
 	  "end":{"scheduledTime":"2026-10-06T08:10:00+09:00"},"from":{"name":"구의(광진구청)"},"to":{"name":"Destination"}}]}`)
-	if len(it.Legs) != 3 {
-		t.Fatalf("legs=%d, want 3(도보·2호선·도보)", len(it.Legs))
+	if len(itinerary.Legs) != 3 {
+		t.Fatalf("legs=%d, want 3(도보·2호선·도보)", len(itinerary.Legs))
 	}
 
 	t.Run("interlined_leg_merged_into_previous", func(t *testing.T) {
-		sub := it.Legs[1]
+		sub := itinerary.Legs[1]
 		if sub.FromName != "왕십리(2호선)" || sub.ToName != "구의(광진구청)" || sub.End != "2026-10-06T08:04:30+09:00" ||
 			sub.DurationSeconds != 510 || sub.DistanceMeters != 3900 || sub.FromStopID != "seoul:RS_W" ||
 			sub.NextStop != "한양대" || sub.Headsign != "내선순환 잠실·강남" {
@@ -44,20 +44,21 @@ func TestJoinInterlined(t *testing.T) {
 		}
 		// 출발 07:56 기준: 성수 도착 08:00:30 = 270초, 이어 탄 뒤 건대입구 08:03:00 = 420초
 		wantStops := []Stop{{Name: "한양대", OffsetSeconds: 90}, {Name: "뚝섬", OffsetSeconds: 180},
-			{Name: "성수", Lat: 37.5446, Lon: 127.056, StopID: "seoul:RS_SS", OffsetSeconds: 270},
+			{Name: "성수", Latitude: 37.5446, Longitude: 127.056, StopID: "seoul:RS_SS", OffsetSeconds: 270},
 			{Name: "건대입구(2호선)", OffsetSeconds: 420}}
 		if !reflect.DeepEqual(sub.Stops, wantStops) {
 			t.Errorf("Stops = %+v, want %+v", sub.Stops, wantStops)
 		}
-		wantPoints := []crossing.Point{{Lat: 37.5612, Lon: 127.0371}, {Lat: 37.5474, Lon: 127.0474},
-			{Lat: 37.5446, Lon: 127.056}, {Lat: 37.5404, Lon: 127.0692}}
+		wantPoints := []crossing.Point{{Latitude: 37.5612, Longitude: 127.0371}, {Latitude: 37.5474, Longitude: 127.0474},
+			{Latitude: 37.5446, Longitude: 127.056}, {Latitude: 37.5404, Longitude: 127.0692}}
 		if got := crossing.DecodePolyline(sub.Polyline); !reflect.DeepEqual(got, wantPoints) {
 			t.Errorf("경로선 = %v, want %v", got, wantPoints)
 		}
 	})
 	t.Run("legs_without_interline_kept", func(t *testing.T) {
-		if it.Legs[0].ToName != "왕십리(2호선)" || it.Legs[2].Mode != "WALK" || it.Legs[2].FromName != "구의(광진구청)" {
-			t.Errorf("앞 도보=%+v 뒤 도보=%+v", it.Legs[0], it.Legs[2])
+		if itinerary.Legs[0].ToName != "왕십리(2호선)" || itinerary.Legs[2].Mode != "WALK" ||
+			itinerary.Legs[2].FromName != "구의(광진구청)" {
+			t.Errorf("앞 도보=%+v 뒤 도보=%+v", itinerary.Legs[0], itinerary.Legs[2])
 		}
 	})
 }

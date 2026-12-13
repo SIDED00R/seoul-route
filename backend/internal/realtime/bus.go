@@ -31,7 +31,7 @@ type BusClient struct {
 	HTTP *http.Client
 	Base string // 기본 http://ws.bus.go.kr (443 미개방)
 
-	mu    sync.Mutex
+	mutex sync.Mutex
 	cache map[string]busEntry // busRouteId → 정류장별 도착
 }
 
@@ -40,49 +40,49 @@ type busEntry struct {
 	stops map[string]BusArrival // stId → 도착
 }
 
-// Arrival 은 노선 routeID(서울 busRouteId) 의 정류장 stID 다음 차 도착 예정을 돌려준다.
-func (c *BusClient) Arrival(ctx context.Context, routeID, stID string) (BusArrival, bool, error) {
-	c.mu.Lock()
-	e, ok := c.cache[routeID]
-	c.mu.Unlock()
-	if !ok || time.Since(e.at) > CacheTTL {
+// Arrival 은 노선 routeID(서울 busRouteId) 의 정류장 stationID 다음 차 도착 예정을 돌려준다.
+func (c *BusClient) Arrival(ctx context.Context, routeID, stationID string) (BusArrival, bool, error) {
+	c.mutex.Lock()
+	entry, ok := c.cache[routeID]
+	c.mutex.Unlock()
+	if !ok || time.Since(entry.at) > CacheTTL {
 		stops, err := c.fetch(ctx, routeID)
 		if err != nil {
 			return BusArrival{}, false, err
 		}
-		e = busEntry{at: time.Now(), stops: stops}
-		c.mu.Lock()
+		entry = busEntry{at: time.Now(), stops: stops}
+		c.mutex.Lock()
 		if c.cache == nil {
 			c.cache = map[string]busEntry{}
 		}
-		c.cache[routeID] = e
-		c.mu.Unlock()
+		c.cache[routeID] = entry
+		c.mutex.Unlock()
 	}
-	a, ok := e.stops[stID]
+	arrival, ok := entry.stops[stationID]
 	if !ok {
 		return BusArrival{}, false, nil
 	}
 	// 캐시의 ETA 는 조회 시각 기준 상대값이다. 지금 기준으로 쓰려면 경과시간을 뺀다(사본에 — 캐시는 그대로).
-	age := int(time.Since(e.at).Seconds())
-	out := BusArrival{ExpectedSeconds: make([]int, len(a.ExpectedSeconds)), Ended: a.Ended}
-	for i, s := range a.ExpectedSeconds {
-		out.ExpectedSeconds[i] = s - age
+	age := int(time.Since(entry.at).Seconds())
+	out := BusArrival{ExpectedSeconds: make([]int, len(arrival.ExpectedSeconds)), Ended: arrival.Ended}
+	for i, seconds := range arrival.ExpectedSeconds {
+		out.ExpectedSeconds[i] = seconds - age
 	}
 	return out, true, nil
 }
 
 type busArrivalResponse struct {
-	MsgHeader struct {
-		HeaderCd  string `json:"headerCd"`
-		HeaderMsg string `json:"headerMsg"`
+	MessageHeader struct {
+		HeaderCode    string `json:"headerCd"`
+		HeaderMessage string `json:"headerMsg"`
 	} `json:"msgHeader"`
-	MsgBody struct {
+	MessageBody struct {
 		ItemList []struct {
-			StID    string `json:"stId"`
-			Arrmsg1 string `json:"arrmsg1"`
-			Arrmsg2 string `json:"arrmsg2"`
-			Exps1   string `json:"exps1"`
-			Exps2   string `json:"exps2"`
+			StationID string `json:"stId"`
+			Arrmsg1   string `json:"arrmsg1"`
+			Arrmsg2   string `json:"arrmsg2"`
+			Exps1     string `json:"exps1"`
+			Exps2     string `json:"exps2"`
 		} `json:"itemList"`
 	} `json:"msgBody"`
 }
@@ -92,48 +92,48 @@ func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusAr
 	if base == "" {
 		base = "http://ws.bus.go.kr"
 	}
-	q := url.Values{"serviceKey": {c.Key}, "busRouteId": {routeID}, "resultType": {"json"}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		base+"/api/rest/arrive/getArrInfoByRouteAll?"+q.Encode(), nil)
+	query := url.Values{"serviceKey": {c.Key}, "busRouteId": {routeID}, "resultType": {"json"}}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		base+"/api/rest/arrive/getArrInfoByRouteAll?"+query.Encode(), nil)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.HTTP.Do(req)
+	response, err := c.HTTP.Do(request)
 	if err != nil {
 		// url.Error 에 키가 든 URL 이 실리므로 원문은 남기지 않는다.
 		return nil, fmt.Errorf("bus arrival: 요청 실패")
 	}
-	defer resp.Body.Close()
+	defer response.Body.Close()
 	var out busArrivalResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&out); err != nil {
-		return nil, fmt.Errorf("bus arrival: 응답 파싱 실패 (HTTP %d)", resp.StatusCode)
+	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&out); err != nil {
+		return nil, fmt.Errorf("bus arrival: 응답 파싱 실패 (HTTP %d)", response.StatusCode)
 	}
-	if out.MsgHeader.HeaderCd != "0" {
-		return nil, fmt.Errorf("bus arrival: %s (%s)", out.MsgHeader.HeaderMsg, out.MsgHeader.HeaderCd)
+	if out.MessageHeader.HeaderCode != "0" {
+		return nil, fmt.Errorf("bus arrival: %s (%s)", out.MessageHeader.HeaderMessage, out.MessageHeader.HeaderCode)
 	}
-	stops := make(map[string]BusArrival, len(out.MsgBody.ItemList))
-	for _, it := range out.MsgBody.ItemList {
-		a := BusArrival{Ended: strings.Contains(it.Arrmsg1, "운행종료")}
-		for _, pair := range [][2]string{{it.Arrmsg1, it.Exps1}, {it.Arrmsg2, it.Exps2}} {
-			if s, ok := busETA(pair[0], pair[1]); ok {
-				a.ExpectedSeconds = append(a.ExpectedSeconds, s)
+	stops := make(map[string]BusArrival, len(out.MessageBody.ItemList))
+	for _, item := range out.MessageBody.ItemList {
+		arrival := BusArrival{Ended: strings.Contains(item.Arrmsg1, "운행종료")}
+		for _, pair := range [][2]string{{item.Arrmsg1, item.Exps1}, {item.Arrmsg2, item.Exps2}} {
+			if seconds, ok := busETA(pair[0], pair[1]); ok {
+				arrival.ExpectedSeconds = append(arrival.ExpectedSeconds, seconds)
 			}
 		}
-		stops[it.StID] = a
+		stops[item.StationID] = arrival
 	}
 	return stops, nil
 }
 
 // busETA 는 arrmsg("3분12초후[2번째 전]", "곧 도착", "출발대기", "운행종료")와 exps(초)로 도착 초를 정한다.
 // 출발대기·운행종료·빈 값은 예측 없음. "곧 도착" 은 exps 가 0 이어도 0초로 본다.
-func busETA(msg, exps string) (int, bool) {
-	msg = strings.TrimSpace(msg)
-	if msg == "" || strings.Contains(msg, "출발대기") || strings.Contains(msg, "운행종료") {
+func busETA(message, exps string) (int, bool) {
+	message = strings.TrimSpace(message)
+	if message == "" || strings.Contains(message, "출발대기") || strings.Contains(message, "운행종료") {
 		return 0, false
 	}
-	s, err := strconv.Atoi(strings.TrimSpace(exps))
-	if err != nil || s < 0 {
+	seconds, err := strconv.Atoi(strings.TrimSpace(exps))
+	if err != nil || seconds < 0 {
 		return 0, false
 	}
-	return s, true
+	return seconds, true
 }

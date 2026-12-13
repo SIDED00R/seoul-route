@@ -13,12 +13,12 @@ import (
 
 // 서울역 4호선 회현방면 열차 하나가 eta 초 뒤에 온다.
 func line4Arrival(t *testing.T, eta int) *Corrector {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"errorMessage":{"status":200,"code":"INFO-000","message":"ok"},"realtimeArrivalList":[
 		 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"%d","arvlCd":"99"}]}`, eta)
 	}))
-	t.Cleanup(srv.Close)
-	return &Corrector{Subway: &SubwayClient{Key: "s", HTTP: srv.Client(), Base: srv.URL},
+	t.Cleanup(upstream.Close)
+	return &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
 		Now: func() time.Time { return now }}
 }
 
@@ -30,12 +30,12 @@ func line4Leg(start, end int) otp.Leg {
 
 // 실시간 정보가 없는 환승 뒤 지하철 leg. next 는 시간표상 다음 출발들.
 func laterSubwayLeg(start, end int, next ...int) otp.Leg {
-	l := otp.Leg{Mode: "SUBWAY", Route: "서울3호선", RouteID: "seoul:RR_3", FromName: "충무로(3호선)", TransitLeg: true,
+	leg := otp.Leg{Mode: "SUBWAY", Route: "서울3호선", RouteID: "seoul:RR_3", FromName: "충무로(3호선)", TransitLeg: true,
 		Start: at(start), End: at(end)}
-	for _, n := range next {
-		l.NextDepartures = append(l.NextDepartures, at(n))
+	for _, seconds := range next {
+		leg.NextDepartures = append(leg.NextDepartures, at(seconds))
 	}
-	return l
+	return leg
 }
 
 func walkLeg(start, end int) otp.Leg {
@@ -52,31 +52,40 @@ func subwayTransferItinerary() otp.Itinerary {
 }
 
 // 도보(300) → 402 → 도보 → 버스 → 도보 → 버스 → 도보(환승 2회). b = 시간표 첫 탑승(초, now 기준).
-func busTransferItinerary(b int) otp.Itinerary {
+func busTransferItinerary(boardSeconds int) otp.Itinerary {
 	legs := []otp.Leg{
-		{Mode: "WALK", DurationSeconds: 300, Start: at(b - 300), End: at(b)},
+		{Mode: "WALK", DurationSeconds: 300, Start: at(boardSeconds - 300), End: at(boardSeconds)},
 		{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_1", TransitLeg: true,
-			Start: at(b), End: at(b + 1200)},
-		{Mode: "WALK", DurationSeconds: 120, Start: at(b + 1200), End: at(b + 1320)},
+			Start: at(boardSeconds), End: at(boardSeconds + 1200)},
+		{Mode: "WALK", DurationSeconds: 120, Start: at(boardSeconds + 1200), End: at(boardSeconds + 1320)},
 		{Mode: "BUS", Route: "B2", RouteID: "seoul:B_2", FromStopID: "seoul:BS_20", TransitLeg: true,
-			Start: at(b + 1440), End: at(b + 2640)},
-		{Mode: "WALK", DurationSeconds: 60, Start: at(b + 2640), End: at(b + 2700)},
+			Start: at(boardSeconds + 1440), End: at(boardSeconds + 2640)},
+		{Mode: "WALK", DurationSeconds: 60, Start: at(boardSeconds + 2640), End: at(boardSeconds + 2700)},
 		{Mode: "BUS", Route: "B3", RouteID: "seoul:B_3", FromStopID: "seoul:BS_30", TransitLeg: true,
-			Start: at(b + 2820), End: at(b + 4020)},
-		{Mode: "WALK", DurationSeconds: 300, Start: at(b + 4020), End: at(b + 4320)},
+			Start: at(boardSeconds + 2820), End: at(boardSeconds + 4020)},
+		{Mode: "WALK", DurationSeconds: 300, Start: at(boardSeconds + 4020), End: at(boardSeconds + 4320)},
 	}
-	return otp.Itinerary{Start: at(b - 300), End: at(b + 4320), DurationSeconds: 4620, Transfers: 2, Legs: legs}
+	return otp.Itinerary{
+		Start:           at(boardSeconds - 300),
+		End:             at(boardSeconds + 4320),
+		DurationSeconds: 4620,
+		Transfers:       2,
+		Legs:            legs,
+	}
 }
 
 func busCorrector(t *testing.T) *Corrector {
 	var calls int32
-	srv := fakeBus(t, &calls)
-	t.Cleanup(srv.Close)
-	return &Corrector{Bus: &BusClient{Key: "k", HTTP: srv.Client(), Base: srv.URL}, Now: func() time.Time { return now }}
+	upstream := fakeBus(t, &calls)
+	t.Cleanup(upstream.Close)
+	return &Corrector{
+		Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now },
+	}
 }
 
-func adjustSingle(c *Corrector, in otp.Itinerary) otp.Itinerary {
-	return c.Adjust(context.Background(), []otp.Itinerary{in})[0]
+func adjustSingle(corrector *Corrector, in otp.Itinerary) otp.Itinerary {
+	return corrector.Adjust(context.Background(), []otp.Itinerary{in})[0]
 }
 
 func TestCorrectorAdjustTransfers(t *testing.T) {

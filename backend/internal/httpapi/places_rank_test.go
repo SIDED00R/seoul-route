@@ -21,15 +21,15 @@ func regionBody(docs ...string) string {
 		strings.Join(docs, ",") + `]}`
 }
 
-// keywordBody 는 카카오가 검색어를 키워드 q 로 읽은 응답이다.
-func keywordBody(q string, docs ...string) string {
-	return `{"meta":{"same_name":{"keyword":"` + q + `"}},"documents":[` + strings.Join(docs, ",") + `]}`
+// keywordBody 는 카카오가 검색어를 키워드 query 로 읽은 응답이다.
+func keywordBody(query string, docs ...string) string {
+	return `{"meta":{"same_name":{"keyword":"` + query + `"}},"documents":[` + strings.Join(docs, ",") + `]}`
 }
 
 func docsBody(docs ...string) string { return `{"documents":[` + strings.Join(docs, ",") + `]}` }
 
 // kakaoPlace 는 kakaoDoc 으로 만든 장소가 응답에 나오는 모양이다.
-func kakaoPlace(name string) Place { return Place{Name: name, Lat: 37.5, Lon: 127.0} }
+func kakaoPlace(name string) Place { return Place{Name: name, Latitude: 37.5, Longitude: 127.0} }
 
 func TestRankPlaces(t *testing.T) {
 	base, pool := testServer(t)
@@ -37,11 +37,11 @@ func TestRankPlaces(t *testing.T) {
 	gangnamStations := docsBody(kakaoDoc("s1", "강남역 2호선", "SW8"), kakaoDoc("s2", "강남역 신분당선", "SW8"),
 		kakaoDoc("s3", "신논현역 9호선", "SW8"), kakaoDoc("s4", "강남구청역 7호선", "SW8"),
 		kakaoDoc("s5", "강남구청역 수인분당선", "SW8"))
-	ganaShops := shops.New([]shops.Shop{{ID: "1", Name: "가나식당", Lat: 37.5, Lon: 127.0},
-		{ID: "2", Name: "원조가나", Lat: 37.5, Lon: 127.0}})
+	ganaShops := shops.New([]shops.Shop{{ID: "1", Name: "가나식당", Latitude: 37.5, Longitude: 127.0},
+		{ID: "2", Name: "원조가나", Latitude: 37.5, Longitude: 127.0}})
 	mugyoShops := shops.New([]shops.Shop{
-		{ID: "1", Name: "무교동북어국집", Category: "백반/한정식", Address: "서울 중구 을지로1길 38", Lat: 37.5, Lon: 127.001},
-		{ID: "2", Name: "원조무교동북어", Lat: 37.5, Lon: 127.0},
+		{ID: "1", Name: "무교동북어국집", Category: "백반/한정식", Address: "서울 중구 을지로1길 38", Latitude: 37.5, Longitude: 127.001},
+		{ID: "2", Name: "원조무교동북어", Latitude: 37.5, Longitude: 127.0},
 	})
 	split := keywordBody("무교동북",
 		`{"id":"m1","place_name":"동북보험대리점","x":"126.9790","y":"37.5677","distance":"9000"}`)
@@ -80,29 +80,39 @@ func TestRankPlaces(t *testing.T) {
 		{"split_query_puts_shops_before_kakao", "query=" + url.QueryEscape("무교동북") + "&latitude=37.5&longitude=127.0",
 			split, docsBody(), mugyoShops,
 			[]Place{
-				{Name: "무교동북어국집", Address: "서울 중구 을지로1길 38", Category: "백반/한정식", Lat: 37.5, Lon: 127.001, DistanceMeters: 88},
-				{Name: "원조무교동북어", Lat: 37.5, Lon: 127.0},
-				{Name: "동북보험대리점", Lat: 37.5677, Lon: 126.979, DistanceMeters: 9000},
+				{
+					Name:           "무교동북어국집",
+					Address:        "서울 중구 을지로1길 38",
+					Category:       "백반/한정식",
+					Latitude:       37.5,
+					Longitude:      127.001,
+					DistanceMeters: 88,
+				},
+				{Name: "원조무교동북어", Latitude: 37.5, Longitude: 127.0},
+				{Name: "동북보험대리점", Latitude: 37.5677, Longitude: 126.979, DistanceMeters: 9000},
 			}},
 		{"missing_shop_index_returns_kakao_only", "query=" + url.QueryEscape("무교동북") + "&latitude=37.5&longitude=127.0",
 			split, docsBody(), nil,
-			[]Place{{Name: "동북보험대리점", Lat: 37.5677, Lon: 126.979, DistanceMeters: 9000}}},
+			[]Place{{Name: "동북보험대리점", Latitude: 37.5677, Longitude: 126.979, DistanceMeters: 9000}}},
 		// 업종 검색은 카카오 업종 경로에 검색어가 있으므로 상가를 섞지 않는다.
 		{"category_path_match_skips_shops", "query=" + url.QueryEscape("편의점"),
 			keywordBody("편의점",
 				`{"id":"1","place_name":"GS25 가나점","category_name":"가정,생활 > 편의점 > GS25","x":"127.0","y":"37.5"}`),
-			docsBody(), shops.New([]shops.Shop{{ID: "1", Name: "가나편의점", Lat: 37.5, Lon: 127.0}}),
+			docsBody(), shops.New([]shops.Shop{{ID: "1", Name: "가나편의점", Latitude: 37.5, Longitude: 127.0}}),
 			[]Place{kakaoPlace("GS25 가나점")}},
 		{"name_match_ignoring_case_and_spaces_skips_shops", "query=" + url.QueryEscape("gs 25"),
 			keywordBody("gs 25", kakaoDoc("1", "GS25 가나점", "")), docsBody(),
-			shops.New([]shops.Shop{{ID: "1", Name: "GS25 다라점", Lat: 37.5, Lon: 127.0}}),
+			shops.New([]shops.Shop{{ID: "1", Name: "GS25 다라점", Latitude: 37.5, Longitude: 127.0}}),
 			[]Place{kakaoPlace("GS25 가나점")}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			k := &kakaoSearch{main: tc.main, stations: tc.stations}
-			if got := searchPlaces(t, searchRouter(t, base, k, tc.shops), token, tc.query); !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("got  %+v\nwant %+v", got, tc.want)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			kakao := &kakaoSearch{main: testCase.main, stations: testCase.stations}
+			if got := searchPlaces(t, searchRouter(t, base, kakao, testCase.shops), token, testCase.query); !reflect.DeepEqual(
+				got,
+				testCase.want,
+			) {
+				t.Fatalf("got  %+v\nwant %+v", got, testCase.want)
 			}
 		})
 	}

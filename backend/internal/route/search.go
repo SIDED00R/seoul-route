@@ -12,19 +12,19 @@ import (
 )
 
 // viaBoth 는 OTP의 via 탐색과 구간별 탐색을 함께 실행한다.
-func (p *Planner) viaBoth(ctx context.Context, req PlanRequest) ([]otp.Itinerary, error) {
+func (p *Planner) viaBoth(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
 	type result struct {
 		itineraries []otp.Itinerary
 		err         error
 	}
 	results := make(chan result, 2)
 	go func() {
-		its, err := p.single(ctx, req)
-		results <- result{its, err}
+		itineraries, err := p.single(ctx, request)
+		results <- result{itineraries, err}
 	}()
 	go func() {
-		its, err := p.segmented(ctx, req)
-		results <- result{its, err}
+		itineraries, err := p.segmented(ctx, request)
+		results <- result{itineraries, err}
 	}()
 
 	var (
@@ -70,20 +70,20 @@ func firstVehicle(legs []otp.Leg) string {
 }
 
 // single 은 전체 수단, 지하철 전용, 버스 전용 탐색 결과를 합친다.
-func (p *Planner) single(ctx context.Context, req PlanRequest) ([]otp.Itinerary, error) {
-	base := p.singleRequest(req)
-	merged, firstErr, err := p.planVariants(ctx, base, singleVariants(req, base))
+func (p *Planner) single(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
+	base := p.singleRequest(request)
+	merged, firstErr, err := p.planVariants(ctx, base, singleVariants(request, base))
 	if err != nil {
 		return nil, err
 	}
 	switch {
-	case len(req.Via) > 0:
+	case len(request.Via) > 0:
 		// OTP via 후보는 경유지 사이에 구간을 나눌 수 없어 한도를 넘는 대여는 빼기만 한다(구간별 탐색이 나눈 후보를 낸다).
-		merged = p.dropLongRentals(req, merged)
-	case req.Arrive != nil:
-		merged = p.dropLongRentals(req, merged) // 나누기는 출발 시각에서 앞으로 다시 탐색한다(arrive_by.go)
+		merged = p.dropLongRentals(request, merged)
+	case request.Arrive != nil:
+		merged = p.dropLongRentals(request, merged) // 나누기는 출발 시각에서 앞으로 다시 탐색한다(arrive_by.go)
 	default:
-		merged = p.fitRentals(ctx, req, req.Origin, req.Destination, req.Depart, merged)
+		merged = p.fitRentals(ctx, request, request.Origin, request.Destination, request.Depart, merged)
 	}
 	if len(merged) > 0 {
 		return merged, nil
@@ -95,24 +95,24 @@ func (p *Planner) single(ctx context.Context, req PlanRequest) ([]otp.Itinerary,
 }
 
 // singleRequest 는 수단만 빼고 다 채운 OTP 요청이다.
-func (p *Planner) singleRequest(req PlanRequest) otp.Request {
+func (p *Planner) singleRequest(request PlanRequest) otp.Request {
 	base := otp.Request{
-		Origin:       coord(req.Origin),
-		Destination:  coord(req.Destination),
-		WalkSpeedMPS: req.WalkSpeedMPS,
-		BikeSpeedMPS: req.BikeSpeedMPS,
-		Depart:       req.Depart,
+		Origin:       coord(request.Origin),
+		Destination:  coord(request.Destination),
+		WalkSpeedMPS: request.WalkSpeedMPS,
+		BikeSpeedMPS: request.BikeSpeedMPS,
+		Depart:       request.Depart,
 		First:        DefaultFirst,
 	}
-	base.OriginStop, base.DestStop = p.anchor(req.Origin), p.anchor(req.Destination)
-	if req.Arrive != nil {
-		t := *req.Arrive
-		base.Arrive = &t
+	base.OriginStop, base.DestStop = p.anchor(request.Origin), p.anchor(request.Destination)
+	if request.Arrive != nil {
+		deadline := *request.Arrive
+		base.Arrive = &deadline
 	}
-	if base.OriginStop != "" && req.Arrive == nil && entersStation(req.Origin) {
-		base.Depart = entryDepart(req.Depart, p.now())
+	if base.OriginStop != "" && request.Arrive == nil && entersStation(request.Origin) {
+		base.Depart = entryDepart(request.Depart, p.now())
 	}
-	for _, via := range req.Via {
+	for _, via := range request.Via {
 		base.Via = append(base.Via, coord(via))
 		base.ViaStops = append(base.ViaStops, p.anchor(via))
 	}
@@ -127,9 +127,9 @@ type searchVariant struct {
 }
 
 // singleVariants 는 전체 수단·지하철 전용·버스 전용 변형이다. 첫 변형(전체 수단)의 오류가 대표 오류다.
-func singleVariants(req PlanRequest, base otp.Request) []searchVariant {
+func singleVariants(request PlanRequest, base otp.Request) []searchVariant {
 	all := func(otp.Itinerary) bool { return true }
-	if req.Arrive == nil || base.DestStop == "" {
+	if request.Arrive == nil || base.DestStop == "" {
 		return []searchVariant{
 			{modesFor(ModeAny), base.Arrive, all},
 			{transitOnlyModes("SUBWAY"), base.Arrive, all},
@@ -138,8 +138,8 @@ func singleVariants(req PlanRequest, base otp.Request) []searchVariant {
 	}
 	// 승강장에서 내리는 후보는 이탈시간만큼 일찍 승강장에 닿아야 하므로 지정 시각 − 이탈시간으로 따로 찾는다.
 	// 전체 수단은 두 번 요청해 지정 시각 결과에서 승강장에서 내리지 않는 후보를, 앞당긴 결과에서 내리는 후보를 쓴다.
-	exit := req.Arrive.Add(-time.Duration(StationExitSeconds) * time.Second)
-	notRail := func(it otp.Itinerary) bool { return !alightsStationLast(it) }
+	exit := request.Arrive.Add(-time.Duration(StationExitSeconds) * time.Second)
+	notRail := func(itinerary otp.Itinerary) bool { return !alightsStationLast(itinerary) }
 	return []searchVariant{
 		{modesFor(ModeAny), base.Arrive, notRail},
 		{modesFor(ModeAny), &exit, alightsStationLast},
@@ -155,25 +155,25 @@ func (p *Planner) planVariants(ctx context.Context, base otp.Request,
 	results := make([][]otp.Itinerary, len(variants))
 	errs := make([]error, len(variants))
 	var group sync.WaitGroup
-	for i, v := range variants {
+	for i, variant := range variants {
 		group.Add(1)
 		go func() {
 			defer group.Done()
 			request := base
-			request.Modes = v.modes
-			request.Arrive = v.arrive
+			request.Modes = variant.modes
+			request.Arrive = variant.arrive
 			results[i], errs[i] = p.OTP.Plan(ctx, request)
 		}()
 	}
 	group.Wait()
 
-	for i, v := range variants {
+	for i, variant := range variants {
 		if errs[i] != nil && !errors.Is(errs[i], otp.ErrNoRoute) {
 			return nil, nil, errs[i]
 		}
-		for _, it := range results[i] {
-			if v.keep(it) {
-				merged = append(merged, it)
+		for _, itinerary := range results[i] {
+			if variant.keep(itinerary) {
+				merged = append(merged, itinerary)
 			}
 		}
 	}
@@ -193,8 +193,8 @@ func transitOnlyModes(mode string) otp.Modes {
 }
 
 // segmented 는 각 구간의 후보를 앞 구간 도착 시각에 이어 붙이는 빔 탐색이다.
-func (p *Planner) segmented(ctx context.Context, req PlanRequest) ([]otp.Itinerary, error) {
-	points := append(append([]Point{req.Origin}, req.Via...), req.Destination)
+func (p *Planner) segmented(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
+	points := append(append([]Point{request.Origin}, request.Via...), request.Destination)
 	beam := []partial{{}}
 	for segment := 0; segment < len(points)-1; segment++ {
 		results := make([][]partial, len(beam))
@@ -204,7 +204,7 @@ func (p *Planner) segmented(ctx context.Context, req PlanRequest) ([]otp.Itinera
 			group.Add(1)
 			go func() {
 				defer group.Done()
-				results[i], errs[i] = p.extend(ctx, req, points, segment, candidate)
+				results[i], errs[i] = p.extend(ctx, request, points, segment, candidate)
 			}()
 		}
 		group.Wait()
@@ -239,16 +239,22 @@ func completeItineraries(beam []partial) []otp.Itinerary {
 	return out
 }
 
-func (p *Planner) extend(ctx context.Context, req PlanRequest, points []Point, segment int, candidate partial) ([]partial, error) {
-	request := p.segmentRequest(req, points, segment, candidate)
+func (p *Planner) extend(
+	ctx context.Context,
+	planRequest PlanRequest,
+	points []Point,
+	segment int,
+	candidate partial,
+) ([]partial, error) {
+	request := p.segmentRequest(planRequest, points, segment, candidate)
 	itineraries, err := p.OTP.Plan(ctx, request)
 	if err != nil {
 		return nil, err
 	}
-	itineraries = p.fitRentals(ctx, req, points[segment], points[segment+1], request.Depart, itineraries)
+	itineraries = p.fitRentals(ctx, planRequest, points[segment], points[segment+1], request.Depart, itineraries)
 	var out []partial
 	for _, itinerary := range itineraries {
-		if !satisfies(req.Modes[segment], itinerary) {
+		if !satisfies(planRequest.Modes[segment], itinerary) {
 			continue
 		}
 		end, err := time.Parse(time.RFC3339, itinerary.End)
@@ -261,23 +267,23 @@ func (p *Planner) extend(ctx context.Context, req PlanRequest, points []Point, s
 }
 
 // segmentRequest 는 segment 번째 구간의 OTP 요청이다. 둘째 구간부터는 앞 구간 도착에 체류나 환승 여유를 더해 출발한다.
-func (p *Planner) segmentRequest(req PlanRequest, points []Point, segment int, candidate partial) otp.Request {
+func (p *Planner) segmentRequest(planRequest PlanRequest, points []Point, segment int, candidate partial) otp.Request {
 	request := otp.Request{
 		Origin:       coord(points[segment]),
 		Destination:  coord(points[segment+1]),
-		Modes:        modesFor(req.Modes[segment]),
-		WalkSpeedMPS: req.WalkSpeedMPS,
-		BikeSpeedMPS: req.BikeSpeedMPS,
+		Modes:        modesFor(planRequest.Modes[segment]),
+		WalkSpeedMPS: planRequest.WalkSpeedMPS,
+		BikeSpeedMPS: planRequest.BikeSpeedMPS,
 		First:        DefaultFirst,
 	}
-	if anchorsSegment(req.Modes[segment]) {
+	if anchorsSegment(planRequest.Modes[segment]) {
 		request.OriginStop = p.anchor(points[segment])
 		request.DestStop = p.anchor(points[segment+1])
 	}
 	if segment == 0 {
-		request.Depart = req.Depart
-		if request.OriginStop != "" && entersStation(req.Origin) {
-			request.Depart = entryDepart(req.Depart, p.now())
+		request.Depart = planRequest.Depart
+		if request.OriginStop != "" && entersStation(planRequest.Origin) {
+			request.Depart = entryDepart(planRequest.Depart, p.now())
 		}
 	} else {
 		depart := candidate.end.Add(stayOf(points[segment]))
@@ -333,14 +339,14 @@ func prune(candidates []partial) []partial {
 	best := map[string]int{}
 	var unique []partial
 	for _, candidate := range candidates {
-		sig := legSig(candidate.legs)
-		if index, ok := best[sig]; ok {
+		signature := legSignature(candidate.legs)
+		if index, ok := best[signature]; ok {
 			if candidate.end.Before(unique[index].end) {
 				unique[index] = candidate
 			}
 			continue
 		}
-		best[sig] = len(unique)
+		best[signature] = len(unique)
 		unique = append(unique, candidate)
 	}
 	sort.SliceStable(unique, func(i, j int) bool { return unique[i].end.Before(unique[j].end) })

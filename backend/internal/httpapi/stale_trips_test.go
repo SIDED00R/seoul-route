@@ -33,10 +33,10 @@ func insertWalkTrip(t *testing.T, pool *pgxpool.Pool, userID string, startedAt t
 	}
 	for i := 0; i < samples; i++ {
 		at := startedAt.Add(time.Duration(i) * 5 * time.Second)
-		lat := 37.5 + float64(i)*6.5/111195
+		latitude := 37.5 + float64(i)*6.5/111195
 		if _, err := pool.Exec(ctx,
 			`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity)
-			 VALUES ($1, $2, $3, 127.0, 8, 'walk', 'walk')`, id, at, lat); err != nil {
+			 VALUES ($1, $2, $3, 127.0, 8, 'walk', 'walk')`, id, at, latitude); err != nil {
 			t.Fatalf("표본 삽입: %v", err)
 		}
 	}

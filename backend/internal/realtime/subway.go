@@ -19,7 +19,7 @@ type SubwayClient struct {
 	HTTP *http.Client
 	Base string // 기본 http://swopenapi.seoul.go.kr
 
-	mu    sync.Mutex
+	mutex sync.Mutex
 	cache map[string]subwayEntry // 역 기준명 → 열차 목록
 }
 
@@ -38,27 +38,27 @@ type SubwayTrain struct {
 
 // Trains 는 역(기준명, 예 "서울")에 접근 중인 열차 목록을 돌려준다. ETASeconds 는 지금 기준(캐시 경과시간 차감, 사본).
 func (c *SubwayClient) Trains(ctx context.Context, station string) ([]SubwayTrain, error) {
-	c.mu.Lock()
-	e, ok := c.cache[station]
-	c.mu.Unlock()
-	if !ok || time.Since(e.at) > CacheTTL {
+	c.mutex.Lock()
+	entry, ok := c.cache[station]
+	c.mutex.Unlock()
+	if !ok || time.Since(entry.at) > CacheTTL {
 		trains, err := c.fetch(ctx, station)
 		if err != nil {
 			return nil, err
 		}
-		e = subwayEntry{at: time.Now(), trains: trains}
-		c.mu.Lock()
+		entry = subwayEntry{at: time.Now(), trains: trains}
+		c.mutex.Lock()
 		if c.cache == nil {
 			c.cache = map[string]subwayEntry{}
 		}
-		c.cache[station] = e
-		c.mu.Unlock()
+		c.cache[station] = entry
+		c.mutex.Unlock()
 	}
-	age := int(time.Since(e.at).Seconds())
-	out := make([]SubwayTrain, len(e.trains))
-	for i, t := range e.trains {
-		t.ETASeconds -= age
-		out[i] = t
+	age := int(time.Since(entry.at).Seconds())
+	out := make([]SubwayTrain, len(entry.trains))
+	for i, train := range entry.trains {
+		train.ETASeconds -= age
+		out[i] = train
 	}
 	return out, nil
 }
@@ -70,10 +70,10 @@ type subwayArrivalResponse struct {
 		Message string `json:"message"`
 	} `json:"errorMessage"`
 	List []struct {
-		SubwayID    string `json:"subwayId"`
-		TrainLineNm string `json:"trainLineNm"`
-		BarvlDt     string `json:"barvlDt"`
-		ArvlCd      string `json:"arvlCd"`
+		SubwayID       string `json:"subwayId"`
+		TrainLineName  string `json:"trainLineNm"`
+		ArrivalSeconds string `json:"barvlDt"`
+		ArrivalCode    string `json:"arvlCd"`
 	} `json:"realtimeArrivalList"`
 }
 
@@ -82,36 +82,36 @@ func (c *SubwayClient) fetch(ctx context.Context, station string) ([]SubwayTrain
 	if base == "" {
 		base = "http://swopenapi.seoul.go.kr"
 	}
-	u := fmt.Sprintf("%s/api/subway/%s/json/realtimeStationArrival/0/30/%s", base, c.Key, url.PathEscape(station))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	endpoint := fmt.Sprintf("%s/api/subway/%s/json/realtimeStationArrival/0/30/%s", base, c.Key, url.PathEscape(station))
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.HTTP.Do(req)
+	response, err := c.HTTP.Do(request)
 	if err != nil {
 		return nil, fmt.Errorf("subway arrival: 요청 실패") // URL 에 키가 있어 원문은 남기지 않는다
 	}
-	defer resp.Body.Close()
+	defer response.Body.Close()
 	var out subwayArrivalResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
-		return nil, fmt.Errorf("subway arrival: 응답 파싱 실패 (HTTP %d)", resp.StatusCode)
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&out); err != nil {
+		return nil, fmt.Errorf("subway arrival: 응답 파싱 실패 (HTTP %d)", response.StatusCode)
 	}
 	if len(out.List) == 0 && out.ErrorMessage.Code != "" && out.ErrorMessage.Code != "INFO-000" {
 		return nil, fmt.Errorf("subway arrival: %s (%s)", out.ErrorMessage.Message, out.ErrorMessage.Code)
 	}
 	trains := make([]SubwayTrain, 0, len(out.List))
-	for _, r := range out.List {
-		eta, _ := strconv.Atoi(strings.TrimSpace(r.BarvlDt))
-		t := SubwayTrain{SubwayID: r.SubwayID, NextStop: nextStopOf(r.TrainLineNm), ETASeconds: eta,
-			Known: eta > 0 || r.ArvlCd == "0" || r.ArvlCd == "1"}
-		trains = append(trains, t)
+	for _, arrival := range out.List {
+		eta, _ := strconv.Atoi(strings.TrimSpace(arrival.ArrivalSeconds))
+		train := SubwayTrain{SubwayID: arrival.SubwayID, NextStop: nextStopOf(arrival.TrainLineName), ETASeconds: eta,
+			Known: eta > 0 || arrival.ArrivalCode == "0" || arrival.ArrivalCode == "1"}
+		trains = append(trains, train)
 	}
 	return trains, nil
 }
 
 // nextStopOf 는 "불암산행 - 회현방면" → "회현". "(급행) (막차)" 같은 꼬리표는 뗀다.
-func nextStopOf(trainLineNm string) string {
-	_, after, ok := strings.Cut(trainLineNm, " - ")
+func nextStopOf(trainLineName string) string {
+	_, after, ok := strings.Cut(trainLineName, " - ")
 	if !ok {
 		return ""
 	}
@@ -132,9 +132,9 @@ var subwayIDs = []struct{ key, id string }{
 
 // SubwayIDFor 는 노선 짧은 이름으로 subwayId 를 찾는다. 모르면 "".
 func SubwayIDFor(routeShortName string) string {
-	for _, e := range subwayIDs {
-		if strings.Contains(routeShortName, e.key) {
-			return e.id
+	for _, entry := range subwayIDs {
+		if strings.Contains(routeShortName, entry.key) {
+			return entry.id
 		}
 	}
 	return ""

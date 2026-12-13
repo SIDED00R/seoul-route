@@ -31,14 +31,14 @@ func NewGoogleVerifier(clientID string) (GoogleVerifier, error) {
 }
 
 func (g *googleVerifier) Verify(ctx context.Context, idToken string) (Identity, error) {
-	p, err := idtoken.Validate(ctx, idToken, g.clientID)
+	payload, err := idtoken.Validate(ctx, idToken, g.clientID)
 	if err != nil {
 		return Identity{}, fmt.Errorf("google id token: %w", err)
 	}
-	if p.Subject == "" {
+	if payload.Subject == "" {
 		return Identity{}, errors.New("google id token: sub 없음")
 	}
-	email, _ := p.Claims["email"].(string)
-	verified, _ := p.Claims["email_verified"].(bool)
-	return Identity{Sub: p.Subject, Email: email, EmailVerified: verified}, nil
+	email, _ := payload.Claims["email"].(string)
+	verified, _ := payload.Claims["email_verified"].(bool)
+	return Identity{Sub: payload.Subject, Email: email, EmailVerified: verified}, nil
 }

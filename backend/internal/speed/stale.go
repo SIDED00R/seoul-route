@@ -26,20 +26,20 @@ func CloseStaleTrips(ctx context.Context, pool *pgxpool.Pool, priors map[string]
 	}
 	var stale []trip
 	for rows.Next() {
-		var t trip
-		if err := rows.Scan(&t.id, &t.userID); err != nil {
+		var trip trip
+		if err := rows.Scan(&trip.id, &trip.userID); err != nil {
 			rows.Close()
 			return 0, err
 		}
-		stale = append(stale, t)
+		stale = append(stale, trip)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
 	closed := 0
-	for _, t := range stale {
-		ok, err := closeOne(ctx, pool, t.id, t.userID, priors)
+	for _, trip := range stale {
+		ok, err := closeOne(ctx, pool, trip.id, trip.userID, priors)
 		if err != nil {
 			return closed, err
 		}
@@ -56,14 +56,14 @@ func closeOne(ctx context.Context, pool *pgxpool.Pool, tripID, userID string, pr
 	if err != nil {
 		return false, err
 	}
-	tx, err := pool.Begin(ctx)
+	transaction, err := pool.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback(ctx)
-	ok, err := Apply(ctx, tx, tripID, userID, TripSpeeds(samples), priors)
+	defer transaction.Rollback(ctx)
+	ok, err := Apply(ctx, transaction, tripID, userID, TripSpeeds(samples), priors)
 	if err != nil || !ok {
 		return false, err
 	}
-	return true, tx.Commit(ctx)
+	return true, transaction.Commit(ctx)
 }

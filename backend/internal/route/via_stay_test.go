@@ -28,7 +28,7 @@ func busEachSegment() *fakeOTP {
 
 func TestHasStay(t *testing.T) {
 	t.Run("stay_via_skips_otp_via_search", func(t *testing.T) {
-		stay := Point{Lat: yeouido.Lat, Lon: yeouido.Lon, StayMinutes: 30}
+		stay := Point{Latitude: yeouido.Latitude, Longitude: yeouido.Longitude, StayMinutes: 30}
 		itineraries, err := (&Planner{OTP: busEachSegment()}).Plan(context.Background(),
 			PlanRequest{Origin: seoul, Destination: gangnam, Via: []Point{stay}})
 		if err != nil || len(itineraries) != 1 || itineraries[0].Legs[0].Route != "b" {

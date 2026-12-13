@@ -11,20 +11,20 @@ import (
 func writeZip(t *testing.T, routes string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "gtfs.zip")
-	f, err := os.Create(path)
+	file, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
-	zw := zip.NewWriter(f)
-	w, err := zw.Create("routes.txt")
+	defer file.Close()
+	zipWriter := zip.NewWriter(file)
+	writer, err := zipWriter.Create("routes.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.Write([]byte(routes)); err != nil {
+	if _, err := writer.Write([]byte(routes)); err != nil {
 		t.Fatal(err)
 	}
-	if err := zw.Close(); err != nil {
+	if err := zipWriter.Close(); err != nil {
 		t.Fatal(err)
 	}
 	return path

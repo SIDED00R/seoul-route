@@ -10,25 +10,25 @@ import (
 
 func writeZip(t *testing.T, files map[string]string) string {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), "g.zip")
-	f, err := os.Create(p)
+	path := filepath.Join(t.TempDir(), "g.zip")
+	file, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	zw := zip.NewWriter(f)
+	zipWriter := zip.NewWriter(file)
 	for name, body := range files {
-		w, _ := zw.Create(name)
-		w.Write([]byte(body))
+		writer, _ := zipWriter.Create(name)
+		writer.Write([]byte(body))
 	}
-	zw.Close()
-	f.Close()
-	return p
+	zipWriter.Close()
+	file.Close()
+	return path
 }
 
 func TestLoad(t *testing.T) {
 	t.Run("route_headway_is_shortest_and_skips_bad_rows", func(t *testing.T) {
 		const utf8BOM = "\xef\xbb\xbf"
-		p := writeZip(t, map[string]string{
+		path := writeZip(t, map[string]string{
 			"trips.txt": utf8BOM + `route_id,service_id,trip_id
 B_1,ALL,B_1_T
 B_2,ALL,B_2_T
@@ -41,12 +41,12 @@ B_2_T,05:00:00,23:00:00,abc,1
 X_T,05:00:00,23:00:00,600,1
 `,
 		})
-		h, err := Load(p)
+		headways, err := Load(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := map[string]int{"B_1": 540}; !reflect.DeepEqual(h, want) {
-			t.Fatalf("Load = %v, want %v", h, want)
+		if want := map[string]int{"B_1": 540}; !reflect.DeepEqual(headways, want) {
+			t.Fatalf("Load = %v, want %v", headways, want)
 		}
 	})
 }

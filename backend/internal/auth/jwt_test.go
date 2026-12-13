@@ -12,12 +12,12 @@ func TestJWT(t *testing.T) {
 	secret := strings.Repeat("s", 32)
 
 	t.Run("issued_token_verifies_to_user_id", func(t *testing.T) {
-		j := NewJWT(secret)
-		token, err := j.Issue("user-1")
+		issuer := NewJWT(secret)
+		token, err := issuer.Issue("user-1")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := j.Verify(token); err != nil || got != "user-1" {
+		if got, err := issuer.Verify(token); err != nil || got != "user-1" {
 			t.Fatalf("Verify = %q, %v; want %q, nil", got, err, "user-1")
 		}
 	})

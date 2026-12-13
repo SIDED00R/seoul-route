@@ -16,22 +16,22 @@ type Style struct {
 
 // Load 는 route_id → 색을 돌려준다. 색이 없는 노선은 넣지 않는다. routes.txt 가 없으면 색 없이 진행한다.
 func Load(zipPath string) (map[string]Style, error) {
-	zr, err := gtfszip.Open(zipPath)
+	zipReader, err := gtfszip.Open(zipPath)
 	if err != nil {
 		return nil, err
 	}
-	defer zr.Close()
-	rows, _, err := zr.Rows("routes.txt")
+	defer zipReader.Close()
+	rows, _, err := zipReader.Rows("routes.txt")
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]Style{}
-	for _, r := range rows {
-		color := strings.TrimSpace(r["route_color"])
+	for _, row := range rows {
+		color := strings.TrimSpace(row["route_color"])
 		if color == "" {
 			continue
 		}
-		out[r["route_id"]] = Style{Color: color, TextColor: strings.TrimSpace(r["route_text_color"])}
+		out[row["route_id"]] = Style{Color: color, TextColor: strings.TrimSpace(row["route_text_color"])}
 	}
 	return out, nil
 }

@@ -44,8 +44,8 @@ func (s *Server) handleStartTrip(w http.ResponseWriter, r *http.Request) {
 
 type traceSample struct {
 	Timestamp      time.Time `json:"timestamp"`
-	Lat            float64   `json:"latitude"`
-	Lon            float64   `json:"longitude"`
+	Latitude       float64   `json:"latitude"`
+	Longitude      float64   `json:"longitude"`
 	AccuracyMeters float64   `json:"accuracy_meters"`
 	Mode           string    `json:"mode"`
 	Activity       string    `json:"activity"` // 폰 활동 인식 판정(speed.Activities), 없으면 빈 값
@@ -60,11 +60,11 @@ type traceSample struct {
 const MaxActivityRawLen = 32
 
 // nullIfEmpty 는 빈 문자열을 NULL 로 넣는다(traces 의 선택 열은 NULL 이 "없음").
-func nullIfEmpty(s string) *string {
-	if s == "" {
+func nullIfEmpty(value string) *string {
+	if value == "" {
 		return nil
 	}
-	return &s
+	return &value
 }
 
 // ownTrip 은 trip 이 요청 사용자 것인지와 종료 여부를 돌려준다. 남의 trip 은 404 로 숨긴다.
@@ -100,16 +100,25 @@ func traceInserts(tripID string, samples []traceSample, now time.Time) (*pgx.Bat
 	latest := now.Add(MaxClockSkew)
 	batch := &pgx.Batch{}
 	skipped := 0
-	for _, p := range samples {
-		if p.Timestamp.After(latest) || p.Lat < route.MinLat || p.Lat > route.MaxLat ||
-			p.Lon < route.MinLon || p.Lon > route.MaxLon {
+	for _, sample := range samples {
+		if sample.Timestamp.After(latest) || sample.Latitude < route.MinLatitude || sample.Latitude > route.MaxLatitude ||
+			sample.Longitude < route.MinLongitude || sample.Longitude > route.MaxLongitude {
 			skipped++
 			continue
 		}
-		batch.Queue(`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity, activity_raw, activity_conf)
+		batch.Queue(
+			`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity, activity_raw, activity_conf)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
-			tripID, p.Timestamp, p.Lat, p.Lon, p.AccuracyMeters, p.Mode, nullIfEmpty(p.Activity),
-			nullIfEmpty(p.ActivityRaw), nullIfEmpty(p.ActivityConfidence))
+			tripID,
+			sample.Timestamp,
+			sample.Latitude,
+			sample.Longitude,
+			sample.AccuracyMeters,
+			sample.Mode,
+			nullIfEmpty(sample.Activity),
+			nullIfEmpty(sample.ActivityRaw),
+			nullIfEmpty(sample.ActivityConfidence),
+		)
 	}
 	return batch, skipped
 }
@@ -135,8 +144,8 @@ func (s *Server) handleUploadTraces(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "samples 는 1~1000개")
 		return
 	}
-	for _, p := range body.Samples {
-		if !p.valid() {
+	for _, sample := range body.Samples {
+		if !sample.valid() {
 			writeError(w, http.StatusBadRequest,
 				"샘플 오류(timestamp·accuracy_meters·mode walk/bicycle/transit·"+
 					"activity walk/bicycle/vehicle/still/unknown)")
@@ -172,8 +181,8 @@ func (s *Server) handleEndTrip(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "종료 실패")
 		return
 	}
-	est := speed.TripSpeeds(samples)
-	closed, err := s.closeTrip(ctx, id, userID, est)
+	estimates := speed.TripSpeeds(samples)
+	closed, err := s.closeTrip(ctx, id, userID, estimates)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "종료 실패")
 		return
@@ -189,17 +198,17 @@ func (s *Server) handleEndTrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"trip_id": id, "samples": len(samples), "trip": tripSummary(est), "profile": profile})
+		"trip_id": id, "samples": len(samples), "trip": tripSummary(estimates), "profile": profile})
 }
 
 // tripSummary 는 이번 trip 에서 수단별로 잰 것을 응답 형태로 만든다.
-func tripSummary(est map[string]speed.Estimate) map[string]any {
+func tripSummary(estimates map[string]speed.Estimate) map[string]any {
 	out := map[string]any{}
 	for _, mode := range []string{"walk", "bicycle"} {
-		e, has := est[mode]
-		entry := map[string]any{"pairs": e.Pairs, "mismatch": e.Mismatch, "used": has && e.OK}
-		if has && e.Pairs > 0 { // 활동 불일치로만 채워진 수단은 속도가 없다(Mismatch 만 보고)
-			entry["speed_mps"] = e.SpeedMPS
+		estimate, has := estimates[mode]
+		entry := map[string]any{"pairs": estimate.Pairs, "mismatch": estimate.Mismatch, "used": has && estimate.OK}
+		if has && estimate.Pairs > 0 { // 활동 불일치로만 채워진 수단은 속도가 없다(Mismatch 만 보고)
+			entry["speed_mps"] = estimate.SpeedMPS
 		}
 		out[mode] = entry
 	}
@@ -207,17 +216,17 @@ func tripSummary(est map[string]speed.Estimate) map[string]any {
 }
 
 // closeTrip 은 한 트랜잭션에서 프로파일 반영과 종료를 한다. 이미 닫힌 trip 이면 false 다.
-func (s *Server) closeTrip(ctx context.Context, id, userID string, est map[string]speed.Estimate) (bool, error) {
-	tx, err := s.DB.Begin(ctx)
+func (s *Server) closeTrip(ctx context.Context, id, userID string, estimates map[string]speed.Estimate) (bool, error) {
+	transaction, err := s.DB.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback(ctx)
+	defer transaction.Rollback(ctx)
 	// 프로파일 반영과 종료는 speed.Apply 가 한다 — 오래 조용한 trip 을 자동으로 닫는 speed.CloseStaleTrips 와
 	// 같은 계산을 쓰게 한 곳에 뒀다. ended_at IS NULL 조건이 종료 권한이라, 같은 trip 의 /end 가 겹치면(앱 타임아웃
 	// 뒤 재시도) 뒤진 쪽은 false 를 받고 프로파일 갱신까지 롤백된다 — ownTrip 의 사전 검사는 트랜잭션 밖이라 이를
 	// 막지 못한다.
-	closed, err := speed.Apply(ctx, tx, id, userID, est, Priors)
+	closed, err := speed.Apply(ctx, transaction, id, userID, estimates, Priors)
 	if err != nil {
 		s.Log.Error("end trip apply", "err", err)
 		return false, err
@@ -225,7 +234,7 @@ func (s *Server) closeTrip(ctx context.Context, id, userID string, est map[strin
 	if !closed {
 		return false, nil
 	}
-	return true, tx.Commit(ctx)
+	return true, transaction.Commit(ctx)
 }
 
 // handleGetSpeed: GET /users/me/speed. 수단별 {speed_mps, trip_count, prior_mps}. 표본이 없으면 speed_mps = prior_mps.

@@ -26,7 +26,7 @@ func TestEntersStation(t *testing.T) {
 			otp.Leg{Mode: "SUBWAY", Route: "5호선", TransitLeg: true, Start: start, End: end})}, nil
 	}}
 	// 서울역에서 북쪽 약 130m, 열차 안이다.
-	onBoard := Point{Lat: 37.5550, Lon: 126.9721, Name: "현재 위치", OnBoard: true}
+	onBoard := Point{Latitude: 37.5550, Longitude: 126.9721, Name: "현재 위치", OnBoard: true}
 	cases := []struct {
 		name  string
 		modes []SegmentMode
@@ -34,12 +34,12 @@ func TestEntersStation(t *testing.T) {
 		{"single_search_on_board_origin_no_entry_time", nil},
 		{"segmented_search_on_board_origin_no_entry_time", []SegmentMode{ModeTransit}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			planner := &Planner{OTP: stationOTP, Now: func() time.Time { return now }}
 			planner.SetStations([]otp.Station{seoulStation})
 			itineraries, err := planner.Plan(context.Background(),
-				PlanRequest{Origin: onBoard, Destination: gangnam, Modes: tc.modes})
+				PlanRequest{Origin: onBoard, Destination: gangnam, Modes: testCase.modes})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -57,7 +57,7 @@ func TestNearestStation(t *testing.T) {
 		// 서울역에서 약 470m. 좌표로 찾으면 열차 안에서 지상을 걷는 경로가 나온다.
 		planner := &Planner{OTP: walkingOTP()}
 		planner.SetStations([]otp.Station{seoulStation})
-		origin := Point{Lat: 37.5580, Lon: 126.9721, Name: "현재 위치", OnBoard: true}
+		origin := Point{Latitude: 37.5580, Longitude: 126.9721, Name: "현재 위치", OnBoard: true}
 		_, err := planner.Plan(context.Background(), PlanRequest{Origin: origin, Destination: gangnam})
 		if !errors.Is(err, otp.ErrNoRoute) {
 			t.Errorf("err = %v, want ErrNoRoute", err)

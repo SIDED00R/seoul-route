@@ -12,17 +12,17 @@ import (
 )
 
 // planVariables 는 Plan 이 OTP 에 보낸 GraphQL 변수다. 가짜 OTP 는 경로 없음으로 답한다.
-func planVariables(t *testing.T, r Request) map[string]any {
+func planVariables(t *testing.T, request Request) map[string]any {
 	t.Helper()
 	var got map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		body, _ := io.ReadAll(req.Body)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
 		json.Unmarshal(body, &got)
 		w.Write([]byte(`{"data":{"planConnection":{"routingErrors":[],"edges":[]}}}`))
 	}))
-	defer srv.Close()
-	c := &Client{URL: srv.URL, HTTP: srv.Client()}
-	if _, err := c.Plan(context.Background(), r); err != ErrNoRoute {
+	defer upstream.Close()
+	client := &Client{URL: upstream.URL, HTTP: upstream.Client()}
+	if _, err := client.Plan(context.Background(), request); err != ErrNoRoute {
 		t.Fatalf("빈 edges 는 ErrNoRoute 여야: %v", err)
 	}
 	vars, ok := got["variables"].(map[string]any)
@@ -35,15 +35,15 @@ func planVariables(t *testing.T, r Request) map[string]any {
 // planItinerary 는 가짜 OTP 가 node(planConnection edge 의 node JSON) 하나를 돌려줄 때 Plan 이 만든 itinerary 다.
 func planItinerary(t *testing.T, node string) Itinerary {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		w.Write([]byte(`{"data":{"planConnection":{"routingErrors":[],"edges":[{"node":` + node + `}]}}}`))
 	}))
-	defer srv.Close()
-	its, err := (&Client{URL: srv.URL, HTTP: srv.Client()}).Plan(context.Background(), Request{})
-	if err != nil || len(its) != 1 {
-		t.Fatalf("Plan = %v, %v; want one itinerary", its, err)
+	defer upstream.Close()
+	itineraries, err := (&Client{URL: upstream.URL, HTTP: upstream.Client()}).Plan(context.Background(), Request{})
+	if err != nil || len(itineraries) != 1 {
+		t.Fatalf("Plan = %v, %v; want one itinerary", itineraries, err)
 	}
-	return its[0]
+	return itineraries[0]
 }
 
 func TestPlan(t *testing.T) {
@@ -123,12 +123,12 @@ func TestPlan(t *testing.T) {
 			map[string]any{"earliestDeparture": "2026-10-05T09:00:00+09:00"}},
 		{"no_time_omits_date_time", nil, nil, nil},
 	}
-	for _, tc := range dateTimes {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range dateTimes {
+		t.Run(testCase.name, func(t *testing.T) {
 			vars := planVariables(t, Request{Origin: Coord{37.55, 126.97}, Destination: Coord{37.49, 127.02},
-				Depart: tc.depart, Arrive: tc.arrive})
-			if !reflect.DeepEqual(vars["dateTime"], tc.want) {
-				t.Errorf("dateTime = %v, want %v", vars["dateTime"], tc.want)
+				Depart: testCase.depart, Arrive: testCase.arrive})
+			if !reflect.DeepEqual(vars["dateTime"], testCase.want) {
+				t.Errorf("dateTime = %v, want %v", vars["dateTime"], testCase.want)
 			}
 		})
 	}
@@ -138,26 +138,32 @@ func TestPlan(t *testing.T) {
 // 현재 leg 의 0.5~2배인 것만.
 func TestNearbyDepartures(t *testing.T) {
 	t.Run("keeps_departures_within_three_hours_and_similar_duration", func(t *testing.T) {
-		it := planItinerary(t, `{"legs":[{"mode":"SUBWAY","transitLeg":true,"route":{"shortName":"4호선","gtfsId":"seoul:RR_4"},
+		itinerary := planItinerary(
+			t,
+			`{"legs":[{"mode":"SUBWAY","transitLeg":true,"route":{"shortName":"4호선","gtfsId":"seoul:RR_4"},
 		 "duration":540,"start":{"scheduledTime":"2026-09-14T14:00:00+09:00"},"nextLegs":[
 		 {"start":{"scheduledTime":"2026-09-14T14:05:00+09:00"},"duration":540},
 		 {"start":{"scheduledTime":"2026-09-14T14:03:00+09:00"},"duration":4860},
 		 {"start":{"scheduledTime":"2026-09-14T14:07:00+09:00"},"duration":330},
 		 {"start":{"scheduledTime":"2026-09-15T01:01:00+09:00"},"duration":540},
 		 {"start":{"scheduledTime":"2026-09-14T14:00:00+09:00"},"duration":540},
-		 {"start":{"scheduledTime":"bad"},"duration":540}]}]}`)
+		 {"start":{"scheduledTime":"bad"},"duration":540}]}]}`,
+		)
 		// 14:03 은 반대 방향(한 바퀴), 14:07 은 1호선 계열 노선처럼 조금 다른 소요라 유지, 01:01 은 막차 sentinel, 14:00 은 자기 자신.
 		want := []string{"2026-09-14T14:05:00+09:00", "2026-09-14T14:07:00+09:00"}
-		if got := it.Legs[0].NextDepartures; !reflect.DeepEqual(got, want) {
+		if got := itinerary.Legs[0].NextDepartures; !reflect.DeepEqual(got, want) {
 			t.Fatalf("NextDepartures = %v, want %v", got, want)
 		}
 	})
 	t.Run("zero_leg_duration_skips_duration_filter", func(t *testing.T) {
-		it := planItinerary(t, `{"legs":[{"mode":"SUBWAY","transitLeg":true,"route":{"shortName":"4호선","gtfsId":"seoul:RR_4"},
+		itinerary := planItinerary(
+			t,
+			`{"legs":[{"mode":"SUBWAY","transitLeg":true,"route":{"shortName":"4호선","gtfsId":"seoul:RR_4"},
 		 "start":{"scheduledTime":"2026-09-14T14:00:00+09:00"},"nextLegs":[
-		 {"start":{"scheduledTime":"2026-09-14T14:05:00+09:00"},"duration":4860}]}]}`)
+		 {"start":{"scheduledTime":"2026-09-14T14:05:00+09:00"},"duration":4860}]}]}`,
+		)
 		want := []string{"2026-09-14T14:05:00+09:00"}
-		if got := it.Legs[0].NextDepartures; !reflect.DeepEqual(got, want) {
+		if got := itinerary.Legs[0].NextDepartures; !reflect.DeepEqual(got, want) {
 			t.Fatalf("NextDepartures = %v, want %v", got, want)
 		}
 	})

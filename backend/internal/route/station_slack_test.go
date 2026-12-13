@@ -19,11 +19,13 @@ func platformSubwayOTP() *fakeOTP {
 
 func TestApplyStationSlack(t *testing.T) {
 	now := func() time.Time { return time.Date(2026, 9, 14, 14, 0, 0, 0, kst) }
-	seoulStationName := Point{Lat: 37.55407, Lon: 126.97070, Name: "서울역"}
+	seoulStationName := Point{Latitude: 37.55407, Longitude: 126.97070, Name: "서울역"}
 	planAt := func(t *testing.T, fake *fakeOTP, request PlanRequest) otp.Itinerary {
 		t.Helper()
 		planner := &Planner{OTP: fake, Now: now}
-		planner.SetStations([]otp.Station{seoulStation, {ID: "seoul:ST_강남", Name: "강남", Lat: 37.4979, Lon: 127.0276}})
+		planner.SetStations(
+			[]otp.Station{seoulStation, {ID: "seoul:ST_강남", Name: "강남", Latitude: 37.4979, Longitude: 127.0276}},
+		)
 		itineraries, err := planner.Plan(context.Background(), request)
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %+v, err = %v, want 1", itineraries, err)
@@ -111,7 +113,7 @@ func TestApplyStationSlack(t *testing.T) {
 			return []otp.Itinerary{itineraryBetween("2026-09-14T14:05:00+09:00", "2026-09-14T14:35:00+09:00",
 				otp.Leg{Mode: "WALK", Start: "2026-09-14T14:05:00+09:00", End: "2026-09-14T14:35:00+09:00"})}, nil
 		}}
-		destination := Point{Lat: 37.4979, Lon: 127.0276, Name: "강남역 2호선"}
+		destination := Point{Latitude: 37.4979, Longitude: 127.0276, Name: "강남역 2호선"}
 		got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: destination,
 			Modes: []SegmentMode{ModeWalk}})
 		if got.Start != "2026-09-14T14:05:00+09:00" || got.End != "2026-09-14T14:35:00+09:00" || got.DurationSeconds != 1800 {
@@ -136,7 +138,7 @@ func TestEntryDepart(t *testing.T) {
 	}}
 	planner := &Planner{OTP: departingOTP, Now: func() time.Time { return now }}
 	planner.SetStations([]otp.Station{seoulStation})
-	origin := Point{Lat: 37.55407, Lon: 126.97070, Name: "서울역"}
+	origin := Point{Latitude: 37.55407, Longitude: 126.97070, Name: "서울역"}
 
 	t.Run("now_request_pushed_by_entry", func(t *testing.T) {
 		// 14:02 요청 → 14:05 탑승 → 출입구 출발 14:03

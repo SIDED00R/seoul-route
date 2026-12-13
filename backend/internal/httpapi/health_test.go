@@ -15,12 +15,12 @@ func TestOTPAlive(t *testing.T) {
 		{"graphql_errors_report_fail", `{"errors":[{"message":"Validation error"}]}`, "fail"},
 		{"html_body_reports_fail", `<html>oops</html>`, "fail"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			s := freshServer(base)
-			s.OTPURL = fixedServer(t, tc.body, nil)
-			if rr, out := do(t, s.Router(), http.MethodGet, "/health", "", ""); out["otp"] != tc.want {
-				t.Fatalf("code=%d body=%v, want otp=%s", rr.Code, out, tc.want)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			server := freshServer(base)
+			server.OTPURL = fixedServer(t, testCase.body, nil)
+			if recorder, out := do(t, server.Router(), http.MethodGet, "/health", "", ""); out["otp"] != testCase.want {
+				t.Fatalf("code=%d body=%v, want otp=%s", recorder.Code, out, testCase.want)
 			}
 		})
 	}

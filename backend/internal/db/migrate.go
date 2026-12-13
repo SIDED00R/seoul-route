@@ -64,12 +64,12 @@ func appliedMigrations(ctx context.Context, pool *pgxpool.Pool) (map[string]bool
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
+		var name string
+		if err := rows.Scan(&name); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		applied[n] = true
+		applied[name] = true
 	}
 	rows.Close()
 	// Next 는 오류로 끊겨도 false 를 돌려주므로 Err 를 봐야 한다.
@@ -85,17 +85,17 @@ func applyMigration(ctx context.Context, pool *pgxpool.Pool, name string) error 
 	if err != nil {
 		return err
 	}
-	tx, err := pool.Begin(ctx)
+	transaction, err := pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, string(sqlText)); err != nil {
-		tx.Rollback(ctx)
+	if _, err := transaction.Exec(ctx, string(sqlText)); err != nil {
+		transaction.Rollback(ctx)
 		return fmt.Errorf("migrate %s: %w", name, err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations(name) VALUES ($1)`, name); err != nil {
-		tx.Rollback(ctx)
+	if _, err := transaction.Exec(ctx, `INSERT INTO schema_migrations(name) VALUES ($1)`, name); err != nil {
+		transaction.Rollback(ctx)
 		return err
 	}
-	return tx.Commit(ctx)
+	return transaction.Commit(ctx)
 }

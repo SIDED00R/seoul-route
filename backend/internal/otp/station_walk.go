@@ -29,41 +29,41 @@ func trimStationWalk(leg *Leg) {
 	trimPolyline(leg, enter, exit)
 	leg.Steps = append([]Step(nil), leg.Steps[from:to+1]...)
 	if exit >= 0 {
-		s := leg.Steps[0]
-		leg.FromLatitude, leg.FromLongitude = s.Lat, s.Lon
-		if s.Entrance != "" {
-			leg.FromName = s.Entrance
+		step := leg.Steps[0]
+		leg.FromLatitude, leg.FromLongitude = step.Latitude, step.Longitude
+		if step.Entrance != "" {
+			leg.FromName = step.Entrance
 		}
 	}
 	if enter >= 0 {
-		s := leg.Steps[len(leg.Steps)-1]
-		leg.ToLatitude, leg.ToLongitude = s.Lat, s.Lon
-		if s.Entrance != "" {
-			leg.ToName = s.Entrance
+		step := leg.Steps[len(leg.Steps)-1]
+		leg.ToLatitude, leg.ToLongitude = step.Latitude, step.Longitude
+		if step.Entrance != "" {
+			leg.ToName = step.Entrance
 		}
 	}
 }
 
 // trimPolyline 은 경로선을 출입구 단계(enter·exit, 없으면 -1)에 가장 가까운 점 사이로 자른다.
 func trimPolyline(leg *Leg, enter, exit int) {
-	pts := crossing.DecodePolyline(leg.Polyline)
-	lo, hi := 0, len(pts)-1
+	points := crossing.DecodePolyline(leg.Polyline)
+	low, high := 0, len(points)-1
 	if exit >= 0 {
-		lo = nearestVertex(pts, 0, leg.Steps[exit])
+		low = nearestVertex(points, 0, leg.Steps[exit])
 	}
 	if enter >= 0 {
-		hi = nearestVertex(pts, lo, leg.Steps[enter])
+		high = nearestVertex(points, low, leg.Steps[enter])
 	}
-	if len(pts) >= 2 && hi > lo {
-		leg.Polyline = encodePolyline(pts[lo : hi+1])
+	if len(points) >= 2 && high > low {
+		leg.Polyline = encodePolyline(points[low : high+1])
 	}
 }
 
 // stationGates 는 역으로 들어가는 출입구 단계 번호(enter)와 역에서 나오는 출입구 단계 번호(exit)다. 없으면 -1.
 func stationGates(steps []Step) (enter, exit int) {
 	var gates []int // 출입구 단계 번호
-	for i, s := range steps {
-		if s.Direction == "ENTER_STATION" || s.Direction == "EXIT_STATION" {
+	for i, step := range steps {
+		if step.Direction == "ENTER_STATION" || step.Direction == "EXIT_STATION" {
 			gates = append(gates, i)
 		}
 	}
@@ -80,14 +80,14 @@ func stationGates(steps []Step) (enter, exit int) {
 	return enter, exit
 }
 
-// nearestVertex 는 pts[start:] 중 단계 지점에 가장 가까운 점의 번호.
-func nearestVertex(pts []crossing.Point, start int, s Step) int {
+// nearestVertex 는 points[start:] 중 단계 지점에 가장 가까운 점의 번호.
+func nearestVertex(points []crossing.Point, start int, step Step) int {
 	best, bestD := start, math.Inf(1)
-	for i := start; i < len(pts); i++ {
-		dLat := (pts[i].Lat - s.Lat) * 111000
-		dLon := (pts[i].Lon - s.Lon) * 88000
-		if d := dLat*dLat + dLon*dLon; d < bestD {
-			best, bestD = i, d
+	for i := start; i < len(points); i++ {
+		deltaLatitude := (points[i].Latitude - step.Latitude) * 111000
+		deltaLongitude := (points[i].Longitude - step.Longitude) * 88000
+		if squared := deltaLatitude*deltaLatitude + deltaLongitude*deltaLongitude; squared < bestD {
+			best, bestD = i, squared
 		}
 	}
 	return best

@@ -24,70 +24,70 @@ var ExpectedWaitSeconds = math.Round(
 // Index 는 신호 횡단보도 좌표를 격자로 담는다. 격자 한 칸은 위경도 0.001도(약 111m×89m).
 type Index struct {
 	cells map[[2]int][]Point
-	n     int
+	count int
 }
 
 const cellDeg = 0.001
 
-func cellOf(p Point) [2]int {
-	return [2]int{int(math.Floor(p.Lat / cellDeg)), int(math.Floor(p.Lon / cellDeg))}
+func cellOf(point Point) [2]int {
+	return [2]int{int(math.Floor(point.Latitude / cellDeg)), int(math.Floor(point.Longitude / cellDeg))}
 }
 
 // New 는 점 목록으로 색인을 만든다.
 func New(points []Point) *Index {
-	ix := &Index{cells: map[[2]int][]Point{}}
-	for _, p := range points {
-		c := cellOf(p)
-		ix.cells[c] = append(ix.cells[c], p)
-		ix.n++
+	index := &Index{cells: map[[2]int][]Point{}}
+	for _, point := range points {
+		cell := cellOf(point)
+		index.cells[cell] = append(index.cells[cell], point)
+		index.count++
 	}
-	return ix
+	return index
 }
 
 // Len 은 담긴 횡단보도 수.
-func (ix *Index) Len() int { return ix.n }
+func (ix *Index) Len() int { return ix.count }
 
 // Load 는 crossings.csv(lat, lon, …)를 읽는다.
 func Load(path string) (*Index, error) {
-	f, err := os.Open(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	r := csv.NewReader(f)
-	header, err := r.Read()
+	defer file.Close()
+	reader := csv.NewReader(file)
+	header, err := reader.Read()
 	if err != nil {
 		return nil, fmt.Errorf("%s: 헤더 없음: %w", path, err)
 	}
-	latI, lonI := -1, -1
-	for i, h := range header {
-		switch h {
+	latitudeE5, longitudeE5 := -1, -1
+	for i, name := range header {
+		switch name {
 		case "lat":
-			latI = i
+			latitudeE5 = i
 		case "lon":
-			lonI = i
+			longitudeE5 = i
 		}
 	}
-	if latI < 0 || lonI < 0 {
+	if latitudeE5 < 0 || longitudeE5 < 0 {
 		return nil, fmt.Errorf("%s: lat/lon 열 없음", path)
 	}
-	var pts []Point
+	var points []Point
 	for {
-		rec, err := r.Read()
+		record, err := reader.Read()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
 			return nil, err
 		}
-		lat, e1 := strconv.ParseFloat(rec[latI], 64)
-		lon, e2 := strconv.ParseFloat(rec[lonI], 64)
-		if e1 != nil || e2 != nil {
-			return nil, fmt.Errorf("%s: 좌표 파싱 실패: %v", path, rec)
+		latitude, err1 := strconv.ParseFloat(record[latitudeE5], 64)
+		longitude, err2 := strconv.ParseFloat(record[longitudeE5], 64)
+		if err1 != nil || err2 != nil {
+			return nil, fmt.Errorf("%s: 좌표 파싱 실패: %v", path, record)
 		}
-		pts = append(pts, Point{Lat: lat, Lon: lon})
+		points = append(points, Point{Latitude: latitude, Longitude: longitude})
 	}
-	return New(pts), nil
+	return New(points), nil
 }
 
 // Count 는 폴리라인이 MatchRadiusMeters 안으로 지나는 신호 횡단보도 수. 같은 노드는 한 번, MergeMeters 안에 붙은 노드들은
@@ -103,16 +103,16 @@ func (ix *Index) CountAlong(path []Point) int {
 	}
 	// 붙어 있는 노드 병합
 	var kept []Point
-	for _, h := range ix.hitsAlong(path) {
+	for _, hit := range ix.hitsAlong(path) {
 		merged := false
-		for _, k := range kept {
-			if distanceMeters(h, k) <= MergeMeters {
+		for _, keptPoint := range kept {
+			if distanceMeters(hit, keptPoint) <= MergeMeters {
 				merged = true
 				break
 			}
 		}
 		if !merged {
-			kept = append(kept, h)
+			kept = append(kept, hit)
 		}
 	}
 	return len(kept)
@@ -123,23 +123,23 @@ func (ix *Index) hitsAlong(path []Point) []Point {
 	var hits []Point
 	seenCell := map[[2]int]bool{}
 	for i := 1; i < len(path); i++ {
-		a, b := path[i-1], path[i]
+		first, second := path[i-1], path[i]
 		// 구간의 양 끝 셀 사각형(±1 셀)을 훑는다. 구간이 한 셀(약 100m)보다 길 수 있어 범위를 양 끝으로 잡는다.
-		ca, cb := cellOf(a), cellOf(b)
-		lo0, hi0 := minInt(ca[0], cb[0])-1, maxInt(ca[0], cb[0])+1
-		lo1, hi1 := minInt(ca[1], cb[1])-1, maxInt(ca[1], cb[1])+1
-		for x := lo0; x <= hi0; x++ {
-			for y := lo1; y <= hi1; y++ {
-				for _, p := range ix.cells[[2]int{x, y}] {
-					if segmentDistanceMeters(p, a, b) > MatchRadiusMeters {
+		firstCell, secondCell := cellOf(first), cellOf(second)
+		low0, high0 := minInt(firstCell[0], secondCell[0])-1, maxInt(firstCell[0], secondCell[0])+1
+		low1, high1 := minInt(firstCell[1], secondCell[1])-1, maxInt(firstCell[1], secondCell[1])+1
+		for x := low0; x <= high0; x++ {
+			for y := low1; y <= high1; y++ {
+				for _, point := range ix.cells[[2]int{x, y}] {
+					if segmentDistanceMeters(point, first, second) > MatchRadiusMeters {
 						continue
 					}
-					k := [2]int{int(p.Lat * 1e6), int(p.Lon * 1e6)}
-					if seenCell[k] {
+					cell := [2]int{int(point.Latitude * 1e6), int(point.Longitude * 1e6)}
+					if seenCell[cell] {
 						continue
 					}
-					seenCell[k] = true
-					hits = append(hits, p)
+					seenCell[cell] = true
+					hits = append(hits, point)
 				}
 			}
 		}
@@ -147,38 +147,40 @@ func (ix *Index) hitsAlong(path []Point) []Point {
 	return hits
 }
 
-// segmentDistanceMeters 는 점 p 에서 선분 ab 까지의 거리(m). 서울 위도의 등장방형 근사(오차 0.1% 미만).
-func segmentDistanceMeters(p, a, b Point) float64 {
-	kx := 111320.0 * math.Cos(a.Lat*math.Pi/180)
-	ky := 110574.0
-	px, py := (p.Lon-a.Lon)*kx, (p.Lat-a.Lat)*ky
-	bx, by := (b.Lon-a.Lon)*kx, (b.Lat-a.Lat)*ky
-	l2 := bx*bx + by*by
-	t := 0.0
-	if l2 > 0 {
-		t = (px*bx + py*by) / l2
-		if t < 0 {
-			t = 0
-		} else if t > 1 {
-			t = 1
+// segmentDistanceMeters 는 점 point 에서 선분 first-second 까지의 거리(m). 서울 위도의 등장방형 근사(오차 0.1% 미만).
+func segmentDistanceMeters(point, first, second Point) float64 {
+	metersPerLongitudeDegree := 111320.0 * math.Cos(first.Latitude*math.Pi/180)
+	metersPerLatitudeDegree := 110574.0
+	pointX := (point.Longitude - first.Longitude) * metersPerLongitudeDegree
+	pointY := (point.Latitude - first.Latitude) * metersPerLatitudeDegree
+	secondX := (second.Longitude - first.Longitude) * metersPerLongitudeDegree
+	secondY := (second.Latitude - first.Latitude) * metersPerLatitudeDegree
+	lengthSquared := secondX*secondX + secondY*secondY
+	fraction := 0.0
+	if lengthSquared > 0 {
+		fraction = (pointX*secondX + pointY*secondY) / lengthSquared
+		if fraction < 0 {
+			fraction = 0
+		} else if fraction > 1 {
+			fraction = 1
 		}
 	}
-	dx, dy := px-t*bx, py-t*by
-	return math.Sqrt(dx*dx + dy*dy)
+	deltaX, deltaY := pointX-fraction*secondX, pointY-fraction*secondY
+	return math.Sqrt(deltaX*deltaX + deltaY*deltaY)
 }
 
-func distanceMeters(a, b Point) float64 { return segmentDistanceMeters(a, b, b) }
+func distanceMeters(first, second Point) float64 { return segmentDistanceMeters(first, second, second) }
 
-func minInt(a, b int) int {
-	if a < b {
-		return a
+func minInt(first, second int) int {
+	if first < second {
+		return first
 	}
-	return b
+	return second
 }
 
-func maxInt(a, b int) int {
-	if a > b {
-		return a
+func maxInt(first, second int) int {
+	if first > second {
+		return first
 	}
-	return b
+	return second
 }

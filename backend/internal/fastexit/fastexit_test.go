@@ -8,20 +8,20 @@ import (
 )
 
 // 에스컬레이터 행에는 승강기번호를 붙인다 — 그 번호로 운행방향을 찾는다.
-func row(line, stn, side, toward, door, fac string) Row {
-	r := Row{Line: line, Station: stn, Side: side, Toward: toward, Door: door, Facility: fac}
+func row(line, station, side, toward, door, fac string) Row {
+	row := Row{Line: line, Station: station, Side: side, Toward: toward, Door: door, Facility: fac}
 	if fac == "에스컬레이터" {
-		r.ElvtrNo = "UP-" + stn + door // sample() 의 방향표에서 전부 상행으로 둔다
+		row.ElevatorNumber = "UP-" + station + door // sample() 의 방향표에서 전부 상행으로 둔다
 	}
-	return r
+	return row
 }
 
 // upEscalators 는 sample() 의 에스컬레이터를 전부 상행으로 두는 방향표.
 func upEscalators(rows []Row) map[string]Escalator {
 	out := map[string]Escalator{}
-	for _, r := range rows {
-		if r.ElvtrNo != "" {
-			out[r.ElvtrNo] = Escalator{No: r.ElvtrNo, Direction: "상행", Position: "1번 출입구"}
+	for _, row := range rows {
+		if row.ElevatorNumber != "" {
+			out[row.ElevatorNumber] = Escalator{No: row.ElevatorNumber, Direction: "상행", Position: "1번 출입구"}
 		}
 	}
 	return out
@@ -53,44 +53,44 @@ func sample() *Index {
 }
 
 func TestIndexLookup(t *testing.T) {
-	ix := sample()
+	index := sample()
 
 	// 낙성대를 지나 사당에 내리면 방배 방면(상행) 승강장이다. 설비 순서는 에스컬레이터·계단·엘리베이터, 칸은 앞에서부터.
 	t.Run("prev_stop_on_down_side_returns_up_side_facilities_in_order", func(t *testing.T) {
 		want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"3-3", "8-1"}}} // 엘리베이터는 안 싣는다
-		if got := ix.Lookup("2호선", "사당(2호선)", "낙성대"); !reflect.DeepEqual(got, want) {
+		if got := index.Lookup("2호선", "사당(2호선)", "낙성대"); !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
 	t.Run("prev_stop_on_up_side_returns_down_side_facilities", func(t *testing.T) {
 		want := []Facility{{"계단", []string{"5-2"}}}
-		if got := ix.Lookup("2호선", "사당", "방배"); !reflect.DeepEqual(got, want) {
+		if got := index.Lookup("2호선", "사당", "방배"); !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
 	// 두 문 사이 표기는 그대로 싣고 첫 칸-문으로 줄 세운다.
 	t.Run("between_doors_notation_sorted_by_first_door", func(t *testing.T) {
 		want := []Facility{{"계단", []string{"3-2,3-3 사이", "10-2"}}}
-		if got := ix.Lookup("3호선", "충무로", "동대입구"); !reflect.DeepEqual(got, want) {
+		if got := index.Lookup("3호선", "충무로", "동대입구"); !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
 	// API 는 "서울역", GTFS 는 "서울(1호선)".
 	t.Run("station_suffix_yeok_matches_gtfs_name", func(t *testing.T) {
 		want := []Facility{{"에스컬레이터", []string{"2-3"}}}
-		if got := ix.Lookup("1호선", "서울(1호선)", "시청(1호선)"); !reflect.DeepEqual(got, want) {
+		if got := index.Lookup("1호선", "서울(1호선)", "시청(1호선)"); !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
 	// API 는 새 이름 "자양", GTFS 는 옛 이름 "뚝섬유원지".
 	t.Run("renamed_station_matches_old_gtfs_name", func(t *testing.T) {
 		want := []Facility{{"계단", []string{"6-1"}}}
-		if got := ix.Lookup("7호선", "건대입구(7호선)", "뚝섬유원지"); !reflect.DeepEqual(got, want) {
+		if got := index.Lookup("7호선", "건대입구(7호선)", "뚝섬유원지"); !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
 	t.Run("prev_stop_matching_no_direction_returns_nil", func(t *testing.T) {
-		if got := ix.Lookup("2호선", "사당", "교대"); got != nil {
+		if got := index.Lookup("2호선", "사당", "교대"); got != nil {
 			t.Errorf("got %+v, want nil", got)
 		}
 	})
@@ -109,11 +109,11 @@ func TestIndexLookup(t *testing.T) {
 	t.Run("down_and_unknown_escalators_dropped", func(t *testing.T) {
 		rows := []Row{
 			{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "1-1", Facility: "에스컬레이터",
-				ElvtrNo: "DOWN"},
+				ElevatorNumber: "DOWN"},
 			{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "3-3", Facility: "에스컬레이터",
-				ElvtrNo: "UP"},
+				ElevatorNumber: "UP"},
 			{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "7-2", Facility: "에스컬레이터",
-				ElvtrNo: "없는번호"},
+				ElevatorNumber: "없는번호"},
 			{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "5-2", Facility: "계단"},
 			{Line: "4호선", Station: "사당", Side: "상행", Toward: "총신대입구", Door: "9-1", Facility: "계단"},
 		}
@@ -131,9 +131,9 @@ func TestIndexLookup(t *testing.T) {
 	t.Run("transfer_passage_facilities_grouped_separately", func(t *testing.T) {
 		rows := []Row{
 			{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "1-1", Facility: "에스컬레이터",
-				ElvtrNo: "T"},
+				ElevatorNumber: "T"},
 			{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "4-2", Facility: "에스컬레이터",
-				ElvtrNo: "P"},
+				ElevatorNumber: "P"},
 			{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "8-4", Facility: "계단",
 				FacPstn: "환승통로(을지로3가 방면8-4)"},
 			{Line: "3호선", Station: "종로3가", Side: "상행", Toward: "안국", Door: "2-2", Facility: "계단"},
@@ -151,9 +151,9 @@ func TestIndexLookup(t *testing.T) {
 }
 
 func TestLoad(t *testing.T) {
-	dir := t.TempDir()
-	p := filepath.Join(dir, "f.json")
-	if err := os.WriteFile(p, []byte(`[{"lineNm":"2호선","stnNm":"사당","upbdnbSe":"상행","drtnInfo":"방배",`+
+	directory := t.TempDir()
+	path := filepath.Join(directory, "f.json")
+	if err := os.WriteFile(path, []byte(`[{"lineNm":"2호선","stnNm":"사당","upbdnbSe":"상행","drtnInfo":"방배",`+
 		`"qckgffVhclDoorNo":"3-3","plfmCmgFac":"계단","crtrYmd":"20241231"},`+
 		`{"lineNm":"2호선","stnNm":"사당","upbdnbSe":"상행","drtnInfo":"방배","qckgffVhclDoorNo":"3-3",`+
 		`"plfmCmgFac":"에스컬레이터","elvtrNo":"1806-600"},`+
@@ -161,29 +161,29 @@ func TestLoad(t *testing.T) {
 		0o644); err != nil {
 		t.Fatal(err)
 	}
-	e := filepath.Join(dir, "e.json")
-	if err := os.WriteFile(e, []byte(`[{"ESCAL_NO":"1806-600","DIRECTION":"상행","SECTION":"B2-B1",`+
+	escalatorPath := filepath.Join(directory, "e.json")
+	if err := os.WriteFile(escalatorPath, []byte(`[{"ESCAL_NO":"1806-600","DIRECTION":"상행","SECTION":"B2-B1",`+
 		`"INSTL_PSTN":"1번 출입구"}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	t.Run("api_rows_and_escalator_directions_read", func(t *testing.T) {
-		ix, err := Load(p, e)
+		index, err := Load(path, escalatorPath)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"3-3"}}}
-		if got := ix.Lookup("2호선", "사당", "낙성대"); !reflect.DeepEqual(got, want) {
+		if got := index.Lookup("2호선", "사당", "낙성대"); !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
 	t.Run("missing_escalator_file_keeps_stairs_only", func(t *testing.T) {
-		ix, err := Load(p, filepath.Join(dir, "none.json"))
+		index, err := Load(path, filepath.Join(directory, "none.json"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := []Facility{{"계단", []string{"3-3"}}}
-		if got := ix.Lookup("2호선", "사당", "낙성대"); !reflect.DeepEqual(got, want) {
+		if got := index.Lookup("2호선", "사당", "낙성대"); !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})

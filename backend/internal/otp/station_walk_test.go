@@ -10,7 +10,7 @@ import (
 // 역으로 들어가는 도보: 출입구(ENTER_STATION)에서 끝나고, 역 안 통로(출입구→승강장)는 경로선·steps 에서 빠진다.
 // 역에서 나오는 도보: 출입구(EXIT_STATION)에서 시작한다. 둘 다 지나는 환승 도보는 양끝을 자른다. 거리·시각은 그대로다.
 func TestTrimStationWalk(t *testing.T) {
-	it := planItinerary(t, `{"legs":[
+	itinerary := planItinerary(t, `{"legs":[
 	 {"mode":"WALK","from":{"name":"Origin"},"to":{"name":"시청","lat":37.5657,"lon":126.9769},
 	  "start":{"scheduledTime":"2026-01-05T08:00:00+09:00"},"end":{"scheduledTime":"2026-01-05T08:08:00+09:00"},
 	  "duration":480,"distance":500,"legGeometry":{"points":"wogdFor~eWgEkHgEgEkCoA"},
@@ -41,54 +41,63 @@ func TestTrimStationWalk(t *testing.T) {
 	 {"mode":"WALK","to":{"name":"C"},"distance":300,"legGeometry":{"points":"wogdFor~eWgEkH"},
 	  "steps":[{"relativeDirection":"DEPART","distance":300,"lat":37.5630,"lon":126.9740}]}
 	]}`)
-	if len(it.Legs) != 5 {
-		t.Fatalf("legs=%d, want 5", len(it.Legs))
+	if len(itinerary.Legs) != 5 {
+		t.Fatalf("legs=%d, want 5", len(itinerary.Legs))
 	}
 
 	t.Run("walk_into_station_ends_at_entrance", func(t *testing.T) {
-		w := it.Legs[0]
-		if w.ToName != "시청 4번 출구" || w.ToLatitude != 37.5650 || w.ToLongitude != 126.9765 || len(w.Steps) != 3 ||
-			w.Steps[2].Direction != "ENTER_STATION" || w.DistanceMeters != 500 || w.End != "2026-01-05T08:08:00+09:00" ||
-			w.DurationSeconds != 480 {
-			t.Errorf("들어가는 도보: %+v", w)
+		walk := itinerary.Legs[0]
+		if walk.ToName != "시청 4번 출구" || walk.ToLatitude != 37.5650 || walk.ToLongitude != 126.9765 ||
+			len(walk.Steps) != 3 || walk.Steps[2].Direction != "ENTER_STATION" || walk.DistanceMeters != 500 ||
+			walk.End != "2026-01-05T08:08:00+09:00" || walk.DurationSeconds != 480 {
+			t.Errorf("들어가는 도보: %+v", walk)
 		}
-		want := []crossing.Point{{Lat: 37.5630, Lon: 126.9740}, {Lat: 37.5640, Lon: 126.9755}, {Lat: 37.5650, Lon: 126.9765}}
-		if got := crossing.DecodePolyline(w.Polyline); !reflect.DeepEqual(got, want) {
+		want := []crossing.Point{
+			{Latitude: 37.5630, Longitude: 126.9740},
+			{Latitude: 37.5640, Longitude: 126.9755},
+			{Latitude: 37.5650, Longitude: 126.9765},
+		}
+		if got := crossing.DecodePolyline(walk.Polyline); !reflect.DeepEqual(got, want) {
 			t.Errorf("경로선 = %v, want %v", got, want)
 		}
 	})
 	t.Run("walk_out_of_station_starts_at_exit", func(t *testing.T) {
-		w := it.Legs[1]
-		if w.FromName != "을지로입구 4번 출구" || w.FromLatitude != 37.5663 || w.Steps[0].Direction != "EXIT_STATION" ||
-			w.DistanceMeters != 704 || w.ToName != "Destination" {
-			t.Errorf("나오는 도보: %+v", w)
+		walk := itinerary.Legs[1]
+		if walk.FromName != "을지로입구 4번 출구" || walk.FromLatitude != 37.5663 || walk.Steps[0].Direction != "EXIT_STATION" ||
+			walk.DistanceMeters != 704 || walk.ToName != "Destination" {
+			t.Errorf("나오는 도보: %+v", walk)
 		}
-		want := []crossing.Point{{Lat: 37.5663, Lon: 126.9832}, {Lat: 37.5665, Lon: 126.9850}, {Lat: 37.5670, Lon: 126.9900}}
-		if got := crossing.DecodePolyline(w.Polyline); !reflect.DeepEqual(got, want) {
+		want := []crossing.Point{
+			{Latitude: 37.5663, Longitude: 126.9832},
+			{Latitude: 37.5665, Longitude: 126.9850},
+			{Latitude: 37.5670, Longitude: 126.9900},
+		}
+		if got := crossing.DecodePolyline(walk.Polyline); !reflect.DeepEqual(got, want) {
 			t.Errorf("경로선 = %v, want %v", got, want)
 		}
 	})
 	t.Run("transfer_walk_trimmed_at_both_entrances", func(t *testing.T) {
-		w := it.Legs[2]
-		if w.FromName != "A 1번 출구" || w.ToName != "B 2번 출구" || len(w.Steps) != 3 || w.DistanceMeters != 320 {
-			t.Errorf("환승 도보: %+v", w)
+		walk := itinerary.Legs[2]
+		if walk.FromName != "A 1번 출구" || walk.ToName != "B 2번 출구" || len(walk.Steps) != 3 || walk.DistanceMeters != 320 {
+			t.Errorf("환승 도보: %+v", walk)
 		}
-		want := []crossing.Point{{Lat: 37.501, Lon: 127.001}, {Lat: 37.503, Lon: 127.003}}
-		if got := crossing.DecodePolyline(w.Polyline); !reflect.DeepEqual(got, want) {
+		want := []crossing.Point{{Latitude: 37.501, Longitude: 127.001}, {Latitude: 37.503, Longitude: 127.003}}
+		if got := crossing.DecodePolyline(walk.Polyline); !reflect.DeepEqual(got, want) {
 			t.Errorf("경로선 = %v, want %v", got, want)
 		}
 	})
 	// 역을 지나가기만 하는 도보(대합실 통로로 큰길 건넘): 들어갔다 나오므로 자르지 않는다.
 	t.Run("walk_passing_through_station_untouched", func(t *testing.T) {
-		w := it.Legs[3]
-		if w.ToName != "D" || w.Polyline != "_f{cF_ucfWgEgEgEgEgEgE" || len(w.Steps) != 5 || w.DistanceMeters != 400 {
-			t.Errorf("지나가는 도보가 잘렸다: %+v", w)
+		walk := itinerary.Legs[3]
+		if walk.ToName != "D" || walk.Polyline != "_f{cF_ucfWgEgEgEgEgEgE" || len(walk.Steps) != 5 ||
+			walk.DistanceMeters != 400 {
+			t.Errorf("지나가는 도보가 잘렸다: %+v", walk)
 		}
 	})
 	t.Run("walk_without_entrance_untouched", func(t *testing.T) {
-		w := it.Legs[4]
-		if w.ToName != "C" || w.DistanceMeters != 300 || w.Polyline != "wogdFor~eWgEkH" || len(w.Steps) != 1 {
-			t.Errorf("출입구 없는 도보가 바뀌었다: %+v", w)
+		walk := itinerary.Legs[4]
+		if walk.ToName != "C" || walk.DistanceMeters != 300 || walk.Polyline != "wogdFor~eWgEkH" || len(walk.Steps) != 1 {
+			t.Errorf("출입구 없는 도보가 바뀌었다: %+v", walk)
 		}
 	})
 }

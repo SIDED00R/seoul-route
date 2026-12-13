@@ -14,20 +14,20 @@ import (
 func crossingIndex(countByName map[string]int) (*crossing.Index, map[string]string) {
 	var points []crossing.Point
 	polylineByName := map[string]string{}
-	lat := 37.51
+	latitude := 37.51
 	for name, count := range countByName {
-		polylineByName[name] = encodePolyline([][2]float64{{lat, 127.0}, {lat, 127.01}})
+		polylineByName[name] = encodePolyline([][2]float64{{latitude, 127.0}, {latitude, 127.01}})
 		for i := 1; i <= count; i++ {
-			points = append(points, crossing.Point{Lat: lat, Lon: 127.0 + 0.001*float64(i)})
+			points = append(points, crossing.Point{Latitude: latitude, Longitude: 127.0 + 0.001*float64(i)})
 		}
-		lat += 0.001
+		latitude += 0.001
 	}
 	return crossing.New(points), polylineByName
 }
 
-func walkLeg(polyline, start, end string, toLat, toLon float64) otp.Leg {
+func walkLeg(polyline, start, end string, toLatitude, toLongitude float64) otp.Leg {
 	return otp.Leg{Mode: "WALK", Polyline: polyline, Start: start, End: end, DurationSeconds: 300, DistanceMeters: 400,
-		ToLatitude: toLat, ToLongitude: toLon}
+		ToLatitude: toLatitude, ToLongitude: toLongitude}
 }
 
 func bikeLeg(polyline, start, end string) otp.Leg {
@@ -235,8 +235,10 @@ func TestReplanFrom(t *testing.T) {
 					Start: "2026-09-14T14:06:00+09:00", End: "2026-09-14T14:30:00+09:00"})}, nil
 		}}
 		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
-		planner.SetStations([]otp.Station{{ID: "seoul:ST_강남", Name: "강남", Lat: gangnam.Lat, Lon: gangnam.Lon}})
-		destination := Point{Lat: gangnam.Lat, Lon: gangnam.Lon, Name: "강남역"}
+		planner.SetStations(
+			[]otp.Station{{ID: "seoul:ST_강남", Name: "강남", Latitude: gangnam.Latitude, Longitude: gangnam.Longitude}},
+		)
+		destination := Point{Latitude: gangnam.Latitude, Longitude: gangnam.Longitude, Name: "강남역"}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: destination})
 		if err != nil || len(itineraries) == 0 || !itineraries[0].Replanned {
 			t.Fatalf("itineraries = %+v, err = %v, want a replanned itinerary", itineraries, err)
@@ -257,7 +259,7 @@ func TestReplanFrom(t *testing.T) {
 		got := planToGangnamStation(t, itineraryBetween("2026-09-14T14:06:54+09:00", "2026-09-14T14:42:00+09:00",
 			otp.Leg{Mode: "BUS", Route: "402", FromStopID: "seoul:ST_A", TransitLeg: true,
 				Start: "2026-09-14T14:12:00+09:00", End: "2026-09-14T14:40:00+09:00"},
-			walkLeg("", "2026-09-14T14:40:00+09:00", "2026-09-14T14:42:00+09:00", gangnam.Lat, gangnam.Lon)))
+			walkLeg("", "2026-09-14T14:40:00+09:00", "2026-09-14T14:42:00+09:00", gangnam.Latitude, gangnam.Longitude)))
 		if got.End != "2026-09-14T14:42:00+09:00" || got.DurationSeconds != 2520 {
 			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:42:00+09:00, 2520", got.End, got.DurationSeconds)
 		}
@@ -303,7 +305,7 @@ func TestApplyCrossings(t *testing.T) {
 		}}
 		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam,
-			Via: []Point{{Lat: 37.52, Lon: 126.92}}})
+			Via: []Point{{Latitude: 37.52, Longitude: 126.92}}})
 		if err != nil || len(itineraries) == 0 {
 			t.Fatalf("itineraries = %d, err = %v, want some", len(itineraries), err)
 		}

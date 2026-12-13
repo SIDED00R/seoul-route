@@ -32,7 +32,7 @@ func TestIndexCountAlong(t *testing.T) {
 	path := []Point{{37.5000, 127.0300}, {37.5000, 127.0310}, {37.5000, 127.0320}, {37.5000, 127.0334}}
 
 	t.Run("crossings_within_radius_counted_and_near_pairs_merged", func(t *testing.T) {
-		ix := New([]Point{
+		index := New([]Point{
 			{37.50003, 127.0305},  // 경로에서 3.3m → 셈
 			{37.50010, 127.0315},  // 11m → 안 셈
 			{37.50002, 127.0325},  // 2.2m → 셈
@@ -40,13 +40,13 @@ func TestIndexCountAlong(t *testing.T) {
 			{37.50000, 127.0400},  // 경로 밖(멀리) → 안 셈
 			{37.5000, 127.0334},   // 경로 끝점 위 → 셈
 		})
-		if got := ix.CountAlong(path); got != 3 {
+		if got := index.CountAlong(path); got != 3 {
 			t.Fatalf("count=%d, want 3", got)
 		}
 	})
 	t.Run("nil_index_counts_zero", func(t *testing.T) {
-		var ix *Index
-		if got := ix.CountAlong(path); got != 0 {
+		var index *Index
+		if got := index.CountAlong(path); got != 0 {
 			t.Fatalf("count=%d, want 0", got)
 		}
 	})
@@ -54,25 +54,25 @@ func TestIndexCountAlong(t *testing.T) {
 
 func TestLoad(t *testing.T) {
 	t.Run("columns_found_by_header_name", func(t *testing.T) {
-		p := filepath.Join(t.TempDir(), "c.csv")
-		if err := os.WriteFile(p, []byte("osm_id,lon,lat\n1,127.0305,37.50003\n"), 0o644); err != nil {
+		csvPath := filepath.Join(t.TempDir(), "c.csv")
+		if err := os.WriteFile(csvPath, []byte("osm_id,lon,lat\n1,127.0305,37.50003\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		ix, err := Load(p)
+		index, err := Load(csvPath)
 		if err != nil {
 			t.Fatal(err)
 		}
 		path := []Point{{37.5000, 127.0300}, {37.5000, 127.0310}}
-		if got := ix.CountAlong(path); got != 1 {
+		if got := index.CountAlong(path); got != 1 {
 			t.Fatalf("count=%d, want 1", got)
 		}
 	})
 	t.Run("missing_lat_lon_columns_returns_error", func(t *testing.T) {
-		p := filepath.Join(t.TempDir(), "c.csv")
-		if err := os.WriteFile(p, []byte("x,y\n1,2\n"), 0o644); err != nil {
+		path := filepath.Join(t.TempDir(), "c.csv")
+		if err := os.WriteFile(path, []byte("x,y\n1,2\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Load(p); err == nil {
+		if _, err := Load(path); err == nil {
 			t.Fatal("Load = nil error, want error")
 		}
 	})

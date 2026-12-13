@@ -58,33 +58,33 @@ type nearBuilding struct {
 
 // buildingsNear 는 buildingRadiusMeters 안 VWorld 도로명주소건물을 가까운 순으로 돌려준다.
 // 건물이 없거나, 키가 없거나, 호출이 실패하면 nil.
-func (s *Server) buildingsNear(ctx context.Context, lat, lon float64) []nearBuilding {
+func (s *Server) buildingsNear(ctx context.Context, latitude, longitude float64) []nearBuilding {
 	if s.VWorldKey == "" {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, buildingTimeout)
 	defer cancel()
-	req, err := s.buildingRequest(ctx, lat, lon)
+	request, err := s.buildingRequest(ctx, latitude, longitude)
 	if err != nil {
 		return nil
 	}
-	resp, err := s.HTTP.Do(req)
+	response, err := s.HTTP.Do(request)
 	if err != nil {
 		// url.Error 에는 키와 좌표가 든 요청 URL 이 실린다.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
 		}
 		s.Log.Warn("vworld building", "err", err)
 		return nil
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		s.Log.Warn("vworld building", "status", resp.StatusCode)
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		s.Log.Warn("vworld building", "status", response.StatusCode)
 		return nil
 	}
 	var out vworldBuildings
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&out); err != nil {
 		s.Log.Warn("vworld building", "err", "응답 파싱 실패")
 		return nil
 	}
@@ -97,31 +97,36 @@ func (s *Server) buildingsNear(ctx context.Context, lat, lon float64) []nearBuil
 		s.Log.Warn("vworld building", "status", out.Response.Status, "code", out.Response.Error.Code)
 		return nil
 	}
-	return rankBuildings(out, lat, lon)
+	return rankBuildings(out, latitude, longitude)
 }
 
-func (s *Server) buildingRequest(ctx context.Context, lat, lon float64) (*http.Request, error) {
+func (s *Server) buildingRequest(ctx context.Context, latitude, longitude float64) (*http.Request, error) {
 	params := url.Values{
 		"service": {"data"}, "request": {"GetFeature"}, "data": {"LT_C_SPBD"}, "key": {s.VWorldKey},
 		"format": {"json"}, "crs": {"EPSG:4326"}, "geometry": {"true"}, "size": {"30"},
-		"geomFilter": {"POINT(" + strconv.FormatFloat(lon, 'f', 7, 64) + " " + strconv.FormatFloat(lat, 'f', 7, 64) + ")"},
-		"buffer":     {strconv.Itoa(buildingRadiusMeters)},
+		"geomFilter": {
+			"POINT(" + strconv.FormatFloat(longitude, 'f', 7, 64) + " " + strconv.FormatFloat(latitude, 'f', 7, 64) + ")",
+		},
+		"buffer": {strconv.Itoa(buildingRadiusMeters)},
 	}
 	return http.NewRequestWithContext(ctx, http.MethodGet, s.vworldBase()+"/req/data?"+params.Encode(), nil)
 }
 
 // rankBuildings 는 응답의 건물을 좌표에서 가까운 순으로 돌려준다. 좌표를 읽지 못한 건물은 뺀다.
-func rankBuildings(out vworldBuildings, lat, lon float64) []nearBuilding {
+func rankBuildings(out vworldBuildings, latitude, longitude float64) []nearBuilding {
 	var near []nearBuilding
-	for _, f := range out.Response.Result.FeatureCollection.Features {
-		d := math.Inf(1)
-		for _, rings := range polygons(f.Geometry.Type, f.Geometry.Coordinates) {
-			d = math.Min(d, geo.DistanceToPolygonMeters(lat, lon, rings))
+	for _, feature := range out.Response.Result.FeatureCollection.Features {
+		meters := math.Inf(1)
+		for _, rings := range polygons(feature.Geometry.Type, feature.Geometry.Coordinates) {
+			meters = math.Min(meters, geo.DistanceToPolygonMeters(latitude, longitude, rings))
 		}
-		if math.IsInf(d, 1) { // 좌표를 읽지 못한 건물
+		if math.IsInf(meters, 1) { // 좌표를 읽지 못한 건물
 			continue
 		}
-		near = append(near, nearBuilding{strings.TrimSpace(f.Properties.Name), strings.TrimSpace(f.Properties.Detail), d})
+		near = append(
+			near,
+			nearBuilding{strings.TrimSpace(feature.Properties.Name), strings.TrimSpace(feature.Properties.Detail), meters},
+		)
 	}
 	sort.SliceStable(near, func(i, j int) bool { return near[i].distanceMeters < near[j].distanceMeters })
 	return near
@@ -131,14 +136,14 @@ func rankBuildings(out vworldBuildings, lat, lon float64) []nearBuilding {
 func polygons(typ string, raw json.RawMessage) [][][][2]float64 {
 	switch typ {
 	case "Polygon":
-		var p [][][2]float64
-		if json.Unmarshal(raw, &p) == nil {
-			return [][][][2]float64{p}
+		var polygon [][][2]float64
+		if json.Unmarshal(raw, &polygon) == nil {
+			return [][][][2]float64{polygon}
 		}
 	case "MultiPolygon":
-		var mp [][][][2]float64
-		if json.Unmarshal(raw, &mp) == nil {
-			return mp
+		var multiPolygon [][][][2]float64
+		if json.Unmarshal(raw, &multiPolygon) == nil {
+			return multiPolygon
 		}
 	}
 	return nil

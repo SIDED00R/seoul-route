@@ -55,32 +55,36 @@ func freshServer(base *Server) *Server {
 // fakeGoogle: "good:<sub>" 형식만 통과시킨다(이메일 <sub>@example.com, 확인됨). "unverified:<sub>" 는 미확인 이메일.
 type fakeGoogle struct{}
 
-func (fakeGoogle) Verify(_ context.Context, tok string) (auth.Identity, error) {
-	if sub, ok := strings.CutPrefix(tok, "good:"); ok {
+func (fakeGoogle) Verify(_ context.Context, token string) (auth.Identity, error) {
+	if sub, ok := strings.CutPrefix(token, "good:"); ok {
 		return auth.Identity{Sub: sub, Email: sub + "@example.com", EmailVerified: true}, nil
 	}
-	if sub, ok := strings.CutPrefix(tok, "unverified:"); ok {
+	if sub, ok := strings.CutPrefix(token, "unverified:"); ok {
 		return auth.Identity{Sub: sub, Email: sub + "@example.com", EmailVerified: false}, nil
 	}
 	return auth.Identity{}, errors.New("bad token")
 }
 
-func do(t *testing.T, h http.Handler, method, path, body, bearer string) (*httptest.ResponseRecorder, map[string]any) {
+func do(
+	t *testing.T,
+	handler http.Handler,
+	method, path, body, bearer string,
+) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	if body != "" {
-		req.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Content-Type", "application/json")
 	}
 	if bearer != "" {
-		req.Header.Set("Authorization", "Bearer "+bearer)
+		request.Header.Set("Authorization", "Bearer "+bearer)
 	}
-	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, req)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
 	var out map[string]any
-	if rr.Body.Len() > 0 {
-		json.Unmarshal(rr.Body.Bytes(), &out)
+	if recorder.Body.Len() > 0 {
+		json.Unmarshal(recorder.Body.Bytes(), &out)
 	}
-	return rr, out
+	return recorder, out
 }
 
 // testSub 은 이 테스트만 쓰는 Google sub 다. 끝나면 그 사용자와, users 를 따라 지워지지 않는 trips·speed_profiles 를 지운다.
@@ -97,12 +101,12 @@ func testSub(t *testing.T, pool *pgxpool.Pool, suffix string) string {
 }
 
 // login 은 새 사용자로 로그인해 토큰과 사용자 id 를 돌려준다.
-func login(t *testing.T, h http.Handler, pool *pgxpool.Pool, suffix string) (token, userID string) {
+func login(t *testing.T, handler http.Handler, pool *pgxpool.Pool, suffix string) (token, userID string) {
 	t.Helper()
 	sub := testSub(t, pool, suffix)
-	rr, out := do(t, h, http.MethodPost, "/auth/google", `{"id_token":"good:`+sub+`"}`, "")
-	if rr.Code != http.StatusOK {
-		t.Fatalf("로그인 code=%d body=%v", rr.Code, out)
+	recorder, out := do(t, handler, http.MethodPost, "/auth/google", `{"id_token":"good:`+sub+`"}`, "")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("로그인 code=%d body=%v", recorder.Code, out)
 	}
 	return out["token"].(string), out["user_id"].(string)
 }
@@ -112,63 +116,63 @@ func login(t *testing.T, h http.Handler, pool *pgxpool.Pool, suffix string) (tok
 func beginAccountDeletion(t *testing.T, pool *pgxpool.Pool, userID string) pgx.Tx {
 	t.Helper()
 	ctx := context.Background()
-	tx, err := pool.Begin(ctx)
+	transaction, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { tx.Rollback(ctx) })
-	if _, err := tx.Exec(ctx, `UPDATE users SET deleted_at = now() WHERE id = $1`, userID); err != nil {
+	t.Cleanup(func() { transaction.Rollback(ctx) })
+	if _, err := transaction.Exec(ctx, `UPDATE users SET deleted_at = now() WHERE id = $1`, userID); err != nil {
 		t.Fatal(err)
 	}
-	return tx
+	return transaction
 }
 
 // fixedServer 는 모든 요청에 body 로 답하는 외부 API 대역의 주소다. query 가 nil 이 아니면 마지막 요청의 쿼리를 담는다.
 func fixedServer(t *testing.T, body string, query *url.Values) string {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if query != nil {
 			*query = r.URL.Query()
 		}
 		io.WriteString(w, body)
 	}))
-	t.Cleanup(srv.Close)
-	return srv.URL
+	t.Cleanup(upstream.Close)
+	return upstream.URL
 }
 
 func TestRequireAuth(t *testing.T) {
-	s, pool := testServer(t)
-	h := s.Router()
+	server, pool := testServer(t)
+	handler := server.Router()
 
 	t.Run("missing_bearer_returns_401", func(t *testing.T) {
-		if rr, out := do(t, h, http.MethodGet, "/users/me", "", ""); rr.Code != http.StatusUnauthorized {
-			t.Fatalf("code=%d body=%v, want 401", rr.Code, out)
+		if recorder, out := do(t, handler, http.MethodGet, "/users/me", "", ""); recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("code=%d body=%v, want 401", recorder.Code, out)
 		}
 	})
 	t.Run("valid_token_passes_with_its_user_id", func(t *testing.T) {
-		token, userID := login(t, h, pool, "")
-		rr, out := do(t, h, http.MethodGet, "/users/me", "", token)
-		if rr.Code != http.StatusOK || out["user_id"] != userID {
-			t.Fatalf("code=%d body=%v, want 200 user_id=%s", rr.Code, out, userID)
+		token, userID := login(t, handler, pool, "")
+		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+		if recorder.Code != http.StatusOK || out["user_id"] != userID {
+			t.Fatalf("code=%d body=%v, want 200 user_id=%s", recorder.Code, out, userID)
 		}
 	})
 	t.Run("unknown_user_returns_401", func(t *testing.T) {
-		token, err := s.JWT.Issue("11111111-1111-1111-1111-111111111111")
+		token, err := server.JWT.Issue("11111111-1111-1111-1111-111111111111")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if rr, out := do(t, h, http.MethodGet, "/users/me", "", token); rr.Code != http.StatusUnauthorized {
-			t.Fatalf("code=%d body=%v, want 401", rr.Code, out)
+		if recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token); recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("code=%d body=%v, want 401", recorder.Code, out)
 		}
 	})
 	t.Run("deleted_user_returns_401", func(t *testing.T) {
-		token, userID := login(t, h, pool, "")
+		token, userID := login(t, handler, pool, "")
 		if _, err := pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`,
 			userID); err != nil {
 			t.Fatal(err)
 		}
-		if rr, out := do(t, h, http.MethodGet, "/users/me", "", token); rr.Code != http.StatusUnauthorized {
-			t.Fatalf("code=%d body=%v, want 401", rr.Code, out)
+		if recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token); recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("code=%d body=%v, want 401", recorder.Code, out)
 		}
 	})
 	// 앱은 401 을 토큰이 없거나 만료된 것으로 안내하므로 DB 장애는 401 이 아니어야 한다.
@@ -179,25 +183,25 @@ func TestRequireAuth(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(down.Close)
-		unreachable := &Server{DB: down, JWT: s.JWT, Log: slog.New(slog.DiscardHandler)}
-		token, err := s.JWT.Issue("11111111-1111-1111-1111-111111111111")
+		unreachable := &Server{DB: down, JWT: server.JWT, Log: slog.New(slog.DiscardHandler)}
+		token, err := server.JWT.Issue("11111111-1111-1111-1111-111111111111")
 		if err != nil {
 			t.Fatal(err)
 		}
-		rr, out := do(t, unreachable.Router(), http.MethodGet, "/users/me", "", token)
-		if rr.Code != http.StatusServiceUnavailable {
-			t.Fatalf("code=%d body=%v, want 503", rr.Code, out)
+		recorder, out := do(t, unreachable.Router(), http.MethodGet, "/users/me", "", token)
+		if recorder.Code != http.StatusServiceUnavailable {
+			t.Fatalf("code=%d body=%v, want 503", recorder.Code, out)
 		}
 	})
 }
 
 func TestHandleDeleteMe(t *testing.T) {
-	s, pool := testServer(t)
-	h := s.Router()
+	server, pool := testServer(t)
+	handler := server.Router()
 
 	t.Run("delete_marks_account_and_removes_traces", func(t *testing.T) {
 		ctx := context.Background()
-		token, userID := login(t, h, pool, "")
+		token, userID := login(t, handler, pool, "")
 		var tripID string
 		if err := pool.QueryRow(ctx, `INSERT INTO trips(user_id) VALUES ($1) RETURNING id`,
 			userID).Scan(&tripID); err != nil {
@@ -207,8 +211,8 @@ func TestHandleDeleteMe(t *testing.T) {
 			VALUES ($1, now(), 37.55, 126.97, 5, 'walk')`, tripID); err != nil {
 			t.Fatal(err)
 		}
-		if rr, out := do(t, h, http.MethodDelete, "/users/me", "", token); rr.Code != http.StatusNoContent {
-			t.Fatalf("code=%d body=%v, want 204", rr.Code, out)
+		if recorder, out := do(t, handler, http.MethodDelete, "/users/me", "", token); recorder.Code != http.StatusNoContent {
+			t.Fatalf("code=%d body=%v, want 204", recorder.Code, out)
 		}
 		var deleted bool
 		var traces int

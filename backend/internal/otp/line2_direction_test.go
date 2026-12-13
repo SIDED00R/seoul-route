@@ -31,11 +31,11 @@ func TestLine2Headsign(t *testing.T) {
 		{"non_adjacent_stops_keep_headsign", "2호선", "시청(2호선)", "을지로3가", "성수", "성수"},
 		{"other_line_keeps_headsign", "인천2호선", "시청", "충정로", "운연", "운연"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := planItinerary(t, subwayLeg(tc.route, tc.from, tc.next, tc.headsign)).Legs[0].Headsign
-			if got != tc.want {
-				t.Errorf("Headsign = %q, want %q", got, tc.want)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := planItinerary(t, subwayLeg(testCase.route, testCase.from, testCase.next, testCase.headsign)).Legs[0].Headsign
+			if got != testCase.want {
+				t.Errorf("Headsign = %q, want %q", got, testCase.want)
 			}
 		})
 	}

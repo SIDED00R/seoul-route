@@ -21,15 +21,19 @@ func (s *Server) handlePlacesReverse(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "장소 검색 미설정")
 		return
 	}
-	lat, errLat := strconv.ParseFloat(r.URL.Query().Get("latitude"), 64)
-	lon, errLon := strconv.ParseFloat(r.URL.Query().Get("longitude"), 64)
+	latitude, errLatitude := strconv.ParseFloat(r.URL.Query().Get("latitude"), 64)
+	longitude, errLongitude := strconv.ParseFloat(r.URL.Query().Get("longitude"), 64)
 	// NaN 은 어떤 비교에도 false 라 범위 검사를 그냥 지나간다(무한대는 범위 검사에 걸린다).
-	if errLat != nil || errLon != nil || math.IsNaN(lat) || math.IsNaN(lon) ||
-		lat < route.MinLat || lat > route.MaxLat || lon < route.MinLon || lon > route.MaxLon {
+	if errLatitude != nil || errLongitude != nil || math.IsNaN(latitude) || math.IsNaN(longitude) ||
+		latitude < route.MinLatitude || latitude > route.MaxLatitude ||
+		longitude < route.MinLongitude || longitude > route.MaxLongitude {
 		writeError(w, http.StatusBadRequest, "서울 범위의 latitude·longitude 가 필요하다")
 		return
 	}
-	params := url.Values{"x": {strconv.FormatFloat(lon, 'f', 7, 64)}, "y": {strconv.FormatFloat(lat, 'f', 7, 64)}}
+	params := url.Values{
+		"x": {strconv.FormatFloat(longitude, 'f', 7, 64)},
+		"y": {strconv.FormatFloat(latitude, 'f', 7, 64)},
+	}
 	var out kakaoAddressResult
 	switch s.kakaoGet(r.Context(), "kakao coord2address", "/v2/local/geo/coord2address.json", params, &out) {
 	case kakaoBadRequest:
@@ -43,7 +47,7 @@ func (s *Server) handlePlacesReverse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, address := out.first()
-	name = s.placeName(r.Context(), name, lat, lon)
+	name = s.placeName(r.Context(), name, latitude, longitude)
 	// 건물 이름은 도로명주소 대장에 있는 좌표에만 있다. 없으면 주소를 이름으로 쓴다.
 	if name == "" {
 		name = address
@@ -69,22 +73,22 @@ func (res kakaoAddressResult) first() (name, address string) {
 	if len(res.Documents) == 0 {
 		return "", ""
 	}
-	d := res.Documents[0]
-	if d.RoadAddress != nil {
-		name, address = d.RoadAddress.BuildingName, d.RoadAddress.AddressName
+	doc := res.Documents[0]
+	if doc.RoadAddress != nil {
+		name, address = doc.RoadAddress.BuildingName, doc.RoadAddress.AddressName
 	}
-	if address == "" && d.Address != nil {
-		address = d.Address.AddressName
+	if address == "" && doc.Address != nil {
+		address = doc.Address.AddressName
 	}
 	return name, address
 }
 
 // placeName 은 카카오 건물 이름 kakaoName 을 즐겨찾기나 가까운 VWorld 건물로 바꿀 수 있으면 바꾼 이름을 돌려준다.
-func (s *Server) placeName(ctx context.Context, kakaoName string, lat, lon float64) string {
-	if fav := s.favoriteNear(ctx, userIDFrom(ctx), lat, lon); fav != "" {
+func (s *Server) placeName(ctx context.Context, kakaoName string, latitude, longitude float64) string {
+	if fav := s.favoriteNear(ctx, userIDFrom(ctx), latitude, longitude); fav != "" {
 		return fav
 	}
-	blds := s.buildingsNear(ctx, lat, lon)
+	blds := s.buildingsNear(ctx, latitude, longitude)
 	if len(blds) == 0 {
 		return kakaoName
 	}
@@ -95,8 +99,8 @@ func (s *Server) placeName(ctx context.Context, kakaoName string, lat, lon float
 		}
 		return ""
 	}
-	if b, ok := sameComplexDong(kakaoName, blds); ok {
-		return b.name + " " + b.detail
+	if building, ok := sameComplexDong(kakaoName, blds); ok {
+		return building.name + " " + building.detail
 	}
 	// 그 밖에는 카카오 이름을 둔다(같은 건물이 카카오 "코엑스", VWorld "ASEM 및 한국종합무역센타단지 컨벤션센터").
 	return kakaoName
@@ -105,9 +109,9 @@ func (s *Server) placeName(ctx context.Context, kakaoName string, lat, lon float
 // sameComplexDong 은 가까운 순 건물 중 카카오 이름("가나아파트 105동")이 그 건물명으로 시작하고(같은 단지) 상세
 // 건물명이 있는 첫 건물이다. 가장 가까운 건물이 단지 밖 이름 없는 집이어도 반경 안 같은 단지 동을 고른다.
 func sameComplexDong(kakaoName string, near []nearBuilding) (nearBuilding, bool) {
-	for _, b := range near {
-		if b.name != "" && b.detail != "" && strings.HasPrefix(kakaoName, b.name) {
-			return b, true
+	for _, building := range near {
+		if building.name != "" && building.detail != "" && strings.HasPrefix(kakaoName, building.name) {
+			return building, true
 		}
 	}
 	return nearBuilding{}, false

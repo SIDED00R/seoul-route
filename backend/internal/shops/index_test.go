@@ -8,12 +8,12 @@ import (
 
 // 서울 위도에서 경도 0.001° ≈ 88m.
 var sample = New([]Shop{
-	{ID: "1", Name: "무교동북어국집", Lat: 37.5677, Lon: 126.9798},
-	{ID: "2", Name: "원조무교동북어", Lat: 37.5000, Lon: 127.0000},
-	{ID: "3", Name: "스타벅스 먼점", Lat: 37.5000, Lon: 127.0100},
-	{ID: "4", Name: "스타벅스 앞점", Lat: 37.5000, Lon: 127.0010},
-	{ID: "5", Name: "GS25 가나점", Lat: 37.5000, Lon: 127.0000},
-	{ID: "6", Name: "동북보험대리점", Lat: 37.5677, Lon: 126.9790},
+	{ID: "1", Name: "무교동북어국집", Latitude: 37.5677, Longitude: 126.9798},
+	{ID: "2", Name: "원조무교동북어", Latitude: 37.5000, Longitude: 127.0000},
+	{ID: "3", Name: "스타벅스 먼점", Latitude: 37.5000, Longitude: 127.0100},
+	{ID: "4", Name: "스타벅스 앞점", Latitude: 37.5000, Longitude: 127.0010},
+	{ID: "5", Name: "GS25 가나점", Latitude: 37.5000, Longitude: 127.0000},
+	{ID: "6", Name: "동북보험대리점", Latitude: 37.5677, Longitude: 126.9790},
 })
 
 func TestIndexSearch(t *testing.T) {
@@ -60,13 +60,13 @@ func TestIndexSearch(t *testing.T) {
 }
 
 func TestLoad(t *testing.T) {
-	dir := t.TempDir()
+	directory := t.TempDir()
 	write := func(name, body string) string {
-		p := filepath.Join(dir, name)
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		path := filepath.Join(directory, name)
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return p
+		return path
 	}
 	good := write("good.csv", "id,name,branch,category,address,lon,lat\n"+
 		"A1,스타벅스,무교로점,카페,서울특별시 중구 무교로 15,126.9790000,37.5680000\n"+
@@ -79,7 +79,7 @@ func TestLoad(t *testing.T) {
 		}
 		got := x.Search("북어", 0, 0, false, 10)
 		if len(got) != 1 || got[0].ID != "A2" || got[0].Name != "무교동북어국집" || got[0].Category != "백반/한정식" ||
-			got[0].Address != "서울특별시 중구 을지로1길 38" || got[0].Lat != 37.5677434 || got[0].Lon != 126.9798518 {
+			got[0].Address != "서울특별시 중구 을지로1길 38" || got[0].Latitude != 37.5677434 || got[0].Longitude != 126.9798518 {
 			t.Fatalf("got %+v", got)
 		}
 	})

@@ -15,15 +15,16 @@ import (
 // 잡힌다(실측). 역사 크기와 위치 오차를 덮되 역 간격(대개 1km 안팎)의 절반을 넘지 않게 둔다.
 const OnBoardRadiusMeters = 300
 
-// nearestStation 은 pt 에서 radiusMeters 안의 가장 가까운 부모역 gtfsId 를, 없으면 "" 를 돌려준다.
-func (p *Planner) nearestStation(pt Point, radiusMeters float64) string {
-	p.mu.RLock()
+// nearestStation 은 point 에서 radiusMeters 안의 가장 가까운 부모역 gtfsId 를, 없으면 "" 를 돌려준다.
+func (p *Planner) nearestStation(point Point, radiusMeters float64) string {
+	p.mutex.RLock()
 	stations := p.stations
-	p.mu.RUnlock()
+	p.mutex.RUnlock()
 	bestID, bestD := "", math.Inf(1)
-	for _, s := range stations {
-		if d := geo.DistanceMeters(pt.Lat, pt.Lon, s.Lat, s.Lon); d <= radiusMeters && d < bestD {
-			bestID, bestD = s.ID, d
+	for _, station := range stations {
+		meters := geo.DistanceMeters(point.Latitude, point.Longitude, station.Latitude, station.Longitude)
+		if meters <= radiusMeters && meters < bestD {
+			bestID, bestD = station.ID, meters
 		}
 	}
 	return bestID

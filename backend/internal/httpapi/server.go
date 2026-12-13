@@ -46,44 +46,44 @@ type Server struct {
 }
 
 func (s *Server) Router() http.Handler {
-	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Recoverer)
-	r.Use(s.logRequests)
+	router := chi.NewRouter()
+	router.Use(middleware.RequestID, middleware.Recoverer)
+	router.Use(s.logRequests)
 	// chi Timeout 은 부모 컨텍스트 데드라인을 늘릴 수 없으므로 전역에 걸지 않고 라우트별로 건다.
 	short := middleware.Timeout(DefaultTimeout)
-	r.With(short).Get("/health", s.handleHealth)
-	r.With(short).Get("/auth/config", s.handleAuthConfig)
-	r.With(short).Post("/auth/google", s.handleAuthGoogle)
-	r.With(short).Get("/gbfs/*", func(w http.ResponseWriter, req *http.Request) {
+	router.With(short).Get("/health", s.handleHealth)
+	router.With(short).Get("/auth/config", s.handleAuthConfig)
+	router.With(short).Post("/auth/google", s.handleAuthGoogle)
+	router.With(short).Get("/gbfs/*", func(w http.ResponseWriter, request *http.Request) {
 		if s.GBFS == nil {
 			writeError(w, http.StatusServiceUnavailable, "GBFS 미설정")
 			return
 		}
-		s.GBFS.ServeHTTP(w, req)
+		s.GBFS.ServeHTTP(w, request)
 	})
-	r.Group(func(r chi.Router) {
-		r.Use(s.requireAuth)
-		r.With(short).Get("/users/me", s.handleGetMe)
-		r.With(short).Delete("/users/me", s.handleDeleteMe)
-		r.With(short).Get("/users/me/speed", s.handleGetSpeed)
+	router.Group(func(router chi.Router) {
+		router.Use(s.requireAuth)
+		router.With(short).Get("/users/me", s.handleGetMe)
+		router.With(short).Delete("/users/me", s.handleDeleteMe)
+		router.With(short).Get("/users/me/speed", s.handleGetSpeed)
 		// 안내 궤적: trip 발급 → 샘플 배치 업로드(멱등) → 종료(속도 학습). trips_handler.go
-		r.With(short).Post("/trips", s.handleStartTrip)
-		r.With(short).Post("/trips/{id}/traces", s.handleUploadTraces)
-		r.With(short).Post("/trips/{id}/end", s.handleEndTrip)
-		r.With(short).Get("/places/search", s.handlePlacesSearch)
-		r.With(short).Get("/places/reverse", s.handlePlacesReverse)
-		r.With(short).Get("/places/landmark", s.handlePlacesLandmark)
-		r.With(short).Get(tilePattern, s.handleTile)
-		r.With(short).Get("/users/me/favorites", s.handleGetFavoritePlaces)
-		r.With(short).Post("/users/me/favorites", s.handleCreateFavoritePlace)
-		r.With(short).Put("/users/me/favorites/{id}", s.handleUpdateFavoritePlace)
-		r.With(short).Delete("/users/me/favorites/{id}", s.handleDeleteFavoritePlace)
-		r.With(middleware.Timeout(PlanTimeout)).Post("/routes/plan", s.handlePlan)
+		router.With(short).Post("/trips", s.handleStartTrip)
+		router.With(short).Post("/trips/{id}/traces", s.handleUploadTraces)
+		router.With(short).Post("/trips/{id}/end", s.handleEndTrip)
+		router.With(short).Get("/places/search", s.handlePlacesSearch)
+		router.With(short).Get("/places/reverse", s.handlePlacesReverse)
+		router.With(short).Get("/places/landmark", s.handlePlacesLandmark)
+		router.With(short).Get(tilePattern, s.handleTile)
+		router.With(short).Get("/users/me/favorites", s.handleGetFavoritePlaces)
+		router.With(short).Post("/users/me/favorites", s.handleCreateFavoritePlace)
+		router.With(short).Put("/users/me/favorites/{id}", s.handleUpdateFavoritePlace)
+		router.With(short).Delete("/users/me/favorites/{id}", s.handleDeleteFavoritePlace)
+		router.With(middleware.Timeout(PlanTimeout)).Post("/routes/plan", s.handlePlan)
 		// 최근 경로: 성공한 검색을 기록하고(handlePlan) 홈의 "최근 경로" 탭이 읽는다. recent_routes_handler.go
-		r.With(short).Get("/routes/recent", s.handleGetRecentRoutes)
-		r.With(short).Delete("/routes/recent", s.handleDeleteRecentRoutes)
+		router.With(short).Get("/routes/recent", s.handleGetRecentRoutes)
+		router.With(short).Delete("/routes/recent", s.handleDeleteRecentRoutes)
 	})
-	return r
+	return router
 }
 
 // tilePattern 은 타일 라우트. 접근 로그가 좌표 대신 이 패턴을 남긴다(logRequests).
@@ -102,12 +102,12 @@ const ctxUserID ctxKey = 1
 // requireAuth 는 Bearer JWT 를 검증하고, 탈퇴한 사용자는 거부한다.
 func (s *Server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := r.Header.Get("Authorization")
-		if !strings.HasPrefix(h, "Bearer ") {
+		authorization := r.Header.Get("Authorization")
+		if !strings.HasPrefix(authorization, "Bearer ") {
 			writeError(w, http.StatusUnauthorized, "Bearer 토큰 필요")
 			return
 		}
-		userID, err := s.JWT.Verify(strings.TrimPrefix(h, "Bearer "))
+		userID, err := s.JWT.Verify(strings.TrimPrefix(authorization, "Bearer "))
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "토큰 무효")
 			return
@@ -138,25 +138,25 @@ func userIDFrom(ctx context.Context) string {
 func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-		next.ServeHTTP(ww, r)
+		wrapped := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(wrapped, r)
 		// 쿼리스트링은 기록하지 않는다. 타일 경로는 좌표가 위치 정보라 라우트 패턴으로 남기고,
 		// 나머지(라우트가 없는 404·405 포함)는 요청 경로를 남긴다.
 		path := r.URL.Path
 		if pattern := chi.RouteContext(r.Context()).RoutePattern(); pattern == tilePattern {
 			path = pattern
 		}
-		s.Log.Info("http", "method", r.Method, "path", path, "status", ww.Status(),
+		s.Log.Info("http", "method", r.Method, "path", path, "status", wrapped.Status(),
 			"ms", time.Since(start).Milliseconds(), "req", middleware.GetReqID(r.Context()))
 	})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
+func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	json.NewEncoder(w).Encode(value)
 }
 
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"error": msg})
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
 }

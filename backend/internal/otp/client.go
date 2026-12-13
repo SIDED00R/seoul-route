@@ -16,8 +16,8 @@ import (
 )
 
 type Coord struct {
-	Lat float64 `json:"latitude"`
-	Lon float64 `json:"longitude"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
 }
 
 // Modes 는 planConnection의 이동 수단 조건이다. BICYCLE_RENTAL은 WALK와 함께 사용한다.
@@ -113,8 +113,8 @@ type Step struct {
 	AbsoluteDirection string  `json:"absolute_direction,omitempty"`
 	Street            string  `json:"street,omitempty"`
 	DistanceMeters    float64 `json:"distance_meters"`
-	Lat               float64 `json:"latitude"`
-	Lon               float64 `json:"longitude"`
+	Latitude          float64 `json:"latitude"`
+	Longitude         float64 `json:"longitude"`
 	Exit              string  `json:"exit,omitempty"`     // 회전교차로 출구 번호
 	Entrance          string  `json:"entrance,omitempty"` // 역 출입구 이름(ENTER_STATION·EXIT_STATION), 예 "강남 8번 출구"
 }
@@ -123,8 +123,8 @@ type Step struct {
 // 실시간 보정이 Start·End 를 함께 옮겨도 그대로 쓴다(realtime/corrector.go).
 type Stop struct {
 	Name          string  `json:"name"`
-	Lat           float64 `json:"latitude"`
-	Lon           float64 `json:"longitude"`
+	Latitude      float64 `json:"latitude"`
+	Longitude     float64 `json:"longitude"`
 	StopID        string  `json:"stop_id,omitempty"`
 	OffsetSeconds int     `json:"offset_seconds,omitempty"`
 }
@@ -182,53 +182,54 @@ query Plan($origin: PlanLabeledLocationInput!, $destination: PlanLabeledLocation
 var ErrNoRoute = errors.New("경로 없음")
 
 // Plan 은 planConnection 을 호출해 itinerary 목록을 돌려준다. 경로가 없으면 ErrNoRoute(원인 포함).
-func (c *Client) Plan(ctx context.Context, r Request) ([]Itinerary, error) {
+func (c *Client) Plan(ctx context.Context, request Request) ([]Itinerary, error) {
 	var out response
-	if err := c.query(ctx, map[string]any{"query": query, "variables": queryVariables(r)}, 16<<20, &out); err != nil {
+	body := map[string]any{"query": query, "variables": queryVariables(request)}
+	if err := c.query(ctx, body, 16<<20, &out); err != nil {
 		return nil, err
 	}
-	pc := out.Data.PlanConnection
-	if len(pc.Edges) == 0 {
-		if len(pc.RoutingErrors) > 0 {
-			return nil, fmt.Errorf("%w: %s", ErrNoRoute, pc.RoutingErrors[0].Code)
+	connection := out.Data.PlanConnection
+	if len(connection.Edges) == 0 {
+		if len(connection.RoutingErrors) > 0 {
+			return nil, fmt.Errorf("%w: %s", ErrNoRoute, connection.RoutingErrors[0].Code)
 		}
 		return nil, ErrNoRoute
 	}
-	its := make([]Itinerary, 0, len(pc.Edges))
-	for _, e := range pc.Edges {
-		its = append(its, e.Node.itinerary())
+	itineraries := make([]Itinerary, 0, len(connection.Edges))
+	for _, edge := range connection.Edges {
+		itineraries = append(itineraries, edge.Node.itinerary())
 	}
-	return its, nil
+	return itineraries, nil
 }
 
-func queryVariables(r Request) map[string]any {
+func queryVariables(request Request) map[string]any {
 	vars := map[string]any{
-		"origin":      loc(r.Origin, r.OriginStop),
-		"destination": loc(r.Destination, r.DestStop),
-		"modes":       r.Modes, // 생략하면 via 처리에서 OTP NPE(실측) — 항상 보낸다
-		"first":       r.First,
+		"origin":      location(request.Origin, request.OriginStop),
+		"destination": location(request.Destination, request.DestStop),
+		"modes":       request.Modes, // 생략하면 via 처리에서 OTP NPE(실측) — 항상 보낸다
+		"first":       request.First,
 	}
-	if len(r.Via) > 0 {
-		via := make([]map[string]any, 0, len(r.Via))
-		for i, v := range r.Via {
-			visit := map[string]any{"coordinate": v, "minimumWaitTime": "PT0S"}
-			if i < len(r.ViaStops) && r.ViaStops[i] != "" {
-				visit = map[string]any{"stopLocationIds": []string{r.ViaStops[i]}, "minimumWaitTime": "PT0S"}
+	if len(request.Via) > 0 {
+		via := make([]map[string]any, 0, len(request.Via))
+		for i, coordinate := range request.Via {
+			visit := map[string]any{"coordinate": coordinate, "minimumWaitTime": "PT0S"}
+			if i < len(request.ViaStops) && request.ViaStops[i] != "" {
+				visit = map[string]any{"stopLocationIds": []string{request.ViaStops[i]}, "minimumWaitTime": "PT0S"}
 			}
 			via = append(via, map[string]any{"visit": visit})
 		}
 		vars["via"] = via
 	}
-	prefs := map[string]any{"bicycle": bicyclePrefs(r.BikeSpeedMPS)}
-	if r.WalkSpeedMPS > 0 {
-		prefs["walk"] = map[string]any{"speed": r.WalkSpeedMPS}
+	prefs := map[string]any{"bicycle": bicyclePrefs(request.BikeSpeedMPS)}
+	if request.WalkSpeedMPS > 0 {
+		prefs["walk"] = map[string]any{"speed": request.WalkSpeedMPS}
 	}
 	vars["preferences"] = map[string]any{"street": prefs}
 	switch {
-	case r.Arrive != nil:
-		vars["dateTime"] = map[string]any{"latestArrival": r.Arrive.Format(time.RFC3339)}
-	case r.Depart != nil:
-		vars["dateTime"] = map[string]any{"earliestDeparture": r.Depart.Format(time.RFC3339)}
+	case request.Arrive != nil:
+		vars["dateTime"] = map[string]any{"latestArrival": request.Arrive.Format(time.RFC3339)}
+	case request.Depart != nil:
+		vars["dateTime"] = map[string]any{"earliestDeparture": request.Depart.Format(time.RFC3339)}
 	}
 	return vars
 }
@@ -240,29 +241,29 @@ const BikeWalkReluctance = 2.0
 // bicyclePrefs 는 자전거 선호. 최적화 기준은 소요시간(SHORTEST_DURATION)이다 — OTP 기본 SAFE_STREETS 는
 // 자전거길을 우대해 더 오래 걸리는 경로를 고른다. speed 는 평지 최대속도이며 0 이면 OTP 기본값을 쓴다.
 func bicyclePrefs(speed float64) map[string]any {
-	p := map[string]any{
+	place := map[string]any{
 		"optimization": map[string]any{"type": "SHORTEST_DURATION"},
 		"walk":         map[string]any{"cost": map[string]any{"reluctance": BikeWalkReluctance}},
 	}
 	if speed > 0 {
-		p["speed"] = speed
+		place["speed"] = speed
 	}
-	return p
+	return place
 }
 
-func loc(c Coord, stop string) map[string]any {
+func location(coordinate Coord, stop string) map[string]any {
 	if stop != "" {
 		return map[string]any{"location": map[string]any{"stopLocation": map[string]any{"stopLocationId": stop}}}
 	}
-	return map[string]any{"location": map[string]any{"coordinate": c}}
+	return map[string]any{"location": map[string]any{"coordinate": coordinate}}
 }
 
 // Station 은 GTFS 부모역(location_type=1). Name 은 괄호 없는 기준명("서울").
 type Station struct {
-	ID   string // gtfsId, 예 "seoul:ST_서울"
-	Name string
-	Lat  float64
-	Lon  float64
+	ID        string // gtfsId, 예 "seoul:ST_서울"
+	Name      string
+	Latitude  float64
+	Longitude float64
 }
 
 const stationsQuery = `{ stations { gtfsId name lat lon } }`
@@ -273,20 +274,24 @@ func (c *Client) Stations(ctx context.Context) ([]Station, error) {
 		gqlErrors
 		Data struct {
 			Stations []struct {
-				GtfsID   string `json:"gtfsId"`
-				Name     string
-				Lat, Lon float64
+				GtfsID    string `json:"gtfsId"`
+				Name      string
+				Latitude  float64 `json:"lat"`
+				Longitude float64 `json:"lon"`
 			}
 		} `json:"data"`
 	}
 	if err := c.query(ctx, map[string]any{"query": stationsQuery}, 4<<20, &out); err != nil {
 		return nil, err
 	}
-	sts := make([]Station, 0, len(out.Data.Stations))
-	for _, s := range out.Data.Stations {
-		sts = append(sts, Station{ID: s.GtfsID, Name: s.Name, Lat: s.Lat, Lon: s.Lon})
+	stations := make([]Station, 0, len(out.Data.Stations))
+	for _, station := range out.Data.Stations {
+		stations = append(
+			stations,
+			Station{ID: station.GtfsID, Name: station.Name, Latitude: station.Latitude, Longitude: station.Longitude},
+		)
 	}
-	return sts, nil
+	return stations, nil
 }
 
 // gqlErrors 는 GraphQL 응답의 errors 부분. 응답 구조체마다 묻어 둔다.
@@ -304,18 +309,18 @@ func (g gqlErrors) err() error {
 // query 는 GraphQL 한 번을 보내고 응답을 out 에 담는다. limit 은 읽을 본문 상한(바이트).
 func (c *Client) query(ctx context.Context, body map[string]any, limit int64, out interface{ err() error }) error {
 	raw, _ := json.Marshal(body)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+"/otp/gtfs/v1", bytes.NewReader(raw))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+"/otp/gtfs/v1", bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.HTTP.Do(req)
+	request.Header.Set("Content-Type", "application/json")
+	response, err := c.HTTP.Do(request)
 	if err != nil {
 		return fmt.Errorf("otp: %w", err)
 	}
-	defer resp.Body.Close()
-	if err := json.NewDecoder(io.LimitReader(resp.Body, limit)).Decode(out); err != nil {
-		return fmt.Errorf("otp: 응답 파싱 실패 (HTTP %d)", resp.StatusCode)
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, limit)).Decode(out); err != nil {
+		return fmt.Errorf("otp: 응답 파싱 실패 (HTTP %d)", response.StatusCode)
 	}
 	return out.err()
 }
@@ -349,14 +354,16 @@ type nodeLeg struct {
 	InterlineWithPreviousLeg bool
 	Start, End               struct{ ScheduledTime string }
 	From                     struct {
-		Name     string
-		Lat, Lon float64
-		Stop     *legStop
+		Name      string
+		Latitude  float64 `json:"lat"`
+		Longitude float64 `json:"lon"`
+		Stop      *legStop
 	}
 	To struct {
-		Name     string
-		Lat, Lon float64
-		Stop     *legStop
+		Name      string
+		Latitude  float64 `json:"lat"`
+		Longitude float64 `json:"lon"`
+		Stop      *legStop
 	}
 	Route *struct {
 		ShortName string
@@ -364,9 +371,10 @@ type nodeLeg struct {
 	}
 	Headsign           string
 	IntermediatePlaces []struct {
-		Name     string
-		Lat, Lon float64
-		Stop     *struct {
+		Name      string
+		Latitude  float64 `json:"lat"`
+		Longitude float64 `json:"lon"`
+		Stop      *struct {
 			GtfsID string `json:"gtfsId"`
 		}
 		Arrival *struct{ ScheduledTime string }
@@ -384,7 +392,8 @@ type legStep struct {
 	StreetName        string
 	BogusName         bool
 	Distance          float64
-	Lat, Lon          float64
+	Latitude          float64 `json:"lat"`
+	Longitude         float64 `json:"lon"`
 	Exit              string
 	Feature           *struct{ Name string }
 }
@@ -398,15 +407,15 @@ type legStop struct {
 }
 
 // sameParentStation 은 두 정류장이 모두 있고 같은 부모역에 속하는지.
-func sameParentStation(a, b *legStop) bool {
-	return a != nil && b != nil && a.ParentStation != nil && b.ParentStation != nil &&
-		a.ParentStation.GtfsID != "" && a.ParentStation.GtfsID == b.ParentStation.GtfsID
+func sameParentStation(first, second *legStop) bool {
+	return first != nil && second != nil && first.ParentStation != nil && second.ParentStation != nil &&
+		first.ParentStation.GtfsID != "" && first.ParentStation.GtfsID == second.ParentStation.GtfsID
 }
 
 // leavesStation 은 도보 steps 에 역 출입구로 나가거나 들어오는 지점(EXIT_STATION·ENTER_STATION)이 있는지.
 func leavesStation(steps []legStep) bool {
-	for _, s := range steps {
-		if s.RelativeDirection == "EXIT_STATION" || s.RelativeDirection == "ENTER_STATION" {
+	for _, step := range steps {
+		if step.RelativeDirection == "EXIT_STATION" || step.RelativeDirection == "ENTER_STATION" {
 			return true
 		}
 	}
@@ -419,51 +428,54 @@ type legTime struct {
 }
 
 // nearbyDepartures 는 기준 시각 ±3시간 안에서 소요시간이 비슷한 앞뒤 차만 돌려준다.
-func nearbyDepartures(legs []legTime, ref string, refDuration float64) []string {
-	base, err := time.Parse(time.RFC3339, ref)
+func nearbyDepartures(legs []legTime, reference string, refDuration float64) []string {
+	base, err := time.Parse(time.RFC3339, reference)
 	if err != nil {
 		return nil
 	}
 	var out []string
-	for _, l := range legs {
-		t, err := time.Parse(time.RFC3339, l.Start.ScheduledTime)
+	for _, leg := range legs {
+		parsed, err := time.Parse(time.RFC3339, leg.Start.ScheduledTime)
 		if err != nil {
 			continue
 		}
-		if refDuration > 0 && (l.Duration < refDuration*0.5 || l.Duration > refDuration*2) {
+		if refDuration > 0 && (leg.Duration < refDuration*0.5 || leg.Duration > refDuration*2) {
 			continue
 		}
-		if d := t.Sub(base); d > -3*time.Hour && d < 3*time.Hour && d != 0 {
-			out = append(out, l.Start.ScheduledTime)
+		if duration := parsed.Sub(base); duration > -3*time.Hour && duration < 3*time.Hour && duration != 0 {
+			out = append(out, leg.Start.ScheduledTime)
 		}
 	}
 	return out
 }
 
 func (n node) itinerary() Itinerary {
-	it := Itinerary{Start: n.Start, End: n.End, DurationSeconds: n.Duration, Transfers: n.NumberOfTransfers,
+	itinerary := Itinerary{Start: n.Start, End: n.End, DurationSeconds: n.Duration, Transfers: n.NumberOfTransfers,
 		WalkDistanceMeters: n.WalkDistance}
-	prevTo := "" // 앞 구간 하차 정류장 gtfsId(이어 탄 구간을 합칠 때 중간 정차로 넣는다)
-	for _, l := range n.Legs {
-		leg := l.leg()
-		if last := len(it.Legs) - 1; l.InterlineWithPreviousLeg && last >= 0 && it.Legs[last].TransitLeg && leg.TransitLeg {
-			it.Legs[last] = joinInterlined(it.Legs[last], leg, prevTo)
+	previousTo := "" // 앞 구간 하차 정류장 gtfsId(이어 탄 구간을 합칠 때 중간 정차로 넣는다)
+	for _, nodeLeg := range n.Legs {
+		leg := nodeLeg.leg()
+		if last := len(itinerary.Legs) - 1; nodeLeg.InterlineWithPreviousLeg && last >= 0 &&
+			itinerary.Legs[last].TransitLeg &&
+			leg.TransitLeg {
+			itinerary.Legs[last] = joinInterlined(itinerary.Legs[last], leg, previousTo)
 		} else {
-			it.Legs = append(it.Legs, leg)
+			itinerary.Legs = append(itinerary.Legs, leg)
 		}
-		prevTo = ""
-		if l.To.Stop != nil {
-			prevTo = l.To.Stop.GtfsID
+		previousTo = ""
+		if nodeLeg.To.Stop != nil {
+			previousTo = nodeLeg.To.Stop.GtfsID
 		}
 	}
-	return it
+	return itinerary
 }
 
 // leg 는 OTP leg 원문을 응답 Leg 로 바꾼다. 역 안 통로는 출입구에서 자른다(trimStationWalk).
 func (l nodeLeg) leg() Leg {
 	leg := Leg{Mode: l.Mode, Start: l.Start.ScheduledTime, End: l.End.ScheduledTime, DurationSeconds: l.Duration,
-		DistanceMeters: l.Distance, FromName: l.From.Name, FromLatitude: l.From.Lat, FromLongitude: l.From.Lon,
-		ToName: l.To.Name, ToLatitude: l.To.Lat, ToLongitude: l.To.Lon, RentedBike: l.RentedBike, TransitLeg: l.TransitLeg}
+		DistanceMeters: l.Distance, FromName: l.From.Name, FromLatitude: l.From.Latitude, FromLongitude: l.From.Longitude,
+		ToName: l.To.Name, ToLatitude: l.To.Latitude, ToLongitude: l.To.Longitude,
+		RentedBike: l.RentedBike, TransitLeg: l.TransitLeg}
 	if l.Route != nil {
 		leg.Route = l.Route.ShortName
 		leg.RouteID = l.Route.GtfsID
@@ -493,14 +505,14 @@ func (l nodeLeg) leg() Leg {
 
 func (l nodeLeg) steps() []Step {
 	var steps []Step
-	for _, s := range l.Steps {
-		step := Step{Direction: s.RelativeDirection, AbsoluteDirection: s.AbsoluteDirection,
-			DistanceMeters: s.Distance, Lat: s.Lat, Lon: s.Lon, Exit: s.Exit}
-		if !s.BogusName { // OTP 가 이름 없는 길에 붙이는 생성 이름(path·sidewalk·pathway)은 안내에 쓰지 않는다
-			step.Street = s.StreetName
+	for _, nodeStep := range l.Steps {
+		step := Step{Direction: nodeStep.RelativeDirection, AbsoluteDirection: nodeStep.AbsoluteDirection,
+			DistanceMeters: nodeStep.Distance, Latitude: nodeStep.Latitude, Longitude: nodeStep.Longitude, Exit: nodeStep.Exit}
+		if !nodeStep.BogusName { // OTP 가 이름 없는 길에 붙이는 생성 이름(path·sidewalk·pathway)은 안내에 쓰지 않는다
+			step.Street = nodeStep.StreetName
 		}
-		if s.Feature != nil {
-			step.Entrance = s.Feature.Name
+		if nodeStep.Feature != nil {
+			step.Entrance = nodeStep.Feature.Name
 		}
 		steps = append(steps, step)
 	}
@@ -511,14 +523,14 @@ func (l nodeLeg) steps() []Step {
 func (l nodeLeg) stops(start string) []Stop {
 	var stops []Stop
 	legStart, startErr := time.Parse(time.RFC3339, start)
-	for _, p := range l.IntermediatePlaces {
-		stop := Stop{Name: p.Name, Lat: p.Lat, Lon: p.Lon}
-		if p.Stop != nil {
-			stop.StopID = p.Stop.GtfsID
+	for _, place := range l.IntermediatePlaces {
+		stop := Stop{Name: place.Name, Latitude: place.Latitude, Longitude: place.Longitude}
+		if place.Stop != nil {
+			stop.StopID = place.Stop.GtfsID
 		}
-		if startErr == nil && p.Arrival != nil {
-			if t, err := time.Parse(time.RFC3339, p.Arrival.ScheduledTime); err == nil {
-				stop.OffsetSeconds = int(t.Sub(legStart).Seconds())
+		if startErr == nil && place.Arrival != nil {
+			if parsed, err := time.Parse(time.RFC3339, place.Arrival.ScheduledTime); err == nil {
+				stop.OffsetSeconds = int(parsed.Sub(legStart).Seconds())
 			}
 		}
 		stops = append(stops, stop)

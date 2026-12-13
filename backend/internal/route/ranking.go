@@ -15,47 +15,49 @@ const (
 	MaxSlowerSeconds       = 1800.0
 )
 
-func sortByScore(its []otp.Itinerary) {
-	sort.SliceStable(its, func(i, j int) bool { return score(its[i]) < score(its[j]) })
+func sortByScore(itineraries []otp.Itinerary) {
+	sort.SliceStable(itineraries, func(i, j int) bool { return score(itineraries[i]) < score(itineraries[j]) })
 }
 
-func setDepartIn(its []otp.Itinerary, depart *time.Time, now time.Time) {
-	for i := range its {
-		its[i].DepartInSeconds = 0
+func setDepartIn(itineraries []otp.Itinerary, depart *time.Time, now time.Time) {
+	for i := range itineraries {
+		itineraries[i].DepartInSeconds = 0
 		if depart != nil {
 			continue
 		}
-		if start, err := time.Parse(time.RFC3339, its[i].Start); err == nil && start.After(now) {
-			its[i].DepartInSeconds = start.Sub(now).Seconds()
+		if start, err := time.Parse(time.RFC3339, itineraries[i].Start); err == nil && start.After(now) {
+			itineraries[i].DepartInSeconds = start.Sub(now).Seconds()
 		}
 	}
 }
 
-func rank(its []otp.Itinerary) []otp.Itinerary {
-	if len(its) == 0 {
-		return its
+func rank(itineraries []otp.Itinerary) []otp.Itinerary {
+	if len(itineraries) == 0 {
+		return itineraries
 	}
-	best := total(its[0])
-	for _, it := range its[1:] {
-		if total(it) < best {
-			best = total(it)
+	best := total(itineraries[0])
+	for _, itinerary := range itineraries[1:] {
+		if total(itinerary) < best {
+			best = total(itinerary)
 		}
 	}
-	kept := its[:0:0]
-	for _, it := range its {
-		if total(it) <= best+MaxSlowerSeconds {
-			kept = append(kept, it)
+	kept := itineraries[:0:0]
+	for _, itinerary := range itineraries {
+		if total(itinerary) <= best+MaxSlowerSeconds {
+			kept = append(kept, itinerary)
 		}
 	}
 	sortByScore(kept)
 	return kept
 }
 
-func total(it otp.Itinerary) float64 { return it.DepartInSeconds + it.DurationSeconds }
+func total(itinerary otp.Itinerary) float64 {
+	return itinerary.DepartInSeconds + itinerary.DurationSeconds
+}
 
-func score(it otp.Itinerary) float64 {
-	score := total(it) + TransferPenaltySeconds*float64(it.Transfers)
-	for _, leg := range it.Legs {
+func score(itinerary otp.Itinerary) float64 {
+	score := total(itinerary) + TransferPenaltySeconds*float64(itinerary.Transfers)
+	for _, leg := range itinerary.Legs {
 		if leg.RentedBike {
 			return score + RentalPenaltySeconds
 		}
@@ -63,7 +65,7 @@ func score(it otp.Itinerary) float64 {
 	return score
 }
 
-func legSig(legs []otp.Leg) string {
+func legSignature(legs []otp.Leg) string {
 	var signature strings.Builder
 	for _, leg := range legs {
 		signature.WriteString(leg.Mode + "|" + leg.Route + "|" + leg.FromName + "|" + leg.ToName + ";")
@@ -71,20 +73,20 @@ func legSig(legs []otp.Leg) string {
 	return signature.String()
 }
 
-// dedupe 는 구간 열(legSig)이 같은 여정 중 하나만 남긴다: 먼저 출발하는 것, latest 면(도착 시각 요청) 늦게 출발하는 것.
-func dedupe(its []otp.Itinerary, latest bool) []otp.Itinerary {
+// dedupe 는 구간 열(legSignature)이 같은 여정 중 하나만 남긴다: 먼저 출발하는 것, latest 면(도착 시각 요청) 늦게 출발하는 것.
+func dedupe(itineraries []otp.Itinerary, latest bool) []otp.Itinerary {
 	seen := map[string]int{}
 	var out []otp.Itinerary
-	for _, it := range its {
-		sig := legSig(it.Legs)
-		if index, ok := seen[sig]; ok {
-			if latest && it.Start > out[index].Start || !latest && it.Start < out[index].Start {
-				out[index] = it
+	for _, itinerary := range itineraries {
+		signature := legSignature(itinerary.Legs)
+		if index, ok := seen[signature]; ok {
+			if latest && itinerary.Start > out[index].Start || !latest && itinerary.Start < out[index].Start {
+				out[index] = itinerary
 			}
 			continue
 		}
-		seen[sig] = len(out)
-		out = append(out, it)
+		seen[signature] = len(out)
+		out = append(out, itinerary)
 	}
 	return out
 }

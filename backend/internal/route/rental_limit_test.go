@@ -27,12 +27,12 @@ func encodePolyline(points [][2]float64) string {
 		}
 		encoded.WriteByte(byte(shifted + 63))
 	}
-	previousLat, previousLon := 0, 0
+	previousLatitude, previousLongitude := 0, 0
 	for _, point := range points {
-		lat, lon := int(math.Round(point[0]*1e5)), int(math.Round(point[1]*1e5))
-		writeValue(lat - previousLat)
-		writeValue(lon - previousLon)
-		previousLat, previousLon = lat, lon
+		latitude, longitude := int(math.Round(point[0]*1e5)), int(math.Round(point[1]*1e5))
+		writeValue(latitude - previousLatitude)
+		writeValue(longitude - previousLongitude)
+		previousLatitude, previousLongitude = latitude, longitude
 	}
 	return encoded.String()
 }
@@ -56,18 +56,18 @@ func (f fakeBikes) Current() (*gbfs.Snapshot, bool) { return f.snapshot, f.stale
 
 var (
 	kst       = time.FixedZone("KST", 9*3600)
-	rentFrom  = Point{Lat: 37.5, Lon: 126.899}
-	rentTo    = Point{Lat: 37.5, Lon: 127.101}
-	stationS2 = gbfs.Station{ID: "S2", Name: "S2", Lat: 37.5005, Lon: 127.04} // 경로의 70% 지점
+	rentFrom  = Point{Latitude: 37.5, Longitude: 126.899}
+	rentTo    = Point{Latitude: 37.5, Longitude: 127.101}
+	stationS2 = gbfs.Station{ID: "S2", Name: "S2", Latitude: 37.5005, Longitude: 127.04} // 경로의 70% 지점
 )
 
 // splitBikes 는 경로선 30%·70%·90% 지점 옆(50m 남짓) 대여소다. 60분권 예산 55분 / 대여 70분 = 78.6% 안에서 가장 먼
 // 곳은 70%(S2)다.
 func splitBikes() fakeBikes {
 	return fakeBikes{snapshot: &gbfs.Snapshot{Stations: []gbfs.Station{
-		{ID: "S1", Name: "S1", Lat: 37.5005, Lon: 126.96},
+		{ID: "S1", Name: "S1", Latitude: 37.5005, Longitude: 126.96},
 		stationS2,
-		{ID: "S3", Name: "S3", Lat: 37.5005, Lon: 127.08},
+		{ID: "S3", Name: "S3", Latitude: 37.5005, Longitude: 127.08},
 	}}}
 }
 
@@ -92,7 +92,7 @@ func isBikeOnly(request otp.Request) bool {
 // 경로 없음이다. 따릉이로 다시 찾으면 대여소 S2 까지 45분, S2 부터 요청 시각에 25분 대여다.
 func splitOTP(rideMinutes int) *fakeOTP {
 	start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
-	atS2 := otp.Coord{Lat: stationS2.Lat, Lon: stationS2.Lon}
+	atS2 := otp.Coord{Latitude: stationS2.Latitude, Longitude: stationS2.Longitude}
 	return &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
 		switch {
 		case isBikeOnly(request) && request.Destination == atS2:
@@ -123,16 +123,16 @@ func TestSplitRental(t *testing.T) {
 
 	t.Run("head_over_limit_retries_earlier_station", func(t *testing.T) {
 		// S2 까지 다시 찾은 대여가 60분으로 예산 55분을 넘으면 SplitSlackSeconds 더 앞에서 고른 대여소 M(55% 지점)으로 나눈다.
-		middle := gbfs.Station{ID: "M", Name: "M", Lat: 37.5005, Lon: 127.01}
+		middle := gbfs.Station{ID: "M", Name: "M", Latitude: 37.5005, Longitude: 127.01}
 		bikes := fakeBikes{snapshot: &gbfs.Snapshot{Stations: []gbfs.Station{stationS2, middle}}}
 		start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
 		fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
 			switch {
-			case isBikeOnly(request) && request.Destination.Lon == stationS2.Lon:
+			case isBikeOnly(request) && request.Destination.Longitude == stationS2.Longitude:
 				return []otp.Itinerary{bikeTrip(start, 60, "")}, nil
-			case isBikeOnly(request) && request.Destination.Lon == middle.Lon:
+			case isBikeOnly(request) && request.Destination.Longitude == middle.Longitude:
 				return []otp.Itinerary{bikeTrip(start, 40, "")}, nil
-			case isBikeOnly(request) && request.Origin.Lon == middle.Lon:
+			case isBikeOnly(request) && request.Origin.Longitude == middle.Longitude:
 				return []otp.Itinerary{bikeTrip(*request.Depart, 30, "")}, nil
 			case request.Modes.TransitOnly:
 				return nil, otp.ErrNoRoute
@@ -150,7 +150,7 @@ func TestSplitRental(t *testing.T) {
 	})
 
 	t.Run("no_station_before_limit_dropped", func(t *testing.T) {
-		far := fakeBikes{snapshot: &gbfs.Snapshot{Stations: []gbfs.Station{{ID: "S3", Lat: 37.5005, Lon: 127.08}}}}
+		far := fakeBikes{snapshot: &gbfs.Snapshot{Stations: []gbfs.Station{{ID: "S3", Latitude: 37.5005, Longitude: 127.08}}}}
 		_, err := (&Planner{OTP: splitOTP(70), Bikes: far}).Plan(context.Background(),
 			PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: 60})
 		if !errors.Is(err, otp.ErrNoRoute) {
@@ -167,10 +167,10 @@ func TestFitRentals(t *testing.T) {
 		{"no_limit_keeps_long_rental", 0},
 		{"two_hour_ticket_keeps_seventy_minute_rental", 120},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			itineraries, err := (&Planner{OTP: splitOTP(70), Bikes: splitBikes()}).Plan(context.Background(),
-				PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: tc.bikeLimitMinutes})
+				PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: testCase.bikeLimitMinutes})
 			if err != nil || len(itineraries) != 1 || len(itineraries[0].Legs) != 3 ||
 				itineraries[0].Legs[1].DurationSeconds != 4200 {
 				t.Errorf("itineraries = %+v, err = %v, want the 4200s ride unchanged", itineraries, err)
@@ -210,8 +210,8 @@ func TestFitRentals(t *testing.T) {
 func TestLegRentalSeconds(t *testing.T) {
 	t.Run("crossing_waits_push_rental_over_limit", func(t *testing.T) {
 		// 대여 54분은 예산 55분 안이지만 경로선의 신호 횡단보도 5곳 × 38초를 더하면 넘는다. 나눌 대여소가 없어 빠진다.
-		index := crossing.New([]crossing.Point{{Lat: 37.5, Lon: 126.95}, {Lat: 37.5, Lon: 126.96},
-			{Lat: 37.5, Lon: 126.97}, {Lat: 37.5, Lon: 126.98}, {Lat: 37.5, Lon: 126.99}})
+		index := crossing.New([]crossing.Point{{Latitude: 37.5, Longitude: 126.95}, {Latitude: 37.5, Longitude: 126.96},
+			{Latitude: 37.5, Longitude: 126.97}, {Latitude: 37.5, Longitude: 126.98}, {Latitude: 37.5, Longitude: 126.99}})
 		start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
 		fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
 			if request.Modes.TransitOnly {

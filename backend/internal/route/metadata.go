@@ -7,13 +7,13 @@ import (
 )
 
 // annotateTransitMetadata 는 대중교통 구간에 GTFS 배차와 노선 색을 붙인다.
-func (p *Planner) annotateTransitMetadata(its []otp.Itinerary) {
+func (p *Planner) annotateTransitMetadata(itineraries []otp.Itinerary) {
 	if len(p.Headways) == 0 && len(p.RouteStyles) == 0 {
 		return
 	}
-	for i := range its {
-		for j := range its[i].Legs {
-			leg := &its[i].Legs[j]
+	for i := range itineraries {
+		for j := range itineraries[i].Legs {
+			leg := &itineraries[i].Legs[j]
 			if !leg.TransitLeg {
 				continue
 			}

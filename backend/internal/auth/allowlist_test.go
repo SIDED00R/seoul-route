@@ -17,10 +17,10 @@ func TestEmailAllowlist(t *testing.T) {
 			false},
 		{"unlisted_email_rejected", " Dev.Tester@Gmail.com , me@example.com", "other@example.com", true, false},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := ParseEmailAllowlist(tc.list).Allows(tc.email, tc.verified); got != tc.want {
-				t.Errorf("Allows(%q, %v) = %v, want %v", tc.email, tc.verified, got, tc.want)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if got := ParseEmailAllowlist(testCase.list).Allows(testCase.email, testCase.verified); got != testCase.want {
+				t.Errorf("Allows(%q, %v) = %v, want %v", testCase.email, testCase.verified, got, testCase.want)
 			}
 		})
 	}

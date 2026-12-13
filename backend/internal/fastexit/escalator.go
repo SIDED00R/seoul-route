@@ -28,18 +28,18 @@ func (e Escalator) transfer() bool { return strings.Contains(e.Position, "환승
 
 // LoadEscalators 는 cmd/fastexit 이 저장한 JSON(행 배열)을 승강기번호 → 에스컬레이터로 읽는다.
 func LoadEscalators(path string) (map[string]Escalator, error) {
-	b, err := os.ReadFile(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	var rows []Escalator
-	if err := json.Unmarshal(b, &rows); err != nil {
+	if err := json.Unmarshal(data, &rows); err != nil {
 		return nil, err
 	}
 	out := make(map[string]Escalator, len(rows))
-	for _, r := range rows {
-		if no := strings.TrimSpace(r.No); no != "" {
-			out[no] = r
+	for _, escalator := range rows {
+		if no := strings.TrimSpace(escalator.No); no != "" {
+			out[no] = escalator
 		}
 	}
 	return out, nil
