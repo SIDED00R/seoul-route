@@ -43,10 +43,10 @@ func railRefs(routeID, shortName string) []string {
 	return railRefsByName[shortName]
 }
 
-// RailStopSnapM: 선로에 붙은 자리가 역 좌표에서 이보다 멀면 shape 가 역 좌표를 거치게 한다. OTP 2.10 은
+// RailStopSnapMeters:선로에 붙은 자리가 역 좌표에서 이보다 멀면 shape 가 역 좌표를 거치게 한다. OTP 2.10 은
 // shape_dist_traveled 자리가 역에서 150m 넘게 떨어진 trip 을 통째로 직선으로 되돌린다(2026-09-19 실측: 초지(서해선) 207m,
 // 왕십리(수인분당선) 229m, 경기광주 225m). 역 좌표 출처나 OSM 추출본이 바뀌면 빌드 보고의 shape 경고 수로 다시 확인한다.
-const RailStopSnapM = 100.0
+const RailStopSnapMeters = 100.0
 
 type railShapeStats struct {
 	Shapes       int // 만든 shape 수(노선·정차 순서가 같은 trip 은 하나를 같이 쓴다)
@@ -133,10 +133,10 @@ func railShapes(ways []osm.RailWay, trips, stopTimes [][]string, routeNames map[
 					from, to := stopAt[ids[n-1]], stopAt[ids[n]]
 					h.pts, h.ok = g.Path(from, to)
 					if h.ok { // 선로에 붙은 자리가 역 좌표에서 멀면 역 좌표를 거치게 한다
-						if geo.DistM(from, h.pts[0]) > RailStopSnapM {
+						if geo.DistanceMeters(from, h.pts[0]) > RailStopSnapMeters {
 							h.pts = append([]geo.Point{from}, h.pts...)
 						}
-						if geo.DistM(to, h.pts[len(h.pts)-1]) > RailStopSnapM {
+						if geo.DistanceMeters(to, h.pts[len(h.pts)-1]) > RailStopSnapMeters {
 							h.pts = append(h.pts, to)
 						}
 					}

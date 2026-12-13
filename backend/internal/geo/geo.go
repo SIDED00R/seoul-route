@@ -3,8 +3,8 @@ package geo
 
 import "math"
 
-// DistM 은 두 좌표 사이 거리(m). 하버사인.
-func DistM(lat1, lon1, lat2, lon2 float64) float64 {
+// DistanceMeters 는 두 좌표 사이 거리(m). 하버사인.
+func DistanceMeters(lat1, lon1, lat2, lon2 float64) float64 {
 	const r = 6371000.0
 	p1, p2 := lat1*math.Pi/180, lat2*math.Pi/180
 	dp, dl := (lat2-lat1)*math.Pi/180, (lon2-lon1)*math.Pi/180

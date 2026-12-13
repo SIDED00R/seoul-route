@@ -16,12 +16,12 @@ func parseF(s string) float64 {
 
 func fmtCoord(f float64) string { return strconv.FormatFloat(f, 'f', 6, 64) }
 
-// StationRadiusM: 같은 기준명 stop 을 한 역으로 묶는 반경. 지하철 762 stop 실측에서 그룹 내 최대 이격은
+// StationRadiusMeters:같은 기준명 stop 을 한 역으로 묶는 반경. 지하철 762 stop 실측에서 그룹 내 최대 이격은
 // 신촌(2호선↔경의중앙선) 684m 이고, 800m 를 넘는 건 동명이역(양평 53km)뿐(2026-11-29, 도봉·도봉산 좌표 ktdb 보정 뒤).
-const StationRadiusM = 800
+const StationRadiusMeters = 800
 
 // stationGroups 는 지하철 stop 을 부모역(location_type=1)으로 묶는다. 규칙: 괄호 앞 기준명이 같고 서로
-// StationRadiusM 이내. 부모 좌표는 자식 평균. 반환: 부모 행(stop_id, stop_name, lat, lon), stop_id → 부모 id.
+// StationRadiusMeters 이내. 부모 좌표는 자식 평균. 반환: 부모 행(stop_id, stop_name, lat, lon), stop_id → 부모 id.
 // 역 단위로 묶어 두면 OTP 가 stopLocation 요청에서 여정에 맞는 stop 을 고른다.
 func stationGroups(stops []ktdb.Row) (parents [][]string, parentOf map[string]string) {
 	type cluster struct {
@@ -40,7 +40,7 @@ func stationGroups(stops []ktdb.Row) (parents [][]string, parentOf map[string]st
 		var joined *cluster
 		for _, c := range byBase[base] {
 			n := float64(len(c.ids))
-			if haversineM(lat, lon, c.lat/n, c.lon/n) <= StationRadiusM {
+			if haversineMeters(lat, lon, c.lat/n, c.lon/n) <= StationRadiusMeters {
 				joined = c
 				break
 			}
@@ -82,7 +82,7 @@ func baseName(name string) string {
 	return strings.TrimSpace(name)
 }
 
-func haversineM(lat1, lon1, lat2, lon2 float64) float64 {
+func haversineMeters(lat1, lon1, lat2, lon2 float64) float64 {
 	const r = 6371000.0
 	toRad := func(d float64) float64 { return d * math.Pi / 180 }
 	dLat := toRad(lat2 - lat1)

@@ -11,14 +11,15 @@ import (
 
 // 경로와 8m 안의 신호를 찾고, 15m 안의 연속 신호는 하나로 합친다.
 const (
-	MatchRadiusM = 8.0
-	MergeM       = 15.0
-	CycleSec     = 130.0
-	GreenSec     = 30.0
+	MatchRadiusMeters = 8.0
+	MergeMeters       = 15.0
+	CycleSeconds      = 130.0
+	GreenSeconds      = 30.0
 )
 
-// ExpectedWaitSec 는 임의 시각에 도착했을 때의 신호 대기 기대값(초)이다.
-var ExpectedWaitSec = math.Round((CycleSec - GreenSec) * (CycleSec - GreenSec) / (2 * CycleSec)) // 38
+// ExpectedWaitSeconds 는 임의 시각에 도착했을 때의 신호 대기 기대값(초)이다. 값은 38.
+var ExpectedWaitSeconds = math.Round(
+	(CycleSeconds - GreenSeconds) * (CycleSeconds - GreenSeconds) / (2 * CycleSeconds))
 
 // Index 는 신호 횡단보도 좌표를 격자로 담는다. 격자 한 칸은 위경도 0.001도(약 111m×89m).
 type Index struct {
@@ -89,7 +90,7 @@ func Load(path string) (*Index, error) {
 	return New(pts), nil
 }
 
-// Count 는 폴리라인이 MatchRadiusM 안으로 지나는 신호 횡단보도 수. 같은 노드는 한 번, MergeM 안에 붙은 노드들은
+// Count 는 폴리라인이 MatchRadiusMeters 안으로 지나는 신호 횡단보도 수. 같은 노드는 한 번, MergeMeters 안에 붙은 노드들은
 // 하나로 센다(중앙분리대 양쪽 노드).
 func (ix *Index) Count(polyline string) int {
 	return ix.CountAlong(DecodePolyline(polyline))
@@ -111,7 +112,7 @@ func (ix *Index) CountAlong(path []Point) int {
 		for x := lo0; x <= hi0; x++ {
 			for y := lo1; y <= hi1; y++ {
 				for _, p := range ix.cells[[2]int{x, y}] {
-					if segmentDistM(p, a, b) > MatchRadiusM {
+					if segmentDistanceMeters(p, a, b) > MatchRadiusMeters {
 						continue
 					}
 					k := [2]int{int(p.Lat * 1e6), int(p.Lon * 1e6)}
@@ -130,7 +131,7 @@ func (ix *Index) CountAlong(path []Point) int {
 	for _, h := range hits {
 		merged := false
 		for _, k := range kept {
-			if distM(h, k) <= MergeM {
+			if distanceMeters(h, k) <= MergeMeters {
 				merged = true
 				break
 			}
@@ -143,8 +144,8 @@ func (ix *Index) CountAlong(path []Point) int {
 	return n
 }
 
-// segmentDistM 은 점 p 에서 선분 ab 까지의 거리(m). 서울 위도의 등장방형 근사(오차 0.1% 미만).
-func segmentDistM(p, a, b Point) float64 {
+// segmentDistanceMeters 는 점 p 에서 선분 ab 까지의 거리(m). 서울 위도의 등장방형 근사(오차 0.1% 미만).
+func segmentDistanceMeters(p, a, b Point) float64 {
 	kx := 111320.0 * math.Cos(a.Lat*math.Pi/180)
 	ky := 110574.0
 	px, py := (p.Lon-a.Lon)*kx, (p.Lat-a.Lat)*ky
@@ -163,7 +164,7 @@ func segmentDistM(p, a, b Point) float64 {
 	return math.Sqrt(dx*dx + dy*dy)
 }
 
-func distM(a, b Point) float64 { return segmentDistM(a, b, b) }
+func distanceMeters(a, b Point) float64 { return segmentDistanceMeters(a, b, b) }
 
 func minInt(a, b int) int {
 	if a < b {

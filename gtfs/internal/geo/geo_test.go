@@ -6,15 +6,15 @@ import (
 )
 
 // 위도 0.001도 ≈ 111.2m, 서울 위도에서 경도 0.001도 ≈ 88.2m.
-func TestDistM(t *testing.T) {
+func TestDistanceMeters(t *testing.T) {
 	t.Run("north_south_0_001_degree_is_111_meters", func(t *testing.T) {
-		if got := fmt.Sprintf("%.1f", DistM(Point{37.5, 127.0}, Point{37.501, 127.0})); got != "111.2" {
-			t.Errorf("DistM = %s, want 111.2", got)
+		if got := fmt.Sprintf("%.1f", DistanceMeters(Point{37.5, 127.0}, Point{37.501, 127.0})); got != "111.2" {
+			t.Errorf("DistanceMeters =%s, want 111.2", got)
 		}
 	})
 	t.Run("east_west_0_001_degree_is_88_meters", func(t *testing.T) {
-		if got := fmt.Sprintf("%.1f", DistM(Point{37.501, 127.0}, Point{37.501, 127.001})); got != "88.2" {
-			t.Errorf("DistM = %s, want 88.2", got)
+		if got := fmt.Sprintf("%.1f", DistanceMeters(Point{37.501, 127.0}, Point{37.501, 127.001})); got != "88.2" {
+			t.Errorf("DistanceMeters =%s, want 88.2", got)
 		}
 	})
 }

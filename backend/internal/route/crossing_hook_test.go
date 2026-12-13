@@ -46,7 +46,7 @@ func TestAddCrossingWaits(t *testing.T) {
 					End: "2026-09-14T14:25:00+09:00"},
 				walkLeg(polylineByName["b"], "2026-09-14T14:25:00+09:00", "2026-09-14T14:30:00+09:00", 37.50, 127.03))}, nil
 		}}
-		planner := &Planner{OTP: fake, Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
@@ -72,7 +72,7 @@ func TestAddCrossingWaits(t *testing.T) {
 				bikeLeg(polylineByName["bike"], "2026-09-14T14:05:00+09:00", "2026-09-14T14:25:00+09:00"),
 				walkLeg("", "2026-09-14T14:25:00+09:00", "2026-09-14T14:30:00+09:00", 37.50, 127.03))}, nil
 		}}
-		planner := &Planner{OTP: fake, Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
@@ -98,7 +98,7 @@ func TestAddCrossingWaits(t *testing.T) {
 				otp.Leg{Mode: "SUBWAY", Route: "2호선", TransitLeg: true, Start: "2026-09-14T14:20:00+09:00",
 					End: "2026-09-14T14:40:00+09:00"})}, nil
 		}}
-		planner := &Planner{OTP: fake, Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
@@ -135,7 +135,7 @@ func TestAddCrossingWaits(t *testing.T) {
 	t.Run("walk_bike_walk_waits_accumulate_before_boarding", func(t *testing.T) {
 		// 탑승 직전 도보 대기 38초는 여유 60초 안이지만, 탑승 앞 연속 구간 합(76+38=114)으로 판정한다.
 		index, polylineByName := crossingIndex(map[string]int{"bike": 2, "w2": 1})
-		planner := &Planner{OTP: accessOTP(polylineByName), Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: accessOTP(polylineByName), Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
@@ -150,7 +150,7 @@ func TestAddCrossingWaits(t *testing.T) {
 	t.Run("bike_wait_alone_accumulates_before_boarding", func(t *testing.T) {
 		// 탑승 직전 도보에 횡단보도가 없어도 자전거 3곳 114초가 누적돼 재탐색한다.
 		index, polylineByName := crossingIndex(map[string]int{"bike": 3})
-		planner := &Planner{OTP: accessOTP(polylineByName), Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: accessOTP(polylineByName), Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
@@ -180,7 +180,7 @@ func TestReplanFrom(t *testing.T) {
 					End: "2026-09-14T14:25:00+09:00"},
 				walkLeg(polylineByName["b"], "2026-09-14T14:25:00+09:00", "2026-09-14T14:30:00+09:00", 37.50, 127.03))}, nil
 		}}
-		planner := &Planner{OTP: fake, Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
@@ -210,7 +210,7 @@ func TestReplanFrom(t *testing.T) {
 				otp.Leg{Mode: "SUBWAY", TransitLeg: true, FromStopID: "seoul:ST_A", Start: "2026-09-14T14:06:00+09:00",
 					End: "2026-09-14T14:30:00+09:00"})}, nil
 		}}
-		planner := &Planner{OTP: fake, Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
@@ -234,7 +234,7 @@ func TestReplanFrom(t *testing.T) {
 				otp.Leg{Mode: "SUBWAY", Route: "1호선", FromStopID: "seoul:ST_A", TransitLeg: true,
 					Start: "2026-09-14T14:06:00+09:00", End: "2026-09-14T14:30:00+09:00"})}, nil
 		}}
-		planner := &Planner{OTP: fake, Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 		planner.SetStations([]otp.Station{{ID: "seoul:ST_강남", Name: "강남", Lat: gangnam.Lat, Lon: gangnam.Lon}})
 		destination := Point{Lat: gangnam.Lat, Lon: gangnam.Lon, Name: "강남역"}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: destination})
@@ -286,7 +286,7 @@ func TestApplyCrossings(t *testing.T) {
 						Start: "2026-09-14T14:06:00+09:00", End: "2026-09-14T14:35:00+09:00"}),
 			}, nil
 		}}
-		planner := &Planner{OTP: fake, Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil || len(itineraries) != 1 || itineraries[0].Replanned || itineraries[0].Legs[0].Route != "2호선" {
 			t.Errorf("itineraries = %+v, err = %v, want only the direct 2호선", itineraries, err)
@@ -301,7 +301,7 @@ func TestApplyCrossings(t *testing.T) {
 				otp.Leg{Mode: "SUBWAY", TransitLeg: true, FromStopID: "seoul:ST_A", Start: "2026-09-14T14:06:00+09:00",
 					End: "2026-09-14T14:30:00+09:00"})}, nil
 		}}
-		planner := &Planner{OTP: fake, Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam,
 			Via: []Point{{Lat: 37.52, Lon: 126.92}}})
 		if err != nil || len(itineraries) == 0 {
@@ -346,7 +346,7 @@ func TestApplyCrossings(t *testing.T) {
 	t.Run("replans_same_transit_and_direction_keep_best_score", func(t *testing.T) {
 		index, polylineByName := crossingIndex(map[string]int{"a": 3, "b": 3})
 		planner := &Planner{OTP: twoReplannedOTP(polylineByName, "을지로입구(2호선)", "을지로입구(2호선)"),
-			Crossings: index, CrossingSec: 38}
+			Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %+v, err = %v, want 1", itineraries, err)
@@ -361,7 +361,7 @@ func TestApplyCrossings(t *testing.T) {
 		// 같은 역·같은 2호선이라도 다음 정차역이 다르면 순환선 내선·외선이라 둘 다 남긴다.
 		index, polylineByName := crossingIndex(map[string]int{"a": 3, "b": 3})
 		planner := &Planner{OTP: twoReplannedOTP(polylineByName, "을지로입구(2호선)", "충정로(2호선)"),
-			Crossings: index, CrossingSec: 38}
+			Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil || len(itineraries) != 2 || !itineraries[0].Replanned || !itineraries[1].Replanned {
 			t.Errorf("itineraries = %+v, err = %v, want both replans", itineraries, err)
@@ -392,7 +392,7 @@ func TestApplyCrossings(t *testing.T) {
 				first("472", "seoul:BS_1", "Y", "2026-09-14T14:50:00+09:00"),
 			}, nil
 		}}
-		planner := &Planner{OTP: fake, Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil {
 			t.Fatal(err)

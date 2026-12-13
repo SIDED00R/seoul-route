@@ -96,9 +96,9 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 		if addr == "" {
 			addr = d.Address
 		}
-		dist, _ := strconv.Atoi(d.Distance)
+		distance, _ := strconv.Atoi(d.Distance)
 		places = append(places,
-			Place{Name: d.PlaceName, Address: addr, Category: d.Category, Lat: lat, Lon: lon, DistanceMeters: dist})
+			Place{Name: d.PlaceName, Address: addr, Category: d.Category, Lat: lat, Lon: lon, DistanceMeters: distance})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"places": places})
 }

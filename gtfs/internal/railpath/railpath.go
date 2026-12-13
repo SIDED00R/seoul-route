@@ -11,11 +11,11 @@ import (
 
 // 역을 가까운 선로점에 붙이고, 직선거리 대비 지나치게 우회하는 경로는 버린다.
 const (
-	StepM        = 40.0
-	SnapM        = 250.0
-	SnapPenalty  = 3.0
-	DetourFactor = 2.5
-	DetourSlackM = 800.0
+	StepMeters        = 40.0
+	SnapMeters        = 250.0
+	SnapPenalty       = 3.0
+	DetourFactor      = 2.5
+	DetourSlackMeters = 800.0
 )
 
 type edge struct {
@@ -30,9 +30,9 @@ type Graph struct {
 	grid map[[2]int][]int
 }
 
-const cellDeg = 0.003 // 격자 한 칸(위도 약 330m). SnapM 보다 커서 이웃 9칸이면 후보를 다 본다
+const cellDeg = 0.003 // 격자 한 칸(위도 약 330m). SnapMeters 보다 커서 이웃 9칸이면 후보를 다 본다
 
-// NewGraph 는 선로들을 StepM 간격으로 쪼개 그래프를 만든다. OSM 노드 ID 가 같으면 같은 정점이다.
+// NewGraph 는 선로들을 StepMeters 간격으로 쪼개 그래프를 만든다. OSM 노드 ID 가 같으면 같은 정점이다.
 func NewGraph(ways []osm.RailWay) *Graph {
 	g := &Graph{grid: map[[2]int][]int{}}
 	byID := map[int64]int{}
@@ -49,7 +49,7 @@ func NewGraph(ways []osm.RailWay) *Graph {
 			prev := vertex(a)
 			last := vertex(b)
 			pa, pb := geo.Point{Lat: a.Lat, Lon: a.Lon}, geo.Point{Lat: b.Lat, Lon: b.Lon}
-			n := int(math.Ceil(geo.DistM(pa, pb) / StepM))
+			n := int(math.Ceil(geo.DistanceMeters(pa, pb) / StepMeters))
 			for k := 1; k < n; k++ {
 				cur := g.add(geo.Lerp(pa, pb, float64(k)/float64(n)))
 				g.link(prev, cur)
@@ -74,7 +74,7 @@ func (g *Graph) link(a, b int) {
 	if a == b {
 		return
 	}
-	w := geo.DistM(g.pts[a], g.pts[b])
+	w := geo.DistanceMeters(g.pts[a], g.pts[b])
 	g.adj[a] = append(g.adj[a], edge{b, w})
 	g.adj[b] = append(g.adj[b], edge{a, w})
 }
@@ -83,14 +83,14 @@ func cellOf(p geo.Point) [2]int {
 	return [2]int{int(math.Floor(p.Lat / cellDeg)), int(math.Floor(p.Lon / cellDeg))}
 }
 
-// near 는 p 에서 SnapM 안에 있는 정점과 그 거리.
+// near 는 p 에서 SnapMeters 안에 있는 정점과 그 거리.
 func (g *Graph) near(p geo.Point) map[int]float64 {
 	out := map[int]float64{}
 	c := cellOf(p)
 	for dy := -1; dy <= 1; dy++ {
 		for dx := -1; dx <= 1; dx++ {
 			for _, i := range g.grid[[2]int{c[0] + dy, c[1] + dx}] {
-				if d := geo.DistM(p, g.pts[i]); d <= SnapM {
+				if d := geo.DistanceMeters(p, g.pts[i]); d <= SnapMeters {
 					out[i] = d
 				}
 			}
@@ -106,13 +106,13 @@ func (g *Graph) Path(a, b geo.Point) ([]geo.Point, bool) {
 	if len(src) == 0 || len(dst) == 0 {
 		return nil, false
 	}
-	dist := map[int]float64{}
+	distance := map[int]float64{}
 	from := map[int]int{}
 	pq := &queue{}
 	for i, d := range src {
-		dist[i] = d * SnapPenalty
+		distance[i] = d * SnapPenalty
 		from[i] = -1
-		heap.Push(pq, item{i, dist[i]})
+		heap.Push(pq, item{i, distance[i]})
 	}
 	goal, best := -1, math.Inf(1)
 	done := map[int]bool{}
@@ -130,8 +130,8 @@ func (g *Graph) Path(a, b geo.Point) ([]geo.Point, bool) {
 		}
 		for _, e := range g.adj[it.v] {
 			c := it.cost + e.w
-			if old, ok := dist[e.to]; !ok || c < old {
-				dist[e.to] = c
+			if old, ok := distance[e.to]; !ok || c < old {
+				distance[e.to] = c
 				from[e.to] = it.v
 				heap.Push(pq, item{e.to, c})
 			}
@@ -148,7 +148,7 @@ func (g *Graph) Path(a, b geo.Point) ([]geo.Point, bool) {
 	for i, p := range rev {
 		path[len(rev)-1-i] = p
 	}
-	if cum := geo.Cumulative(path); cum[len(cum)-1] > geo.DistM(a, b)*DetourFactor+DetourSlackM {
+	if cum := geo.Cumulative(path); cum[len(cum)-1] > geo.DistanceMeters(a, b)*DetourFactor+DetourSlackMeters {
 		return nil, false
 	}
 	return path, true

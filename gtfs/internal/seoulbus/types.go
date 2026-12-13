@@ -3,17 +3,17 @@ package seoulbus
 
 // Route 는 getBusRouteList 의 한 행이다.
 type Route struct {
-	ID        string `json:"busRouteId"`
-	Name      string `json:"busRouteNm"`
-	Abrv      string `json:"busRouteAbrv"`
-	Type      string `json:"routeType"` // 1 공항 2 마을 3 간선 4 지선 5 순환 6 광역 7 인천 8 경기 (API 코드)
-	StartName string `json:"stStationNm"`
-	EndName   string `json:"edStationNm"`
-	FirstBus  string `json:"firstBusTm"` // yyyyMMddHHmmss
-	LastBus   string `json:"lastBusTm"`
-	TermMin   string `json:"term"` // 배차간격(분)
-	LengthKm  string `json:"length"`
-	Corp      string `json:"corpNm"`
+	ID               string `json:"busRouteId"`
+	Name             string `json:"busRouteNm"`
+	Abrv             string `json:"busRouteAbrv"`
+	Type             string `json:"routeType"` // 1 공항 2 마을 3 간선 4 지선 5 순환 6 광역 7 인천 8 경기 (API 코드)
+	StartName        string `json:"stStationNm"`
+	EndName          string `json:"edStationNm"`
+	FirstBus         string `json:"firstBusTm"` // yyyyMMddHHmmss
+	LastBus          string `json:"lastBusTm"`
+	TermMinutes      string `json:"term"` // 배차간격(분)
+	LengthKilometers string `json:"length"`
+	Corp             string `json:"corpNm"`
 }
 
 // Stop 은 getStaionByRoute 의 한 행이다.

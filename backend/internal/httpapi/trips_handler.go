@@ -168,7 +168,7 @@ func (s *Server) handleEndTrip(w http.ResponseWriter, r *http.Request) {
 		e, has := est[mode]
 		entry := map[string]any{"pairs": e.Pairs, "mismatch": e.Mismatch, "used": has && e.OK}
 		if has && e.Pairs > 0 { // 활동 불일치로만 채워진 수단은 속도가 없다(Mismatch 만 보고)
-			entry["speed_mps"] = e.SpeedMps
+			entry["speed_mps"] = e.SpeedMPS
 		}
 		tripOut[mode] = entry
 	}

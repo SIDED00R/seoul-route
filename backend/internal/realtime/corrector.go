@@ -166,7 +166,7 @@ func (c *Corrector) busETA(ctx context.Context, leg otp.Leg) ([]int, bool) {
 	if !found {
 		return nil, false
 	}
-	return a.ExpsSec, a.Ended
+	return a.ExpectedSeconds, a.Ended
 }
 
 // subwayETA: 역 기준명("서울(4호선)" → "서울")의 열차 중 같은 노선(subwayId)·같은 방면(다음 정차역)인 것.
@@ -185,7 +185,7 @@ func (c *Corrector) subwayETA(ctx context.Context, leg otp.Leg) []int {
 	var eta []int
 	for _, t := range trains {
 		if t.SubwayID == id && t.Known && baseName(t.NextStop) == next {
-			eta = append(eta, t.ETASec)
+			eta = append(eta, t.ETASeconds)
 		}
 	}
 	return eta

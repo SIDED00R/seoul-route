@@ -11,15 +11,15 @@ import (
 //     같은 열차가 회차역에 섰다가 같은 방향으로 계속 가므로 두 trip 을 같은 block_id 로 묶는다. OTP 는 같은 block 의
 //     이어지는 trip 을 내리지 않고 계속 타는 것(interline, stay-seated)으로 본다.
 //   - 짝: 같은 노선·같은 service 에서 본선으로 회차역에 도착한(직전 정차가 loopTurns 의 키) trip 과, 그 도착 뒤
-//     loopBlockMaxGapSec 안에 회차역을 출발해 같은 방향으로 가는(다음 정차가 loopTurns 의 값) trip. 도착이 이른 trip
+//     loopBlockMaxGapSeconds 안에 회차역을 출발해 같은 방향으로 가는(다음 정차가 loopTurns 의 값) trip. 도착이 이른 trip
 //     부터 짝 없는 출발 중 가장 이른 것을 고른다. 짝이 없는 도착(차량기지 입고)은 묶지 않는다.
 //   - block_id 는 이어진 trip 묶음의 첫 trip_id 에 "B_" 를 붙인 것.
 
-// loopBlockMaxGapSec: 회차역 도착과 이어지는 출발 사이 최대 간격. 출처: 생성 GTFS 전 요일(2026-09-29) — 2호선 본선 성수 도착
+// loopBlockMaxGapSeconds:회차역 도착과 이어지는 출발 사이 최대 간격. 출처: 생성 GTFS 전 요일(2026-09-29) — 2호선 본선 성수 도착
 // 1,257건의 같은 방향 다음 출발까지 1분 이하 1,089·1~2분 102·2~3분 5·3~5분 37·5분 넘음 11·없음 13(docs/gtfs-generator.md),
 // 6호선 새절→응암 도착 406건의 응암→역촌 출발까지 1분 이하 400·1~2분 3·2~3분 1·없음 2.
 // 시각표를 새로 받으면 다시 잰다.
-const loopBlockMaxGapSec = 180
+const loopBlockMaxGapSeconds = 180
 
 // loopTurn 은 노선의 회차역과, 회차역으로 들어온 직전 역 → 같은 방향으로 이어지는 다음 역.
 type loopTurn struct {
@@ -41,7 +41,7 @@ type loopStats struct {
 
 type loopEnd struct {
 	trip, route, service, via string // via: 도착은 직전 역, 출발은 다음 역
-	sec                       int
+	seconds                   int
 }
 
 // loopBlocks 는 loopTurns 에 있는 노선의 trip 중 회차역에서 이어지는 것에 block_id 를 붙인다. trips 는
@@ -70,21 +70,21 @@ func loopBlocks(trips, stopTimes [][]string, stopName map[string]string) (map[st
 		turn := loopTurns[route[trip]]
 		last, prev := rs[len(rs)-1], rs[len(rs)-2]
 		if base(last[3]) == turn.station && turn.next[base(prev[3])] != "" {
-			if s, ok := gtfsSec(last[1]); ok {
+			if s, ok := gtfsSeconds(last[1]); ok {
 				arrivals = append(arrivals, loopEnd{trip, route[trip], service[trip], base(prev[3]), s})
 			}
 		}
 		first, next := rs[0], rs[1]
 		if base(first[3]) == turn.station && isLoopNext(turn, base(next[3])) {
-			if s, ok := gtfsSec(first[2]); ok {
+			if s, ok := gtfsSeconds(first[2]); ok {
 				departures = append(departures, loopEnd{trip, route[trip], service[trip], base(next[3]), s})
 			}
 		}
 	}
 	byTime := func(es []loopEnd) {
 		sort.Slice(es, func(i, j int) bool {
-			if es[i].sec != es[j].sec {
-				return es[i].sec < es[j].sec
+			if es[i].seconds != es[j].seconds {
+				return es[i].seconds < es[j].seconds
 			}
 			return es[i].trip < es[j].trip
 		})
@@ -98,10 +98,10 @@ func loopBlocks(trips, stopTimes [][]string, stopName map[string]string) (map[st
 		want := loopTurns[a.route].next[a.via]
 		found := false
 		for _, d := range departures {
-			if d.sec < a.sec {
+			if d.seconds < a.seconds {
 				continue
 			}
-			if d.sec-a.sec > loopBlockMaxGapSec {
+			if d.seconds-a.seconds > loopBlockMaxGapSeconds {
 				break
 			}
 			if !used[d.trip] && d.route == a.route && d.service == a.service && d.via == want {
@@ -142,8 +142,8 @@ func isLoopNext(turn loopTurn, name string) bool {
 	return false
 }
 
-// gtfsSec 는 GTFS 시각("25:03:30")을 초로 읽는다.
-func gtfsSec(s string) (int, bool) {
+// gtfsSeconds 는 GTFS 시각("25:03:30")을 초로 읽는다.
+func gtfsSeconds(s string) (int, bool) {
 	p := strings.Split(strings.TrimSpace(s), ":")
 	if len(p) != 3 {
 		return 0, false

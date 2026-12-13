@@ -17,8 +17,8 @@ func validate(req *PlanRequest) error {
 		return fmt.Errorf("%w: 경유지는 5개까지", ErrBadRequest)
 	}
 	for _, v := range req.Via {
-		if v.StayMinutes < 0 || v.StayMinutes > MaxStayMin {
-			return fmt.Errorf("%w: 경유지 체류는 0~%d분", ErrBadRequest, MaxStayMin)
+		if v.StayMinutes < 0 || v.StayMinutes > MaxStayMinutes {
+			return fmt.Errorf("%w: 경유지 체류는 0~%d분", ErrBadRequest, MaxStayMinutes)
 		}
 	}
 	switch req.BikeLimitMinutes {

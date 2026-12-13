@@ -10,22 +10,23 @@ import (
 
 // 버스 경로선(shape) 상수. 2026-09-19 서울 버스 API 의 노선 경로(getRoutePath)로 잰 값이고, 근거는
 // docs/gtfs-generator.md 에 있다. 노선 경로나 정류장 좌표 출처가 바뀌면 다시 잰다.
-//   - BusSnapM 100: 정류장이 경로에서 이보다 멀면 경로에서 어긋난 정류장으로 센다.
-//   - BusMaxOffStops 1, BusFarM 300: 한 방향에서 어긋난 가운데 정류장이 이 수 이하이고, 양 끝을 포함한 모든 정류장이
-//     BusFarM 안이면 경로를 쓴다. 양 끝 정류장(차고지 기점)은 어긋난 수에 세지 않는다.
-//   - 탐색 창: 앞 정류장 위치에서 구간거리(fullSectDist)×BusWindowFactor+BusWindowSlackM 안에서만 다음 정류장을 찾는다.
+//   - BusSnapMeters 100: 정류장이 경로에서 이보다 멀면 경로에서 어긋난 정류장으로 센다.
+//   - BusMaxOffStops 1, BusFarMeters 300: 한 방향에서 어긋난 가운데 정류장이 이 수 이하이고, 양 끝을 포함한 모든
+//     정류장이 BusFarMeters 안이면 경로를 쓴다. 양 끝 정류장(차고지 기점)은 어긋난 수에 세지 않는다.
+//   - 탐색 창: 앞 정류장 위치에서 구간거리(fullSectDist)×BusWindowFactor+BusWindowSlackMeters 안에서만 다음 정류장을
+//     찾는다.
 const (
-	BusSnapM        = 100.0
-	BusMaxOffStops  = 1
-	BusFarM         = 300.0
-	BusWindowFactor = 2.0
-	BusWindowSlackM = 500.0
+	BusSnapMeters        = 100.0
+	BusMaxOffStops       = 1
+	BusFarMeters         = 300.0
+	BusWindowFactor      = 2.0
+	BusWindowSlackMeters = 500.0
 )
 
 // busStopMatch 는 정류장 하나가 노선 경로 위에 붙은 자리다.
 type busStopMatch struct {
-	alongM float64 // 경로 시작부터 따라간 거리
-	distM  float64 // 정류장에서 경로까지 거리
+	alongMeters    float64 // 경로 시작부터 따라간 거리
+	distanceMeters float64 // 정류장에서 경로까지 거리
 }
 
 func busPathPoints(path []seoulbus.PathPoint) []geo.Point {
@@ -52,30 +53,30 @@ func matchBusStops(pts []geo.Point, cum []float64, stops []seoulbus.Stop) []busS
 	seg, along := 0, 0.0
 	for i, s := range stops {
 		p := geo.Point{Lat: parseF(s.Lat), Lon: parseF(s.Lon)}
-		limit := along + BusWindowSlackM
+		limit := along + BusWindowSlackMeters
 		if i > 0 {
 			limit += parseF(s.SectDist) * BusWindowFactor
 		}
-		best := busStopMatch{alongM: along, distM: -1}
+		best := busStopMatch{alongMeters: along, distanceMeters: -1}
 		bestSeg := seg
-		for k := seg; k < len(pts)-1 && (cum[k] <= limit || best.distM < 0); k++ {
+		for k := seg; k < len(pts)-1 && (cum[k] <= limit || best.distanceMeters < 0); k++ {
 			d, t := geo.Project(p, pts[k], pts[k+1])
 			a := cum[k] + t*(cum[k+1]-cum[k])
-			if a >= along && (best.distM < 0 || d < best.distM) {
-				best, bestSeg = busStopMatch{alongM: a, distM: d}, k
+			if a >= along && (best.distanceMeters < 0 || d < best.distanceMeters) {
+				best, bestSeg = busStopMatch{alongMeters: a, distanceMeters: d}, k
 			}
 		}
-		if best.distM < 0 { // 경로가 앞 정류장 자리에서 끝났다
-			best.distM = geo.DistM(p, pts[len(pts)-1])
+		if best.distanceMeters < 0 { // 경로가 앞 정류장 자리에서 끝났다
+			best.distanceMeters = geo.DistanceMeters(p, pts[len(pts)-1])
 		}
 		out[i] = best
-		seg, along = bestSeg, best.alongM
+		seg, along = bestSeg, best.alongMeters
 	}
 	return out
 }
 
 // busShape 는 한 방향의 기록 정류장(inside, 정류장 번호)이 지나는 경로선과 정류장별 shape_dist_traveled 를 만든다.
-// 어긋난 가운데 정류장이 BusMaxOffStops 보다 많거나, 어느 정류장이든 BusFarM 보다 멀거나, 붙은 자리가 앞 정류장보다
+// 어긋난 가운데 정류장이 BusMaxOffStops 보다 많거나, 어느 정류장이든 BusFarMeters 보다 멀거나, 붙은 자리가 앞 정류장보다
 // 나아가지 않으면 false — 그 방향은 shape 없이 둔다. 어긋난 정류장은 경로선이 그 좌표를 들렀다 가게 한다(양 끝이면 끝에 붙인다):
 // OTP 는 shape_dist_traveled 자리가 정류장에서 150m 넘게 떨어진 trip 을 통째로 직선으로 되돌린다(2.10 실측).
 func busShape(pts []geo.Point, cum []float64, m []busStopMatch, stops []seoulbus.Stop, inside []int) (
@@ -86,30 +87,30 @@ func busShape(pts []geo.Point, cum []float64, m []busStopMatch, stops []seoulbus
 	first, last := inside[0], inside[len(inside)-1]
 	off := 0
 	for n, i := range inside {
-		if m[i].distM > BusFarM {
+		if m[i].distanceMeters > BusFarMeters {
 			return nil, nil, false
 		}
-		if m[i].distM > BusSnapM && i != first && i != last {
+		if m[i].distanceMeters > BusSnapMeters && i != first && i != last {
 			if off++; off > BusMaxOffStops {
 				return nil, nil, false
 			}
 		}
-		if n > 0 && m[i].alongM <= m[inside[n-1]].alongM {
+		if n > 0 && m[i].alongMeters <= m[inside[n-1]].alongMeters {
 			return nil, nil, false
 		}
 	}
 	at := make([]int, len(inside)) // 정류장마다 그 정류장 자리인 shape 점의 번호
 	k := 0
 	for n, i := range inside {
-		for ; k < len(pts) && cum[k] < m[i].alongM; k++ {
-			if cum[k] > m[first].alongM {
+		for ; k < len(pts) && cum[k] < m[i].alongMeters; k++ {
+			if cum[k] > m[first].alongMeters {
 				shape = append(shape, pts[k])
 			}
 		}
-		on := pointAt(pts, cum, m[i].alongM)
+		on := pointAt(pts, cum, m[i].alongMeters)
 		stop := geo.Point{Lat: parseF(stops[i].Lat), Lon: parseF(stops[i].Lon)}
 		switch {
-		case m[i].distM <= BusSnapM:
+		case m[i].distanceMeters <= BusSnapMeters:
 			shape = append(shape, on)
 			at[n] = len(shape) - 1
 		case i == first:
@@ -133,14 +134,14 @@ func busShape(pts []geo.Point, cum []float64, m []busStopMatch, stops []seoulbus
 	return shape, dists, true
 }
 
-// pointAt 은 경로를 alongM 만큼 따라간 자리의 점.
-func pointAt(pts []geo.Point, cum []float64, alongM float64) geo.Point {
+// pointAt 은 경로를 alongMeters 만큼 따라간 자리의 점.
+func pointAt(pts []geo.Point, cum []float64, alongMeters float64) geo.Point {
 	for k := 1; k < len(pts); k++ {
-		if alongM <= cum[k] {
+		if alongMeters <= cum[k] {
 			if cum[k] == cum[k-1] {
 				return pts[k]
 			}
-			return geo.Lerp(pts[k-1], pts[k], (alongM-cum[k-1])/(cum[k]-cum[k-1]))
+			return geo.Lerp(pts[k-1], pts[k], (alongMeters-cum[k-1])/(cum[k]-cum[k-1]))
 		}
 	}
 	return pts[len(pts)-1]

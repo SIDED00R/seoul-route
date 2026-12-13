@@ -15,7 +15,9 @@ import (
 
 var now = time.Date(2026, 9, 14, 14, 0, 0, 0, time.FixedZone("KST", 9*3600))
 
-func at(sec int) string { return now.Add(time.Duration(sec) * time.Second).Format(time.RFC3339) }
+func at(seconds int) string {
+	return now.Add(time.Duration(seconds) * time.Second).Format(time.RFC3339)
+}
 
 // 가짜 서울 버스 도착정보: 402 노선, 정류장 BS_1 은 첫 차 120초·둘째 차 660초, BS_2 는 출발대기(예측 없음).
 func fakeBus(t *testing.T, calls *int32) *httptest.Server {
@@ -281,14 +283,15 @@ func TestBusClientArrival(t *testing.T) {
 	t.Run("arriving_soon_with_zero_seconds_kept_as_zero", func(t *testing.T) {
 		c := &BusClient{Key: "k", HTTP: srv.Client(), Base: srv.URL}
 		got, found, err := c.Arrival(ctx, "100100063", "1")
-		if want := (BusArrival{ExpsSec: []int{0}}); err != nil || !found || !reflect.DeepEqual(got, want) {
+		if want := (BusArrival{ExpectedSeconds: []int{0}}); err != nil || !found || !reflect.DeepEqual(got, want) {
 			t.Fatalf("Arrival = %+v, %v, %v; want %+v, true, nil", got, found, err, want)
 		}
 	})
 	t.Run("ended_service_has_no_eta_and_marks_ended", func(t *testing.T) {
 		c := &BusClient{Key: "k", HTTP: srv.Client(), Base: srv.URL}
 		got, found, err := c.Arrival(ctx, "100100063", "2")
-		if want := (BusArrival{ExpsSec: []int{}, Ended: true}); err != nil || !found || !reflect.DeepEqual(got, want) {
+		want := BusArrival{ExpectedSeconds: []int{}, Ended: true}
+		if err != nil || !found || !reflect.DeepEqual(got, want) {
 			t.Fatalf("Arrival = %+v, %v, %v; want %+v, true, nil", got, found, err, want)
 		}
 	})
@@ -307,8 +310,8 @@ func TestBusClientArrival(t *testing.T) {
 		c.Arrival(ctx, "1", "1")
 		time.Sleep(1200 * time.Millisecond)
 		got, _, err := c.Arrival(ctx, "1", "1")
-		if err != nil || !reflect.DeepEqual(got.ExpsSec, []int{599}) || atomic.LoadInt32(&calls) != 1 {
-			t.Fatalf("ExpsSec=%v err=%v calls=%d, want [599], nil, 1", got.ExpsSec, err, calls)
+		if err != nil || !reflect.DeepEqual(got.ExpectedSeconds, []int{599}) || atomic.LoadInt32(&calls) != 1 {
+			t.Fatalf("ExpectedSeconds=%v err=%v calls=%d, want [599], nil, 1", got.ExpectedSeconds, err, calls)
 		}
 	})
 }
@@ -320,8 +323,8 @@ func TestSubwayClientTrains(t *testing.T) {
 		 {"subwayId":"1065","trainLineNm":"서울","barvlDt":"0","arvlCd":"99"}]}`)
 		c := &SubwayClient{Key: "s", HTTP: srv.Client(), Base: srv.URL}
 		got, err := c.Trains(context.Background(), "서울")
-		want := []SubwayTrain{{SubwayID: "1065", NextStop: "공덕", ETASec: 120, Known: true},
-			{SubwayID: "1065", NextStop: "", ETASec: 0, Known: false}}
+		want := []SubwayTrain{{SubwayID: "1065", NextStop: "공덕", ETASeconds: 120, Known: true},
+			{SubwayID: "1065", NextStop: "", ETASeconds: 0, Known: false}}
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("Trains = %+v, %v; want %+v, nil", got, err, want)
 		}

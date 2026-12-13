@@ -6,10 +6,10 @@ import (
 	"strings"
 )
 
-// busClockTolSec: 정류장별 첫차·막차 통과시각(API)을 믿는 범위. 모델 시각(노선 첫차·막차 + 누적 소요)과 이보다 더 다르면
+// busClockToleranceSeconds:정류장별 첫차·막차 통과시각(API)을 믿는 범위. 모델 시각(노선 첫차·막차 + 누적 소요)과 이보다 더 다르면
 // 자료 오류로 보고 쓰지 않는다. 2026-09-29 버스 2,040 방향 대조에서 막차 값 60,070개 중 3.8%, 첫차 값 60,097개 중
 // 3.6% 가 이 범위 밖이다.
-const busClockTolSec = 3 * 3600
+const busClockToleranceSeconds = 3 * 3600
 
 // busNoBoarding 은 노선 정류장 목록의 가상·미정차 지점이다. 차가 지나기만 하는 곳이라 타고 내릴 수 없다
 // ("숭례문(가상)", "부천IC출입(미정차)").
@@ -43,10 +43,10 @@ func busStopClock(s string, dayStart int) (int, bool) {
 func busWindow(first, last, off int, rel []int, begin, lastTm []int, beginOK, lastOK []bool) (start, end int) {
 	var dLast, dBegin []int
 	for n := range rel {
-		if d := lastTm[n] - (last + off + rel[n]); lastOK[n] && abs(d) <= busClockTolSec {
+		if d := lastTm[n] - (last + off + rel[n]); lastOK[n] && abs(d) <= busClockToleranceSeconds {
 			dLast = append(dLast, d)
 		}
-		if d := begin[n] - (first + off + rel[n]); beginOK[n] && abs(d) <= busClockTolSec {
+		if d := begin[n] - (first + off + rel[n]); beginOK[n] && abs(d) <= busClockToleranceSeconds {
 			dBegin = append(dBegin, d)
 		}
 	}

@@ -45,7 +45,7 @@ func Apply(ctx context.Context, tx DB, tripID, userID string, est map[string]Est
 		if !has || !e.OK {
 			continue
 		}
-		v := e.SpeedMps
+		v := e.SpeedMPS
 		if mode == "walk" {
 			walkV = &v
 		} else {

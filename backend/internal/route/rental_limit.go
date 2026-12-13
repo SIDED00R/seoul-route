@@ -12,32 +12,32 @@ import (
 
 // 따릉이 대여 한도(PlanRequest.BikeLimitMinutes) 규칙.
 //   - 대여 1회 = 이어진 따릉이 대여 leg 묶음. 그 시간(leg 소요 + 경로선이 지나는 신호 횡단보도 기대 대기)이
-//     한도 − RentalMarginSec 을 넘으면 한도 초과다.
-//   - 한도를 넘는 후보 중 대중교통이 없고 가장 일찍 도착하는 하나를, 그 대여의 경로선 SplitStationM 안에서 한도보다
-//     SplitSlackSec 앞에 닿는 가장 먼 대여소에서 반납하고 다시 빌리는 후보로 바꾼다: 구간 출발 → 대여소, 대여소 → 구간
+//     한도 − RentalMarginSeconds 를 넘으면 한도 초과다.
+//   - 한도를 넘는 후보 중 대중교통이 없고 가장 일찍 도착하는 하나를, 그 대여의 경로선 SplitStationMeters 안에서 한도보다
+//     SplitSlackSeconds 앞에 닿는 가장 먼 대여소에서 반납하고 다시 빌리는 후보로 바꾼다: 구간 출발 → 대여소, 대여소 → 구간
 //     도착을 따릉이 수단으로 다시 탐색해 잇는다. 뒤쪽도 넘으면 MaxRentalSplits 번까지 되풀이한다.
 //   - 대중교통이 섞인 후보가 한도를 넘으면 뺀다. 나눌 대여소를 못 찾거나 다시 탐색이 실패해도 뺀다.
 //   - 반납 후 재대여는 환승으로 세지 않는다.
 //   - OTP via 후보(경유지 있고 체류 없음)는 나누지 않고 한도를 넘으면 빼기만 한다. 구간별 탐색이 구간마다 나눈 후보를 낸다.
 
 const (
-	// RentalMarginSec: 한도에서 뺄 여유. 반납·대여 조작과 예상 소요 오차를 흡수하는 초기 제품값(2026-09-28),
+	// RentalMarginSeconds:한도에서 뺄 여유. 반납·대여 조작과 예상 소요 오차를 흡수하는 초기 제품값(2026-09-28),
 	// 실제 대여 기록이 쌓이면 재보정한다.
-	RentalMarginSec = 300.0
-	// SplitStationM: 반납할 대여소를 찾는 경로선으로부터의 거리.
-	SplitStationM = 200.0
+	RentalMarginSeconds = 300.0
+	// SplitStationMeters:반납할 대여소를 찾는 경로선으로부터의 거리.
+	SplitStationMeters = 200.0
 	// MaxRentalSplits: 한 구간에서 반납 후 재대여를 넣는 최대 횟수.
 	MaxRentalSplits = 3
-	// SplitSlackSec·SplitTries: 반납 대여소는 원래 경로에서 한도보다 SplitSlackSec 앞에 닿는 곳에서 고르고, 그 대여소까지
-	// 다시 탐색한 대여가 한도를 넘으면 SplitSlackSec 씩 더 앞에서 SplitTries 번까지 다시 고른다.
+	// SplitSlackSeconds·SplitTries: 반납 대여소는 원래 경로에서 한도보다 SplitSlackSeconds 앞에 닿는 곳에서 고르고, 그 대여소까지
+	// 다시 탐색한 대여가 한도를 넘으면 SplitSlackSeconds 씩 더 앞에서 SplitTries 번까지 다시 고른다.
 	// 출처: 2026-09-28 개발 스택 실측(발산→천호 따릉이 고정·1시간권). 여유 0 이면 둘째 반납 대여소까지 다시 탐색한 대여가
 	// 3568초로 한도 3300초를 넘어 경로 없음, 여유 300초면 대여 4회(42·53·48·10분). 실제 대여 기록이 쌓이면 재보정한다.
-	SplitSlackSec = 300.0
-	SplitTries    = 3
+	SplitSlackSeconds = 300.0
+	SplitTries        = 3
 )
 
-func rentalLimitSec(req PlanRequest) float64 {
-	return float64(req.BikeLimitMinutes)*60 - RentalMarginSec
+func rentalLimitSeconds(req PlanRequest) float64 {
+	return float64(req.BikeLimitMinutes)*60 - RentalMarginSeconds
 }
 
 // rentalRuns 는 이어진 따릉이 대여 leg 묶음마다 [첫 leg, 끝 leg] 인덱스.
@@ -57,23 +57,23 @@ func rentalRuns(legs []otp.Leg) [][2]int {
 	return runs
 }
 
-// legRentalSec 는 대여 leg 하나가 쓰는 대여 시간. 횡단보도 대기가 아직 더해지지 않았으면 기대 대기를 더해 센다.
-func (p *Planner) legRentalSec(l otp.Leg) float64 {
-	sec := l.DurationSeconds
+// legRentalSeconds 는 대여 leg 하나가 쓰는 대여 시간. 횡단보도 대기가 아직 더해지지 않았으면 기대 대기를 더해 센다.
+func (p *Planner) legRentalSeconds(l otp.Leg) float64 {
+	seconds := l.DurationSeconds
 	if p.Crossings != nil && l.CrossingWaitSeconds == 0 {
-		sec += float64(p.Crossings.Count(l.Polyline)) * p.CrossingSec
+		seconds += float64(p.Crossings.Count(l.Polyline)) * p.CrossingSeconds
 	}
-	return sec
+	return seconds
 }
 
 // overLimit 은 대여 시간이 limit 초를 넘는 첫 대여 묶음.
 func (p *Planner) overLimit(legs []otp.Leg, limit float64) ([2]int, bool) {
 	for _, run := range rentalRuns(legs) {
-		sec := 0.0
+		seconds := 0.0
 		for k := run[0]; k <= run[1]; k++ {
-			sec += p.legRentalSec(legs[k])
+			seconds += p.legRentalSeconds(legs[k])
 		}
-		if sec > limit {
+		if seconds > limit {
 			return run, true
 		}
 	}
@@ -94,7 +94,7 @@ func (p *Planner) dropLongRentals(req PlanRequest, its []otp.Itinerary) []otp.It
 	if req.BikeLimitMinutes == 0 {
 		return its
 	}
-	limit := rentalLimitSec(req)
+	limit := rentalLimitSeconds(req)
 	var kept []otp.Itinerary
 	for _, it := range its {
 		if _, over := p.overLimit(it.Legs, limit); !over {
@@ -110,7 +110,7 @@ func (p *Planner) fitRentals(ctx context.Context, req PlanRequest, from, to Poin
 	if req.BikeLimitMinutes == 0 {
 		return its
 	}
-	limit := rentalLimitSec(req)
+	limit := rentalLimitSeconds(req)
 	var kept []otp.Itinerary
 	split := -1
 	for i, it := range its {
@@ -134,7 +134,7 @@ func (p *Planner) fitRentals(ctx context.Context, req PlanRequest, from, to Poin
 // 다시 탐색해 잇는다. 뒤쪽이 또 넘으면 splits 번까지 되풀이한다.
 func (p *Planner) splitRental(ctx context.Context, req PlanRequest, from, to Point, depart *time.Time,
 	it otp.Itinerary, splits int) (otp.Itinerary, bool) {
-	limit := rentalLimitSec(req)
+	limit := rentalLimitSeconds(req)
 	run, over := p.overLimit(it.Legs, limit)
 	if !over {
 		return it, true
@@ -148,7 +148,7 @@ func (p *Planner) splitRental(ctx context.Context, req PlanRequest, from, to Poi
 		ok   bool
 	)
 	for try := 1; try <= SplitTries && !ok; try++ {
-		if stop, ok = p.splitStation(it.Legs, run, limit-float64(try)*SplitSlackSec); !ok {
+		if stop, ok = p.splitStation(it.Legs, run, limit-float64(try)*SplitSlackSeconds); !ok {
 			return otp.Itinerary{}, false
 		}
 		head, ok = p.fastestBike(ctx, req, from, stop, depart, limit)
@@ -193,7 +193,7 @@ func (p *Planner) fastestBike(ctx context.Context, req PlanRequest, from, to Poi
 	return its[best], true
 }
 
-// splitStation 은 run 대여 묶음의 경로선에서 대여 시작 뒤 limit 초 안에 닿는 지점의 SplitStationM 안에 있는 대여소 중
+// splitStation 은 run 대여 묶음의 경로선에서 대여 시작 뒤 limit 초 안에 닿는 지점의 SplitStationMeters 안에 있는 대여소 중
 // 가장 늦게 닿는 곳. 한도의 절반도 못 가서 닿는 곳뿐이면 없다고 본다.
 func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point, bool) {
 	if p.Bikes == nil {
@@ -203,42 +203,42 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 	if snap == nil {
 		return Point{}, false
 	}
-	type mark struct{ lat, lon, sec float64 }
+	type mark struct{ lat, lon, seconds float64 }
 	var marks []mark // 대여 시작부터 걸린 시간 순
 	elapsed := 0.0
 	for k := run[0]; k <= run[1]; k++ {
 		pts := crossing.DecodePolyline(legs[k].Polyline)
-		legSec := p.legRentalSec(legs[k])
+		legSeconds := p.legRentalSeconds(legs[k])
 		total := 0.0
 		for i := 1; i < len(pts); i++ {
-			total += geo.DistM(pts[i-1].Lat, pts[i-1].Lon, pts[i].Lat, pts[i].Lon)
+			total += geo.DistanceMeters(pts[i-1].Lat, pts[i-1].Lon, pts[i].Lat, pts[i].Lon)
 		}
 		along := 0.0
 		for i, pt := range pts {
 			if i > 0 {
-				along += geo.DistM(pts[i-1].Lat, pts[i-1].Lon, pt.Lat, pt.Lon)
+				along += geo.DistanceMeters(pts[i-1].Lat, pts[i-1].Lon, pt.Lat, pt.Lon)
 			}
-			sec := elapsed
+			seconds := elapsed
 			if total > 0 {
-				sec += legSec * along / total
+				seconds += legSeconds * along / total
 			}
-			if sec > limit {
+			if seconds > limit {
 				break
 			}
-			marks = append(marks, mark{pt.Lat, pt.Lon, sec})
+			marks = append(marks, mark{pt.Lat, pt.Lon, seconds})
 		}
-		elapsed += legSec
+		elapsed += legSeconds
 	}
-	// SplitStationM 을 위경도 차로 거칠게 먼저 거른다(서울 위도에서 위도 0.002° ≈ 222m, 경도 0.0025° ≈ 221m).
+	// SplitStationMeters 를 위경도 차로 거칠게 먼저 거른다(서울 위도에서 위도 0.002° ≈ 222m, 경도 0.0025° ≈ 221m).
 	const dLat, dLon = 0.002, 0.0025
-	best, bestSec := -1, limit/2
+	best, bestSeconds := -1, limit/2
 	for i, s := range snap.Stations {
-		for m := len(marks) - 1; m >= 0 && marks[m].sec > bestSec; m-- {
+		for m := len(marks) - 1; m >= 0 && marks[m].seconds > bestSeconds; m-- {
 			if math.Abs(marks[m].lat-s.Lat) > dLat || math.Abs(marks[m].lon-s.Lon) > dLon {
 				continue
 			}
-			if geo.DistM(marks[m].lat, marks[m].lon, s.Lat, s.Lon) <= SplitStationM {
-				best, bestSec = i, marks[m].sec
+			if geo.DistanceMeters(marks[m].lat, marks[m].lon, s.Lat, s.Lon) <= SplitStationMeters {
+				best, bestSeconds = i, marks[m].seconds
 				break
 			}
 		}

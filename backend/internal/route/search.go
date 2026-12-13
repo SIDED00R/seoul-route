@@ -107,7 +107,7 @@ func (p *Planner) single(ctx context.Context, req PlanRequest) ([]otp.Itinerary,
 	if req.Arrive != nil && base.DestStop != "" {
 		// 승강장에서 내리는 후보는 이탈시간만큼 일찍 승강장에 닿아야 하므로 지정 시각 − 이탈시간으로 따로 찾는다.
 		// 전체 수단은 두 번 요청해 지정 시각 결과에서 승강장에서 내리지 않는 후보를, 앞당긴 결과에서 내리는 후보를 쓴다.
-		exit := req.Arrive.Add(-time.Duration(StationExitSec) * time.Second)
+		exit := req.Arrive.Add(-time.Duration(StationExitSeconds) * time.Second)
 		notRail := func(it otp.Itinerary) bool { return !alightsStationLast(it) }
 		variants = []variant{
 			{modesFor(ModeAny), base.Arrive, notRail},

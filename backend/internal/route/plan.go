@@ -66,15 +66,15 @@ type Planner struct {
 	Realtime interface {
 		Adjust(context.Context, []otp.Itinerary) []otp.Itinerary
 	}
-	Crossings   Crossings
-	CrossingSec float64
-	Now         func() time.Time
-	Headways    map[string]int
-	RouteStyles map[string]routestyle.Style
-	Bikes       BikeStations
-	FastExits   *fastexit.Index
-	mu          sync.RWMutex
-	stations    []otp.Station
+	Crossings       Crossings
+	CrossingSeconds float64
+	Now             func() time.Time
+	Headways        map[string]int
+	RouteStyles     map[string]routestyle.Style
+	Bikes           BikeStations
+	FastExits       *fastexit.Index
+	mu              sync.RWMutex
+	stations        []otp.Station
 }
 
 func (p *Planner) SetStations(stations []otp.Station) {
@@ -94,7 +94,7 @@ func (p *Planner) Plan(ctx context.Context, req PlanRequest) ([]otp.Itinerary, e
 		return nil, err
 	}
 	if req.Origin.OnBoard && p.anchor(req.Origin) == "" {
-		return nil, fmt.Errorf("%w: 열차 안 출발지 %dm 안에 역이 없습니다", otp.ErrNoRoute, OnBoardRadiusM)
+		return nil, fmt.Errorf("%w: 열차 안 출발지 %dm 안에 역이 없습니다", otp.ErrNoRoute, OnBoardRadiusMeters)
 	}
 	if req.WalkSpeedMPS <= 0 {
 		req.WalkSpeedMPS = DefaultWalk
@@ -150,7 +150,7 @@ func (p *Planner) Plan(ctx context.Context, req PlanRequest) ([]otp.Itinerary, e
 	}
 	setDepartIn(its, timed, now)
 	if p.Crossings != nil {
-		its = p.applyCrossings(ctx, its, req, p.CrossingSec, destAnchored)
+		its = p.applyCrossings(ctx, its, req, p.CrossingSeconds, destAnchored)
 	}
 	if req.Arrive != nil {
 		if its = dedupe(byArrival(its, *req.Arrive), true); len(its) == 0 {

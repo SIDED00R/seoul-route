@@ -12,51 +12,54 @@ import (
 
 // 역 구내 통로(pathways.txt) 상수. 수치 근거는 docs/gtfs-generator.md.
 //   - 부모역 안 자식 stop(노선별 승강장) 사이에 walkway pathway 를 둔다.
-//   - 환승 통과시간은 transfers.txt 값이 있으면 그 값, 없으면 직선거리÷PathwayWalkMps + PathwayStairSec.
+//   - 환승 통과시간은 transfers.txt 값이 있으면 그 값, 없으면 직선거리÷PathwayWalkMPS + PathwayStairSeconds.
 //     1.0 m/s·60초는 계단·개찰 포함 역 구내 보행 placeholder(2026-09-13). 서울교통공사 환승 소요 자료로 재보정한다.
-//     거리 폴백은 PathwayFallbackMaxM 까지만 — 기준명+800m 로 묶인 부모역이 실제 환승역이라는 보장이 없다.
+//     거리 폴백은 PathwayFallbackMaxMeters 까지만 — 기준명+800m 로 묶인 부모역이 실제 환승역이라는 보장이 없다.
 //     상한에 걸린 쌍 수는 보고서에 남긴다.
 //   - 통로가 있는 역의 승강장은 OTP 가 도로에 직접 잇지 않고 출입구(location_type 2)만 잇는다. GTFS 검증기도 같은
 //     규칙이다(pathway_unreachable_location).
-//   - 출입구는 OSM railway=subway_entrance(otp/data/subway-entrances.csv)를 가장 가까운 승강장이 EntranceMatchM 안에
-//     있는 역에 붙인다. 출입구↔승강장 통로는 EntranceEntrySec/EntranceExitSec + 통로 거리(platform_center.go 의
-//     entranceWalkM)÷PathwayWalkMps 이고, 승강장 좌표가 출입구에서 PathwayFallbackMaxM 안일 때만 만든다. OSM 출입구가 없는 역(bbox 밖 등)은 자식 2개 이상일
-//     때만 승강장 좌표에 출입구를 두고 진입 EntrySec·이탈 ExitSec 통로로 잇는다. 통로가 있는 역에서 출입구 통로를
-//     하나도 못 받은 승강장은 도로에 닿지 않으므로 그 수를 보고한다(NoEntrancePlatforms).
-//     EntrySec/ExitSec 는 backend/internal/route/station_slack.go 의 StationEntrySec/StationExitSec 와 같은 값이다.
+//   - 출입구는 OSM railway=subway_entrance(otp/data/subway-entrances.csv)를 가장 가까운 승강장이
+//     EntranceMatchMeters 안에 있는 역에 붙인다. 출입구↔승강장 통로는 EntranceEntrySeconds/EntranceExitSeconds +
+//     통로 거리(platform_center.go 의 entranceWalkMeters)÷PathwayWalkMPS 이고, 승강장 좌표가 출입구에서
+//     PathwayFallbackMaxMeters 안일 때만 만든다. OSM 출입구가 없는 역(bbox 밖 등)은 자식 2개 이상일
+//     때만 승강장 좌표에 출입구를 두고 진입 EntrySeconds·이탈 ExitSeconds 통로로 잇는다. 통로가 있는 역에서 출입구
+//     통로를 하나도 못 받은 승강장은 도로에 닿지 않으므로 그 수를 보고한다(NoEntrancePlatforms).
+//     EntrySeconds/ExitSeconds 는 backend/internal/route/station_slack.go 의
+//     StationEntrySeconds/StationExitSeconds 와 같은 값이다.
 //   - transfers.txt 쌍인데 부모역이 갈린 경우는 통로를 만들지 않고 개수만 보고한다(unpairedTransfers).
 const (
-	PathwayWalkMps      = 1.0
-	PathwayStairSec     = 60
-	PathwayFallbackMaxM = 500.0
-	EntrySec            = 120
-	ExitSec             = 60
+	PathwayWalkMPS           = 1.0
+	PathwayStairSeconds      = 60
+	PathwayFallbackMaxMeters = 500.0
+	EntrySeconds             = 120
+	ExitSeconds              = 60
 	// 350m: 청담역 출구 8개가 KTDB 승강장 좌표에서 264~343m(OSM stop_area 관계로 청담역 출구 확인), 동작 9번 255m.
 	// 250m 면 250~350m 대 16개(청담 8·잠실 2·마곡 2·예술회관 1·동작 1·왕십리 1·의정부 1)가 탈락한다(2026-09-13 실측).
 	// 350m 에서 오부착 1건(상왕십리 4번 출구가 상왕십리 승강장 862m·왕십리 326m 라 왕십리에 붙음)은 감수.
-	EntranceMatchM   = 350.0
-	EntranceEntrySec = 60 // 실제 출입구→승강장: 계단·개찰 상수 + 통로 거리÷PathwayWalkMps. placeholder(2026-09-13), Phase 3 궤적으로 재보정
-	EntranceExitSec  = 30 // 승강장→실제 출입구
+	EntranceMatchMeters  = 350.0
+	EntranceEntrySeconds = 60 // 실제 출입구→승강장: 계단·개찰 상수 + 통로 거리÷PathwayWalkMPS. placeholder(2026-09-13), Phase 3 궤적으로 재보정
+	EntranceExitSeconds  = 30 // 승강장→실제 출입구
 )
 
 // pathwayStats 는 stationPathways 가 보고서용으로 센 수.
 type pathwayStats struct {
-	FarPairs         int // transfers 값 없이 PathwayFallbackMaxM 을 넘어 통로를 안 만든 승강장 쌍
+	FarPairs         int // transfers 값 없이 PathwayFallbackMaxMeters 를 넘어 통로를 안 만든 승강장 쌍
 	RealEntranceStns int // OSM 출입구가 붙은 부모역
 	FallbackStns     int // OSM 출입구가 없어 승강장 좌표 출입구로 대신한 부모역(자식 2개 이상)
-	// OSM 출입구가 붙은 역인데 PathwayFallbackMaxM 안에 출입구가 없어 통로를 못 받은 승강장. 0 이 아니면 그 승강장은 고립된다
+	// OSM 출입구가 붙은 역인데 PathwayFallbackMaxMeters 안에 출입구가 없어 통로를 못 받은 승강장. 0 이 아니면 그 승강장은
+	// 고립된다
 	NoEntrancePlatforms int
 	StationCenters      int // 통로 거리를 OSM 역 노드 중심으로 잰 승강장(나머지는 승강장 좌표)
-	// 출입구↔승강장 쌍마다 승강장 좌표까지 직선거리와 통로 거리(entranceWalkM)의 합·쌍 수. 평균이 어긋나면 평균 걷기 상수를
-	// 다시 맞춘다(platform_center.go)
-	StraightSumM, WalkSumM float64
-	EntrancePairs          int
+	// 출입구↔승강장 쌍마다 승강장 좌표까지 직선거리와 통로 거리(entranceWalkMeters)의 합·쌍 수. 평균이 어긋나면 평균 걷기
+	// 상수를 다시 맞춘다(platform_center.go)
+	StraightSumMeters, WalkSumMeters float64
+	EntrancePairs                    int
 }
 
 // stationPathways 는 부모역마다 출입구 stop 행(stop_id, stop_name, lat, lon, location_type 2, parent_station)과
 // 통로 행(pathway_id, from_stop_id, to_stop_id, pathway_mode 1, is_bidirectional, traversal_time 초)을 만든다.
-// OSM 출입구가 붙은 역은 출입구마다 PathwayFallbackMaxM 안 승강장과 진입·이탈 단방향 통로, 없으면 자식 2개 이상일 때
-// 승강장 좌표 출입구.
+// OSM 출입구가 붙은 역은 출입구마다 PathwayFallbackMaxMeters 안 승강장과 진입·이탈 단방향 통로, 없으면 자식 2개 이상일
+// 때 승강장 좌표 출입구.
 // 자식 2개 이상이면 승강장 쌍마다 양방향 walkway. parents 는 stationGroups 의 부모 행. stations 는 승강장 중심을 고를
 // OSM 역 노드(없으면 nil → 승강장 좌표), lightStops 는 경전철 승강장 stop_id. stop_id·출구 번호 정렬로 출력이 결정적이다.
 func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]string, transfers []ktdb.Row,
@@ -99,19 +102,19 @@ func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]s
 				entrances = append(entrances, []string{en, name, fmtCoord(e.Lat), fmtCoord(e.Lon), "2", p})
 				for _, kid := range kids {
 					id := kid["stop_id"]
-					d := haversineM(e.Lat, e.Lon, parseF(kid["stop_lat"]), parseF(kid["stop_lon"]))
-					if d > PathwayFallbackMaxM {
+					d := haversineMeters(e.Lat, e.Lon, parseF(kid["stop_lat"]), parseF(kid["stop_lon"]))
+					if d > PathwayFallbackMaxMeters {
 						continue
 					}
 					linked[id] = true
-					walkM := entranceWalkM(e.Lat, e.Lon, centers[id], lightStops[id])
-					st.StraightSumM += d
-					st.WalkSumM += walkM
+					walkMeters := entranceWalkMeters(e.Lat, e.Lon, centers[id], lightStops[id])
+					st.StraightSumMeters += d
+					st.WalkSumMeters += walkMeters
 					st.EntrancePairs++
-					walk := int(walkM / PathwayWalkMps)
+					walk := int(walkMeters / PathwayWalkMPS)
 					pathways = append(pathways,
-						[]string{"PWI_" + en + "_" + id, en, id, "1", "0", strconv.Itoa(EntranceEntrySec + walk)},
-						[]string{"PWO_" + en + "_" + id, id, en, "1", "0", strconv.Itoa(EntranceExitSec + walk)})
+						[]string{"PWI_" + en + "_" + id, en, id, "1", "0", strconv.Itoa(EntranceEntrySeconds + walk)},
+						[]string{"PWO_" + en + "_" + id, id, en, "1", "0", strconv.Itoa(EntranceExitSeconds + walk)})
 				}
 			}
 			for _, kid := range kids {
@@ -125,27 +128,27 @@ func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]s
 				id, en := k["stop_id"], "EN_"+k["stop_id"]
 				entrances = append(entrances, []string{en, k["stop_name"], k["stop_lat"], k["stop_lon"], "2", p})
 				pathways = append(pathways,
-					[]string{"PWI_" + id, en, id, "1", "0", strconv.Itoa(EntrySec)},
-					[]string{"PWO_" + id, id, en, "1", "0", strconv.Itoa(ExitSec)})
+					[]string{"PWI_" + id, en, id, "1", "0", strconv.Itoa(EntrySeconds)},
+					[]string{"PWO_" + id, id, en, "1", "0", strconv.Itoa(ExitSeconds)})
 			}
 		}
 		for i := 0; i < len(kids); i++ {
 			for j := i + 1; j < len(kids); j++ {
 				a, b := kids[i], kids[j]
-				sec, ok := minTime[[2]string{a["stop_id"], b["stop_id"]}]
+				seconds, ok := minTime[[2]string{a["stop_id"], b["stop_id"]}]
 				if !ok {
-					sec, ok = minTime[[2]string{b["stop_id"], a["stop_id"]}]
+					seconds, ok = minTime[[2]string{b["stop_id"], a["stop_id"]}]
 				}
 				if !ok {
-					d := haversineM(parseF(a["stop_lat"]), parseF(a["stop_lon"]), parseF(b["stop_lat"]), parseF(b["stop_lon"]))
-					if d > PathwayFallbackMaxM {
+					d := haversineMeters(parseF(a["stop_lat"]), parseF(a["stop_lon"]), parseF(b["stop_lat"]), parseF(b["stop_lon"]))
+					if d > PathwayFallbackMaxMeters {
 						st.FarPairs++
 						continue
 					}
-					sec = int(d/PathwayWalkMps) + PathwayStairSec
+					seconds = int(d/PathwayWalkMPS) + PathwayStairSeconds
 				}
 				pathways = append(pathways, []string{"PW_" + a["stop_id"] + "_" + b["stop_id"], a["stop_id"], b["stop_id"],
-					"1", "1", strconv.Itoa(sec)})
+					"1", "1", strconv.Itoa(seconds)})
 			}
 		}
 	}
@@ -167,20 +170,20 @@ func entranceName(base string, e osm.Entrance) string {
 	}
 }
 
-// matchEntrances 는 OSM 출입구를 EntranceMatchM 안에서 가장 가까운 승강장의 부모역에 붙인다. 승강장은 stop_id 순으로
+// matchEntrances 는 OSM 출입구를 EntranceMatchMeters 안에서 가장 가까운 승강장의 부모역에 붙인다. 승강장은 stop_id 순으로
 // 보아 동률에서도 결정적이다. 역마다 출구 번호(숫자 우선)·좌표순.
 func matchEntrances(stops []ktdb.Row, parentOf map[string]string, ents []osm.Entrance) map[string][]osm.Entrance {
 	sorted := append([]ktdb.Row(nil), stops...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i]["stop_id"] < sorted[j]["stop_id"] })
 	out := map[string][]osm.Entrance{}
 	for _, e := range ents {
-		best, bestD := "", EntranceMatchM
+		best, bestD := "", EntranceMatchMeters
 		for _, s := range sorted {
 			p := parentOf[s["stop_id"]]
 			if p == "" {
 				continue
 			}
-			if d := haversineM(e.Lat, e.Lon, parseF(s["stop_lat"]), parseF(s["stop_lon"])); d < bestD {
+			if d := haversineMeters(e.Lat, e.Lon, parseF(s["stop_lat"]), parseF(s["stop_lon"])); d < bestD {
 				best, bestD = p, d
 			}
 		}

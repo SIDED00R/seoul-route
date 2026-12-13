@@ -18,7 +18,7 @@ func walkSamples(t0 time.Time, mode string, v, dt float64, n int, acc float64) [
 
 // move 는 앞 샘플에서 북쪽으로 meters 만큼 간 다음 샘플이다.
 type move struct {
-	meters, accuracyM float64
+	meters, accuracyMeters float64
 }
 
 // appendMoves 는 s 의 마지막 샘플 뒤에 dt 초 간격으로 moves 를 이어 붙인다. 수단은 마지막 샘플을 따른다.
@@ -26,7 +26,7 @@ func appendMoves(s []Sample, dt float64, moves ...move) []Sample {
 	for _, m := range moves {
 		last := s[len(s)-1]
 		s = append(s, Sample{Timestamp: last.Timestamp.Add(time.Duration(dt * float64(time.Second))),
-			Lat: last.Lat + m.meters/111195, Lon: last.Lon, AccuracyMeters: m.accuracyM, Mode: last.Mode})
+			Lat: last.Lat + m.meters/111195, Lon: last.Lon, AccuracyMeters: m.accuracyMeters, Mode: last.Mode})
 	}
 	return s
 }
@@ -66,7 +66,7 @@ func TestTripSpeeds(t *testing.T) {
 		s[0], s[5] = s[5], s[0] // 순서를 섞어 넣어도 정렬한다
 		est := TripSpeeds(s)
 		w := est["walk"]
-		if len(est) != 1 || !w.OK || w.Pairs != 19 || w.Mismatch != 0 || math.Abs(w.SpeedMps-1.4) > 0.01 {
+		if len(est) != 1 || !w.OK || w.Pairs != 19 || w.Mismatch != 0 || math.Abs(w.SpeedMPS-1.4) > 0.01 {
 			t.Fatalf("TripSpeeds = %+v, want only walk 1.4 m/s over 19 pairs", est)
 		}
 	})
@@ -79,7 +79,7 @@ func TestTripSpeeds(t *testing.T) {
 		s := withActivities(walkSamples(t0, "walk", 1.4, 5, 31, 10), activityRun{10, "walk"}, activityRun{3, "still"},
 			activityRun{2, "unknown"}, activityRun{10, ""}, activityRun{6, "vehicle"})
 		w := TripSpeeds(s)["walk"]
-		if !w.OK || w.Pairs != 18 || w.Mismatch != 12 || math.Abs(w.SpeedMps-1.4) > 0.01 {
+		if !w.OK || w.Pairs != 18 || w.Mismatch != 12 || math.Abs(w.SpeedMPS-1.4) > 0.01 {
 			t.Fatalf("walk=%+v, want 1.4 m/s over 18 pairs with 12 mismatched", w)
 		}
 	})
@@ -110,8 +110,8 @@ func TestTripSpeeds(t *testing.T) {
 		s = append(s, walkSamples(t0.Add(130*time.Second), "transit", 10, 5, 2, 5)...)
 		est := TripSpeeds(s)
 		w, b := est["walk"], est["bicycle"]
-		if len(est) != 2 || !w.OK || w.Pairs != 12 || math.Abs(w.SpeedMps-1.2) > 0.01 || !b.OK || b.Pairs != 12 ||
-			math.Abs(b.SpeedMps-4.0) > 0.01 {
+		if len(est) != 2 || !w.OK || w.Pairs != 12 || math.Abs(w.SpeedMPS-1.2) > 0.01 || !b.OK || b.Pairs != 12 ||
+			math.Abs(b.SpeedMPS-4.0) > 0.01 {
 			t.Fatalf("TripSpeeds = %+v, want walk 1.2 and bicycle 4.0 over 12 pairs each", est)
 		}
 	})

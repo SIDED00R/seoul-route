@@ -2,10 +2,10 @@ package geo
 
 import "math"
 
-// DistToPolygonM 은 점에서 다각형까지 거리(m)다. 점이 다각형 안이면 0.
+// DistanceToPolygonMeters 는 점에서 다각형까지 거리(m)다. 점이 다각형 안이면 0.
 // rings 는 GeoJSON Polygon 의 coordinates 처럼 [고리][점]{경도, 위도} 이고 첫 고리가 바깥, 나머지가 구멍이다.
 // 수백 m 안의 거리만 쓰므로 점을 원점으로 한 평면(등장방형 근사)에서 잰다.
-func DistToPolygonM(lat, lon float64, rings [][][2]float64) float64 {
+func DistanceToPolygonMeters(lat, lon float64, rings [][][2]float64) float64 {
 	kx := 111320 * math.Cos(lat*math.Pi/180)
 	const ky = 110540.0
 	inside := false

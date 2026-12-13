@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	landmarkRadiusM    = 30
-	landmarkCacheLimit = 2048
+	landmarkRadiusMeters = 30
+	landmarkCacheLimit   = 2048
 )
 
 var landmarkCategories = []string{"SW8", "SC4", "BK9", "PO3", "HP8", "MT1"}
@@ -154,7 +154,7 @@ func (s *Server) fetchLandmarkCategory(ctx context.Context, category string, lat
 		"category_group_code": {category},
 		"x":                   {strconv.FormatFloat(lon, 'f', 7, 64)},
 		"y":                   {strconv.FormatFloat(lat, 'f', 7, 64)},
-		"radius":              {strconv.Itoa(landmarkRadiusM)},
+		"radius":              {strconv.Itoa(landmarkRadiusMeters)},
 		"sort":                {"distance"},
 		"size":                {"1"},
 	}
@@ -177,7 +177,7 @@ func (s *Server) fetchLandmarkCategory(ctx context.Context, category string, lat
 	x, errX := strconv.ParseFloat(d.X, 64)
 	y, errY := strconv.ParseFloat(d.Y, 64)
 	distance, errD := strconv.Atoi(d.Distance)
-	if d.Name == "" || errX != nil || errY != nil || errD != nil || distance > landmarkRadiusM {
+	if d.Name == "" || errX != nil || errY != nil || errD != nil || distance > landmarkRadiusMeters {
 		return landmarkResult{ok: true}
 	}
 	return landmarkResult{ok: true, value: &landmark{Name: d.Name, Category: d.Category, Lat: y, Lon: x, DistanceMeters: distance}}

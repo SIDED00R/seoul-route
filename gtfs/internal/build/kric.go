@@ -11,13 +11,13 @@ import (
 //   - 대상 노선은 kric-stations.csv 에 있는 것(otp/fetch_kric_timetable.py 의 TARGETS). 그 노선의 파일럿 route_id
 //     `RR_ACC1_S-1-<코드>-…` 의 route·trip 을 버리고 시각표 trip 으로 대체한다. 역·부모역·통로는 파일럿 것을 계속 쓴다.
 //   - 레일포털 역 코드는 파일럿 stop_id 와 무관하다. 그 노선의 파일럿 정차역 가운데 괄호 앞 이름이 같은 것(여럿이면
-//     좌표가 가장 가까운 것)에 붙이고, 이름이 없으면 KricNearestM 안에서 가장 가까운 역에 붙인다(NearestMatched).
+//     좌표가 가장 가까운 것)에 붙이고, 이름이 없으면 KricNearestMeters 안에서 가장 가까운 역에 붙인다(NearestMatched).
 //     둘 다 없으면 그 정차만 뺀다(SkippedStops). 남는 정차가 2개 미만이면 열차를 뺀다(SkippedTrips).
 //   - service: 8 평일→WEEKDAY, 7 토→SAT, 9 휴일→SUN. 토요일 시각표가 없는 노선(코레일·공항철도·신분당 등, 2026-09-14
 //     실측)은 휴일 열차를 SATSUN(토·일) 으로 넣는다.
 //   - direction_id: 첫 정차의 노선 내 순서 < 마지막 정차 순서면 0, 아니면 1. headsign 은 종점역 이름.
 //   - 시각이 역행하는 열차는 통째로 뺀다(NonMonotonic).
-const KricNearestM = 300.0
+const KricNearestMeters = 300.0
 
 type kricStats struct {
 	Trips          int
@@ -177,7 +177,7 @@ func kricRows(tt *kric.Timetable, pilotStops map[string][]pilotStop, pilotNames 
 	return routes, trips, stopTimes, st
 }
 
-// matchPilotStop 은 레일포털 역을 파일럿 stop 에 붙인다. 이름(괄호 앞) 일치 → 그중 최근접, 없으면 KricNearestM 안 최근접.
+// matchPilotStop 은 레일포털 역을 파일럿 stop 에 붙인다. 이름(괄호 앞) 일치 → 그중 최근접, 없으면 KricNearestMeters 안 최근접.
 func matchPilotStop(s kric.Station, cands []pilotStop) (id string, nearest, ok bool) {
 	base := baseName(s.Name)
 	bestD := -1.0
@@ -185,7 +185,7 @@ func matchPilotStop(s kric.Station, cands []pilotStop) (id string, nearest, ok b
 		if baseName(c.Name) != base {
 			continue
 		}
-		d := haversineM(s.Lat, s.Lon, c.Lat, c.Lon)
+		d := haversineMeters(s.Lat, s.Lon, c.Lat, c.Lon)
 		if bestD < 0 || d < bestD {
 			bestD, id = d, c.ID
 		}
@@ -196,9 +196,9 @@ func matchPilotStop(s kric.Station, cands []pilotStop) (id string, nearest, ok b
 	if s.Lat == 0 && s.Lon == 0 {
 		return "", false, false
 	}
-	bestD = KricNearestM
+	bestD = KricNearestMeters
 	for _, c := range cands {
-		if d := haversineM(s.Lat, s.Lon, c.Lat, c.Lon); d < bestD {
+		if d := haversineMeters(s.Lat, s.Lon, c.Lat, c.Lon); d < bestD {
 			bestD, id = d, c.ID
 		}
 	}

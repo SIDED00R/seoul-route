@@ -16,10 +16,10 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// buildingRadiusM: 이름 후보로 받을 건물까지의 상한(m, VWorld buffer). 아파트 단지 안 실내
+// buildingRadiusMeters:이름 후보로 받을 건물까지의 상한(m, VWorld buffer). 아파트 단지 안 실내
 // GPS 정지 표본 53개가 가장 가까운 건물 벽에서 중앙 5.0m·최대 22.1m, 현재 위치 버튼 좌표 7개가 0.9~8.3m(2026-09-29).
 // 건물 사이 좌표에서 이름이 주소로 떨어지면 늘리고, 옆 건물 이름이 나오면 줄인다.
-const buildingRadiusM = 30
+const buildingRadiusMeters = 30
 
 // buildingTimeout: VWorld 건물 조회 한 번의 상한. 응답 실측 50~280ms(2026-09-29). 넘기면 buildingsNear 는 nil 이고
 // 핸들러는 카카오 이름으로 답한다(앱은 /places/reverse 를 10초에 끊는다).
@@ -51,12 +51,12 @@ type vworldBuildings struct {
 
 // nearBuilding 은 VWorld 건물 하나와 좌표까지 거리(m, 좌표를 품으면 0)다. 이름은 앞뒤 공백을 뗀 값이다.
 type nearBuilding struct {
-	name   string // 건물명(예: "가나아파트"), 없을 수 있다
-	detail string // 상세 건물명(예: "101동"), 없을 수 있다
-	distM  float64
+	name           string // 건물명(예: "가나아파트"), 없을 수 있다
+	detail         string // 상세 건물명(예: "101동"), 없을 수 있다
+	distanceMeters float64
 }
 
-// buildingsNear 는 buildingRadiusM 안 VWorld 도로명주소건물을 가까운 순으로 돌려준다.
+// buildingsNear 는 buildingRadiusMeters 안 VWorld 도로명주소건물을 가까운 순으로 돌려준다.
 // 건물이 없거나, 키가 없거나, 호출이 실패하면 nil.
 func (s *Server) buildingsNear(ctx context.Context, lat, lon float64) []nearBuilding {
 	if s.VWorldKey == "" {
@@ -68,7 +68,7 @@ func (s *Server) buildingsNear(ctx context.Context, lat, lon float64) []nearBuil
 		"service": {"data"}, "request": {"GetFeature"}, "data": {"LT_C_SPBD"}, "key": {s.VWorldKey},
 		"format": {"json"}, "crs": {"EPSG:4326"}, "geometry": {"true"}, "size": {"30"},
 		"geomFilter": {"POINT(" + strconv.FormatFloat(lon, 'f', 7, 64) + " " + strconv.FormatFloat(lat, 'f', 7, 64) + ")"},
-		"buffer":     {strconv.Itoa(buildingRadiusM)},
+		"buffer":     {strconv.Itoa(buildingRadiusMeters)},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.vworldBase()+"/req/data?"+params.Encode(), nil)
 	if err != nil {
@@ -107,14 +107,14 @@ func (s *Server) buildingsNear(ctx context.Context, lat, lon float64) []nearBuil
 	for _, f := range out.Response.Result.FeatureCollection.Features {
 		d := math.Inf(1)
 		for _, rings := range polygons(f.Geometry.Type, f.Geometry.Coordinates) {
-			d = math.Min(d, geo.DistToPolygonM(lat, lon, rings))
+			d = math.Min(d, geo.DistanceToPolygonMeters(lat, lon, rings))
 		}
 		if math.IsInf(d, 1) { // 좌표를 읽지 못한 건물
 			continue
 		}
 		near = append(near, nearBuilding{strings.TrimSpace(f.Properties.Name), strings.TrimSpace(f.Properties.Detail), d})
 	}
-	sort.SliceStable(near, func(i, j int) bool { return near[i].distM < near[j].distM })
+	sort.SliceStable(near, func(i, j int) bool { return near[i].distanceMeters < near[j].distanceMeters })
 	return near
 }
 

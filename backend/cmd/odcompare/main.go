@@ -58,16 +58,16 @@ var ods = []od{
 }
 
 type row struct {
-	Name      string   `json:"name"`
-	OursMin   float64  `json:"ours_min"`      // 1순위 소요(출발부터 도착, 출발 대기 제외 — ODsay totalTime 과 같은 기준)
-	OursWait  float64  `json:"ours_wait_min"` // 1순위 출발 대기
-	OursSig   string   `json:"ours_sig"`
-	OursTop3  []string `json:"ours_top3"`
-	OdsayMin  float64  `json:"odsay_min"`
-	OdsaySig  string   `json:"odsay_sig"`
-	DeltaMin  float64  `json:"delta_min"` // ours − odsay
-	Top3Match bool     `json:"top3_match"`
-	Err       string   `json:"err,omitempty"`
+	Name         string   `json:"name"`
+	OursMinutes  float64  `json:"ours_min"`      // 1순위 소요(출발부터 도착, 출발 대기 제외 — ODsay totalTime 과 같은 기준)
+	OursWait     float64  `json:"ours_wait_min"` // 1순위 출발 대기
+	OursSig      string   `json:"ours_sig"`
+	OursTop3     []string `json:"ours_top3"`
+	OdsayMinutes float64  `json:"odsay_min"`
+	OdsaySig     string   `json:"odsay_sig"`
+	DeltaMinutes float64  `json:"delta_min"` // ours − odsay
+	Top3Match    bool     `json:"top3_match"`
+	Err          string   `json:"err,omitempty"`
 }
 
 func main() {
@@ -138,7 +138,7 @@ func main() {
 	ctx := context.Background()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	otpClient := &otp.Client{URL: cfg.OTPURL, HTTP: &http.Client{Timeout: 90 * time.Second}}
-	planner := &route.Planner{OTP: otpClient, CrossingSec: crossing.ExpectedWaitSec}
+	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
 	if ix, err := crossing.Load(cfg.CrossingsCSV); err != nil { // 서버(cmd/api)와 같은 조건으로 비교한다
 		log.Warn("crossing wait disabled", "path", cfg.CrossingsCSV, "err", err)
 	} else {
@@ -180,7 +180,7 @@ func main() {
 		if err != nil {
 			r.Err = "ours: " + err.Error()
 		} else if len(its) > 0 {
-			r.OursMin = its[0].DurationSeconds / 60
+			r.OursMinutes = its[0].DurationSeconds / 60
 			r.OursWait = its[0].DepartInSeconds / 60
 			r.OursSig = sigOurs(its[0])
 			for _, it := range its[:min(3, len(its))] {
@@ -190,15 +190,15 @@ func main() {
 		var om float64
 		var osig string
 		if rr, ok := refRows[o.Name]; ok {
-			om, osig, err = rr.OdsayMin, rr.OdsaySig, nil
+			om, osig, err = rr.OdsayMinutes, rr.OdsaySig, nil
 		} else {
 			om, osig, err = odsay(ctx, cfg.ODsayKey, o)
 		}
 		if err != nil {
 			r.Err += " odsay: " + err.Error()
 		} else {
-			r.OdsayMin, r.OdsaySig = om, osig
-			r.DeltaMin = r.OursMin - om
+			r.OdsayMinutes, r.OdsaySig = om, osig
+			r.DeltaMinutes = r.OursMinutes - om
 			for _, s := range r.OursTop3 {
 				if s == osig {
 					r.Top3Match = true
@@ -206,7 +206,7 @@ func main() {
 			}
 		}
 		fmt.Printf("%-16s ours %5.1f분(+대기 %4.1f) %-32s | odsay %5.1f분 %-32s | Δ %+5.1f %s %s\n",
-			r.Name, r.OursMin, r.OursWait, r.OursSig, r.OdsayMin, r.OdsaySig, r.DeltaMin, mark(r.Top3Match), r.Err)
+			r.Name, r.OursMinutes, r.OursWait, r.OursSig, r.OdsayMinutes, r.OdsaySig, r.DeltaMinutes, mark(r.Top3Match), r.Err)
 		rows = append(rows, r)
 		time.Sleep(300 * time.Millisecond)
 	}
@@ -339,7 +339,7 @@ func write(rows []row, started time.Time, depart *time.Time, ref string) error {
 			continue
 		}
 		ok++
-		deltas = append(deltas, r.DeltaMin)
+		deltas = append(deltas, r.DeltaMinutes)
 		if r.Top3Match {
 			match++
 		}
@@ -375,8 +375,8 @@ func write(rows []row, started time.Time, depart *time.Time, ref string) error {
 			fmt.Fprintf(&b, "| %s | 오류: %s | | | | |\n", r.Name, r.Err)
 			continue
 		}
-		fmt.Fprintf(&b, "| %s | %.1f분 %s | %.1f분 | %.1f분 %s | %+.1f | %s |\n", r.Name, r.OursMin, r.OursSig, r.OursWait,
-			r.OdsayMin, r.OdsaySig, r.DeltaMin, mark(r.Top3Match))
+		fmt.Fprintf(&b, "| %s | %.1f분 %s | %.1f분 | %.1f분 %s | %+.1f | %s |\n", r.Name, r.OursMinutes, r.OursSig, r.OursWait,
+			r.OdsayMinutes, r.OdsaySig, r.DeltaMinutes, mark(r.Top3Match))
 	}
 	if err := os.WriteFile(base+".md", []byte(b.String()), 0o644); err != nil {
 		return err

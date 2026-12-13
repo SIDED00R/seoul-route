@@ -11,10 +11,10 @@ import (
 
 // 정확한 연속 위치 표본만 사용하고, 수단별 이동 속도 범위를 벗어난 쌍은 제외한다.
 const (
-	MaxAccuracyM = 30.0
-	MinPairSec   = 2.0
-	MaxPairSec   = 30.0
-	MinPairs     = 12
+	MaxAccuracyMeters = 30.0
+	MinPairSeconds    = 2.0
+	MaxPairSeconds    = 30.0
+	MinPairs          = 12
 )
 
 var (
@@ -39,7 +39,7 @@ func (s Sample) Mismatch() bool { return s.Activity != "" && s.Activity != s.Mod
 // Estimate 는 한 trip 한 수단의 결과. Pairs 는 이동 중으로 센 연속 쌍 수, OK 는 MinPairs 를 넘겼는지,
 // Mismatch 는 활동 불일치로 뺀 쌍 수.
 type Estimate struct {
-	SpeedMps float64
+	SpeedMPS float64
 	Pairs    int
 	Mismatch int
 	OK       bool
@@ -54,18 +54,18 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 	for i := 1; i < len(samples); i++ {
 		a, b := samples[i-1], samples[i]
 		maxV, ok := MaxSpeed[b.Mode]
-		if !ok || a.Mode != b.Mode || a.AccuracyMeters > MaxAccuracyM || b.AccuracyMeters > MaxAccuracyM {
+		if !ok || a.Mode != b.Mode || a.AccuracyMeters > MaxAccuracyMeters || b.AccuracyMeters > MaxAccuracyMeters {
 			continue
 		}
 		dt := b.Timestamp.Sub(a.Timestamp).Seconds()
-		if dt < MinPairSec || dt > MaxPairSec {
+		if dt < MinPairSeconds || dt > MaxPairSeconds {
 			continue
 		}
 		if a.Mismatch() || b.Mismatch() {
 			mismatch[b.Mode]++
 			continue
 		}
-		v := geo.DistM(a.Lat, a.Lon, b.Lat, b.Lon) / dt
+		v := geo.DistanceMeters(a.Lat, a.Lon, b.Lat, b.Lon) / dt
 		if v < MinMoving[b.Mode] || v > maxV {
 			continue
 		}
@@ -74,7 +74,7 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 	out := map[string]Estimate{}
 	for mode, vs := range speeds {
 		sort.Float64s(vs)
-		out[mode] = Estimate{SpeedMps: median(vs), Pairs: len(vs), Mismatch: mismatch[mode], OK: len(vs) >= MinPairs}
+		out[mode] = Estimate{SpeedMPS: median(vs), Pairs: len(vs), Mismatch: mismatch[mode], OK: len(vs) >= MinPairs}
 	}
 	for mode, n := range mismatch {
 		if _, has := out[mode]; !has {

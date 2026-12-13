@@ -7,15 +7,15 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// AnchorRadiusM 은 장소명과 같은 부모역을 찾는 반경이다.
-const AnchorRadiusM = 1000
+// AnchorRadiusMeters 는 장소명과 같은 부모역을 찾는 반경이다.
+const AnchorRadiusMeters = 1000
 
 // anchor 는 장소명이 역이면 그 역의 gtfsId 를, 아니면 "" 를 돌려준다. 열차 안 출발지는 이름 대신 가장 가까운 역이다
 // (on_board.go).
 // 역 ID를 사용하면 OTP가 여정에 맞는 정차점을 고른다.
 func (p *Planner) anchor(pt Point) string {
 	if pt.OnBoard {
-		return p.nearestStation(pt, OnBoardRadiusM)
+		return p.nearestStation(pt, OnBoardRadiusMeters)
 	}
 	base := stationBase(pt.Name)
 	if base == "" {
@@ -29,7 +29,7 @@ func (p *Planner) anchor(pt Point) string {
 		if s.Name != base {
 			continue
 		}
-		if d := geo.DistM(pt.Lat, pt.Lon, s.Lat, s.Lon); d <= AnchorRadiusM && d < bestD {
+		if d := geo.DistanceMeters(pt.Lat, pt.Lon, s.Lat, s.Lon); d <= AnchorRadiusMeters && d < bestD {
 			bestID, bestD = s.ID, d
 		}
 	}

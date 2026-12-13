@@ -113,7 +113,7 @@ func (x *Index) Search(q string, lat, lon float64, located bool, limit int) []Ma
 		}
 		h := hit{i: i, prefix: strings.HasPrefix(s.key, k)}
 		if located {
-			h.d = geo.DistM(lat, lon, s.Lat, s.Lon)
+			h.d = geo.DistanceMeters(lat, lon, s.Lat, s.Lon)
 		}
 		hits = append(hits, h)
 	}

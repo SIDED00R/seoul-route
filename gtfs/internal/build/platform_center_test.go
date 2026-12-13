@@ -89,7 +89,7 @@ PW_RS_1_RS_2,RS_1,RS_2,1,1,236
 
 // 경전철 노선 trip 이 서는 승강장은 반길이 40m·평균 걷기 34m 로 잰다. 승강장 좌표에서 60m 출구: (60−40)+34=54 →
 // 진입 114·이탈 84(중전철이면 82 → 142·112).
-func TestEntranceWalkM(t *testing.T) {
+func TestEntranceWalkMeters(t *testing.T) {
 	t.Run("light_rail_platform_uses_shorter_platform", func(t *testing.T) {
 		sub := &ktdb.Subway{
 			Routes:    []ktdb.Row{{"route_id": "R1", "route_short_name": "우이신설경전철", "route_long_name": "우이신설경전철"}},

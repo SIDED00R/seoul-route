@@ -47,7 +47,7 @@ func TestByArrival(t *testing.T) {
 		walk := func(start, end string) otp.Leg {
 			return otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], Start: start, End: end}
 		}
-		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSec: 30}, func() []otp.Itinerary {
+		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSeconds: 30}, func() []otp.Itinerary {
 			return []otp.Itinerary{
 				itineraryBetween("2026-10-05T08:30:00+09:00", "2026-10-05T08:59:00+09:00",
 					ride("402", "2026-10-05T08:30:00+09:00", "2026-10-05T08:52:00+09:00"),
@@ -66,7 +66,7 @@ func TestByArrival(t *testing.T) {
 func TestArriveCrossings(t *testing.T) {
 	t.Run("walk_only_departs_earlier_by_wait", func(t *testing.T) {
 		index, polylineByName := crossingIndex(map[string]int{"w": 2})
-		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSec: 30}, func() []otp.Itinerary {
+		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSeconds: 30}, func() []otp.Itinerary {
 			return []otp.Itinerary{itineraryBetween("2026-10-05T08:40:00+09:00", "2026-10-05T09:00:00+09:00",
 				otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], DurationSeconds: 1200,
 					Start: "2026-10-05T08:40:00+09:00", End: "2026-10-05T09:00:00+09:00"})}
@@ -80,7 +80,7 @@ func TestArriveCrossings(t *testing.T) {
 	t.Run("missed_first_boarding_departs_earlier_by_overflow", func(t *testing.T) {
 		// 대기 120초, 탑승까지 여유 60초 → 60초 일찍 출발
 		index, polylineByName := crossingIndex(map[string]int{"w": 4})
-		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSec: 30}, func() []otp.Itinerary {
+		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSeconds: 30}, func() []otp.Itinerary {
 			return []otp.Itinerary{itineraryBetween("2026-10-05T08:30:00+09:00", "2026-10-05T08:58:00+09:00",
 				otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], Start: "2026-10-05T08:30:00+09:00",
 					End: "2026-10-05T08:40:00+09:00"},
@@ -99,7 +99,7 @@ func TestArriveCrossings(t *testing.T) {
 		walk := func(start, end string) otp.Leg {
 			return otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], Start: start, End: end}
 		}
-		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSec: 30}, func() []otp.Itinerary {
+		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSeconds: 30}, func() []otp.Itinerary {
 			return []otp.Itinerary{
 				itineraryBetween("2026-10-05T08:20:00+09:00", "2026-10-05T08:58:00+09:00",
 					ride("402", "2026-10-05T08:20:00+09:00", "2026-10-05T08:35:00+09:00"),

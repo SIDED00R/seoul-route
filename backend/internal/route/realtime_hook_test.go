@@ -182,7 +182,7 @@ func TestPlan(t *testing.T) {
 		}}
 		corrector := busCorrector(t, now, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
 		 {"stId":"1","arrmsg1":"11분후[8번째 전]","exps1":"660","arrmsg2":"출발대기","exps2":"0"}]}}`)
-		planner := &Planner{OTP: fake, Crossings: index, CrossingSec: 38, Realtime: corrector, Now: nowFunc}
+		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38, Realtime: corrector, Now: nowFunc}
 		itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)

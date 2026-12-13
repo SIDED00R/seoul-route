@@ -30,13 +30,13 @@ type subwayEntry struct {
 
 // SubwayTrain 은 역에 접근 중인 열차 하나.
 type SubwayTrain struct {
-	SubwayID string // "1004" 등(열린데이터광장 노선 코드)
-	NextStop string // trainLineNm "불암산행 - 회현방면" 의 "회현"
-	ETASec   int    // barvlDt 에서 캐시 경과시간을 뺀 값. 음수면 이미 지나감
-	Known    bool   // 조회 시점에 ETA 를 믿을 수 있었는지(barvlDt>0 또는 도착·진입 arvlCd 0/1). 경과 차감과 무관
+	SubwayID   string // "1004" 등(열린데이터광장 노선 코드)
+	NextStop   string // trainLineNm "불암산행 - 회현방면" 의 "회현"
+	ETASeconds int    // barvlDt 에서 캐시 경과시간을 뺀 값. 음수면 이미 지나감
+	Known      bool   // 조회 시점에 ETA 를 믿을 수 있었는지(barvlDt>0 또는 도착·진입 arvlCd 0/1). 경과 차감과 무관
 }
 
-// Trains 는 역(기준명, 예 "서울")에 접근 중인 열차 목록을 돌려준다. ETASec 은 지금 기준(캐시 경과시간 차감, 사본).
+// Trains 는 역(기준명, 예 "서울")에 접근 중인 열차 목록을 돌려준다. ETASeconds 는 지금 기준(캐시 경과시간 차감, 사본).
 func (c *SubwayClient) Trains(ctx context.Context, station string) ([]SubwayTrain, error) {
 	c.mu.Lock()
 	e, ok := c.cache[station]
@@ -57,7 +57,7 @@ func (c *SubwayClient) Trains(ctx context.Context, station string) ([]SubwayTrai
 	age := int(time.Since(e.at).Seconds())
 	out := make([]SubwayTrain, len(e.trains))
 	for i, t := range e.trains {
-		t.ETASec -= age
+		t.ETASeconds -= age
 		out[i] = t
 	}
 	return out, nil
@@ -100,7 +100,7 @@ func (c *SubwayClient) fetch(ctx context.Context, station string) ([]SubwayTrain
 	trains := make([]SubwayTrain, 0, len(out.List))
 	for _, r := range out.List {
 		eta, _ := strconv.Atoi(strings.TrimSpace(r.BarvlDt))
-		t := SubwayTrain{SubwayID: r.SubwayID, NextStop: nextStopOf(r.TrainLineNm), ETASec: eta,
+		t := SubwayTrain{SubwayID: r.SubwayID, NextStop: nextStopOf(r.TrainLineNm), ETASeconds: eta,
 			Known: eta > 0 || r.ArvlCd == "0" || r.ArvlCd == "1"}
 		trains = append(trains, t)
 	}

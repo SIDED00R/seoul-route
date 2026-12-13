@@ -121,7 +121,7 @@ func TestSplitRental(t *testing.T) {
 	})
 
 	t.Run("head_over_limit_retries_earlier_station", func(t *testing.T) {
-		// S2 까지 다시 찾은 대여가 60분으로 예산 55분을 넘으면 SplitSlackSec 더 앞에서 고른 대여소 M(55% 지점)으로 나눈다.
+		// S2 까지 다시 찾은 대여가 60분으로 예산 55분을 넘으면 SplitSlackSeconds 더 앞에서 고른 대여소 M(55% 지점)으로 나눈다.
 		middle := gbfs.Station{ID: "M", Name: "M", Lat: 37.5005, Lon: 127.01}
 		bikes := fakeBikes{snapshot: &gbfs.Snapshot{Stations: []gbfs.Station{stationS2, middle}}}
 		start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
@@ -160,8 +160,8 @@ func TestSplitRental(t *testing.T) {
 
 func TestFitRentals(t *testing.T) {
 	cases := []struct {
-		name         string
-		bikeLimitMin int
+		name             string
+		bikeLimitMinutes int
 	}{
 		{"no_limit_keeps_long_rental", 0},
 		{"two_hour_ticket_keeps_seventy_minute_rental", 120},
@@ -169,7 +169,7 @@ func TestFitRentals(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			itineraries, err := (&Planner{OTP: splitOTP(70), Bikes: splitBikes()}).Plan(context.Background(),
-				PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: tc.bikeLimitMin})
+				PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: tc.bikeLimitMinutes})
 			if err != nil || len(itineraries) != 1 || len(itineraries[0].Legs) != 3 ||
 				itineraries[0].Legs[1].DurationSeconds != 4200 {
 				t.Errorf("itineraries = %+v, err = %v, want the 4200s ride unchanged", itineraries, err)
@@ -206,7 +206,7 @@ func TestFitRentals(t *testing.T) {
 	})
 }
 
-func TestLegRentalSec(t *testing.T) {
+func TestLegRentalSeconds(t *testing.T) {
 	t.Run("crossing_waits_push_rental_over_limit", func(t *testing.T) {
 		// 대여 54분은 예산 55분 안이지만 경로선의 신호 횡단보도 5곳 × 38초를 더하면 넘는다. 나눌 대여소가 없어 빠진다.
 		index := crossing.New([]crossing.Point{{Lat: 37.5, Lon: 126.95}, {Lat: 37.5, Lon: 126.96},
@@ -218,7 +218,7 @@ func TestLegRentalSec(t *testing.T) {
 			}
 			return []otp.Itinerary{bikeTrip(start, 54, eastLine())}, nil
 		}}
-		planner := &Planner{OTP: fake, Crossings: index, CrossingSec: 38}
+		planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 		_, err := planner.Plan(context.Background(), PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: 60})
 		if !errors.Is(err, otp.ErrNoRoute) {
 			t.Errorf("err = %v, want ErrNoRoute", err)

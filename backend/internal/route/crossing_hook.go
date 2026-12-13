@@ -8,7 +8,7 @@ import (
 )
 
 // 신호 횡단보도 대기(crossing.Index)를 후보에 반영하는 규칙.
-//   - 도보·자전거 leg 마다 폴리라인이 지나는 신호 횡단보도 수 × 기대 대기(crossing.ExpectedWaitSec)를 그 leg 와 여정의
+//   - 도보·자전거 leg 마다 폴리라인이 지나는 신호 횡단보도 수 × 기대 대기(crossing.ExpectedWaitSeconds)를 그 leg 와 여정의
 //     Duration 에 더한다. leg 의 Start/End 문자열은 OTP 시간표 값 그대로 둔다. 여정 End 는 마지막 대중교통 leg
 //     뒤(대중교통이 없으면 전 구간)의 도보·자전거 대기만큼 늦춘다.
 //   - 탑승 직전까지 이어진 도보·자전거 leg 들(따릉이 접근은 도보+자전거+도보)의 대기 합이 여유(탑승 출발 − 마지막 leg 끝)를
@@ -17,7 +17,7 @@ import (
 //   - 경유지(Via) 요청은 재탐색하지 않는다. 대기 가산은 그대로 한다.
 //   - 갈아 끼운 뒤 구간의 도보 leg 에도 대기를 더하되 재탐색은 다시 하지 않는다(1회).
 //   - 재탐색은 놓친 탑승 정류장(역 ID)에서 시작한다.
-//   - 도착지가 역 ID 로 앵커링됐고 재탐색 결과가 승강장에서 내리는 지하철·철도로 끝나면 이탈 시간(StationExitSec)을
+//   - 도착지가 역 ID 로 앵커링됐고 재탐색 결과가 승강장에서 내리는 지하철·철도로 끝나면 이탈 시간(StationExitSeconds)을
 //     다시 붙인다 — tail 의 End 가 applyStationSlack 이 붙인 값을 덮어쓴다.
 //   - 재탐색 결과의 대중교통 열(노선·탑승 정류장)이 탑승을 놓치지 않는 다른 후보와 같으면 버린다(열등 복제).
 //   - 서로 다른 원래 후보가 재탐색 뒤 같은 대중교통 열·같은 다음 정차역이 되면 점수(score)가 가장 좋은 하나만 남긴다.
@@ -67,14 +67,14 @@ func addCrossingWaits(it *otp.Itinerary, cx Crossings, waitPer float64) (int, fl
 		if i == len(it.Legs)-1 || needReplan >= 0 || acc == 0 || !it.Legs[i+1].TransitLeg {
 			continue
 		}
-		if slack, ok := slackSec(l.End, it.Legs[i+1].Start); ok && acc > slack {
+		if slack, ok := slackSeconds(l.End, it.Legs[i+1].Start); ok && acc > slack {
 			needReplan, needWait = i, acc
 		}
 	}
 	return needReplan, needWait
 }
 
-func slackSec(walkEnd, boardStart string) (float64, bool) {
+func slackSeconds(walkEnd, boardStart string) (float64, bool) {
 	e, err1 := time.Parse(time.RFC3339, walkEnd)
 	s, err2 := time.Parse(time.RFC3339, boardStart)
 	if err1 != nil || err2 != nil {
@@ -205,7 +205,7 @@ func (p *Planner) replanFrom(ctx context.Context, it otp.Itinerary, k int, wait 
 	out.End = best.End
 	if destAnchored && alightsStationLast(best) {
 		if e, err := time.Parse(time.RFC3339, best.End); err == nil {
-			out.End = e.Add(time.Duration(StationExitSec) * time.Second).Format(time.RFC3339)
+			out.End = e.Add(time.Duration(StationExitSeconds) * time.Second).Format(time.RFC3339)
 		}
 	}
 	if start, err := time.Parse(time.RFC3339, it.Start); err == nil {

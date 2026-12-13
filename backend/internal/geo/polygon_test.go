@@ -12,7 +12,7 @@ func square(lat, lon, half float64) [][2]float64 {
 }
 
 // 기대 거리는 하버사인으로 잰 값이다. 평면 근사와의 차이는 0.5m 안이다.
-func TestDistToPolygonM(t *testing.T) {
+func TestDistanceToPolygonMeters(t *testing.T) {
 	box := [][][2]float64{square(37.5, 127.0, 0.0002)}
 	// ㅁ자 건물의 가운데 마당(구멍)은 건물 안이 아니다.
 	withHole := [][][2]float64{square(37.5, 127.0, 0.0004), square(37.5, 127.0, 0.0002)}
@@ -29,8 +29,8 @@ func TestDistToPolygonM(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := DistToPolygonM(tc.lat, tc.lon, tc.rings); math.Abs(got-tc.want) > 0.5 {
-				t.Errorf("DistToPolygonM = %v, want %v", got, tc.want)
+			if got := DistanceToPolygonMeters(tc.lat, tc.lon, tc.rings); math.Abs(got-tc.want) > 0.5 {
+				t.Errorf("DistanceToPolygonMeters =%v, want %v", got, tc.want)
 			}
 		})
 	}

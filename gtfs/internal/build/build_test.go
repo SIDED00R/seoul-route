@@ -81,7 +81,7 @@ var busOnlyFiles = []string{"agency.txt", "calendar.txt", "routes.txt", "trips.t
 func sampleRoute() BusRoute {
 	return BusRoute{
 		Route: seoulbus.Route{ID: "100100047", Name: "271", Type: "3", StartName: "용마문화복지센터", EndName: "월드컵파크7단지",
-			FirstBus: "20260912041000", LastBus: "20260912003000", TermMin: "6"},
+			FirstBus: "20260912041000", LastBus: "20260912003000", TermMinutes: "6"},
 		Stops: []seoulbus.Stop{
 			{Seq: "1", StationID: "106000101", Name: "A", Lon: "127.095", Lat: "37.586", SectDist: "0", SectSpd: "0"},
 			{Seq: "2", StationID: "106000100", Name: "B", Lon: "127.096", Lat: "37.589", SectDist: "360", SectSpd: "36"},
@@ -123,9 +123,9 @@ func TestBusRoute(t *testing.T) {
 	// 않는다(OTP 2.10 은 frequencies 가 있는 패턴의 시각표 trip 을 경로 탐색에 쓰지 않는다).
 	t.Run("route_without_turnaround_writes_one_frequency_trip", func(t *testing.T) {
 		out, rep := buildZip(t, inputs{buses: []BusRoute{sampleRoute()}})
-		if rep.NBusRoutes != 1 || rep.NBusStops != 3 || rep.Routes[0].TravelSec != 212 {
-			t.Errorf("NBusRoutes, NBusStops, TravelSec = %d, %d, %d, want 1, 3, 212", rep.NBusRoutes, rep.NBusStops,
-				rep.Routes[0].TravelSec)
+		if rep.NBusRoutes != 1 || rep.NBusStops != 3 || rep.Routes[0].TravelSeconds != 212 {
+			t.Errorf("NBusRoutes, NBusStops, TravelSeconds =%d, %d, %d, want 1, 3, 212", rep.NBusRoutes, rep.NBusStops,
+				rep.Routes[0].TravelSeconds)
 		}
 		// 헤더 이름 route_color·route_text_color 는 서버 routestyle 이 키로 읽는다.
 		routes := `route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
@@ -154,8 +154,8 @@ BS_106000101,A,37.586,127.095,,
 			SectDist: "360", SectSpd: "36"}) // C→D 36+38 = 74 → 누적 286
 		b.Stops[2].TransYn = "Y" // C 가 회차
 		out, rep := buildZip(t, inputs{buses: []BusRoute{b}})
-		if rep.Routes[0].TravelSec != 286 || rep.Routes[0].DroppedDirections != 0 {
-			t.Errorf("TravelSec, DroppedDirections = %d, %d, want 286, 0", rep.Routes[0].TravelSec,
+		if rep.Routes[0].TravelSeconds != 286 || rep.Routes[0].DroppedDirections != 0 {
+			t.Errorf("TravelSeconds, DroppedDirections =%d, %d, want 286, 0", rep.Routes[0].TravelSeconds,
 				rep.Routes[0].DroppedDirections)
 		}
 		trips := `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
@@ -184,8 +184,8 @@ B_100100047_T1,00:01:14,00:01:14,BS_106000090,4,,,
 		b := sampleRoute()
 		b.Stops[1].Lon = "127.300" // B 가 경기(bbox 밖)
 		out, rep := buildZip(t, inputs{buses: []BusRoute{b}})
-		if rep.NBusStops != 2 || rep.Routes[0].TravelSec != 212 {
-			t.Errorf("NBusStops, TravelSec = %d, %d, want 2, 212", rep.NBusStops, rep.Routes[0].TravelSec)
+		if rep.NBusStops != 2 || rep.Routes[0].TravelSeconds != 212 {
+			t.Errorf("NBusStops, TravelSeconds =%d, %d, want 2, 212", rep.NBusStops, rep.Routes[0].TravelSeconds)
 		}
 		want := `trip_id,arrival_time,departure_time,stop_id,stop_sequence,shape_dist_traveled,pickup_type,drop_off_type
 B_100100047_T,00:00:00,00:00:00,BS_106000101,1,,,
@@ -228,7 +228,7 @@ B_100100047_T,00:02:18,00:02:18,BS_106000097,3,,,
 	})
 	t.Run("blank_headway_skips_route", func(t *testing.T) {
 		r := sampleRoute()
-		r.Route.TermMin = " "
+		r.Route.TermMinutes = " "
 		out, rep := buildZip(t, inputs{buses: []BusRoute{r}})
 		if rep.NBusRoutes != 0 || rep.Routes[0].Skipped == "" {
 			t.Errorf("NBusRoutes, Skipped = %d, %q, want 0, skipped", rep.NBusRoutes, rep.Routes[0].Skipped)
@@ -240,7 +240,7 @@ B_100100047_T,00:02:18,00:02:18,BS_106000097,3,,,
 }
 
 // 정차시간은 노선유형별: 간선 38(TestBusRoute), 지선·미측정 유형 30, 마을·광역·공항 0.
-func TestDwellSec(t *testing.T) {
+func TestDwellSeconds(t *testing.T) {
 	t.Run("branch_route_dwells_30s_per_stop", func(t *testing.T) {
 		b := sampleRoute()
 		b.Route.Type = "4"

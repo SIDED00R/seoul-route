@@ -6,10 +6,10 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// TransferSlackSec: 도보 leg 없는 환승(같은 역 승강장 이동)에 OTP 가 두는 여유(초). 그 이동은 leg 으로 나오지
+// TransferSlackSeconds:도보 leg 없는 환승(같은 역 승강장 이동)에 OTP 가 두는 여유(초). 그 이동은 leg 으로 나오지
 // 않으므로 이 값이 그 자리를 대신한다. OTP 2.10 기본 transferSlack PT2M — router-config 에서 바꾸면 같이 바꾼다.
 // route.ViaTransferSeconds(앵커링된 경유지의 다음 구간 출발 여유)도 이 값을 쓴다.
-const TransferSlackSec = 120
+const TransferSlackSeconds = 120
 
 // laterShifts 는 첫 탑승 leg k 가 d 만큼 옮겨졌을 때 k 뒤 leg 마다의 이동량과 도착(End) 이동량을 돌려준다.
 //   - d 가 음수면 다음 대중교통 탑승부터 0.
@@ -76,7 +76,7 @@ func connect(legs []otp.Leg, i int, cur time.Duration) (time.Duration, bool) {
 // 재탐색으로 시각이 끊긴 지점 앞의 대기는 이미 반영됐으므로 합산하지 않는다.
 func boardWait(legs []otp.Leg, i int) time.Duration {
 	if legs[i-1].TransitLeg {
-		return TransferSlackSec * time.Second
+		return TransferSlackSeconds * time.Second
 	}
 	var acc float64
 	for j := i - 1; j >= 0 && !legs[j].TransitLeg; j-- {

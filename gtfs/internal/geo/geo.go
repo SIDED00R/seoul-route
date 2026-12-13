@@ -5,8 +5,8 @@ import "math"
 
 type Point struct{ Lat, Lon float64 }
 
-// DistM 은 두 점 사이 거리(m). 서울 범위에서 등장방형 근사.
-func DistM(a, b Point) float64 {
+// DistanceMeters 는 두 점 사이 거리(m). 서울 범위에서 등장방형 근사.
+func DistanceMeters(a, b Point) float64 {
 	const r = 6371000.0
 	x := (b.Lon - a.Lon) * math.Pi / 180 * math.Cos((a.Lat+b.Lat)/2*math.Pi/180)
 	y := (b.Lat - a.Lat) * math.Pi / 180
@@ -17,13 +17,13 @@ func DistM(a, b Point) float64 {
 func Cumulative(pts []Point) []float64 {
 	cum := make([]float64, len(pts))
 	for i := 1; i < len(pts); i++ {
-		cum[i] = cum[i-1] + DistM(pts[i-1], pts[i])
+		cum[i] = cum[i-1] + DistanceMeters(pts[i-1], pts[i])
 	}
 	return cum
 }
 
 // Project 는 p 를 선분 a-b 에 내린 점까지의 거리(m)와 그 점의 선분 위 위치(0~1).
-func Project(p, a, b Point) (distM, t float64) {
+func Project(p, a, b Point) (distanceMeters, t float64) {
 	kx := math.Cos(p.Lat * math.Pi / 180)
 	ax, ay := (a.Lon-p.Lon)*kx, a.Lat-p.Lat
 	bx, by := (b.Lon-p.Lon)*kx, b.Lat-p.Lat
@@ -31,7 +31,7 @@ func Project(p, a, b Point) (distM, t float64) {
 	if l := dx*dx + dy*dy; l > 0 {
 		t = math.Max(0, math.Min(1, -(ax*dx+ay*dy)/l))
 	}
-	return DistM(p, Lerp(a, b, t)), t
+	return DistanceMeters(p, Lerp(a, b, t)), t
 }
 
 // Lerp 는 a 와 b 사이 t(0~1) 위치의 점.

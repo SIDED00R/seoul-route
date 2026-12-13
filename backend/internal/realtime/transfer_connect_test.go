@@ -125,7 +125,7 @@ func TestCorrectorAdjustTransfers(t *testing.T) {
 		}
 	})
 
-	// 도보 leg 없는 환승은 TransferSlackSec(120초)를 더한다. 여유 200초: +60 → 1380 ≤ 1400 그대로.
+	// 도보 leg 없는 환승은 TransferSlackSeconds(120초)를 더한다. 여유 200초: +60 → 1380 ≤ 1400 그대로.
 	t.Run("platform_transfer_within_slack_keeps_train", func(t *testing.T) {
 		in := otp.Itinerary{Start: at(540), End: at(2060), DurationSeconds: 1520, Transfers: 1, Legs: []otp.Leg{
 			walkLeg(540, 600), line4Leg(600, 1200), laterSubwayLeg(1400, 2000, 1700), walkLeg(2000, 2060)}}
