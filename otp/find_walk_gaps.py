@@ -87,7 +87,9 @@ def candidates(ctx: Ctx, bbox) -> dict[tuple, list[tuple[int, int, float]]]:
     for w in ctx.blocked:
         if any(fg.in_bbox(g.coords[n], bbox) for n in w.nodes):
             out[("R", w.id)] = [
-                (a, b, fg.haversine(*g.coords[a], *g.coords[b])) for a, b in zip(w.nodes, w.nodes[1:]) if a != b
+                (a, b, fg.haversine(*g.coords[a], *g.coords[b]))
+                for a, b in zip(w.nodes, w.nodes[1:], strict=False)
+                if a != b
             ]
     for i in range(int(bbox[1] / fg.CELL), int(bbox[3] / fg.CELL) + 1):
         for j in range(int(bbox[0] / fg.CELL), int(bbox[2] / fg.CELL) + 1):
@@ -169,7 +171,7 @@ def point_line_m(lat: float, lon: float, line: list[tuple[float, float]]) -> flo
     pts = [((lo - lon) * kx, (la - lat) * ky) for la, lo in line]
     if len(pts) == 1:
         return math.hypot(*pts[0])
-    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+    for (ax, ay), (bx, by) in zip(pts, pts[1:], strict=False):
         dx, dy = bx - ax, by - ay
         t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy)))
         best = min(best, math.hypot(ax + t * dx, ay + t * dy))
@@ -190,7 +192,7 @@ def on_tmap(ctx: Ctx, key: tuple, line: list[tuple[float, float]]) -> bool:
         return all(point_line_m(*g.coords[n], line) <= TMAP_NEAR for n in key[1:])
     w = g.ways[key[1]]
     near = 0.0
-    for a, b in zip(w.nodes, w.nodes[1:]):
+    for a, b in zip(w.nodes, w.nodes[1:], strict=False):
         (la1, lo1), (la2, lo2) = g.coords[a], g.coords[b]
         n = max(1, int(fg.haversine(la1, lo1, la2, lo2) / TMAP_SAMPLE))
         for i in range(n):
@@ -245,7 +247,7 @@ def describe(ctx: Ctx, key: tuple) -> dict:
 
 def aggregate(ctx: Ctx, flagged: list[dict], results: list[dict]) -> list[dict]:
     agg: dict[tuple, dict] = {}
-    for f, r in zip(flagged, results):
+    for f, r in zip(flagged, results, strict=True):
         if r["category"] != "fixable":
             continue
         saving = f["otp_m"] - r["fixed_m"]
@@ -356,7 +358,7 @@ def main() -> int:
     cands = aggregate(ctx, flagged, results)
     pairs_out = [
         {k: v for k, v in (f | r).items() if k != "tmap_line"} | {"set": [list(k) for k in r["set"]]}
-        for f, r in zip(flagged, results)
+        for f, r in zip(flagged, results, strict=True)
     ]
     with open(a.out_json, "w", encoding="utf-8") as fh:
         json.dump({"candidates": cands, "pairs": pairs_out}, fh, ensure_ascii=False, indent=1)

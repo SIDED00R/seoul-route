@@ -173,7 +173,7 @@ def main() -> int:
     for st in stations:
         try:
             theirs = kakao_exits(key, st)
-        except Exception as e:  # 재시도를 다 쓴 네트워크 오류·인증 실패 등. 그때까지의 결과는 남긴다
+        except Exception as e:  # noqa: BLE001 항목별 처리(재시도를 다 쓴 네트워크 오류·인증 실패 등. 그때까지의 결과는 남긴다)
             stopped = f"중단: {st.base} 조회 실패 — {type(e).__name__}: {e}"
             break
         checked += 1

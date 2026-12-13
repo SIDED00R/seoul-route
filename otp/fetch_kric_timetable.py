@@ -67,7 +67,7 @@ def call(key: str, path: str, **params) -> list:
         except (urllib.error.URLError, json.JSONDecodeError, TimeoutError, RuntimeError) as e:
             msg = str(e).replace(key, "***")
             if attempt == 2:
-                raise RuntimeError(f"{path} {shown}: {msg}")
+                raise RuntimeError(f"{path} {shown}: {msg}") from e
             time.sleep(2)
     return []
 

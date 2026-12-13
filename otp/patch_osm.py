@@ -187,14 +187,14 @@ def drop_missing(
     skipped += [f"add_way {wid}(노드 {sorted(missing_nodes & set(ov.add[wid][0]))})" for wid in sorted(bad_add)]
     skipped += [
         f"rule {r.match} name~{r.name_regex.pattern if r.name_regex else ''}"
-        for r, n in zip(ov.rules, rule_hits)
+        for r, n in zip(ov.rules, rule_hits, strict=True)
         if n == 0
     ]
     skipped += [f"node {nid}" for nid in sorted(set(ov.node_tags) - applied_nodes)]
     kept = Overrides(
         tags={wid: t for wid, t in ov.tags.items() if wid in applied},
         add={wid: v for wid, v in ov.add.items() if wid not in bad_add},
-        rules=[r for r, n in zip(ov.rules, rule_hits) if n > 0],
+        rules=[r for r, n in zip(ov.rules, rule_hits, strict=True) if n > 0],
         node_tags={nid: t for nid, t in ov.node_tags.items() if nid in applied_nodes},
         add_nodes=dict(ov.add_nodes),
     )
@@ -229,7 +229,7 @@ def main() -> int:
         for s in skipped:
             print(f"건너뜀(OSM 에 대상 없음): {s}")
     os.replace(tmp, PBF)
-    for r, n in zip(ov.rules, rule_hits):
+    for r, n in zip(ov.rules, rule_hits, strict=True):
         print(f"rule {r.match} name~{r.name_regex.pattern if r.name_regex else ''}: way {n}개 {r.tags}")
     for wid in sorted(applied):
         print(f"way {wid}: {ov.tags[wid]}")

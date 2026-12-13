@@ -298,7 +298,7 @@ def main() -> int:
     print(f"OTP {len(pairs)}건 {time.time() - t0:.0f}초")
 
     rows, flagged = [], []
-    for (o, d, s), w in zip(pairs, walks):
+    for (o, d, s), w in zip(pairs, walks, strict=True):
         row = {
             "o_name": o["name"],
             "o_lat": o["lat"],

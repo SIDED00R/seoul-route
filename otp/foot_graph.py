@@ -102,12 +102,12 @@ class FootGraph:
 
     def add_way(self, way: Way, locs: list[tuple[float, float]]) -> None:
         self.ways[way.id] = way
-        for nid, loc in zip(way.nodes, locs):
+        for nid, loc in zip(way.nodes, locs, strict=True):
             self.coords[nid] = loc
             self.node_ways.setdefault(nid, []).append(way.id)
         if way.cls in CANDIDATE:
             return
-        for a, b in zip(way.nodes, way.nodes[1:]):
+        for a, b in zip(way.nodes, way.nodes[1:], strict=False):
             if a == b:
                 continue
             d = haversine(*self.coords[a], *self.coords[b])
@@ -166,7 +166,7 @@ def load(pbf: str, bbox: tuple[float, float, float, float] | None = None) -> Foo
             continue
         if bbox and not any(bbox[0] <= lo <= bbox[2] and bbox[1] <= la <= bbox[3] for la, lo in locs):
             continue
-        length = sum(haversine(*a, *b) for a, b in zip(locs, locs[1:]))
+        length = sum(haversine(*a, *b) for a, b in zip(locs, locs[1:], strict=False))
         ts = o.timestamp.date().isoformat() if o.timestamp and o.timestamp.year > 1970 else ""
         g.add_way(Way(o.id, cls, nodes, tags, ts, length), locs)
     g.build_grid()
