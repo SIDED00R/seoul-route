@@ -90,7 +90,7 @@ class _SummaryState extends State<_Summary> {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             subtitle: Text(
-              '${eta == null ? '' : '도착 예정 ${hhmm(eta.toLocal())} · '}남은 ${session.remainMin}분\n'
+              '${eta == null ? '' : '도착 예정 ${hhmm(eta.toLocal())} · '}남은 ${session.remainMinutes}분\n'
               '다음: ${session.instr.next}',
             ),
             isThreeLine: true,
@@ -116,14 +116,14 @@ class _SummaryState extends State<_Summary> {
     final origin = legEndpointName(
       session.request,
       first.fromName,
-      first.fromLat,
-      first.fromLon,
+      first.fromLatitude,
+      first.fromLongitude,
     );
     final destination = legEndpointName(
       session.request,
       last.toName,
-      last.toLat,
-      last.toLon,
+      last.toLatitude,
+      last.toLongitude,
     );
     return ListTile(
       leading: const Icon(Icons.route),

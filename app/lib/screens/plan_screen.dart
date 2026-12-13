@@ -138,7 +138,8 @@ class _PlanScreenState extends State<PlanScreen> {
       _viaStay
         ..clear()
         ..addAll([
-          for (var i = 0; i < p.request.via.length; i++) p.request.stayAt(i),
+          for (var i = 0; i < p.request.via.length; i++)
+            p.request.stayMinutesAt(i),
         ]);
       _modes
         ..clear()
@@ -242,8 +243,8 @@ class _PlanScreenState extends State<PlanScreen> {
       destination: d,
       via: List.of(_via),
       segmentModes: List.of(_modes),
-      viaStayMin: List.of(_viaStay),
-      bikeLimitMin: widget.settings.bikeLimitMin,
+      viaStayMinutes: List.of(_viaStay),
+      bikeLimitMinutes: widget.settings.bikeLimitMinutes,
       depart: _time.depart,
       arrive: _time.arrive,
     );

@@ -29,24 +29,25 @@ class BoardingDetector {
   bool update({
     required double lat,
     required double lon,
-    required double accuracyM,
+    required double accuracyMeters,
     required DateTime at,
     required double lineM,
     required double alongM,
   }) {
-    if (accuracyM > maxAccuracyM) return false;
+    if (accuracyMeters > maxAccuracyM) return false;
     final refAt = _refAt;
     if (lineM > onLineM || alongM <= clearM || refAt == null) {
       _refAt = at;
       _refLat = lat;
       _refLon = lon;
-      _refAcc = accuracyM;
+      _refAcc = accuracyMeters;
       _hits = 0;
       return false;
     }
     final seconds = at.difference(refAt).inMilliseconds / 1000;
     final moved =
-        geo.distanceM(_refLat, _refLon, lat, lon) - (_refAcc + accuracyM);
+        geo.distanceMeters(_refLat, _refLon, lat, lon) -
+        (_refAcc + accuracyMeters);
     if (seconds <= 0 || moved <= trainMps * seconds) {
       _hits = 0;
       return false;

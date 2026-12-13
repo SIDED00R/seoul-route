@@ -13,25 +13,25 @@ import (
 // 행선지·다음 정차·앞뒤 차)는 a 의 것을 쓴다.
 func joinInterlined(a, b Leg, jointID string) Leg {
 	out := a
-	out.ToName, out.ToLat, out.ToLon, out.End = b.ToName, b.ToLat, b.ToLon, b.End
-	out.Distance += b.Distance
-	out.Duration += b.Duration
-	joint := Stop{Name: a.ToName, Lat: a.ToLat, Lon: a.ToLon, StopID: jointID}
+	out.ToName, out.ToLatitude, out.ToLongitude, out.End = b.ToName, b.ToLatitude, b.ToLongitude, b.End
+	out.DistanceMeters += b.DistanceMeters
+	out.DurationSeconds += b.DurationSeconds
+	joint := Stop{Name: a.ToName, Lat: a.ToLatitude, Lon: a.ToLongitude, StopID: jointID}
 	shift := 0 // b 출발의 a 출발 기준 초
 	if start, err := time.Parse(time.RFC3339, a.Start); err == nil {
 		if e, err := time.Parse(time.RFC3339, a.End); err == nil {
-			joint.OffsetSec = int(e.Sub(start).Seconds())
+			joint.OffsetSeconds = int(e.Sub(start).Seconds())
 		}
 		if s, err := time.Parse(time.RFC3339, b.Start); err == nil {
 			shift = int(s.Sub(start).Seconds())
 		}
 		if e, err := time.Parse(time.RFC3339, b.End); err == nil {
-			out.Duration = e.Sub(start).Seconds()
+			out.DurationSeconds = e.Sub(start).Seconds()
 		}
 	}
 	out.Stops = append(append([]Stop(nil), a.Stops...), joint)
 	for _, s := range b.Stops {
-		s.OffsetSec += shift
+		s.OffsetSeconds += shift
 		out.Stops = append(out.Stops, s)
 	}
 	out.Polyline = joinPolylines(a.Polyline, b.Polyline)

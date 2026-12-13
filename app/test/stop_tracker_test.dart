@@ -10,14 +10,14 @@ const start = '2026-09-18T09:00:00+09:00';
 final line = [const LatLng(37.5, 127.0), const LatLng(37.504, 127.0)];
 final leg = Leg(
   mode: 'SUBWAY',
-  durationSec: 480,
-  distanceM: 445,
+  durationSeconds: 480,
+  distanceMeters: 445,
   fromName: '출발역',
   toName: '하차역',
-  fromLat: 37.5,
-  fromLon: 127.0,
-  toLat: 37.504,
-  toLon: 127.0,
+  fromLatitude: 37.5,
+  fromLongitude: 127.0,
+  toLatitude: 37.504,
+  toLongitude: 127.0,
   route: '2호선',
   rentedBike: false,
   transitLeg: true,
@@ -26,9 +26,9 @@ final leg = Leg(
   end: '2026-09-18T09:08:00+09:00',
   headsign: '성수',
   stops: const [
-    TransitStop(name: '역1', lat: 37.501, lon: 127.0, offsetSec: 120),
-    TransitStop(name: '역2', lat: 37.502, lon: 127.0, offsetSec: 240),
-    TransitStop(name: '역3', lat: 37.503, lon: 127.0, offsetSec: 360),
+    TransitStop(name: '역1', lat: 37.501, lon: 127.0, offsetSeconds: 120),
+    TransitStop(name: '역2', lat: 37.502, lon: 127.0, offsetSeconds: 240),
+    TransitStop(name: '역3', lat: 37.503, lon: 127.0, offsetSeconds: 360),
   ],
 );
 DateTime at(int sec) => DateTime.parse(start).add(Duration(seconds: sec));
@@ -116,7 +116,7 @@ void main() {
     expect(t.remaining(null, null, 0, at(361)), 3); // 기다린 240초가 반영돼 더 줄지 않는다
   });
 
-  // offsetSec 은 도착 시각이고 출발 시각은 받아오지 않는다. 계획대로 서 있는 시간을 지연으로 세면 안 된다.
+  // offsetSeconds 은 도착 시각이고 출발 시각은 받아오지 않는다. 계획대로 서 있는 시간을 지연으로 세면 안 된다.
   test('StopTracker remaining with position within 30m of a stop '
       'adds no delay', () {
     final t = StopTracker(leg, line);
@@ -140,14 +140,14 @@ void main() {
     final bare = StopTracker(
       Leg(
         mode: 'BUS',
-        durationSec: 300,
-        distanceM: 1000,
+        durationSeconds: 300,
+        distanceMeters: 1000,
         fromName: 'a',
         toName: 'b',
-        fromLat: 37.5,
-        fromLon: 127.0,
-        toLat: 37.504,
-        toLon: 127.0,
+        fromLatitude: 37.5,
+        fromLongitude: 127.0,
+        toLatitude: 37.504,
+        toLongitude: 127.0,
         route: '402',
         rentedBike: false,
         transitLeg: true,

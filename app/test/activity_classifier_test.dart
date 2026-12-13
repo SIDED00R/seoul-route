@@ -126,41 +126,41 @@ void main() {
 
   test('TraceSample toJson without activity fields omits their keys', () {
     final sample = TraceSample(
-      ts: DateTime.utc(2026, 9, 15),
+      timestamp: DateTime.utc(2026, 9, 15),
       lat: 37.5,
       lon: 127.0,
-      accuracyM: 5,
+      accuracyMeters: 5,
       mode: 'walk',
     );
     expect(sample.toJson(), {
-      'ts': '2026-09-15T00:00:00.000Z',
-      'lat': 37.5,
-      'lon': 127.0,
-      'accuracy_m': 5.0,
+      'timestamp': '2026-09-15T00:00:00.000Z',
+      'latitude': 37.5,
+      'longitude': 127.0,
+      'accuracy_meters': 5.0,
       'mode': 'walk',
     });
   });
 
   test('TraceSample toJson with activity fields writes the server keys', () {
     final sample = TraceSample(
-      ts: DateTime.utc(2026, 9, 15),
+      timestamp: DateTime.utc(2026, 9, 15),
       lat: 37.5,
       lon: 127.0,
-      accuracyM: 5,
+      accuracyMeters: 5,
       mode: 'walk',
       activity: 'vehicle',
       activityRaw: 'IN_VEHICLE',
-      activityConf: 'HIGH',
+      activityConfidence: 'HIGH',
     );
     expect(sample.toJson(), {
-      'ts': '2026-09-15T00:00:00.000Z',
-      'lat': 37.5,
-      'lon': 127.0,
-      'accuracy_m': 5.0,
+      'timestamp': '2026-09-15T00:00:00.000Z',
+      'latitude': 37.5,
+      'longitude': 127.0,
+      'accuracy_meters': 5.0,
       'mode': 'walk',
       'activity': 'vehicle',
       'activity_raw': 'IN_VEHICLE',
-      'activity_conf': 'HIGH',
+      'activity_confidence': 'HIGH',
     });
   });
 }

@@ -9,7 +9,7 @@ class GuideCard extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.eta,
-    required this.remainMin,
+    required this.remainMinutes,
     required this.now,
     required this.next,
   });
@@ -17,7 +17,7 @@ class GuideCard extends StatelessWidget {
   final IconData icon;
   final Color color;
   final DateTime? eta; // 도착 예정 시각(밀린 시간 반영). 없으면 남은 시간만 보여 준다
-  final int remainMin;
+  final int remainMinutes;
   final String now;
   final String next;
 
@@ -39,7 +39,7 @@ class GuideCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${at == null ? '' : '도착 예정 ${hhmm(at.toLocal())} · '}남은 $remainMin분',
+                    '${at == null ? '' : '도착 예정 ${hhmm(at.toLocal())} · '}남은 $remainMinutes분',
                     style: theme.textTheme.bodySmall,
                   ),
                   const SizedBox(height: 2),

@@ -12,8 +12,8 @@ class RecentRoute {
       return Place(
         name: (m['name'] as String?) ?? '',
         address: '',
-        lat: (m['lat'] as num?)?.toDouble() ?? 0,
-        lon: (m['lon'] as num?)?.toDouble() ?? 0,
+        lat: (m['latitude'] as num?)?.toDouble() ?? 0,
+        lon: (m['longitude'] as num?)?.toDouble() ?? 0,
       );
     }
 
@@ -36,9 +36,10 @@ class RecentRoute {
         segmentModes: modes.isEmpty
             ? List.filled(via.length + 1, SegmentMode.any)
             : modes,
-        viaStayMin: [
+        viaStayMinutes: [
           for (final v in rawVia)
-            ((v as Map<String, dynamic>?)?['stay_min'] as num?)?.toInt() ?? 0,
+            ((v as Map<String, dynamic>?)?['stay_minutes'] as num?)?.toInt() ??
+                0,
         ],
       ),
       searchedAt: DateTime.tryParse((j['searched_at'] as String?) ?? ''),

@@ -90,7 +90,7 @@ func Load(path string) (*Index, error) {
 // Match 는 검색 결과 한 곳과 기준 위치에서의 직선거리(m, 위치가 없으면 0)다.
 type Match struct {
 	Shop
-	DistanceM float64
+	DistanceMeters float64
 }
 
 // Search 는 이름(공백·대소문자 무시)이 q 를 품은 상가를 최대 limit 곳 돌려준다. 이름이 q 로 시작하는 곳이 먼저이고,
@@ -135,7 +135,7 @@ func (x *Index) Search(q string, lat, lon float64, located bool, limit int) []Ma
 	}
 	out := make([]Match, len(hits))
 	for j, h := range hits {
-		out[j] = Match{Shop: x.shops[h.i], DistanceM: h.d}
+		out[j] = Match{Shop: x.shops[h.i], DistanceMeters: h.d}
 	}
 	return out
 }

@@ -53,13 +53,14 @@ func fixedResponse(t *testing.T, body string) *httptest.Server {
 func itinerary(access float64, leg otp.Leg) otp.Itinerary {
 	board := int(access) + 9*60 // 시간표상 탑승 = 접근 후 9분 대기
 	leg.Start, leg.End, leg.TransitLeg = at(board), at(board+1200), true
-	return otp.Itinerary{Start: at(0), End: at(board + 1200), Duration: float64(board + 1200),
-		Legs: []otp.Leg{{Mode: "WALK", Duration: access, Start: at(0), End: at(int(access))}, leg}}
+	return otp.Itinerary{Start: at(0), End: at(board + 1200), DurationSeconds: float64(board + 1200),
+		Legs: []otp.Leg{{Mode: "WALK", DurationSeconds: access, Start: at(0), End: at(int(access))}, leg}}
 }
 
 // beyondCap 은 앞을 도보 후보로 채워 its 를 보정 상한(MaxItineraries) 밖에 둔다.
 func beyondCap(its ...otp.Itinerary) []otp.Itinerary {
-	walkOnly := otp.Itinerary{Start: at(0), End: at(600), Duration: 600, Legs: []otp.Leg{{Mode: "WALK", Duration: 600}}}
+	walkOnly := otp.Itinerary{Start: at(0), End: at(600), DurationSeconds: 600,
+		Legs: []otp.Leg{{Mode: "WALK", DurationSeconds: 600}}}
 	var out []otp.Itinerary
 	for range MaxItineraries {
 		out = append(out, walkOnly)
@@ -82,7 +83,7 @@ func TestCorrectorAdjust(t *testing.T) {
 		defer srv.Close()
 		c := &Corrector{Bus: &BusClient{Key: "k", HTTP: srv.Client(), Base: srv.URL}, Now: func() time.Time { return now }}
 		got := c.Adjust(context.Background(), []otp.Itinerary{itinerary(300, bus)})[0]
-		if !got.Realtime || got.RealtimeDelta != -180 || got.Duration != 1860 || got.Start != at(0) ||
+		if !got.Realtime || got.RealtimeDeltaSeconds != -180 || got.DurationSeconds != 1860 || got.Start != at(0) ||
 			got.Legs[0].Start != at(0) || got.Legs[1].Start != at(660) || got.End != at(1860) {
 			t.Fatalf("탑승 leg·종료는 delta 만큼, 접근 도보·출발은 그대로: %+v", got)
 		}
@@ -93,8 +94,8 @@ func TestCorrectorAdjust(t *testing.T) {
 		defer srv.Close()
 		c := &Corrector{Bus: &BusClient{Key: "k", HTTP: srv.Client(), Base: srv.URL}, Now: func() time.Time { return now }}
 		got := c.Adjust(context.Background(), []otp.Itinerary{itinerary(300, bus)})[0]
-		if want := []int{120, 660}; !reflect.DeepEqual(got.Legs[1].RealtimeArrivals, want) {
-			t.Fatalf("RealtimeArrivals = %v, want %v", got.Legs[1].RealtimeArrivals, want)
+		if want := []int{120, 660}; !reflect.DeepEqual(got.Legs[1].RealtimeArrivalsSeconds, want) {
+			t.Fatalf("RealtimeArrivalsSeconds = %v, want %v", got.Legs[1].RealtimeArrivalsSeconds, want)
 		}
 	})
 	t.Run("bus_stop_without_prediction_left_uncorrected", func(t *testing.T) {
@@ -126,7 +127,7 @@ func TestCorrectorAdjust(t *testing.T) {
 		c := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: srv.Client(), Base: srv.URL},
 			Now: func() time.Time { return now }}
 		if got := c.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})[0]; !got.Realtime ||
-			got.RealtimeDelta != -420 {
+			got.RealtimeDeltaSeconds != -420 {
 			t.Fatalf("지하철 보정: %+v", got)
 		}
 	})
@@ -163,7 +164,7 @@ func TestCorrectorAdjust(t *testing.T) {
 			Now: func() time.Time { return now }}
 		got := c.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line1)})[0]
 		got = c.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})[0]
-		if got.Legs[1].Start != at(180) || !reflect.DeepEqual(got.Legs[1].RealtimeArrivals, []int{180, 600}) {
+		if got.Legs[1].Start != at(180) || !reflect.DeepEqual(got.Legs[1].RealtimeArrivalsSeconds, []int{180, 600}) {
 			t.Fatalf("이른 열차 선택과 시간순 목록이 필요함: %+v", got.Legs[1])
 		}
 	})
@@ -175,8 +176,8 @@ func TestCorrectorAdjust(t *testing.T) {
 		c := &Corrector{Bus: &BusClient{Key: "k", HTTP: srv.Client(), Base: srv.URL}, Now: func() time.Time { return now }}
 		later := otp.Leg{Mode: "BUS", RouteID: "seoul:B_1", FromStopID: "seoul:BS_1"}
 		got := c.Adjust(context.Background(), []otp.Itinerary{itinerary(60, later)})[0] // 시간표 탑승 600초, 실시간 900초
-		if got.RealtimeDelta != 300 || got.Start != at(300) || got.Legs[0].Start != at(300) ||
-			got.Legs[1].Start != at(900) || got.Duration != 1800 || got.End != at(2100) {
+		if got.RealtimeDeltaSeconds != 300 || got.Start != at(300) || got.Legs[0].Start != at(300) ||
+			got.Legs[1].Start != at(900) || got.DurationSeconds != 1800 || got.End != at(2100) {
 			t.Fatalf("출발·접근·탑승·도착 +300초, 소요시간은 그대로: %+v", got)
 		}
 	})
@@ -190,9 +191,9 @@ func TestCorrectorAdjust(t *testing.T) {
 		c := &Corrector{Bus: &BusClient{Key: "k", HTTP: srv.Client(), Base: srv.URL}, Now: func() time.Time { return now }}
 		anchored := bus
 		anchored.TransitLeg, anchored.Start, anchored.End = true, at(180), at(1380)
-		in := otp.Itinerary{Start: at(0), End: at(1380), Duration: 1380, Legs: []otp.Leg{anchored}}
+		in := otp.Itinerary{Start: at(0), End: at(1380), DurationSeconds: 1380, Legs: []otp.Leg{anchored}}
 		got := c.Adjust(context.Background(), []otp.Itinerary{in})[0]
-		if got.Legs[0].Start != at(660) || got.Start != at(480) || got.RealtimeDelta != 480 {
+		if got.Legs[0].Start != at(660) || got.Start != at(480) || got.RealtimeDeltaSeconds != 480 {
 			t.Fatalf("2분 뒤 차는 진입 틈 안이라 놓쳐야: %+v", got)
 		}
 	})
@@ -201,8 +202,8 @@ func TestCorrectorAdjust(t *testing.T) {
 	t.Run("via_transfer_slack_counts_as_access", func(t *testing.T) {
 		boarding := line4
 		boarding.TransitLeg, boarding.Start, boarding.End = true, at(720), at(1300)
-		in := otp.Itinerary{Start: at(0), End: at(1300), Duration: 1300, Legs: []otp.Leg{
-			{Mode: "WALK", Duration: 600, Start: at(0), End: at(600), ViaTransferSec: 120}, boarding}}
+		in := otp.Itinerary{Start: at(0), End: at(1300), DurationSeconds: 1300, Legs: []otp.Leg{
+			{Mode: "WALK", DurationSeconds: 600, Start: at(0), End: at(600), ViaTransferSeconds: 120}, boarding}}
 		got := line4Arrival(t, 660).Adjust(context.Background(), []otp.Itinerary{in})[0]
 		if got.Realtime || got.Legs[1].Start != at(720) {
 			t.Fatalf("660초 열차는 접근 720초 안이라 못 탄다: start=%s realtime=%v", got.Legs[1].Start, got.Realtime)
@@ -223,9 +224,10 @@ func TestEndedDrops(t *testing.T) {
 		c := &Corrector{Bus: &BusClient{Key: "k", HTTP: srv.Client(), Base: srv.URL}, Now: func() time.Time { return now }}
 		ended := otp.Leg{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_1"}
 		waiting := otp.Leg{Mode: "BUS", Route: "402-대기", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_2"}
-		walkOnly := otp.Itinerary{Start: at(0), End: at(600), Duration: 600, Legs: []otp.Leg{{Mode: "WALK", Duration: 600}}}
+		walkOnly := otp.Itinerary{Start: at(0), End: at(600), DurationSeconds: 600,
+			Legs: []otp.Leg{{Mode: "WALK", DurationSeconds: 600}}}
 		out := c.Adjust(ctx, []otp.Itinerary{itinerary(300, ended), itinerary(300, waiting), walkOnly})
-		if len(out) != 2 || out[0].Legs[1].Route != "402-대기" || out[1].Duration != 600 {
+		if len(out) != 2 || out[0].Legs[1].Route != "402-대기" || out[1].DurationSeconds != 600 {
 			t.Fatalf("운행종료 후보만 빠져야: %+v", out)
 		}
 	})
@@ -235,7 +237,7 @@ func TestEndedDrops(t *testing.T) {
 	 {"stId":"2","arrmsg1":"10분후[3번째 전]","exps1":"600","arrmsg2":"","exps2":""}]}}`)
 	client := &BusClient{Key: "k", HTTP: srv.Client(), Base: srv.URL}
 	dawn := time.Date(2026, 9, 15, 3, 30, 0, 0, now.Location())
-	early := otp.Itinerary{Start: "2026-09-15T03:30:00+09:00", End: "2026-09-15T04:26:00+09:00", Duration: 3360,
+	early := otp.Itinerary{Start: "2026-09-15T03:30:00+09:00", End: "2026-09-15T04:26:00+09:00", DurationSeconds: 3360,
 		Legs: []otp.Leg{{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_1",
 			TransitLeg: true, Start: "2026-09-15T04:06:00+09:00", End: "2026-09-15T04:26:00+09:00"}}}
 	nightBus := itinerary(300, otp.Leg{Mode: "BUS", Route: "N26", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_1"})

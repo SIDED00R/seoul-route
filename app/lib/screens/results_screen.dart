@@ -64,11 +64,11 @@ class _ResultsScreenState extends State<ResultsScreen> {
                     onSelectionChanged: (s) => setState(() => _sort = s.first),
                   ),
                 ),
-                if (request.totalStayMin > 0)
+                if (request.totalStayMinutes > 0)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Text(
-                      '소요 시간에 경유지 체류 ${stayLabel(request.totalStayMin)}이 들어 있습니다',
+                      '소요 시간에 경유지 체류 ${stayLabel(request.totalStayMinutes)}이 들어 있습니다',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
@@ -99,7 +99,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
           leading: CircleAvatar(child: Text('${i + 1}')),
           title: Text(
             '${it.minutes}분 · 환승 ${it.transfers}회 · '
-            '도보 ${(it.walkM / 1000).toStringAsFixed(1)}km',
+            '도보 ${(it.walkDistanceMeters / 1000).toStringAsFixed(1)}km',
           ),
           subtitle: Wrap(
             spacing: 4,
@@ -136,7 +136,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                         : legTextColor(leg),
                   ),
                   label: Text(
-                    '${leg.label} ${(leg.durationSec / 60).round()}분',
+                    '${leg.label} ${(leg.durationSeconds / 60).round()}분',
                     style: leg.color.isEmpty
                         ? null
                         : TextStyle(color: legTextColor(leg)),

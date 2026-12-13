@@ -184,7 +184,12 @@ class _GuideScreenState extends State<GuideScreen> {
     // 끝까지 남은 거리는 걷거나 타고 가는 구간에서만 쓸모가 있다.
     final remainM = here == null || !leg.selfPowered
         ? null
-        : distanceM(here.latitude, here.longitude, leg.toLat, leg.toLon);
+        : distanceMeters(
+            here.latitude,
+            here.longitude,
+            leg.toLatitude,
+            leg.toLongitude,
+          );
     final up = s.uploader;
     return Scaffold(
       appBar: AppBar(
@@ -196,7 +201,7 @@ class _GuideScreenState extends State<GuideScreen> {
             icon: modeIcon(leg),
             color: modeColor(leg),
             eta: s.eta,
-            remainMin: s.remainMin,
+            remainMinutes: s.remainMinutes,
             now: s.instr.now,
             next: s.instr.next,
           ),
@@ -249,7 +254,7 @@ class _GuideScreenState extends State<GuideScreen> {
                     MarkerLayer(
                       markers: [
                         Marker(
-                          point: LatLng(leg.toLat, leg.toLon),
+                          point: LatLng(leg.toLatitude, leg.toLongitude),
                           width: 32,
                           height: 32,
                           child: const Icon(
@@ -308,11 +313,11 @@ class _GuideScreenState extends State<GuideScreen> {
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(modeIcon(leg), color: modeColor(leg)),
                     title: Text(
-                      '${leg.label} · ${(leg.durationSec / 60).round()}분',
+                      '${leg.label} · ${(leg.durationSeconds / 60).round()}분',
                     ),
                     subtitle: Text(
-                      '${legEndpointName(widget.request, leg.fromName, leg.fromLat, leg.fromLon)} → '
-                      '${legEndpointName(widget.request, leg.toName, leg.toLat, leg.toLon)}'
+                      '${legEndpointName(widget.request, leg.fromName, leg.fromLatitude, leg.fromLongitude)} → '
+                      '${legEndpointName(widget.request, leg.toName, leg.toLatitude, leg.toLongitude)}'
                       '${remainM == null ? '' : ' · 끝까지 ${remainM.round()}m'}'
                       '${leg.bikesLabel == null ? '' : '\n${leg.bikesLabel}'}'
                       '${leg.fastExitLabel == null ? '' : '\n${leg.fastExitLabel}'}',
@@ -353,7 +358,7 @@ class _GuideScreenState extends State<GuideScreen> {
                   Text(
                     '${s.status} · 샘플 ${s.samples}'
                     '${s.activityOn ? ' · 활동 ${ActivityClassifier.label(s.activity)}' : ''}'
-                    '${s.accuracyM == null ? '' : ' · 정확도 ${s.accuracyM!.round()}m'}'
+                    '${s.accuracyMeters == null ? '' : ' · 정확도 ${s.accuracyMeters!.round()}m'}'
                     '${up == null ? '' : ' · 업로드 ${up.uploaded} · 대기 ${up.pending}'
                               '${up.failures > 0 ? ' · 실패 ${up.failures}' : ''}'}',
                     style: Theme.of(context).textTheme.bodySmall,

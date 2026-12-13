@@ -37,7 +37,7 @@ func TestPrune(t *testing.T) {
 		withTransfers := func(route, end string, transfers int) otp.Itinerary {
 			itinerary := itineraryBetween("2026-09-14T14:00:00+09:00", end,
 				otp.Leg{Mode: "BUS", Route: route, FromName: "A", ToName: "B"})
-			itinerary.Transfers, itinerary.WalkM = transfers, 500
+			itinerary.Transfers, itinerary.WalkDistanceMeters = transfers, 500
 			return itinerary
 		}
 		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {

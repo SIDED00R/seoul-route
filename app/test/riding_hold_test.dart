@@ -11,25 +11,28 @@ DateTime at(int m, [int s = 0]) => DateTime(2026, 9, 28, 9, m, s);
 
 Leg leg(
   String mode,
-  double fromLat,
-  double toLat,
+  double fromLatitude,
+  double toLatitude,
   int startMin,
   int endMin, {
   bool rented = false,
 }) => Leg(
   mode: mode,
-  durationSec: (endMin - startMin) * 60.0,
-  distanceM: 100,
+  durationSeconds: (endMin - startMin) * 60.0,
+  distanceMeters: 100,
   fromName: 'a',
   toName: 'b',
-  fromLat: fromLat,
-  fromLon: 127.0,
-  toLat: toLat,
-  toLon: 127.0,
+  fromLatitude: fromLatitude,
+  fromLongitude: 127.0,
+  toLatitude: toLatitude,
+  toLongitude: 127.0,
   route: '',
   rentedBike: rented,
   transitLeg: mode == 'BUS' || mode == 'SUBWAY',
-  polyline: encodePolyline([LatLng(fromLat, 127.0), LatLng(toLat, 127.0)]),
+  polyline: encodePolyline([
+    LatLng(fromLatitude, 127.0),
+    LatLng(toLatitude, 127.0),
+  ]),
   start: at(startMin).toIso8601String(),
   end: at(endMin).toIso8601String(),
 );
@@ -57,7 +60,7 @@ void main() {
       t.update(
         37.5199,
         127.0,
-        accuracyM: 10,
+        accuracyMeters: 10,
         now: at(9, 50),
         activity: 'vehicle',
       ),
@@ -67,7 +70,7 @@ void main() {
       t.update(
         37.5210,
         127.0,
-        accuracyM: 10,
+        accuracyMeters: 10,
         now: at(9, 55),
         activity: 'vehicle',
       ),
@@ -77,7 +80,7 @@ void main() {
       t.update(
         37.5210,
         127.0,
-        accuracyM: 10,
+        accuracyMeters: 10,
         now: at(10, 0),
         activity: 'vehicle',
       ),
@@ -85,7 +88,13 @@ void main() {
     );
     expect(t.index, 0);
     expect(
-      t.update(37.5199, 127.0, accuracyM: 10, now: at(10, 5), activity: 'walk'),
+      t.update(
+        37.5199,
+        127.0,
+        accuracyMeters: 10,
+        now: at(10, 5),
+        activity: 'walk',
+      ),
       isTrue,
     );
     expect(t.index, 1);
@@ -99,7 +108,7 @@ void main() {
       t.update(
         37.5214,
         127.0,
-        accuracyM: 49,
+        accuracyMeters: 49,
         now: at(10, 10),
         activity: 'vehicle',
       ),
@@ -107,7 +116,13 @@ void main() {
     ); // 끝점 11m
     expect(t.index, 1);
     expect(
-      t.update(37.5214, 127.0, accuracyM: 10, now: at(11), activity: 'walk'),
+      t.update(
+        37.5214,
+        127.0,
+        accuracyMeters: 10,
+        now: at(11),
+        activity: 'walk',
+      ),
       isTrue,
     );
     expect(t.index, 2);
@@ -121,7 +136,13 @@ void main() {
       leg('SUBWAY', 37.5101, 37.52, 13, 20),
     ], now: at(0));
     expect(
-      t.update(37.5099, 127.0, accuracyM: 10, now: at(10), activity: 'vehicle'),
+      t.update(
+        37.5099,
+        127.0,
+        accuracyMeters: 10,
+        now: at(10),
+        activity: 'vehicle',
+      ),
       isTrue,
     );
     expect(t.index, 1);
@@ -134,7 +155,13 @@ void main() {
       leg('BUS', 37.51, 37.52, 11, 20),
     ], now: at(0));
     expect(
-      t.update(37.5099, 127.0, accuracyM: 10, now: at(10), activity: 'vehicle'),
+      t.update(
+        37.5099,
+        127.0,
+        accuracyMeters: 10,
+        now: at(10),
+        activity: 'vehicle',
+      ),
       isTrue,
     );
     expect(t.index, 1);
@@ -149,11 +176,23 @@ void main() {
       leg('WALK', 37.51, 37.511, 10, 12),
     ], now: at(0));
     expect(
-      t.update(37.5009, 127.0, accuracyM: 10, now: at(2), activity: 'vehicle'),
+      t.update(
+        37.5009,
+        127.0,
+        accuracyMeters: 10,
+        now: at(2),
+        activity: 'vehicle',
+      ),
       isTrue,
     );
     expect(
-      t.update(37.5099, 127.0, accuracyM: 10, now: at(10), activity: 'vehicle'),
+      t.update(
+        37.5099,
+        127.0,
+        accuracyMeters: 10,
+        now: at(10),
+        activity: 'vehicle',
+      ),
       isTrue,
     );
     expect(t.index, 2);

@@ -66,7 +66,10 @@ class DetailScreen extends StatelessWidget {
     final all = <LatLng>[];
     for (final leg in itinerary.legs) {
       final pts = leg.polyline.isEmpty
-          ? [LatLng(leg.fromLat, leg.fromLon), LatLng(leg.toLat, leg.toLon)]
+          ? [
+              LatLng(leg.fromLatitude, leg.fromLongitude),
+              LatLng(leg.toLatitude, leg.toLongitude),
+            ]
           : decodePolyline(leg.polyline);
       all.addAll(pts);
       polylines.add(
@@ -96,12 +99,12 @@ class DetailScreen extends StatelessWidget {
       for (final leg in itinerary.legs)
         if (leg.rentedBike) ...[
           _marker(
-            LatLng(leg.fromLat, leg.fromLon),
+            LatLng(leg.fromLatitude, leg.fromLongitude),
             Icons.pedal_bike,
             Colors.green.shade900,
           ),
           _marker(
-            LatLng(leg.toLat, leg.toLon),
+            LatLng(leg.toLatitude, leg.toLongitude),
             Icons.local_parking,
             Colors.green.shade900,
           ),
@@ -168,15 +171,15 @@ class DetailScreen extends StatelessWidget {
                   dense: true,
                   leading: Icon(modeIcon(leg), color: modeColor(leg)),
                   title: Text(
-                    '${leg.label} · ${(leg.durationSec / 60).round()}분'
-                    '${leg.selfPowered ? ' · ${(leg.distanceM / 1000).toStringAsFixed(1)}km' : ''}',
+                    '${leg.label} · ${(leg.durationSeconds / 60).round()}분'
+                    '${leg.selfPowered ? ' · ${(leg.distanceMeters / 1000).toStringAsFixed(1)}km' : ''}',
                   ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${_name(leg.fromName, leg.fromLat, leg.fromLon)} ${leg.startClock} → '
-                        '${_name(leg.toName, leg.toLat, leg.toLon)} ${leg.endClock}',
+                        '${_name(leg.fromName, leg.fromLatitude, leg.fromLongitude)} ${leg.startClock} → '
+                        '${_name(leg.toName, leg.toLatitude, leg.toLongitude)} ${leg.endClock}',
                       ),
                       // 대중교통: 방면·정거장 수
                       if (leg.rideLabel != null) Text(leg.rideLabel!),

@@ -64,23 +64,23 @@ Position _pos(double lat, double lon) => Position(
 final _base = DateTime.now();
 String _t(int m) => _base.add(Duration(minutes: m)).toIso8601String();
 
-Itinerary _itin(double toLat) => Itinerary(
+Itinerary _itin(double toLatitude) => Itinerary(
   start: _t(0),
   end: _t(5),
-  durationSec: 300,
+  durationSeconds: 300,
   transfers: 0,
-  walkM: 222,
+  walkDistanceMeters: 222,
   legs: [
     Leg(
       mode: 'WALK',
-      durationSec: 300,
-      distanceM: 222,
+      durationSeconds: 300,
+      distanceMeters: 222,
       fromName: 'Origin',
       toName: 'Destination',
-      fromLat: 37.5,
-      fromLon: 127.0,
-      toLat: toLat,
-      toLon: 127.0,
+      fromLatitude: 37.5,
+      fromLongitude: 127.0,
+      toLatitude: toLatitude,
+      toLongitude: 127.0,
       route: '',
       rentedBike: false,
       transitLeg: false,

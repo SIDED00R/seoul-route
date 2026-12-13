@@ -60,7 +60,8 @@ func TestBuildingsNear(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			h := reverseRouter(base, fixedServer(t, kakaoNoName, nil), fixedServer(t, tc.vworld, nil), discard)
-			rr, out := do(t, h, http.MethodGet, fmt.Sprintf("/places/reverse?lat=%f&lon=%f", bldLat, bldLon), "", token)
+			path := fmt.Sprintf("/places/reverse?latitude=%f&longitude=%f", bldLat, bldLon)
+			rr, out := do(t, h, http.MethodGet, path, "", token)
 			if rr.Code != http.StatusOK || out["name"] != tc.want {
 				t.Fatalf("code=%d body=%v, want name %q", rr.Code, out, tc.want)
 			}
@@ -70,7 +71,7 @@ func TestBuildingsNear(t *testing.T) {
 	t.Run("request_point_puts_longitude_first", func(t *testing.T) {
 		var query url.Values
 		h := reverseRouter(base, fixedServer(t, kakaoNoName, nil), fixedServer(t, vworldOK(), &query), discard)
-		do(t, h, http.MethodGet, "/places/reverse?lat=37.5012345&lon=127.0012345", "", token)
+		do(t, h, http.MethodGet, "/places/reverse?latitude=37.5012345&longitude=127.0012345", "", token)
 		if got := query.Get("geomFilter"); got != "POINT(127.0012345 37.5012345)" {
 			t.Fatalf("geomFilter=%q, want POINT(127.0012345 37.5012345)", got)
 		}
@@ -80,7 +81,7 @@ func TestBuildingsNear(t *testing.T) {
 		var logs bytes.Buffer
 		h := reverseRouter(base, fixedServer(t, kakaoNoName, nil), "http://127.0.0.1:9",
 			slog.New(slog.NewTextHandler(&logs, nil)))
-		do(t, h, http.MethodGet, "/places/reverse?lat=37.5662952&lon=126.9779692", "", token)
+		do(t, h, http.MethodGet, "/places/reverse?latitude=37.5662952&longitude=126.9779692", "", token)
 		got := logs.String()
 		if !strings.Contains(got, "vworld building") {
 			t.Fatalf("VWorld 실패가 로그에 없다(실패 경로를 타지 않았다): %s", got)

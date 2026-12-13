@@ -19,7 +19,7 @@ func (p *Planner) annotateTransitMetadata(its []otp.Itinerary) {
 			}
 			id := localRouteID(leg.RouteID)
 			if headway, ok := p.Headways[id]; ok {
-				leg.HeadwaySec = headway
+				leg.HeadwaySeconds = headway
 			}
 			if style, ok := p.RouteStyles[id]; ok {
 				leg.Color = style.Color

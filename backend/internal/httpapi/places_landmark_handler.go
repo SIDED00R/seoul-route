@@ -21,11 +21,11 @@ const (
 var landmarkCategories = []string{"SW8", "SC4", "BK9", "PO3", "HP8", "MT1"}
 
 type landmark struct {
-	Name      string  `json:"name"`
-	Category  string  `json:"category"`
-	Lat       float64 `json:"lat"`
-	Lon       float64 `json:"lon"`
-	DistanceM int     `json:"distance_m"`
+	Name           string  `json:"name"`
+	Category       string  `json:"category"`
+	Lat            float64 `json:"latitude"`
+	Lon            float64 `json:"longitude"`
+	DistanceMeters int     `json:"distance_meters"`
 }
 
 type cachedLandmark struct {
@@ -51,11 +51,11 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "장소 검색 미설정")
 		return
 	}
-	lat, errLat := strconv.ParseFloat(r.URL.Query().Get("lat"), 64)
-	lon, errLon := strconv.ParseFloat(r.URL.Query().Get("lon"), 64)
+	lat, errLat := strconv.ParseFloat(r.URL.Query().Get("latitude"), 64)
+	lon, errLon := strconv.ParseFloat(r.URL.Query().Get("longitude"), 64)
 	if errLat != nil || errLon != nil || math.IsNaN(lat) || math.IsNaN(lon) || math.IsInf(lat, 0) || math.IsInf(lon, 0) ||
 		lat < route.MinLat || lat > route.MaxLat || lon < route.MinLon || lon > route.MaxLon {
-		writeError(w, http.StatusBadRequest, "서울 범위의 lat·lon 이 필요하다")
+		writeError(w, http.StatusBadRequest, "서울 범위의 latitude·longitude 가 필요하다")
 		return
 	}
 	key := fmt.Sprintf("%.4f,%.4f", lat, lon)
@@ -90,7 +90,7 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		succeeded = true
-		if result.value != nil && (best == nil || result.value.DistanceM < best.DistanceM) {
+		if result.value != nil && (best == nil || result.value.DistanceMeters < best.DistanceMeters) {
 			best = result.value
 		}
 	}
@@ -180,5 +180,5 @@ func (s *Server) fetchLandmarkCategory(ctx context.Context, category string, lat
 	if d.Name == "" || errX != nil || errY != nil || errD != nil || distance > landmarkRadiusM {
 		return landmarkResult{ok: true}
 	}
-	return landmarkResult{ok: true, value: &landmark{Name: d.Name, Category: d.Category, Lat: y, Lon: x, DistanceM: distance}}
+	return landmarkResult{ok: true, value: &landmark{Name: d.Name, Category: d.Category, Lat: y, Lon: x, DistanceMeters: distance}}
 }

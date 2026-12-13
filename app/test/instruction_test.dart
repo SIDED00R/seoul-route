@@ -22,14 +22,14 @@ Leg _leg(
   List<FastExitFacility> fastExit = const [],
 }) => Leg(
   mode: mode,
-  durationSec: 300,
-  distanceM: 300,
+  durationSeconds: 300,
+  distanceMeters: 300,
   fromName: 'a',
   toName: toName,
-  fromLat: 37.5,
-  fromLon: 127.0,
-  toLat: 37.502,
-  toLon: 127.0,
+  fromLatitude: 37.5,
+  fromLongitude: 127.0,
+  toLatitude: 37.502,
+  toLongitude: 127.0,
   route: route,
   rentedBike: false,
   transitLeg: transit,
@@ -44,9 +44,9 @@ Leg _leg(
 Itinerary _itinerary(List<Leg> legs) => Itinerary(
   start: '',
   end: '',
-  durationSec: 1800,
+  durationSeconds: 1800,
   transfers: 0,
-  walkM: 500,
+  walkDistanceMeters: 500,
   legs: legs,
 );
 
@@ -74,10 +74,30 @@ void main() {
         'WALK',
         toName: '역',
         steps: const [
-          WalkStep(dir: 'DEPART', distanceM: 96, lat: 37.5, lon: 127.0),
-          WalkStep(dir: 'CONTINUE', distanceM: 19, lat: 37.5009, lon: 127.0),
-          WalkStep(dir: 'CONTINUE', distanceM: 7, lat: 37.501, lon: 127.0),
-          WalkStep(dir: 'LEFT', distanceM: 32, lat: 37.5011, lon: 127.0),
+          WalkStep(
+            direction: 'DEPART',
+            distanceMeters: 96,
+            lat: 37.5,
+            lon: 127.0,
+          ),
+          WalkStep(
+            direction: 'CONTINUE',
+            distanceMeters: 19,
+            lat: 37.5009,
+            lon: 127.0,
+          ),
+          WalkStep(
+            direction: 'CONTINUE',
+            distanceMeters: 7,
+            lat: 37.501,
+            lon: 127.0,
+          ),
+          WalkStep(
+            direction: 'LEFT',
+            distanceMeters: 32,
+            lat: 37.5011,
+            lon: 127.0,
+          ),
         ],
       ),
     ]);

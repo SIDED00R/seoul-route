@@ -6,26 +6,26 @@ import 'package:seoul_route/models/result_sort.dart';
 /// 서버 응답 형식의 여정. 버스 한 구간의 노선 이름([route])으로 구분한다.
 Map<String, dynamic> _it(
   String route, {
-  required double durationSec,
-  double departInSec = 0,
+  required double durationSeconds,
+  double departInSeconds = 0,
   int transfers = 0,
 }) => {
   'start': 's',
   'end': 'e',
-  'duration_sec': durationSec,
-  'depart_in_sec': departInSec,
+  'duration_seconds': durationSeconds,
+  'depart_in_seconds': departInSeconds,
   'transfers': transfers,
-  'walk_distance_m': 0.0,
+  'walk_distance_meters': 0.0,
   'legs': [
     {
       'mode': 'BUS',
       'route': route,
-      'duration_sec': durationSec,
-      'distance_m': 1000.0,
-      'from_lat': 37.5,
-      'from_lon': 127.0,
-      'to_lat': 37.51,
-      'to_lon': 127.01,
+      'duration_seconds': durationSeconds,
+      'distance_meters': 1000.0,
+      'from_latitude': 37.5,
+      'from_longitude': 127.0,
+      'to_latitude': 37.51,
+      'to_longitude': 127.01,
       'transit_leg': true,
     },
   ],
@@ -38,17 +38,22 @@ List<String> _routes(List<Itinerary> its) => [
 /// r0~r39. 소요 시간은 번호를 3으로 나눈 나머지에 따라 60·61·62분이다.
 List<Itinerary> _fortyWithTies() => [
   for (var i = 0; i < 40; i++)
-    Itinerary.fromJson(_it('r$i', durationSec: (60 + i % 3) * 60.0)),
+    Itinerary.fromJson(_it('r$i', durationSeconds: (60 + i % 3) * 60.0)),
 ];
 
 void main() {
   // 서버 순서(추천순): a 66분, b 62분, c 대기 포함 60분, d 대기 포함 62분(b 와 동률).
   final serverOrder = PlanResult.fromJson({
     'itineraries': [
-      _it('a', durationSec: 66 * 60, transfers: 1),
-      _it('b', durationSec: 62 * 60, transfers: 2),
-      _it('c', durationSec: 59 * 60, departInSec: 60, transfers: 3),
-      _it('d', durationSec: 54 * 60 + 10, departInSec: 8 * 60, transfers: 2),
+      _it('a', durationSeconds: 66 * 60, transfers: 1),
+      _it('b', durationSeconds: 62 * 60, transfers: 2),
+      _it('c', durationSeconds: 59 * 60, departInSeconds: 60, transfers: 3),
+      _it(
+        'd',
+        durationSeconds: 54 * 60 + 10,
+        departInSeconds: 8 * 60,
+        transfers: 2,
+      ),
     ],
   }).itineraries;
 

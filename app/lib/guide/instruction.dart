@@ -20,8 +20,8 @@ class Instruction {
 }
 
 /// 회전 방향 문구(OTP relativeDirection). entrance 는 역 출입구 이름, exit 은 회전교차로 출구 번호.
-String turnPhrase(String dir, {String entrance = '', String exit = ''}) {
-  switch (dir) {
+String turnPhrase(String direction, {String entrance = '', String exit = ''}) {
+  switch (direction) {
     case 'DEPART':
       return '출발';
     case 'CONTINUE':
@@ -53,7 +53,7 @@ String turnPhrase(String dir, {String entrance = '', String exit = ''}) {
     case 'FOLLOW_SIGNS':
       return '표지판 따라가기';
     default:
-      return dir;
+      return direction;
   }
 }
 
@@ -68,7 +68,7 @@ String _go(double distM, {required bool bike}) {
 /// 현재 단계부터 이어지는 CONTINUE 를 건너뛴 다음 실제 행동 단계. 없으면 -1이다.
 int nextTurnStepIndex(List<WalkStep> steps, int stepIndex) {
   var j = stepIndex.clamp(0, steps.isEmpty ? 0 : steps.length - 1) + 1;
-  while (j < steps.length && steps[j].dir == 'CONTINUE') {
+  while (j < steps.length && steps[j].direction == 'CONTINUE') {
     j++;
   }
   return j < steps.length ? j : -1;
@@ -94,7 +94,12 @@ Instruction buildInstruction({
   // 화면용 next 에는 짧은 칸-문 표기가 붙고, 읽는 문장에는 붙이지 않는다(칸-문은 fastExitPhrase 가 말로 읽는다).
   final next = _nextAction(request, ls, legIndex, withDoor: true);
   if (leg.transitLeg) {
-    final to = legEndpointName(request, leg.toName, leg.toLat, leg.toLon);
+    final to = legEndpointName(
+      request,
+      leg.toName,
+      leg.toLatitude,
+      leg.toLongitude,
+    );
     final unit = leg.mode == 'BUS' ? '정류장' : '역';
     final ride = '${leg.label}${_headsignText(leg)}';
     final total = leg.stops.length + 1; // 하차역 포함 전체 정거장 수
@@ -125,9 +130,14 @@ Instruction buildInstruction({
       cueKey: 'L$legIndex:board',
     );
   }
-  final to = legEndpointName(request, leg.toName, leg.toLat, leg.toLon);
+  final to = legEndpointName(
+    request,
+    leg.toName,
+    leg.toLatitude,
+    leg.toLongitude,
+  );
   if (leg.steps.isEmpty) {
-    final mins = (leg.durationSec / 60).round();
+    final mins = (leg.durationSeconds / 60).round();
     final text = '$to까지 ${leg.label} $mins분';
     return Instruction(
       now: text,
@@ -142,13 +152,13 @@ Instruction buildInstruction({
   // 다음 "실제 회전"까지 이어지는 직진 단계들은 한 안내로 합친다(OTP 는 길 이름·종류가 바뀔 때마다 CONTINUE 를 낸다).
   var j = i + 1;
   var ahead = 0.0; // 현재 단계 뒤, 회전 전까지의 직진 단계 거리 합
-  while (j < leg.steps.length && leg.steps[j].dir == 'CONTINUE') {
+  while (j < leg.steps.length && leg.steps[j].direction == 'CONTINUE') {
     final s = leg.steps[j];
-    ahead += s.distanceM;
+    ahead += s.distanceMeters;
     j++;
   }
-  final live = (stepRemainM ?? step.distanceM) + ahead;
-  final fixed = step.distanceM + ahead;
+  final live = (stepRemainM ?? step.distanceMeters) + ahead;
+  final fixed = step.distanceMeters + ahead;
   final lead = _actionLead(step);
   if (j >= leg.steps.length) {
     return Instruction(
@@ -160,7 +170,7 @@ Instruction buildInstruction({
   }
   final after = leg.steps[j];
   final turn = turnPhrase(
-    after.dir,
+    after.direction,
     entrance: after.entrance,
     exit: after.exit,
   );
@@ -175,7 +185,7 @@ Instruction buildInstruction({
 
 /// 현재 단계가 그 자리에서 하는 동작(출입구·엘리베이터)이면 문장 앞에 붙일 말.
 String _actionLead(WalkStep step) {
-  switch (step.dir) {
+  switch (step.direction) {
     case 'EXIT_STATION':
       return step.entrance.isEmpty ? '역에서 나가서 ' : '${step.entrance}로 나가서 ';
     case 'ENTER_STATION':
@@ -271,13 +281,18 @@ String _nextAction(
 }) {
   if (legIndex + 1 >= legs.length) return '도착 · ${request.destination.name}';
   final next = legs[legIndex + 1];
-  final to = legEndpointName(request, next.toName, next.toLat, next.toLon);
+  final to = legEndpointName(
+    request,
+    next.toName,
+    next.toLatitude,
+    next.toLongitude,
+  );
   if (next.transitLeg) {
     final board = legEndpointName(
       request,
       next.fromName,
-      next.fromLat,
-      next.fromLon,
+      next.fromLatitude,
+      next.fromLongitude,
     );
     final verb = legs[legIndex].transitLeg ? '환승' : '탑승';
     final door = withDoor
@@ -301,8 +316,8 @@ String _nextAction(
       final board = legEndpointName(
         request,
         ride.fromName,
-        ride.fromLat,
-        ride.fromLon,
+        ride.fromLatitude,
+        ride.fromLongitude,
       );
       final door = withDoor
           ? fastExitShort(

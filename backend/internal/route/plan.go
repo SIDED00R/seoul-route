@@ -37,11 +37,11 @@ const (
 )
 
 type Point struct {
-	Lat  float64 `json:"lat"`
-	Lon  float64 `json:"lon"`
+	Lat  float64 `json:"latitude"`
+	Lon  float64 `json:"longitude"`
 	Name string  `json:"name,omitempty"`
-	// StayMin 은 경유지에서 머무는 분(0 = 바로 통과). 경유지에만 쓰고 출발지·도착지 값은 무시한다.
-	StayMin int `json:"stay_min,omitempty"`
+	// StayMinutes 는 경유지에서 머무는 분(0 = 바로 통과). 경유지에만 쓰고 출발지·도착지 값은 무시한다.
+	StayMinutes int `json:"stay_minutes,omitempty"`
 	// OnBoard 는 출발지가 열차 안이라는 뜻이다(앱 안내가 열차로 계획과 다르게 간다고 볼 때). 출발지에만 쓴다. 규칙은 on_board.go
 	OnBoard bool `json:"on_board,omitempty"`
 }
@@ -53,10 +53,10 @@ type PlanRequest struct {
 	Modes       []SegmentMode `json:"segment_modes"`
 	Depart      *time.Time    `json:"depart"`
 	Arrive      *time.Time    `json:"arrive"` // 이 시각까지 도착. 규칙은 arrive_by.go
-	// BikeLimitMin 은 따릉이 이용권의 대여 1회 한도(60 = 1시간권, 120 = 2시간권, 0 = 제한 없음).
-	BikeLimitMin int     `json:"bike_limit_min"`
-	WalkSpeed    float64 `json:"-"`
-	BikeSpeed    float64 `json:"-"`
+	// BikeLimitMinutes 는 따릉이 이용권의 대여 1회 한도(60 = 1시간권, 120 = 2시간권, 0 = 제한 없음).
+	BikeLimitMinutes int     `json:"bike_limit_minutes"`
+	WalkSpeedMPS     float64 `json:"-"`
+	BikeSpeedMPS     float64 `json:"-"`
 }
 
 type Planner struct {
@@ -96,11 +96,11 @@ func (p *Planner) Plan(ctx context.Context, req PlanRequest) ([]otp.Itinerary, e
 	if req.Origin.OnBoard && p.anchor(req.Origin) == "" {
 		return nil, fmt.Errorf("%w: 열차 안 출발지 %dm 안에 역이 없습니다", otp.ErrNoRoute, OnBoardRadiusM)
 	}
-	if req.WalkSpeed <= 0 {
-		req.WalkSpeed = DefaultWalk
+	if req.WalkSpeedMPS <= 0 {
+		req.WalkSpeedMPS = DefaultWalk
 	}
-	if req.BikeSpeed <= 0 {
-		req.BikeSpeed = DefaultBike
+	if req.BikeSpeedMPS <= 0 {
+		req.BikeSpeedMPS = DefaultBike
 	}
 
 	locked := false

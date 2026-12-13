@@ -53,7 +53,7 @@ func TestIndexSearch(t *testing.T) {
 	})
 	t.Run("limit_keeps_nearest_with_distance", func(t *testing.T) {
 		got := sample.Search("스타벅", 37.5, 127.0, true, 1)
-		if len(got) != 1 || got[0].Name != "스타벅스 앞점" || got[0].DistanceM < 80 || got[0].DistanceM > 95 {
+		if len(got) != 1 || got[0].Name != "스타벅스 앞점" || got[0].DistanceMeters < 80 || got[0].DistanceMeters > 95 {
 			t.Errorf("got %+v, want 스타벅스 앞점 about 88m away", got)
 		}
 	})

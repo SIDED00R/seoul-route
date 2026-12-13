@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:latlong2/latlong.dart';
 
 /// 두 좌표 사이 거리(m, 하버사인).
-double distanceM(double lat1, double lon1, double lat2, double lon2) {
+double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
   const r = 6371000.0;
   final p1 = lat1 * pi / 180, p2 = lat2 * pi / 180;
   final dp = (lat2 - lat1) * pi / 180, dl = (lon2 - lon1) * pi / 180;

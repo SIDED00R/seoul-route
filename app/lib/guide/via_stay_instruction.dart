@@ -8,7 +8,7 @@ import 'instruction.dart';
 Instruction stayInstruction({
   required PlanRequest request,
   required int stayVia,
-  required double staySec,
+  required double staySeconds,
   required DateTime until,
   required DateTime now,
   required int legIndex,
@@ -26,7 +26,7 @@ Instruction stayInstruction({
     now: '$name에서 머무는 중 · ${hhmm(at)} 출발 · $leftMin분 남음',
     next: after.now,
     utterance:
-        '$name에 도착했습니다. ${stayLabel((staySec / 60).round())} 머무른 뒤 $spokenAt에 출발합니다',
+        '$name에 도착했습니다. ${stayLabel((staySeconds / 60).round())} 머무른 뒤 $spokenAt에 출발합니다',
     cueKey: 'L$legIndex:stay',
   );
 }

@@ -25,11 +25,11 @@ var (
 )
 
 type Sample struct {
-	TS        time.Time
-	Lat, Lon  float64
-	AccuracyM float64
-	Mode      string // walk / bicycle / transit — 안내 구간의 수단
-	Activity  string // 폰 활동 인식 판정 walk / bicycle / vehicle / still / unknown, 없으면 ""
+	Timestamp      time.Time
+	Lat, Lon       float64
+	AccuracyMeters float64
+	Mode           string // walk / bicycle / transit — 안내 구간의 수단
+	Activity       string // 폰 활동 인식 판정 walk / bicycle / vehicle / still / unknown, 없으면 ""
 }
 
 // Mismatch 는 활동 인식 판정이 안내 구간 수단과 다른 샘플인지. 정지(still)·미상(unknown)도 다른 것으로 본다 —
@@ -48,16 +48,16 @@ type Estimate struct {
 // TripSpeeds 는 시각순 샘플에서 walk·bicycle 각각의 이동 중 중앙값 속도를 낸다. transit 샘플은 쓰지 않는다.
 // 연속 쌍은 같은 수단이고 정확도가 좋고 간격이 2~30초일 때만 센다. 한쪽이라도 활동 불일치면 세지 않고 Mismatch 에 더한다.
 func TripSpeeds(samples []Sample) map[string]Estimate {
-	sort.Slice(samples, func(i, j int) bool { return samples[i].TS.Before(samples[j].TS) })
+	sort.Slice(samples, func(i, j int) bool { return samples[i].Timestamp.Before(samples[j].Timestamp) })
 	speeds := map[string][]float64{}
 	mismatch := map[string]int{}
 	for i := 1; i < len(samples); i++ {
 		a, b := samples[i-1], samples[i]
 		maxV, ok := MaxSpeed[b.Mode]
-		if !ok || a.Mode != b.Mode || a.AccuracyM > MaxAccuracyM || b.AccuracyM > MaxAccuracyM {
+		if !ok || a.Mode != b.Mode || a.AccuracyMeters > MaxAccuracyM || b.AccuracyMeters > MaxAccuracyM {
 			continue
 		}
-		dt := b.TS.Sub(a.TS).Seconds()
+		dt := b.Timestamp.Sub(a.Timestamp).Seconds()
 		if dt < MinPairSec || dt > MaxPairSec {
 			continue
 		}

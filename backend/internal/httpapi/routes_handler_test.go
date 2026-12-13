@@ -22,10 +22,12 @@ func TestHandlePlan(t *testing.T) {
 			t.Fatalf("프로파일 저장: %v", err)
 		}
 		rr, out := do(t, h, http.MethodPost, "/routes/plan",
-			`{"origin":{"lat":37.5547,"lon":126.9707},"destination":{"lat":37.4979,"lon":127.0276}}`, token)
-		if rr.Code != http.StatusOK || out["walk_speed"] != 1.4388489208633093 || out["bike_speed"] != 4.044943820224719 {
+			`{"origin":{"latitude":37.5547,"longitude":126.9707},`+
+				`"destination":{"latitude":37.4979,"longitude":127.0276}}`, token)
+		if rr.Code != http.StatusOK || out["walk_speed_mps"] != 1.4388489208633093 ||
+			out["bike_speed_mps"] != 4.044943820224719 {
 			t.Fatalf("code=%d walk=%v bike=%v, want 200 1.4388489208633093 4.044943820224719",
-				rr.Code, out["walk_speed"], out["bike_speed"])
+				rr.Code, out["walk_speed_mps"], out["bike_speed_mps"])
 		}
 	})
 }

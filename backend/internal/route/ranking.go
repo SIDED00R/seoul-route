@@ -21,12 +21,12 @@ func sortByScore(its []otp.Itinerary) {
 
 func setDepartIn(its []otp.Itinerary, depart *time.Time, now time.Time) {
 	for i := range its {
-		its[i].DepartIn = 0
+		its[i].DepartInSeconds = 0
 		if depart != nil {
 			continue
 		}
 		if start, err := time.Parse(time.RFC3339, its[i].Start); err == nil && start.After(now) {
-			its[i].DepartIn = start.Sub(now).Seconds()
+			its[i].DepartInSeconds = start.Sub(now).Seconds()
 		}
 	}
 }
@@ -51,7 +51,7 @@ func rank(its []otp.Itinerary) []otp.Itinerary {
 	return kept
 }
 
-func total(it otp.Itinerary) float64 { return it.DepartIn + it.Duration }
+func total(it otp.Itinerary) float64 { return it.DepartInSeconds + it.DurationSeconds }
 
 func score(it otp.Itinerary) float64 {
 	score := total(it) + TransferPenaltySec*float64(it.Transfers)

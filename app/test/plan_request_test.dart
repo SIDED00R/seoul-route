@@ -13,20 +13,25 @@ void main() {
       destination: _b,
       via: const [_c, _a],
       segmentModes: const [SegmentMode.walk, SegmentMode.bike, SegmentMode.any],
-      viaStayMin: const [30, 0],
-      bikeLimitMin: 120,
+      viaStayMinutes: const [30, 0],
+      bikeLimitMinutes: 120,
       depart: DateTime.fromMillisecondsSinceEpoch(1791158400000),
     );
 
     expect(request.toJson(), {
-      'origin': {'lat': 37.55, 'lon': 126.97, 'name': 'A역'},
-      'destination': {'lat': 37.50, 'lon': 127.03, 'name': 'B역'},
+      'origin': {'latitude': 37.55, 'longitude': 126.97, 'name': 'A역'},
+      'destination': {'latitude': 37.50, 'longitude': 127.03, 'name': 'B역'},
       'via': [
-        {'lat': 37.52, 'lon': 126.92, 'name': 'C역', 'stay_min': 30},
-        {'lat': 37.55, 'lon': 126.97, 'name': 'A역'},
+        {
+          'latitude': 37.52,
+          'longitude': 126.92,
+          'name': 'C역',
+          'stay_minutes': 30,
+        },
+        {'latitude': 37.55, 'longitude': 126.97, 'name': 'A역'},
       ],
       'segment_modes': ['walk', 'bike', 'any'],
-      'bike_limit_min': 120,
+      'bike_limit_minutes': 120,
       'depart': '2026-10-05T00:00:00.000Z',
     });
   });
@@ -39,8 +44,8 @@ void main() {
     );
 
     expect(request.toJson(), {
-      'origin': {'lat': 37.55, 'lon': 126.97, 'name': 'A역'},
-      'destination': {'lat': 37.50, 'lon': 127.03, 'name': 'B역'},
+      'origin': {'latitude': 37.55, 'longitude': 126.97, 'name': 'A역'},
+      'destination': {'latitude': 37.50, 'longitude': 127.03, 'name': 'B역'},
     });
   });
 
@@ -52,22 +57,27 @@ void main() {
     );
 
     expect(request.toJson(), {
-      'origin': {'lat': 37.55, 'lon': 126.97, 'name': 'A역'},
-      'destination': {'lat': 37.50, 'lon': 127.03, 'name': 'B역'},
+      'origin': {'latitude': 37.55, 'longitude': 126.97, 'name': 'A역'},
+      'destination': {'latitude': 37.50, 'longitude': 127.03, 'name': 'B역'},
       'arrive': '2026-10-05T00:00:00.000Z',
     });
   });
 
   test('PlanRequest fromJson with a full body restores every field', () {
     final request = PlanRequest.fromJson({
-      'origin': {'lat': 37.55, 'lon': 126.97, 'name': 'A역'},
-      'destination': {'lat': 37.50, 'lon': 127.03, 'name': 'B역'},
+      'origin': {'latitude': 37.55, 'longitude': 126.97, 'name': 'A역'},
+      'destination': {'latitude': 37.50, 'longitude': 127.03, 'name': 'B역'},
       'via': [
-        {'lat': 37.52, 'lon': 126.92, 'name': 'C역', 'stay_min': 30},
-        {'lat': 37.53, 'lon': 126.95, 'name': 'D역'},
+        {
+          'latitude': 37.52,
+          'longitude': 126.92,
+          'name': 'C역',
+          'stay_minutes': 30,
+        },
+        {'latitude': 37.53, 'longitude': 126.95, 'name': 'D역'},
       ],
       'segment_modes': ['walk', 'bike', 'transit'],
-      'bike_limit_min': 120,
+      'bike_limit_minutes': 120,
       'depart': '2026-10-05T00:00:00.000Z',
     });
 
@@ -86,25 +96,25 @@ void main() {
       SegmentMode.bike,
       SegmentMode.transit,
     ]);
-    expect(request.viaStayMin, [30, 0]);
-    expect(request.bikeLimitMin, 120);
+    expect(request.viaStayMinutes, [30, 0]);
+    expect(request.bikeLimitMinutes, 120);
     expect(request.depart!.toUtc(), DateTime.utc(2026, 10, 5));
     expect(request.arrive, isNull);
   });
 
   test('PlanRequest fromJson without segment_modes fills any per segment', () {
     final request = PlanRequest.fromJson({
-      'origin': {'lat': 37.55, 'lon': 126.97, 'name': 'A역'},
-      'destination': {'lat': 37.50, 'lon': 127.03, 'name': 'B역'},
+      'origin': {'latitude': 37.55, 'longitude': 126.97, 'name': 'A역'},
+      'destination': {'latitude': 37.50, 'longitude': 127.03, 'name': 'B역'},
       'via': [
-        {'lat': 37.52, 'lon': 126.92, 'name': 'C역'},
+        {'latitude': 37.52, 'longitude': 126.92, 'name': 'C역'},
       ],
       'arrive': '2026-10-05T00:00:00.000Z',
     });
 
     expect(request.segmentModes, [SegmentMode.any, SegmentMode.any]);
-    expect(request.viaStayMin, [0]);
-    expect(request.bikeLimitMin, 0);
+    expect(request.viaStayMinutes, [0]);
+    expect(request.bikeLimitMinutes, 0);
     expect(request.depart, isNull);
     expect(request.arrive!.toUtc(), DateTime.utc(2026, 10, 5));
   });

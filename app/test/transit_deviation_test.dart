@@ -30,11 +30,11 @@ class _Feed {
   }) => detector.update(
     lat: lat,
     lon: lon,
-    accuracyM: acc,
+    accuracyMeters: acc,
     at: _t0.add(Duration(seconds: sec)),
     pathM: pathM,
-    boardM: geo.distanceM(lat, lon, _boardLat, _boardLon),
-    alightM: geo.distanceM(lat, lon, _alightLat, _alightLon),
+    boardM: geo.distanceMeters(lat, lon, _boardLat, _boardLon),
+    alightM: geo.distanceMeters(lat, lon, _alightLat, _alightLon),
     riding: riding,
     watchWalk: watchWalk,
   );
@@ -199,7 +199,7 @@ void main() {
       TransitDeviation off(int sec, double lon, {double acc = 20}) => f.update(
         lat: 37.507,
         lon: lon,
-        accuracyM: acc,
+        accuracyMeters: acc,
         at: _t0.add(Duration(seconds: sec)),
         pathM: 600,
         boardM: 1950,
@@ -225,7 +225,7 @@ void main() {
       TransitDeviation off(int sec, double lon) => f.update(
         lat: 37.507,
         lon: lon,
-        accuracyM: 20,
+        accuracyMeters: 20,
         at: _t0.add(Duration(seconds: sec)),
         pathM: 600,
         boardM: 1950,

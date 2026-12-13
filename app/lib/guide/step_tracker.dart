@@ -22,14 +22,19 @@ class StepTracker {
   bool get isEmpty => steps.isEmpty;
 
   /// 위치를 넣고 단계가 바뀌었으면 true. 오차가 큰 표본은 무시한다.
-  bool update(double lat, double lon, {double accuracyM = 0}) {
-    if (steps.length < 2 || accuracyM > maxAccuracyM) return false;
+  bool update(double lat, double lon, {double accuracyMeters = 0}) {
+    if (steps.length < 2 || accuracyMeters > maxAccuracyM) return false;
     final before = index;
     var moved = true;
     while (moved) {
       moved = false;
       while (index + 1 < steps.length &&
-          distanceM(lat, lon, steps[index + 1].lat, steps[index + 1].lon) <=
+          distanceMeters(
+                lat,
+                lon,
+                steps[index + 1].lat,
+                steps[index + 1].lon,
+              ) <=
               cornerM) {
         index++;
         moved = true;
@@ -52,8 +57,8 @@ class StepTracker {
   double remainM(double lat, double lon) {
     if (steps.isEmpty) return 0;
     final end = _segmentEnd(index);
-    final d = distanceM(lat, lon, end.latitude, end.longitude);
-    final len = steps[index].distanceM;
+    final d = distanceMeters(lat, lon, end.latitude, end.longitude);
+    final len = steps[index].distanceMeters;
     return len > 0 && d > len ? len : d;
   }
 

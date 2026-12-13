@@ -77,19 +77,20 @@ func TestItinerary(t *testing.T) {
 	]}`)
 	t.Run("walk_steps_drop_bogus_street_and_keep_entrance", func(t *testing.T) {
 		want := []Step{
-			{Dir: "DEPART", Abs: "EAST", Street: "테헤란로", Distance: 120.4, Lat: 37.5, Lon: 127.0},
-			{Dir: "RIGHT", Abs: "SOUTH", Distance: 50.2, Lat: 37.501, Lon: 127.0}, // bogusName 인 생성 이름은 버린다
-			{Dir: "ENTER_STATION", Abs: "SOUTHEAST", Street: "강남 8번 출구", Lat: 37.5011, Lon: 127.0006,
+			{Direction: "DEPART", AbsoluteDirection: "EAST", Street: "테헤란로", DistanceMeters: 120.4, Lat: 37.5, Lon: 127.0},
+			// bogusName 인 생성 이름은 버린다
+			{Direction: "RIGHT", AbsoluteDirection: "SOUTH", DistanceMeters: 50.2, Lat: 37.501, Lon: 127.0},
+			{Direction: "ENTER_STATION", AbsoluteDirection: "SOUTHEAST", Street: "강남 8번 출구", Lat: 37.5011, Lon: 127.0006,
 				Entrance: "강남 8번 출구"},
 		}
 		if got := detail.Legs[0].Steps; !reflect.DeepEqual(got, want) {
 			t.Errorf("Steps = %+v, want %+v", got, want)
 		}
 	})
-	// OffsetSec 은 leg 출발(09:06) 기준. 09:08 → 120, 09:10 → 240.
+	// OffsetSeconds 는 leg 출발(09:06) 기준. 09:08 → 120, 09:10 → 240.
 	t.Run("transit_stops_offset_from_leg_start", func(t *testing.T) {
-		want := []Stop{{Name: "역삼", Lat: 37.5, Lon: 127.03, StopID: "seoul:RS_1", OffsetSec: 120},
-			{Name: "선릉", Lat: 37.504, Lon: 127.048, StopID: "seoul:RS_2", OffsetSec: 240}}
+		want := []Stop{{Name: "역삼", Lat: 37.5, Lon: 127.03, StopID: "seoul:RS_1", OffsetSeconds: 120},
+			{Name: "선릉", Lat: 37.504, Lon: 127.048, StopID: "seoul:RS_2", OffsetSeconds: 240}}
 		if got := detail.Legs[1].Stops; !reflect.DeepEqual(got, want) {
 			t.Errorf("Stops = %+v, want %+v", got, want)
 		}

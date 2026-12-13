@@ -79,7 +79,7 @@ class ApiClient {
     double lon,
   ) async {
     final uri = Uri.parse('$baseUrl/places/reverse')
-        .replace(queryParameters: {'lat': '$lat', 'lon': '$lon'});
+        .replace(queryParameters: {'latitude': '$lat', 'longitude': '$lon'});
     final r = await http
         .get(uri, headers: _headers)
         .timeout(const Duration(seconds: 10));
@@ -92,14 +92,14 @@ class ApiClient {
 
   /// 장소 검색(GET /places/search). near 를 주면 서버가 체인·업종 검색에서 가까운 곳을 먼저 두고 거리를 붙인다.
   Future<List<Place>> searchPlaces(
-    String q, {
+    String query, {
     ({double lat, double lon})? near,
   }) async {
     final uri = Uri.parse('$baseUrl/places/search').replace(
       queryParameters: {
-        'q': q,
-        if (near != null) 'lat': '${near.lat}',
-        if (near != null) 'lon': '${near.lon}',
+        'query': query,
+        if (near != null) 'latitude': '${near.lat}',
+        if (near != null) 'longitude': '${near.lon}',
       },
     );
     final r = await http
@@ -113,7 +113,7 @@ class ApiClient {
 
   Future<GuideLandmark?> landmark(double lat, double lon) async {
     final uri = Uri.parse('$baseUrl/places/landmark')
-        .replace(queryParameters: {'lat': '$lat', 'lon': '$lon'});
+        .replace(queryParameters: {'latitude': '$lat', 'longitude': '$lon'});
     final j = _decode(
       await http
           .get(uri, headers: _headers)

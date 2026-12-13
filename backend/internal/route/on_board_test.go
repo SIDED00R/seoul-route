@@ -44,9 +44,9 @@ func TestEntersStation(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := itineraries[0]
-			if got.Start != "2026-11-04T14:01:00+09:00" || got.Duration != 1200 || got.DepartIn != 60 {
-				t.Errorf("Start, Duration, DepartIn = %s, %v, %v, want 2026-11-04T14:01:00+09:00, 1200, 60",
-					got.Start, got.Duration, got.DepartIn)
+			if got.Start != "2026-11-04T14:01:00+09:00" || got.DurationSeconds != 1200 || got.DepartInSeconds != 60 {
+				t.Errorf("Start, DurationSeconds, DepartInSeconds = %s, %v, %v, want 2026-11-04T14:01:00+09:00, 1200, 60",
+					got.Start, got.DurationSeconds, got.DepartInSeconds)
 			}
 		})
 	}

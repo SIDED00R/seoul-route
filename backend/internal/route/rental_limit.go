@@ -10,7 +10,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// 따릉이 대여 한도(PlanRequest.BikeLimitMin) 규칙.
+// 따릉이 대여 한도(PlanRequest.BikeLimitMinutes) 규칙.
 //   - 대여 1회 = 이어진 따릉이 대여 leg 묶음. 그 시간(leg 소요 + 경로선이 지나는 신호 횡단보도 기대 대기)이
 //     한도 − RentalMarginSec 을 넘으면 한도 초과다.
 //   - 한도를 넘는 후보 중 대중교통이 없고 가장 일찍 도착하는 하나를, 그 대여의 경로선 SplitStationM 안에서 한도보다
@@ -36,7 +36,9 @@ const (
 	SplitTries    = 3
 )
 
-func rentalLimitSec(req PlanRequest) float64 { return float64(req.BikeLimitMin)*60 - RentalMarginSec }
+func rentalLimitSec(req PlanRequest) float64 {
+	return float64(req.BikeLimitMinutes)*60 - RentalMarginSec
+}
 
 // rentalRuns 는 이어진 따릉이 대여 leg 묶음마다 [첫 leg, 끝 leg] 인덱스.
 func rentalRuns(legs []otp.Leg) [][2]int {
@@ -57,8 +59,8 @@ func rentalRuns(legs []otp.Leg) [][2]int {
 
 // legRentalSec 는 대여 leg 하나가 쓰는 대여 시간. 횡단보도 대기가 아직 더해지지 않았으면 기대 대기를 더해 센다.
 func (p *Planner) legRentalSec(l otp.Leg) float64 {
-	sec := l.Duration
-	if p.Crossings != nil && l.CrossingWait == 0 {
+	sec := l.DurationSeconds
+	if p.Crossings != nil && l.CrossingWaitSeconds == 0 {
 		sec += float64(p.Crossings.Count(l.Polyline)) * p.CrossingSec
 	}
 	return sec
@@ -89,7 +91,7 @@ func hasTransit(it otp.Itinerary) bool {
 
 // dropLongRentals 는 한도를 넘는 대여가 있는 후보를 뺀다.
 func (p *Planner) dropLongRentals(req PlanRequest, its []otp.Itinerary) []otp.Itinerary {
-	if req.BikeLimitMin == 0 {
+	if req.BikeLimitMinutes == 0 {
 		return its
 	}
 	limit := rentalLimitSec(req)
@@ -105,7 +107,7 @@ func (p *Planner) dropLongRentals(req PlanRequest, its []otp.Itinerary) []otp.It
 // fitRentals 는 from→to 구간 후보에 대여 한도를 적용한다. depart 는 그 구간 탐색의 출발 시각(nil = 지금).
 func (p *Planner) fitRentals(ctx context.Context, req PlanRequest, from, to Point, depart *time.Time,
 	its []otp.Itinerary) []otp.Itinerary {
-	if req.BikeLimitMin == 0 {
+	if req.BikeLimitMinutes == 0 {
 		return its
 	}
 	limit := rentalLimitSec(req)
@@ -172,7 +174,7 @@ func (p *Planner) splitRental(ctx context.Context, req PlanRequest, from, to Poi
 func (p *Planner) fastestBike(ctx context.Context, req PlanRequest, from, to Point, depart *time.Time,
 	limit float64) (otp.Itinerary, bool) {
 	its, err := p.OTP.Plan(ctx, otp.Request{Origin: coord(from), Destination: coord(to), Modes: modesFor(ModeBike),
-		WalkSpeed: req.WalkSpeed, BikeSpeed: req.BikeSpeed, Depart: depart, First: DefaultFirst})
+		WalkSpeedMPS: req.WalkSpeedMPS, BikeSpeedMPS: req.BikeSpeedMPS, Depart: depart, First: DefaultFirst})
 	if err != nil {
 		return otp.Itinerary{}, false
 	}
@@ -251,13 +253,14 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 // joinItineraries 는 a 다음에 b 를 이은 여정. 반납 후 재대여는 환승으로 세지 않는다.
 func joinItineraries(a, b otp.Itinerary) otp.Itinerary {
 	out := otp.Itinerary{
-		Start: a.Start, End: b.End, Transfers: a.Transfers + b.Transfers, WalkM: a.WalkM + b.WalkM,
-		Legs: append(append([]otp.Leg(nil), a.Legs...), b.Legs...),
+		Start: a.Start, End: b.End, Transfers: a.Transfers + b.Transfers,
+		WalkDistanceMeters: a.WalkDistanceMeters + b.WalkDistanceMeters,
+		Legs:               append(append([]otp.Leg(nil), a.Legs...), b.Legs...),
 	}
 	start, err1 := time.Parse(time.RFC3339, a.Start)
 	end, err2 := time.Parse(time.RFC3339, b.End)
 	if err1 == nil && err2 == nil {
-		out.Duration = end.Sub(start).Seconds()
+		out.DurationSeconds = end.Sub(start).Seconds()
 	}
 	return out
 }

@@ -5,16 +5,16 @@ import 'package:seoul_route/models/leg_detail.dart';
 
 // 경도 0.0001도 ≈ 8.8m(위도 37.5), 위도 0.0001도 ≈ 11.1m.
 WalkStep step(
-  String dir,
+  String direction,
   double lat,
   double lon,
-  double distanceM, {
+  double distanceMeters, {
   String street = '',
 }) => WalkStep(
-  dir: dir,
+  direction: direction,
   lat: lat,
   lon: lon,
-  distanceM: distanceM,
+  distanceMeters: distanceMeters,
   street: street,
 );
 
@@ -68,9 +68,12 @@ void main() {
   test('StepTracker update with accuracy over 50m keeps the step', () {
     final t = tracker();
     // 정확도가 좋았다면 마지막 단계로 건너뛸 자리(3번 단계 선분 위, 1번 단계 선분에서 88m)
-    expect(t.update(37.5015, 127.001, accuracyM: 51), isFalse);
+    expect(t.update(37.5015, 127.001, accuracyMeters: 51), isFalse);
     expect(t.index, 0);
-    expect(t.update(37.5015, 127.001, accuracyM: 50), isTrue); // 상한(50m)까지는 쓴다
+    expect(
+      t.update(37.5015, 127.001, accuracyMeters: 50),
+      isTrue,
+    ); // 상한(50m)까지는 쓴다
     expect(t.index, 2);
   });
 

@@ -120,7 +120,8 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
                   title: Text(p.name),
                   subtitle: Text(
                     [
-                      if (p.distanceM != null) distanceLabel(p.distanceM!),
+                      if (p.distanceMeters != null)
+                        distanceLabel(p.distanceMeters!),
                       if (p.category.isNotEmpty) p.category,
                       p.address,
                     ].join(' · '),

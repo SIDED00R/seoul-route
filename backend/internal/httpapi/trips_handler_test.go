@@ -17,7 +17,8 @@ func samplesJSON(t0 time.Time, mode string, v float64, n int, acc float64) strin
 	var parts []string
 	for i := 0; i < n; i++ {
 		ts := t0.Add(time.Duration(i) * 5 * time.Second).Format(time.RFC3339)
-		parts = append(parts, fmt.Sprintf(`{"ts":%q,"lat":%.8f,"lon":126.97,"accuracy_m":%g,"mode":%q}`,
+		parts = append(parts, fmt.Sprintf(
+			`{"timestamp":%q,"latitude":%.8f,"longitude":126.97,"accuracy_meters":%g,"mode":%q}`,
 			ts, 37.55+v*5*float64(i)/111195, acc, mode))
 	}
 	return `{"samples":[` + strings.Join(parts, ",") + `]}`
@@ -69,9 +70,11 @@ func TestHandleUploadTraces(t *testing.T) {
 	t.Run("outside_seoul_samples_skipped", func(t *testing.T) {
 		token, _ := login(t, h, pool, "")
 		tripID := startTrip(t, h, token)
-		busan := `{"samples":[{"ts":"2026-09-13T08:00:00Z","lat":35.1,"lon":129.0,"accuracy_m":5,"mode":"walk"},` +
-			`{"ts":"2026-09-13T08:00:05Z","lat":0,"lon":0,"accuracy_m":5,"mode":"walk"},` +
-			`{"ts":"2026-09-13T08:00:10Z","lat":37.55,"lon":126.97,"accuracy_m":5,"mode":"transit"}]}`
+		busan := `{"samples":[` +
+			`{"timestamp":"2026-09-13T08:00:00Z","latitude":35.1,"longitude":129.0,"accuracy_meters":5,"mode":"walk"},` +
+			`{"timestamp":"2026-09-13T08:00:05Z","latitude":0,"longitude":0,"accuracy_meters":5,"mode":"walk"},` +
+			`{"timestamp":"2026-09-13T08:00:10Z","latitude":37.55,"longitude":126.97,"accuracy_meters":5,` +
+			`"mode":"transit"}]}`
 		code, out := upload(t, h, token, tripID, busan)
 		if stored := storedTraces(t, pool, tripID); code != http.StatusOK || out["accepted"] != float64(1) ||
 			out["skipped"] != float64(2) || stored != 1 {
@@ -88,18 +91,16 @@ func TestHandleUploadTraces(t *testing.T) {
 			t.Fatalf("code=%d body=%v traces=%d, want 200 accepted 0 skipped 1 traces 0", code, out, stored)
 		}
 	})
+	const sampleStart = `{"samples":[{"timestamp":"2026-09-13T09:00:00Z","latitude":37.55,"longitude":126.97,` +
+		`"accuracy_meters":5,`
 	invalid := []struct {
 		name, body string
 	}{
-		{"unknown_mode_returns_400",
-			`{"samples":[{"ts":"2026-09-13T09:00:00Z","lat":37.55,"lon":126.97,"accuracy_m":5,"mode":"run"}]}`},
-		{"unknown_activity_returns_400",
-			`{"samples":[{"ts":"2026-09-13T09:00:00Z","lat":37.55,"lon":126.97,"accuracy_m":5,"mode":"walk",` +
-				`"activity":"driving"}]}`},
+		{"unknown_mode_returns_400", sampleStart + `"mode":"run"}]}`},
+		{"unknown_activity_returns_400", sampleStart + `"mode":"walk","activity":"driving"}]}`},
 		// 원시 판정은 값 목록을 검사하지 않지만 길이 상한은 있다.
 		{"overlong_activity_raw_returns_400",
-			fmt.Sprintf(`{"samples":[{"ts":"2026-09-13T09:00:00Z","lat":37.55,"lon":126.97,"accuracy_m":5,`+
-				`"mode":"walk","activity_raw":%q}]}`, strings.Repeat("A", MaxActivityRawLen+1))},
+			fmt.Sprintf(sampleStart+`"mode":"walk","activity_raw":%q}]}`, strings.Repeat("A", MaxActivityRawLen+1))},
 	}
 	for _, tc := range invalid {
 		t.Run(tc.name, func(t *testing.T) {
@@ -124,8 +125,8 @@ func TestHandleUploadTraces(t *testing.T) {
 	t.Run("activity_fields_stored_as_sent", func(t *testing.T) {
 		token, _ := login(t, h, pool, "")
 		tripID := startTrip(t, h, token)
-		body := `{"samples":[{"ts":"2026-09-13T09:00:00Z","lat":37.55,"lon":126.97,"accuracy_m":5,"mode":"walk",` +
-			`"activity":"vehicle","activity_raw":"IN_VEHICLE","activity_conf":"HIGH"}]}`
+		body := sampleStart + `"mode":"walk","activity":"vehicle","activity_raw":"IN_VEHICLE",` +
+			`"activity_confidence":"HIGH"}]}`
 		if code, out := upload(t, h, token, tripID, body); code != http.StatusOK {
 			t.Fatalf("code=%d body=%v, want 200", code, out)
 		}
@@ -194,8 +195,8 @@ func TestHandleEndTrip(t *testing.T) {
 			t.Fatalf("code=%d body=%v, want 200", code, out)
 		}
 		walk := out["profile"].(map[string]any)["walk"].(map[string]any)
-		if walk["n_trips"] != float64(1) || walk["speed_mps"] != 1.2666824990648322 {
-			t.Fatalf("profile walk=%v, want n_trips 1 speed 1.2666824990648322", walk)
+		if walk["trip_count"] != float64(1) || walk["speed_mps"] != 1.2666824990648322 {
+			t.Fatalf("profile walk=%v, want trip_count 1 speed 1.2666824990648322", walk)
 		}
 	})
 	// 자전거 8개(7쌍)는 MinPairs 에 못 미쳐 프로파일에 반영하지 않는다.
@@ -208,11 +209,11 @@ func TestHandleEndTrip(t *testing.T) {
 			t.Fatalf("code=%d body=%v, want 200", code, out)
 		}
 		bicycle := out["profile"].(map[string]any)["bicycle"].(map[string]any)
-		if bicycle["n_trips"] != float64(0) || bicycle["speed_mps"] != 3.5 {
-			t.Fatalf("profile bicycle=%v, want n_trips 0 speed 3.5(사전값)", bicycle)
+		if bicycle["trip_count"] != float64(0) || bicycle["speed_mps"] != 3.5 {
+			t.Fatalf("profile bicycle=%v, want trip_count 0 speed 3.5(사전값)", bicycle)
 		}
 	})
-	// 겹친 종료 중 하나만 프로파일에 반영된다: (5×1.2 + 1.0)/6 ≈ 1.1667, n_trips 1.
+	// 겹친 종료 중 하나만 프로파일에 반영된다: (5×1.2 + 1.0)/6 ≈ 1.1667, trip_count 1.
 	t.Run("concurrent_ends_apply_once", func(t *testing.T) {
 		token, _ := login(t, h, pool, "")
 		tripID := startTrip(t, h, token)
@@ -223,8 +224,8 @@ func TestHandleEndTrip(t *testing.T) {
 			t.Fatalf("code=%d body=%v, want 200", rr.Code, out)
 		}
 		walk := out["walk"].(map[string]any)
-		if walk["n_trips"] != float64(1) || walk["speed_mps"] != 1.166681195031263 {
-			t.Fatalf("walk=%v, want n_trips 1 speed 1.166681195031263", walk)
+		if walk["trip_count"] != float64(1) || walk["speed_mps"] != 1.166681195031263 {
+			t.Fatalf("walk=%v, want trip_count 1 speed 1.166681195031263", walk)
 		}
 	})
 }

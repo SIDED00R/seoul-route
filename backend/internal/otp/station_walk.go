@@ -17,7 +17,7 @@ func trimStationWalk(leg *Leg) {
 	}
 	var gates []int // 출입구 단계 번호
 	for i, s := range leg.Steps {
-		if s.Dir == "ENTER_STATION" || s.Dir == "EXIT_STATION" {
+		if s.Direction == "ENTER_STATION" || s.Direction == "EXIT_STATION" {
 			gates = append(gates, i)
 		}
 	}
@@ -25,10 +25,10 @@ func trimStationWalk(leg *Leg) {
 		return
 	}
 	enter, exit := -1, -1
-	if last := gates[len(gates)-1]; leg.Steps[last].Dir == "ENTER_STATION" {
+	if last := gates[len(gates)-1]; leg.Steps[last].Direction == "ENTER_STATION" {
 		enter = last
 	}
-	if first := gates[0]; leg.Steps[first].Dir == "EXIT_STATION" {
+	if first := gates[0]; leg.Steps[first].Direction == "EXIT_STATION" {
 		exit = first
 	}
 	if enter < 0 && exit < 0 {
@@ -55,14 +55,14 @@ func trimStationWalk(leg *Leg) {
 	leg.Steps = append([]Step(nil), leg.Steps[from:to+1]...)
 	if exit >= 0 {
 		s := leg.Steps[0]
-		leg.FromLat, leg.FromLon = s.Lat, s.Lon
+		leg.FromLatitude, leg.FromLongitude = s.Lat, s.Lon
 		if s.Entrance != "" {
 			leg.FromName = s.Entrance
 		}
 	}
 	if enter >= 0 {
 		s := leg.Steps[len(leg.Steps)-1]
-		leg.ToLat, leg.ToLon = s.Lat, s.Lon
+		leg.ToLatitude, leg.ToLongitude = s.Lat, s.Lon
 		if s.Entrance != "" {
 			leg.ToName = s.Entrance
 		}

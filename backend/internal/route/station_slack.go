@@ -14,9 +14,9 @@ const (
 	StationExitSec  = 60.0
 )
 
-// ViaTransferSec 는 역 ID 로 앵커링된 경유지(체류 0)에서 구간별 탐색이 다음 구간 출발에 두는 환승 여유(초).
+// ViaTransferSeconds 는 역 ID 로 앵커링된 경유지(체류 0)에서 구간별 탐색이 다음 구간 출발에 두는 환승 여유(초).
 // realtime.TransferSlackSec(OTP transferSlack)과 같은 값.
-const ViaTransferSec = realtime.TransferSlackSec
+const ViaTransferSeconds = realtime.TransferSlackSec
 
 // boardsStationFirst 는 첫 leg 가 그 역 승강장에서 바로 타는 지하철·철도인지. 앵커링된 출발지에서 OTP 는 이런 후보만
 // 승강장에서 시작하고, 나머지(도보·자전거·버스)는 출입구에서 걷기 시작한다.
@@ -45,7 +45,7 @@ func applyStationSlack(its []otp.Itinerary, originAnchored, destAnchored bool, b
 			case boardsStationFirst(*it):
 				if s, err := time.Parse(time.RFC3339, it.Start); err == nil {
 					it.Start = s.Add(-time.Duration(StationEntrySec) * time.Second).Format(time.RFC3339)
-					it.Duration += StationEntrySec
+					it.DurationSeconds += StationEntrySec
 				}
 			case base == nil:
 				// 도착 시각 요청은 entryDepart 로 밀지 않았으므로 되돌릴 것이 없다.
@@ -64,7 +64,7 @@ func applyStationSlack(its []otp.Itinerary, originAnchored, destAnchored bool, b
 		if destAnchored && alightsStationLast(*it) {
 			if e, err := time.Parse(time.RFC3339, it.End); err == nil {
 				it.End = e.Add(time.Duration(StationExitSec) * time.Second).Format(time.RFC3339)
-				it.Duration += StationExitSec
+				it.DurationSeconds += StationExitSec
 			}
 		}
 	}

@@ -72,18 +72,18 @@ Position _pos(double lat, double lon) => Position(
 // 출발(37.5) → 중간(37.501) → 도착지(37.502). 0.001도 ≈ 111m.
 Map<String, dynamic> _legJson({
   required String to,
-  required double fromLat,
-  required double toLat,
+  required double fromLatitude,
+  required double toLatitude,
 }) => {
   'mode': 'WALK',
-  'duration_sec': 300,
-  'distance_m': 111,
+  'duration_seconds': 300,
+  'distance_meters': 111,
   'from_name': '출발',
   'to_name': to,
-  'from_lat': fromLat,
-  'from_lon': 127.0,
-  'to_lat': toLat,
-  'to_lon': 127.0,
+  'from_latitude': fromLatitude,
+  'from_longitude': 127.0,
+  'to_latitude': toLatitude,
+  'to_longitude': 127.0,
   'start': '2026-09-20T09:00:00+09:00',
   'end': '2026-09-20T09:05:00+09:00',
 };
@@ -91,12 +91,12 @@ Map<String, dynamic> _legJson({
 final _itinerary = Itinerary.fromJson({
   'start': '2026-09-20T09:00:00+09:00',
   'end': '2026-09-20T09:05:00+09:00',
-  'duration_sec': 300,
+  'duration_seconds': 300,
   'transfers': 0,
-  'walk_distance_m': 222,
+  'walk_distance_meters': 222,
   'legs': [
-    _legJson(to: '중간', fromLat: 37.5, toLat: 37.501),
-    _legJson(to: '도착지', fromLat: 37.501, toLat: 37.502),
+    _legJson(to: '중간', fromLatitude: 37.5, toLatitude: 37.501),
+    _legJson(to: '도착지', fromLatitude: 37.501, toLatitude: 37.502),
   ],
 });
 

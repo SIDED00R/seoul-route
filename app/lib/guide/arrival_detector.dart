@@ -12,8 +12,8 @@ class ArrivalDetector {
   /// 한 번 true 를 준 뒤에는 다시 주지 않는다.
   bool _fired = false;
 
-  bool update(double distM, double accuracyM) {
-    if (_fired || accuracyM > maxAccuracyM) return false;
+  bool update(double distM, double accuracyMeters) {
+    if (_fired || accuracyMeters > maxAccuracyM) return false;
     if (distM > nearM) {
       _near = 0;
       return false;

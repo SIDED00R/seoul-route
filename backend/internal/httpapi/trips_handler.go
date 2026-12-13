@@ -42,19 +42,19 @@ func (s *Server) handleStartTrip(w http.ResponseWriter, r *http.Request) {
 }
 
 type traceSample struct {
-	TS        time.Time `json:"ts"`
-	Lat       float64   `json:"lat"`
-	Lon       float64   `json:"lon"`
-	AccuracyM float64   `json:"accuracy_m"`
-	Mode      string    `json:"mode"`
-	Activity  string    `json:"activity"` // 폰 활동 인식 판정(speed.Activities), 없으면 빈 값
+	Timestamp      time.Time `json:"timestamp"`
+	Lat            float64   `json:"latitude"`
+	Lon            float64   `json:"longitude"`
+	AccuracyMeters float64   `json:"accuracy_meters"`
+	Mode           string    `json:"mode"`
+	Activity       string    `json:"activity"` // 폰 활동 인식 판정(speed.Activities), 없으면 빈 값
 	// 앱이 활동 인식에서 받은 원시 판정과 신뢰도 등급(WALKING·IN_VEHICLE·HIGH 등). 진단용이라 값 목록을 검사하지 않고
 	// 길이만 본다. 속도 학습은 Activity 만 쓴다.
-	ActivityRaw  string `json:"activity_raw"`
-	ActivityConf string `json:"activity_conf"`
+	ActivityRaw        string `json:"activity_raw"`
+	ActivityConfidence string `json:"activity_confidence"`
 }
 
-// MaxActivityRawLen 은 activity_raw·activity_conf 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
+// MaxActivityRawLen 은 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
 // 20자를 넘지 않는다.
 const MaxActivityRawLen = 32
 
@@ -104,11 +104,12 @@ func (s *Server) handleUploadTraces(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, p := range body.Samples {
-		if p.TS.IsZero() || p.AccuracyM < 0 ||
+		if p.Timestamp.IsZero() || p.AccuracyMeters < 0 ||
 			speed.MaxSpeed[p.Mode] == 0 && p.Mode != "transit" || p.Activity != "" && !speed.Activities[p.Activity] ||
-			len(p.ActivityRaw) > MaxActivityRawLen || len(p.ActivityConf) > MaxActivityRawLen {
+			len(p.ActivityRaw) > MaxActivityRawLen || len(p.ActivityConfidence) > MaxActivityRawLen {
 			writeError(w, http.StatusBadRequest,
-				"샘플 오류(ts·accuracy_m·mode walk/bicycle/transit·activity walk/bicycle/vehicle/still/unknown)")
+				"샘플 오류(timestamp·accuracy_meters·mode walk/bicycle/transit·"+
+					"activity walk/bicycle/vehicle/still/unknown)")
 			return
 		}
 	}
@@ -117,15 +118,15 @@ func (s *Server) handleUploadTraces(w http.ResponseWriter, r *http.Request) {
 	batch := &pgx.Batch{}
 	skipped := 0
 	for _, p := range body.Samples {
-		if p.TS.After(latest) || p.Lat < route.MinLat || p.Lat > route.MaxLat ||
+		if p.Timestamp.After(latest) || p.Lat < route.MinLat || p.Lat > route.MaxLat ||
 			p.Lon < route.MinLon || p.Lon > route.MaxLon {
 			skipped++
 			continue
 		}
 		batch.Queue(`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity, activity_raw, activity_conf)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
-			id, p.TS, p.Lat, p.Lon, p.AccuracyM, p.Mode, nullIfEmpty(p.Activity), nullIfEmpty(p.ActivityRaw),
-			nullIfEmpty(p.ActivityConf))
+			id, p.Timestamp, p.Lat, p.Lon, p.AccuracyMeters, p.Mode, nullIfEmpty(p.Activity), nullIfEmpty(p.ActivityRaw),
+			nullIfEmpty(p.ActivityConfidence))
 	}
 	if batch.Len() > 0 {
 		if err := s.DB.SendBatch(r.Context(), batch).Close(); err != nil {
@@ -199,7 +200,7 @@ func (s *Server) handleEndTrip(w http.ResponseWriter, r *http.Request) {
 		"trip_id": id, "samples": len(samples), "trip": tripOut, "profile": profile})
 }
 
-// handleGetSpeed: GET /users/me/speed. 수단별 {speed_mps, n_trips, prior}. 표본이 없으면 speed_mps = prior.
+// handleGetSpeed: GET /users/me/speed. 수단별 {speed_mps, trip_count, prior_mps}. 표본이 없으면 speed_mps = prior_mps.
 func (s *Server) handleGetSpeed(w http.ResponseWriter, r *http.Request) {
 	profile, err := s.speedProfile(r)
 	if err != nil {
@@ -213,7 +214,7 @@ func (s *Server) handleGetSpeed(w http.ResponseWriter, r *http.Request) {
 func (s *Server) speedProfile(r *http.Request) (map[string]any, error) {
 	out := map[string]any{}
 	for mode, prior := range Priors {
-		out[mode] = map[string]any{"speed_mps": prior, "n_trips": 0, "prior_mps": prior}
+		out[mode] = map[string]any{"speed_mps": prior, "trip_count": 0, "prior_mps": prior}
 	}
 	rows, err := s.DB.Query(r.Context(),
 		`SELECT mode, n_trips, speed_mps FROM speed_profiles WHERE user_id = $1 AND speed_mps IS NOT NULL`,
@@ -224,12 +225,12 @@ func (s *Server) speedProfile(r *http.Request) (map[string]any, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var mode string
-		var n int
-		var v float64
-		if err := rows.Scan(&mode, &n, &v); err != nil {
+		var tripCount int
+		var speedMPS float64
+		if err := rows.Scan(&mode, &tripCount, &speedMPS); err != nil {
 			return nil, err
 		}
-		out[mode] = map[string]any{"speed_mps": v, "n_trips": n, "prior_mps": Priors[mode]}
+		out[mode] = map[string]any{"speed_mps": speedMPS, "trip_count": tripCount, "prior_mps": Priors[mode]}
 	}
 	return out, rows.Err()
 }

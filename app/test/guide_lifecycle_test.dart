@@ -94,22 +94,25 @@ Position _pos(double lat, double lon, {double acc = 8, DateTime? ts}) =>
     );
 
 // 도착지는 (37.502, 127.0). 0.001도 ≈ 111m 라 37.50195 는 약 6m 안이다.
-Map<String, dynamic> _legJson({required String to, required double toLat}) => {
+Map<String, dynamic> _legJson({
+  required String to,
+  required double toLatitude,
+}) => {
   'mode': 'WALK',
-  'duration_sec': 300,
-  'distance_m': 222,
+  'duration_seconds': 300,
+  'distance_meters': 222,
   'from_name': '출발',
   'to_name': to,
-  'from_lat': 37.5,
-  'from_lon': 127.0,
-  'to_lat': toLat,
-  'to_lon': 127.0,
+  'from_latitude': 37.5,
+  'from_longitude': 127.0,
+  'to_latitude': toLatitude,
+  'to_longitude': 127.0,
   'start': '2026-09-20T09:00:00+09:00',
   'end': '2026-09-20T09:05:00+09:00',
 };
 
-Map<String, dynamic> _subwayJson(double toLat) => {
-  ..._legJson(to: '역', toLat: toLat),
+Map<String, dynamic> _subwayJson(double toLatitude) => {
+  ..._legJson(to: '역', toLatitude: toLatitude),
   'mode': 'SUBWAY',
   'transit_leg': true,
   'route': '2호선',
@@ -118,22 +121,22 @@ Map<String, dynamic> _subwayJson(double toLat) => {
 Map<String, dynamic> _itineraryJson(List<Map<String, dynamic>> legs) => {
   'start': '2026-09-20T09:00:00+09:00',
   'end': '2026-09-20T09:05:00+09:00',
-  'duration_sec': 300,
+  'duration_seconds': 300,
   'transfers': 0,
-  'walk_distance_m': 222,
+  'walk_distance_meters': 222,
   'legs': legs,
 };
 
-final _oneLeg = [_legJson(to: '도착지', toLat: 37.502)];
+final _oneLeg = [_legJson(to: '도착지', toLatitude: 37.502)];
 final _twoLegs = [
-  _legJson(to: '중간', toLat: 37.501),
-  {..._legJson(to: '도착지', toLat: 37.502), 'from_lat': 37.501},
+  _legJson(to: '중간', toLatitude: 37.501),
+  {..._legJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
 ];
 
 // 지하철(37.5 → 37.501) 뒤에 도착지까지 걷는다.
 final _subwayThenWalk = [
   _subwayJson(37.501),
-  {..._legJson(to: '도착지', toLat: 37.502), 'from_lat': 37.501},
+  {..._legJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
 ];
 
 const _request = PlanRequest(
@@ -266,7 +269,7 @@ void main() {
       PlanResult(
         itineraries: [
           Itinerary.fromJson(
-            _itineraryJson([_legJson(to: '다시 찾은 길', toLat: 37.502)]),
+            _itineraryJson([_legJson(to: '다시 찾은 길', toLatitude: 37.502)]),
           ),
         ],
       ),
@@ -286,7 +289,7 @@ void main() {
     api.endFails = false;
     await s.end();
 
-    expect(api.uploaded.map((e) => e.ts), [
+    expect(api.uploaded.map((e) => e.timestamp), [
       DateTime(2026, 9, 20, 9, 4, 0),
       DateTime(2026, 9, 20, 9, 4, 5),
       DateTime(2026, 9, 20, 9, 4, 10),
@@ -472,12 +475,27 @@ void main() {
       'corner does not advance the walk step', () async {
     final s = await startSession([
       {
-        ..._legJson(to: '도착지', toLat: 37.5215),
-        'from_lat': 37.52,
+        ..._legJson(to: '도착지', toLatitude: 37.5215),
+        'from_latitude': 37.52,
         'steps': [
-          {'dir': 'DEPART', 'distance_m': 100, 'lat': 37.52, 'lon': 127.0},
-          {'dir': 'LEFT', 'distance_m': 60, 'lat': 37.5209, 'lon': 127.0},
-          {'dir': 'RIGHT', 'distance_m': 60, 'lat': 37.5209, 'lon': 127.0007},
+          {
+            'direction': 'DEPART',
+            'distance_meters': 100,
+            'latitude': 37.52,
+            'longitude': 127.0,
+          },
+          {
+            'direction': 'LEFT',
+            'distance_meters': 60,
+            'latitude': 37.5209,
+            'longitude': 127.0,
+          },
+          {
+            'direction': 'RIGHT',
+            'distance_meters': 60,
+            'latitude': 37.5209,
+            'longitude': 127.0007,
+          },
         ],
       },
     ]);
@@ -592,33 +610,33 @@ void main() {
     DateTime at(int m) => DateTime(2026, 9, 20, 9, m);
     Map<String, dynamic> walk(
       String to,
-      double fromLat,
-      double toLat,
+      double fromLatitude,
+      double toLatitude,
       int from,
       int until, {
       bool stay = false,
     }) => {
       'mode': 'WALK',
-      'duration_sec': (until - from) * 60,
-      'distance_m': 111,
+      'duration_seconds': (until - from) * 60,
+      'distance_meters': 111,
       'from_name': 'x',
       'to_name': to,
-      'from_lat': fromLat,
-      'from_lon': 127.0,
-      'to_lat': toLat,
-      'to_lon': 127.0,
+      'from_latitude': fromLatitude,
+      'from_longitude': 127.0,
+      'to_latitude': toLatitude,
+      'to_longitude': 127.0,
       'start': at(from).toIso8601String(),
       'end': at(until).toIso8601String(),
       if (stay) 'stay_via': 1,
-      if (stay) 'stay_sec': 1800,
+      if (stay) 'stay_seconds': 1800,
     };
     Itinerary viaItinerary(List<Map<String, dynamic>> legs, int endMin) =>
         Itinerary.fromJson({
           'start': at(0).toIso8601String(),
           'end': at(endMin).toIso8601String(),
-          'duration_sec': endMin * 60,
+          'duration_seconds': endMin * 60,
           'transfers': 0,
-          'walk_distance_m': 222,
+          'walk_distance_meters': 222,
           'legs': legs,
         });
     final itinerary = viaItinerary([
@@ -629,7 +647,7 @@ void main() {
       origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
       destination: Place(name: '도착지', address: '', lat: 37.502, lon: 127.0),
       via: [Place(name: '코엑스', address: '', lat: 37.501, lon: 127.0)],
-      viaStayMin: [30],
+      viaStayMinutes: [30],
     );
     late DateTime clock;
 
@@ -868,7 +886,7 @@ void main() {
           'start': t0.add(const Duration(minutes: 1)).toIso8601String(),
           'end': t0.add(const Duration(minutes: 4)).toIso8601String(),
         },
-        {..._legJson(to: '도착지', toLat: 37.502), 'from_lat': 37.501},
+        {..._legJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
       ], () => clock);
       await tick(tester);
       emit('STILL');
@@ -959,10 +977,10 @@ void main() {
       // 지하철(37.50→37.52) → 도보(→37.5215 대여소) → 따릉이(→37.53)
       final s = await ride([
         _subwayJson(37.52),
-        {..._legJson(to: '대여소', toLat: 37.5215), 'from_lat': 37.52},
+        {..._legJson(to: '대여소', toLatitude: 37.5215), 'from_latitude': 37.52},
         {
-          ..._legJson(to: '도착지', toLat: 37.53),
-          'from_lat': 37.5215,
+          ..._legJson(to: '도착지', toLatitude: 37.53),
+          'from_latitude': 37.5215,
           'mode': 'BICYCLE',
           'rented_bike': true,
         },
@@ -993,12 +1011,27 @@ void main() {
       final s = await ride([
         _subwayJson(37.52),
         {
-          ..._legJson(to: '도착지', toLat: 37.5215),
-          'from_lat': 37.52,
+          ..._legJson(to: '도착지', toLatitude: 37.5215),
+          'from_latitude': 37.52,
           'steps': [
-            {'dir': 'DEPART', 'distance_m': 100, 'lat': 37.52, 'lon': 127.0},
-            {'dir': 'LEFT', 'distance_m': 60, 'lat': 37.5209, 'lon': 127.0},
-            {'dir': 'RIGHT', 'distance_m': 60, 'lat': 37.5209, 'lon': 127.0007},
+            {
+              'direction': 'DEPART',
+              'distance_meters': 100,
+              'latitude': 37.52,
+              'longitude': 127.0,
+            },
+            {
+              'direction': 'LEFT',
+              'distance_meters': 60,
+              'latitude': 37.5209,
+              'longitude': 127.0,
+            },
+            {
+              'direction': 'RIGHT',
+              'distance_meters': 60,
+              'latitude': 37.5209,
+              'longitude': 127.0007,
+            },
           ],
         },
       ]);

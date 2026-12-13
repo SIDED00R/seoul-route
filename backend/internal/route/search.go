@@ -72,12 +72,12 @@ func firstVehicle(legs []otp.Leg) string {
 // single 은 전체 수단, 지하철 전용, 버스 전용 탐색 결과를 합친다.
 func (p *Planner) single(ctx context.Context, req PlanRequest) ([]otp.Itinerary, error) {
 	base := otp.Request{
-		Origin:      coord(req.Origin),
-		Destination: coord(req.Destination),
-		WalkSpeed:   req.WalkSpeed,
-		BikeSpeed:   req.BikeSpeed,
-		Depart:      req.Depart,
-		First:       DefaultFirst,
+		Origin:       coord(req.Origin),
+		Destination:  coord(req.Destination),
+		WalkSpeedMPS: req.WalkSpeedMPS,
+		BikeSpeedMPS: req.BikeSpeedMPS,
+		Depart:       req.Depart,
+		First:        DefaultFirst,
 	}
 	base.OriginStop, base.DestStop = p.anchor(req.Origin), p.anchor(req.Destination)
 	if req.Arrive != nil {
@@ -209,8 +209,8 @@ func (p *Planner) segmented(ctx context.Context, req PlanRequest) ([]otp.Itinera
 			continue
 		}
 		out = append(out, otp.Itinerary{
-			Start: candidate.start, End: candidate.endStr, Duration: candidate.end.Sub(start).Seconds(),
-			Transfers: candidate.transfers, WalkM: candidate.walk, Legs: candidate.legs,
+			Start: candidate.start, End: candidate.endStr, DurationSeconds: candidate.end.Sub(start).Seconds(),
+			Transfers: candidate.transfers, WalkDistanceMeters: candidate.walk, Legs: candidate.legs,
 		})
 	}
 	return out, nil
@@ -218,12 +218,12 @@ func (p *Planner) segmented(ctx context.Context, req PlanRequest) ([]otp.Itinera
 
 func (p *Planner) extend(ctx context.Context, req PlanRequest, points []Point, segment int, candidate partial) ([]partial, error) {
 	request := otp.Request{
-		Origin:      coord(points[segment]),
-		Destination: coord(points[segment+1]),
-		Modes:       modesFor(req.Modes[segment]),
-		WalkSpeed:   req.WalkSpeed,
-		BikeSpeed:   req.BikeSpeed,
-		First:       DefaultFirst,
+		Origin:       coord(points[segment]),
+		Destination:  coord(points[segment+1]),
+		Modes:        modesFor(req.Modes[segment]),
+		WalkSpeedMPS: req.WalkSpeedMPS,
+		BikeSpeedMPS: req.BikeSpeedMPS,
+		First:        DefaultFirst,
 	}
 	if anchorsSegment(req.Modes[segment]) {
 		request.OriginStop = p.anchor(points[segment])
@@ -236,8 +236,8 @@ func (p *Planner) extend(ctx context.Context, req PlanRequest, points []Point, s
 		}
 	} else {
 		depart := candidate.end.Add(stayOf(points[segment]))
-		if request.OriginStop != "" && points[segment].StayMin == 0 {
-			depart = depart.Add(ViaTransferSec * time.Second)
+		if request.OriginStop != "" && points[segment].StayMinutes == 0 {
+			depart = depart.Add(ViaTransferSeconds * time.Second)
 		}
 		request.Depart = &depart
 	}
@@ -262,19 +262,19 @@ func (p *Planner) extend(ctx context.Context, req PlanRequest, points []Point, s
 			end:       end,
 			endStr:    itinerary.End,
 			transfers: candidate.transfers + itinerary.Transfers,
-			walk:      candidate.walk + itinerary.WalkM,
+			walk:      candidate.walk + itinerary.WalkDistanceMeters,
 		}
 		if next.start == "" {
 			next.start = itinerary.Start
 		}
-		if stay := points[segment].StayMin; segment > 0 && stay > 0 && len(candidate.legs) > 0 {
+		if stay := points[segment].StayMinutes; segment > 0 && stay > 0 && len(candidate.legs) > 0 {
 			arrive := &next.legs[len(candidate.legs)-1]
-			arrive.StayVia, arrive.StaySec = segment, float64(stay*60)
+			arrive.StayVia, arrive.StaySeconds = segment, float64(stay*60)
 		}
-		if segment > 0 && request.OriginStop != "" && points[segment].StayMin == 0 && len(candidate.legs) > 0 {
-			next.legs[len(candidate.legs)-1].ViaTransferSec = ViaTransferSec
+		if segment > 0 && request.OriginStop != "" && points[segment].StayMinutes == 0 && len(candidate.legs) > 0 {
+			next.legs[len(candidate.legs)-1].ViaTransferSeconds = ViaTransferSeconds
 		}
-		if len(candidate.legs) > 0 && points[segment].StayMin == 0 &&
+		if len(candidate.legs) > 0 && points[segment].StayMinutes == 0 &&
 			(lastVehicle(candidate.legs) != "WALK" || firstVehicle(itinerary.Legs) != "WALK") {
 			next.transfers++
 		}

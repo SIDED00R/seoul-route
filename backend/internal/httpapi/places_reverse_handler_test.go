@@ -25,7 +25,7 @@ func TestHandlePlacesReverse(t *testing.T) {
 		s.KakaoKey, s.KakaoBase, s.Log = "k", fixedServer(t, body, query), log
 		return s.Router()
 	}
-	const seoulStation = "/places/reverse?lat=37.5547&lon=126.9707"
+	const seoulStation = "/places/reverse?latitude=37.5547&longitude=126.9707"
 
 	t.Run("kakao_building_name_and_road_address_returned", func(t *testing.T) {
 		h := kakaoOnly(t, `{"documents":[{"road_address":{"building_name":"서울역","address_name":"서울 중구 세종대로 2"},
@@ -69,7 +69,7 @@ func TestHandlePlacesReverse(t *testing.T) {
 		var logs bytes.Buffer
 		s := freshServer(base)
 		s.KakaoKey, s.KakaoBase, s.Log = "k", "http://127.0.0.1:9", slog.New(slog.NewTextHandler(&logs, nil))
-		rr, out := do(t, s.Router(), http.MethodGet, "/places/reverse?lat=37.5662952&lon=126.9779692", "", token)
+		rr, out := do(t, s.Router(), http.MethodGet, "/places/reverse?latitude=37.5662952&longitude=126.9779692", "", token)
 		if rr.Code != http.StatusBadGateway {
 			t.Fatalf("code=%d body=%v, want 502", rr.Code, out)
 		}
@@ -104,7 +104,8 @@ func TestHandlePlacesReverse(t *testing.T) {
 	for _, tc := range buildings {
 		t.Run(tc.name, func(t *testing.T) {
 			h := reverseRouter(base, fixedServer(t, tc.kakao, nil), fixedServer(t, tc.vworld, nil), discard)
-			rr, out := do(t, h, http.MethodGet, fmt.Sprintf("/places/reverse?lat=%f&lon=%f", bldLat, bldLon), "", token)
+			path := fmt.Sprintf("/places/reverse?latitude=%f&longitude=%f", bldLat, bldLon)
+			rr, out := do(t, h, http.MethodGet, path, "", token)
 			if rr.Code != http.StatusOK || out["name"] != tc.want || out["address"] != "서울 가나구 가나로 1" {
 				t.Fatalf("code=%d body=%v, want name %q", rr.Code, out, tc.want)
 			}
@@ -116,7 +117,8 @@ func TestHandlePlacesReverse(t *testing.T) {
 		fixedServer(t, vworldOK(bldFeature("가나아파트", "101동", bldLat, bldLon, 0.0003)), nil), discard)
 	other, _ := login(t, base.Router(), pool, "-other")
 	// 즐겨찾기는 요청점에서 북쪽으로 위도 0.0004°(약 44m)
-	createFavorite(t, h, token, fmt.Sprintf(`{"kind":"home","label":"집","place":{"name":"가나아파트 102동","lat":%f,"lon":%f}}`,
+	createFavorite(t, h, token, fmt.Sprintf(
+		`{"kind":"home","label":"집","place":{"name":"가나아파트 102동","latitude":%f,"longitude":%f}}`,
 		bldLat+0.0004, bldLon))
 	favorites := []struct {
 		name, token string
@@ -129,7 +131,8 @@ func TestHandlePlacesReverse(t *testing.T) {
 	}
 	for _, tc := range favorites {
 		t.Run(tc.name, func(t *testing.T) {
-			rr, out := do(t, h, http.MethodGet, fmt.Sprintf("/places/reverse?lat=%f&lon=%f", tc.lat, bldLon), "", tc.token)
+			path := fmt.Sprintf("/places/reverse?latitude=%f&longitude=%f", tc.lat, bldLon)
+			rr, out := do(t, h, http.MethodGet, path, "", tc.token)
 			if rr.Code != http.StatusOK || out["name"] != tc.want || out["address"] != "서울 가나구 가나로 1" {
 				t.Fatalf("code=%d body=%v, want name %q", rr.Code, out, tc.want)
 			}

@@ -180,8 +180,8 @@ func main() {
 		if err != nil {
 			r.Err = "ours: " + err.Error()
 		} else if len(its) > 0 {
-			r.OursMin = its[0].Duration / 60
-			r.OursWait = its[0].DepartIn / 60
+			r.OursMin = its[0].DurationSeconds / 60
+			r.OursWait = its[0].DepartInSeconds / 60
 			r.OursSig = sigOurs(its[0])
 			for _, it := range its[:min(3, len(its))] {
 				r.OursTop3 = append(r.OursTop3, sigOurs(it))

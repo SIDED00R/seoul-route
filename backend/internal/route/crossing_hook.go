@@ -52,10 +52,10 @@ func addCrossingWaits(it *otp.Itinerary, cx Crossings, waitPer float64) (int, fl
 		if l.Crossings == 0 && !l.InStation {
 			if n := cx.Count(l.Polyline); n > 0 {
 				wait := float64(n) * waitPer
-				l.Crossings, l.CrossingWait = n, wait
-				l.Duration += wait
-				it.Duration += wait
-				it.CrossingWait += wait
+				l.Crossings, l.CrossingWaitSeconds = n, wait
+				l.DurationSeconds += wait
+				it.DurationSeconds += wait
+				it.CrossingWaitSeconds += wait
 				if i > lastTransit {
 					if end, err := time.Parse(time.RFC3339, it.End); err == nil {
 						it.End = end.Add(time.Duration(wait * float64(time.Second))).Format(time.RFC3339)
@@ -63,7 +63,7 @@ func addCrossingWaits(it *otp.Itinerary, cx Crossings, waitPer float64) (int, fl
 				}
 			}
 		}
-		acc += l.CrossingWait
+		acc += l.CrossingWaitSeconds
 		if i == len(it.Legs)-1 || needReplan >= 0 || acc == 0 || !it.Legs[i+1].TransitLeg {
 			continue
 		}
@@ -185,9 +185,9 @@ func (p *Planner) replanFrom(ctx context.Context, it otp.Itinerary, k int, wait 
 	depart := end.Add(time.Duration(wait * float64(time.Second)))
 	// 재탐색 구간은 도보 접근 + 대중교통만.
 	// 출발은 놓친 탑승 정류장 ID(있으면)로.
-	r := otp.Request{Origin: otp.Coord{Lat: walk.ToLat, Lon: walk.ToLon}, OriginStop: it.Legs[k+1].FromStopID,
+	r := otp.Request{Origin: otp.Coord{Lat: walk.ToLatitude, Lon: walk.ToLongitude}, OriginStop: it.Legs[k+1].FromStopID,
 		Destination: coord(req.Destination), DestStop: p.anchor(req.Destination), Modes: modesFor(ModeTransit),
-		WalkSpeed: req.WalkSpeed, BikeSpeed: req.BikeSpeed, Depart: &depart, First: DefaultFirst}
+		WalkSpeedMPS: req.WalkSpeedMPS, BikeSpeedMPS: req.BikeSpeedMPS, Depart: &depart, First: DefaultFirst}
 	cands, err := p.OTP.Plan(ctx, r)
 	if err != nil || len(cands) == 0 {
 		return it, false
@@ -210,14 +210,14 @@ func (p *Planner) replanFrom(ctx context.Context, it otp.Itinerary, k int, wait 
 	}
 	if start, err := time.Parse(time.RFC3339, it.Start); err == nil {
 		if e, err := time.Parse(time.RFC3339, out.End); err == nil {
-			out.Duration = e.Sub(start).Seconds()
+			out.DurationSeconds = e.Sub(start).Seconds()
 		}
 	}
-	out.CrossingWait, out.WalkM, out.Transfers = 0, 0, -1
+	out.CrossingWaitSeconds, out.WalkDistanceMeters, out.Transfers = 0, 0, -1
 	for _, l := range out.Legs {
-		out.CrossingWait += l.CrossingWait
+		out.CrossingWaitSeconds += l.CrossingWaitSeconds
 		if l.Mode == "WALK" {
-			out.WalkM += l.Distance
+			out.WalkDistanceMeters += l.DistanceMeters
 		}
 		if l.TransitLeg {
 			out.Transfers++

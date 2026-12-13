@@ -84,7 +84,7 @@ class TransitDeviationDetector {
   TransitDeviation update({
     required double lat,
     required double lon,
-    required double accuracyM,
+    required double accuracyMeters,
     required DateTime at,
     required double pathM,
     required double boardM,
@@ -93,12 +93,12 @@ class TransitDeviationDetector {
     required bool watchWalk,
   }) {
     if (watchWalk &&
-        _walkedAway(lat, lon, accuracyM, at, boardM, alightM, riding)) {
-      _clear(lat, lon, accuracyM, at);
+        _walkedAway(lat, lon, accuracyMeters, at, boardM, alightM, riding)) {
+      _clear(lat, lon, accuracyMeters, at);
       return TransitDeviation.walkedAway;
     }
-    if (_otherTrain(lat, lon, accuracyM, at, pathM)) {
-      _clear(lat, lon, accuracyM, at);
+    if (_otherTrain(lat, lon, accuracyMeters, at, pathM)) {
+      _clear(lat, lon, accuracyMeters, at);
       return TransitDeviation.otherTrain;
     }
     return TransitDeviation.none;
@@ -107,13 +107,13 @@ class TransitDeviationDetector {
   bool _walkedAway(
     double lat,
     double lon,
-    double accuracyM,
+    double accuracyMeters,
     DateTime at,
     double boardM,
     double alightM,
     bool riding,
   ) {
-    if (accuracyM > stepAccuracyM) return false;
+    if (accuracyMeters > stepAccuracyM) return false;
     final stepAt = _stepAt;
     if (stepAt != null &&
         at.isAfter(stepAt) &&
@@ -123,17 +123,18 @@ class TransitDeviationDetector {
     final jumped =
         stepAt != null &&
         at.isAfter(stepAt) &&
-        geo.distanceM(_stepLat, _stepLon, lat, lon) - (_stepAcc + accuracyM) >
+        geo.distanceMeters(_stepLat, _stepLon, lat, lon) -
+                (_stepAcc + accuracyMeters) >
             stepMps * at.difference(stepAt).inMilliseconds / 1000;
     _stepAt = at;
     _stepLat = lat;
     _stepLon = lon;
-    _stepAcc = accuracyM;
+    _stepAcc = accuracyMeters;
     if (jumped) {
       _since = null;
       return false;
     }
-    if (accuracyM > gnssAccuracyM) return false;
+    if (accuracyMeters > gnssAccuracyM) return false;
     if (riding || boardM < stopClearM || alightM < stopClearM) {
       _since = null;
       return false;
@@ -142,7 +143,9 @@ class TransitDeviationDetector {
     final seconds = since == null
         ? 0
         : at.difference(since).inMilliseconds / 1000;
-    final moved = since == null ? 0 : geo.distanceM(_lat0, _lon0, lat, lon);
+    final moved = since == null
+        ? 0
+        : geo.distanceMeters(_lat0, _lon0, lat, lon);
     if (since == null || moved > walkMps * seconds + jitterM) {
       _since = at;
       _lat0 = lat;
@@ -160,23 +163,24 @@ class TransitDeviationDetector {
   bool _otherTrain(
     double lat,
     double lon,
-    double accuracyM,
+    double accuracyMeters,
     DateTime at,
     double pathM,
   ) {
-    if (accuracyM > trainAccuracyM) return false;
+    if (accuracyMeters > trainAccuracyM) return false;
     final refAt = _refAt;
     if (pathM <= offLineM || refAt == null) {
       _refLat = lat;
       _refLon = lon;
-      _refAcc = accuracyM;
+      _refAcc = accuracyMeters;
       _refAt = at;
       _offHits = 0;
       return false;
     }
     final seconds = at.difference(refAt).inMilliseconds / 1000;
     final moved =
-        geo.distanceM(_refLat, _refLon, lat, lon) - (_refAcc + accuracyM);
+        geo.distanceMeters(_refLat, _refLon, lat, lon) -
+        (_refAcc + accuracyMeters);
     if (seconds <= 0 || moved / seconds < trainMps) {
       _offHits = 0;
       return false;
@@ -184,12 +188,12 @@ class TransitDeviationDetector {
     return ++_offHits >= trainHits;
   }
 
-  void _clear(double lat, double lon, double accuracyM, DateTime at) {
+  void _clear(double lat, double lon, double accuracyMeters, DateTime at) {
     _since = null;
     _stepAt = null;
     _refLat = lat;
     _refLon = lon;
-    _refAcc = accuracyM;
+    _refAcc = accuracyMeters;
     _refAt = at;
     _offHits = 0;
   }

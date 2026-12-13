@@ -11,8 +11,8 @@ class OffRouteDetector {
   bool _fired = false;
 
   /// 경로선까지 거리가 distM 인 표본을 넣는다. 이탈이 막 확정되면 true. 확정 뒤에는 다시 true 를 주지 않는다.
-  bool update(double distM, double accuracyM) {
-    if (accuracyM > maxAccuracyM) return false;
+  bool update(double distM, double accuracyMeters) {
+    if (accuracyMeters > maxAccuracyM) return false;
     if (distM < awayM) {
       _away = 0;
       _fired = false;

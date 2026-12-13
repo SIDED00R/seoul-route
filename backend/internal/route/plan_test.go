@@ -32,7 +32,7 @@ var (
 func itineraryBetween(start, end string, legs ...otp.Leg) otp.Itinerary {
 	startTime, _ := time.Parse(time.RFC3339, start)
 	endTime, _ := time.Parse(time.RFC3339, end)
-	return otp.Itinerary{Start: start, End: end, Duration: endTime.Sub(startTime).Seconds(), Legs: legs}
+	return otp.Itinerary{Start: start, End: end, DurationSeconds: endTime.Sub(startTime).Seconds(), Legs: legs}
 }
 
 // walkingOTP 는 모든 요청에 14:00~14:30 도보 여정 하나를 돌려준다.
@@ -129,7 +129,7 @@ func TestViaBoth(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(itineraries) != 2 || itineraries[0].Legs[0].Mode != "WALK" || itineraries[0].Duration != 1800 ||
+		if len(itineraries) != 2 || itineraries[0].Legs[0].Mode != "WALK" || itineraries[0].DurationSeconds != 1800 ||
 			itineraries[1].Legs[0].Route != "152" {
 			t.Errorf("itineraries = %+v, want walk 1800s then bus 152", itineraries)
 		}
@@ -162,9 +162,9 @@ func TestExtend(t *testing.T) {
 		}
 		return itineraries
 	}
-	stayVia := Point{Lat: seoul.Lat, Lon: seoul.Lon, StayMin: 30}
+	stayVia := Point{Lat: seoul.Lat, Lon: seoul.Lon, StayMinutes: 30}
 	anchoredVia := Point{Lat: 37.55407, Lon: 126.97070, Name: "서울역"}
-	anchoredStayVia := Point{Lat: 37.55407, Lon: 126.97070, Name: "서울역", StayMin: 30}
+	anchoredStayVia := Point{Lat: 37.55407, Lon: 126.97070, Name: "서울역", StayMinutes: 30}
 
 	t.Run("next_segment_departs_at_previous_arrival", func(t *testing.T) {
 		fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
@@ -185,9 +185,9 @@ func TestExtend(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if itineraries[0].End != "2026-09-14T14:45:00+09:00" || itineraries[0].Duration != 2700 {
+		if itineraries[0].End != "2026-09-14T14:45:00+09:00" || itineraries[0].DurationSeconds != 2700 {
 			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:45:00+09:00, 2700",
-				itineraries[0].End, itineraries[0].Duration)
+				itineraries[0].End, itineraries[0].DurationSeconds)
 		}
 	})
 
@@ -230,8 +230,8 @@ func TestExtend(t *testing.T) {
 	t.Run("stay_via_next_segment_departs_after_stay", func(t *testing.T) {
 		// 14:20 도착 + 체류 30분 = 14:50 출발, 20분 버스로 15:10 도착
 		got := planVia(t, stayVia)[0]
-		if got.End != "2026-09-14T15:10:00+09:00" || got.Duration != 4200 {
-			t.Errorf("End, Duration = %s, %v, want 2026-09-14T15:10:00+09:00, 4200", got.End, got.Duration)
+		if got.End != "2026-09-14T15:10:00+09:00" || got.DurationSeconds != 4200 {
+			t.Errorf("End, Duration = %s, %v, want 2026-09-14T15:10:00+09:00, 4200", got.End, got.DurationSeconds)
 		}
 	})
 
@@ -243,9 +243,9 @@ func TestExtend(t *testing.T) {
 
 	t.Run("stay_via_marks_arriving_leg", func(t *testing.T) {
 		legs := planVia(t, stayVia)[0].Legs
-		if legs[0].StayVia != 1 || legs[0].StaySec != 1800 || legs[1].StayVia != 0 || legs[1].StaySec != 0 {
-			t.Errorf("StayVia, StaySec = (%d, %v), (%d, %v), want (1, 1800), (0, 0)",
-				legs[0].StayVia, legs[0].StaySec, legs[1].StayVia, legs[1].StaySec)
+		if legs[0].StayVia != 1 || legs[0].StaySeconds != 1800 || legs[1].StayVia != 0 || legs[1].StaySeconds != 0 {
+			t.Errorf("StayVia, StaySeconds = (%d, %v), (%d, %v), want (1, 1800), (0, 0)",
+				legs[0].StayVia, legs[0].StaySeconds, legs[1].StayVia, legs[1].StaySeconds)
 		}
 	})
 
@@ -258,16 +258,16 @@ func TestExtend(t *testing.T) {
 
 	t.Run("anchored_via_marks_transfer_slack", func(t *testing.T) {
 		legs := planVia(t, anchoredVia)[1].Legs
-		if legs[0].ViaTransferSec != 120 || legs[1].ViaTransferSec != 0 {
-			t.Errorf("ViaTransferSec = %v, %v, want 120, 0", legs[0].ViaTransferSec, legs[1].ViaTransferSec)
+		if legs[0].ViaTransferSeconds != 120 || legs[1].ViaTransferSeconds != 0 {
+			t.Errorf("ViaTransferSeconds = %v, %v, want 120, 0", legs[0].ViaTransferSeconds, legs[1].ViaTransferSeconds)
 		}
 	})
 
 	t.Run("anchored_stay_via_no_transfer_slack", func(t *testing.T) {
 		got := planVia(t, anchoredStayVia)[0]
-		if got.Legs[0].ViaTransferSec != 0 || got.End != "2026-09-14T15:10:00+09:00" {
-			t.Errorf("ViaTransferSec, End = %v, %s, want 0, 2026-09-14T15:10:00+09:00",
-				got.Legs[0].ViaTransferSec, got.End)
+		if got.Legs[0].ViaTransferSeconds != 0 || got.End != "2026-09-14T15:10:00+09:00" {
+			t.Errorf("ViaTransferSeconds, End = %v, %s, want 0, 2026-09-14T15:10:00+09:00",
+				got.Legs[0].ViaTransferSeconds, got.End)
 		}
 	})
 }

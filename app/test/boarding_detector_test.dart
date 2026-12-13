@@ -17,7 +17,7 @@ class _Feed {
       detector.update(
         lat: _lat + lineM / 111195,
         lon: _boardLon + alongM / _mPerLon,
-        accuracyM: acc,
+        accuracyMeters: acc,
         at: _t0.add(Duration(seconds: sec)),
         lineM: lineM,
         alongM: alongM,

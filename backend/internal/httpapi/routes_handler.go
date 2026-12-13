@@ -32,9 +32,9 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 			}
 			switch mode {
 			case "walk":
-				req.WalkSpeed = route.WalkOTPSpeed(v)
+				req.WalkSpeedMPS = route.WalkOTPSpeed(v)
 			case "bicycle":
-				req.BikeSpeed = route.BikeOTPSpeed(v)
+				req.BikeSpeedMPS = route.BikeOTPSpeed(v)
 			}
 		}
 		rows.Close()
@@ -42,11 +42,11 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 			s.Log.Warn("speed profile rows", "err", err)
 		}
 	}
-	if req.WalkSpeed <= 0 {
-		req.WalkSpeed = route.DefaultWalk
+	if req.WalkSpeedMPS <= 0 {
+		req.WalkSpeedMPS = route.DefaultWalk
 	}
-	if req.BikeSpeed <= 0 {
-		req.BikeSpeed = route.DefaultBike
+	if req.BikeSpeedMPS <= 0 {
+		req.BikeSpeedMPS = route.DefaultBike
 	}
 	its, err := s.Planner.Plan(r.Context(), req)
 	switch {
@@ -63,9 +63,9 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 	}
 	s.saveRecentRoute(r.Context(), userID, req)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"itineraries": its,
-		"walk_speed":  req.WalkSpeed,
-		"bike_speed":  req.BikeSpeed,
+		"itineraries":    its,
+		"walk_speed_mps": req.WalkSpeedMPS,
+		"bike_speed_mps": req.BikeSpeedMPS,
 		"note": "경유지가 있거나 구간별 수단을 고정하면 구간 제약을 순차 적용한 후보가 섞이며 전역 최적이 아니다. " +
 			"고정한 수단으로 경로가 없으면 빈 목록이다. 따릉이 잔여대수는 지금 출발일 때만 반영된다.",
 	})

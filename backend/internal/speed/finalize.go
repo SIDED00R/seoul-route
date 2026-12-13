@@ -25,10 +25,10 @@ func LoadSamples(ctx context.Context, db DB, tripID string) ([]Sample, error) {
 	for rows.Next() {
 		var p Sample
 		var acc float32
-		if err := rows.Scan(&p.TS, &p.Lat, &p.Lon, &acc, &p.Mode, &p.Activity); err != nil {
+		if err := rows.Scan(&p.Timestamp, &p.Lat, &p.Lon, &acc, &p.Mode, &p.Activity); err != nil {
 			return nil, err
 		}
-		p.AccuracyM = float64(acc)
+		p.AccuracyMeters = float64(acc)
 		out = append(out, p)
 	}
 	return out, rows.Err()

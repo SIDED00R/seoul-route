@@ -33,18 +33,18 @@ func TestApplyStationSlack(t *testing.T) {
 
 	t.Run("anchored_origin_platform_boarding_starts_entry_earlier", func(t *testing.T) {
 		got := planAt(t, platformSubwayOTP(), PlanRequest{Origin: seoulStationName, Destination: gangnam})
-		if got.Start != "2026-09-14T14:03:00+09:00" || got.End != "2026-09-14T14:35:00+09:00" || got.Duration != 1920 ||
-			got.Legs[0].Start != "2026-09-14T14:05:00+09:00" {
-			t.Errorf("Start, End, Duration, leg Start = %s, %s, %v, %s, "+
+		if got.Start != "2026-09-14T14:03:00+09:00" || got.End != "2026-09-14T14:35:00+09:00" ||
+			got.DurationSeconds != 1920 || got.Legs[0].Start != "2026-09-14T14:05:00+09:00" {
+			t.Errorf("Start, End, DurationSeconds, leg Start = %s, %s, %v, %s, "+
 				"want 2026-09-14T14:03:00+09:00, 2026-09-14T14:35:00+09:00, 1920, 2026-09-14T14:05:00+09:00",
-				got.Start, got.End, got.Duration, got.Legs[0].Start)
+				got.Start, got.End, got.DurationSeconds, got.Legs[0].Start)
 		}
 	})
 
 	t.Run("anchored_destination_platform_alighting_ends_exit_later", func(t *testing.T) {
 		got := planAt(t, platformSubwayOTP(), PlanRequest{Origin: gangnam, Destination: seoulStationName})
-		if got.End != "2026-09-14T14:36:00+09:00" || got.Duration != 1860 {
-			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:36:00+09:00, 1860", got.End, got.Duration)
+		if got.End != "2026-09-14T14:36:00+09:00" || got.DurationSeconds != 1860 {
+			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:36:00+09:00, 1860", got.End, got.DurationSeconds)
 		}
 	})
 
@@ -57,8 +57,8 @@ func TestApplyStationSlack(t *testing.T) {
 					End: "2026-09-14T14:38:00+09:00"})}, nil
 		}}
 		got := planAt(t, fake, PlanRequest{Origin: gangnam, Destination: seoulStationName})
-		if got.End != "2026-09-14T14:38:00+09:00" || got.Duration != 1980 {
-			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:38:00+09:00, 1980", got.End, got.Duration)
+		if got.End != "2026-09-14T14:38:00+09:00" || got.DurationSeconds != 1980 {
+			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:38:00+09:00, 1980", got.End, got.DurationSeconds)
 		}
 	})
 
@@ -71,8 +71,8 @@ func TestApplyStationSlack(t *testing.T) {
 					End: "2026-09-14T14:40:00+09:00"})}, nil
 		}}
 		got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: gangnam})
-		if got.Start != "2026-09-14T14:02:00+09:00" || got.Duration != 2280 {
-			t.Errorf("Start, Duration = %s, %v, want 2026-09-14T14:02:00+09:00, 2280", got.Start, got.Duration)
+		if got.Start != "2026-09-14T14:02:00+09:00" || got.DurationSeconds != 2280 {
+			t.Errorf("Start, Duration = %s, %v, want 2026-09-14T14:02:00+09:00, 2280", got.Start, got.DurationSeconds)
 		}
 	})
 
@@ -85,8 +85,9 @@ func TestApplyStationSlack(t *testing.T) {
 				otp.Leg{Mode: "BICYCLE", Start: "2026-09-14T14:05:00+09:00", End: "2026-09-14T14:32:00+09:00"})}, nil
 		}}
 		got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: gangnam})
-		if got.Start != "2026-09-14T14:00:00+09:00" || got.End != "2026-09-14T14:30:00+09:00" || got.Duration != 1800 ||
-			got.Legs[0].Start != "2026-09-14T14:00:00+09:00" || got.Legs[1].End != "2026-09-14T14:30:00+09:00" {
+		if got.Start != "2026-09-14T14:00:00+09:00" || got.End != "2026-09-14T14:30:00+09:00" ||
+			got.DurationSeconds != 1800 || got.Legs[0].Start != "2026-09-14T14:00:00+09:00" ||
+			got.Legs[1].End != "2026-09-14T14:30:00+09:00" {
 			t.Errorf("itinerary = %+v, want every time two minutes earlier", got)
 		}
 	})
@@ -113,9 +114,9 @@ func TestApplyStationSlack(t *testing.T) {
 		destination := Point{Lat: 37.4979, Lon: 127.0276, Name: "강남역 2호선"}
 		got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: destination,
 			Modes: []SegmentMode{ModeWalk}})
-		if got.Start != "2026-09-14T14:05:00+09:00" || got.End != "2026-09-14T14:35:00+09:00" || got.Duration != 1800 {
+		if got.Start != "2026-09-14T14:05:00+09:00" || got.End != "2026-09-14T14:35:00+09:00" || got.DurationSeconds != 1800 {
 			t.Errorf("Start, End, Duration = %s, %s, %v, want 2026-09-14T14:05:00+09:00, 2026-09-14T14:35:00+09:00, 1800",
-				got.Start, got.End, got.Duration)
+				got.Start, got.End, got.DurationSeconds)
 		}
 	})
 }

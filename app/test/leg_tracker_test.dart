@@ -9,8 +9,8 @@ import 'support/polyline_encode.dart';
 
 Leg leg(
   String mode,
-  double toLat,
-  double toLon, {
+  double toLatitude,
+  double toLongitude, {
   bool rented = false,
   String polyline = '',
   String start = '',
@@ -19,14 +19,14 @@ Leg leg(
   List<String> nextDepartures = const [],
 }) => Leg(
   mode: mode,
-  durationSec: 60,
-  distanceM: 100,
+  durationSeconds: 60,
+  distanceMeters: 100,
   fromName: 'a',
   toName: 'b',
-  fromLat: 37.5,
-  fromLon: 127.0,
-  toLat: toLat,
-  toLon: toLon,
+  fromLatitude: 37.5,
+  fromLongitude: 127.0,
+  toLatitude: toLatitude,
+  toLongitude: toLongitude,
   route: '',
   rentedBike: rented,
   transitLeg: mode == 'BUS' || mode == 'SUBWAY',
@@ -89,8 +89,8 @@ void main() {
     },
   );
 
-  test('distanceM over 0.001 degree of latitude returns about 111m', () {
-    expect(distanceM(37.5, 127.0, 37.501, 127.0), closeTo(111.2, 0.5));
+  test('distanceMeters over 0.001 degree of latitude returns about 111m', () {
+    expect(distanceMeters(37.5, 127.0, 37.501, 127.0), closeTo(111.2, 0.5));
   });
 
   test('LegTracker points with and without an encoded polyline '
@@ -129,18 +129,18 @@ void main() {
     test('twice in a row advances on the second sample', () {
       final t = LegTracker(subwayThenWalk());
       expect(
-        t.update(37.5006, 127.0, accuracyM: 8),
+        t.update(37.5006, 127.0, accuracyMeters: 8),
         isFalse,
       ); // 경로선 위 67m — 한 번으로는 안 넘긴다
       expect(t.index, 0);
-      expect(t.update(37.5006, 127.0, accuracyM: 8), isTrue);
+      expect(t.update(37.5006, 127.0, accuracyMeters: 8), isTrue);
       expect(t.index, 1);
     });
 
     test('with accuracy over 50m keeps the leg', () {
       final t = LegTracker(subwayThenWalk());
-      expect(t.update(37.5006, 127.0, accuracyM: 51), isFalse);
-      expect(t.update(37.5006, 127.0, accuracyM: 51), isFalse);
+      expect(t.update(37.5006, 127.0, accuracyMeters: 51), isFalse);
+      expect(t.update(37.5006, 127.0, accuracyMeters: 51), isFalse);
       expect(t.index, 0);
     });
 
@@ -169,16 +169,16 @@ void main() {
         leg('WALK', 37.51, 127.0),
       ];
       final early = LegTracker(cross);
-      early.update(37.5, 127.0004, accuracyM: 8); // 가로선 위 35m — 아직 초입
-      early.update(37.5, 127.0004, accuracyM: 8);
+      early.update(37.5, 127.0004, accuracyMeters: 8); // 가로선 위 35m — 아직 초입
+      early.update(37.5, 127.0004, accuracyMeters: 8);
       expect(early.index, 0);
 
       final along = LegTracker(cross);
       expect(
-        along.update(37.5, 127.0007, accuracyM: 8),
+        along.update(37.5, 127.0007, accuracyMeters: 8),
         isFalse,
       ); // 62m 진행, 한 번으로는 안 넘긴다
-      expect(along.update(37.5, 127.0007, accuracyM: 8), isTrue);
+      expect(along.update(37.5, 127.0007, accuracyMeters: 8), isTrue);
       expect(along.index, 1);
     });
 
@@ -203,8 +203,8 @@ void main() {
         leg('WALK', 37.51, 127.0),
       ]);
       // 자전거 경로선 위이고 도보 경로선에서 100m
-      near.update(37.5006, eastLon, accuracyM: 8);
-      near.update(37.5006, eastLon, accuracyM: 8);
+      near.update(37.5006, eastLon, accuracyMeters: 8);
+      near.update(37.5006, eastLon, accuracyMeters: 8);
       expect(near.index, 1);
 
       final parallel = LegTracker([
@@ -230,8 +230,8 @@ void main() {
         leg('WALK', 37.51, 127.0),
       ]);
       // 두 경로선이 27m 옆에 나란히 — 넘기지 않는다
-      parallel.update(37.5006, 127.0003, accuracyM: 8);
-      parallel.update(37.5006, 127.0003, accuracyM: 8);
+      parallel.update(37.5006, 127.0003, accuracyMeters: 8);
+      parallel.update(37.5006, 127.0003, accuracyMeters: 8);
       expect(parallel.index, 0);
     });
   });
@@ -282,8 +282,14 @@ void main() {
         'advances the leg', () {
       final t = LegTracker(ride(), now: at(9, 0));
       t.next(now: at(9, 4));
-      expect(t.update(37.5, 127.0, accuracyM: 51, now: at(9, 19)), isFalse);
-      expect(t.update(37.5, 127.0, accuracyM: 51, now: at(9, 20, 5)), isTrue);
+      expect(
+        t.update(37.5, 127.0, accuracyMeters: 51, now: at(9, 19)),
+        isFalse,
+      );
+      expect(
+        t.update(37.5, 127.0, accuracyMeters: 51, now: at(9, 20, 5)),
+        isTrue,
+      );
       expect(t.index, 2);
     });
 
@@ -291,7 +297,10 @@ void main() {
       final t = LegTracker(ride(), now: at(9, 0));
       t.next(now: at(9, 4));
       // 끝점에서도 다음 경로선에서도 먼 곳의 좋은 표본
-      expect(t.update(37.51, 127.01, accuracyM: 8, now: at(9, 20, 5)), isFalse);
+      expect(
+        t.update(37.51, 127.01, accuracyMeters: 8, now: at(9, 20, 5)),
+        isFalse,
+      );
       expect(t.tick(at(9, 20, 24)), isFalse);
       expect(t.tick(at(9, 20, 25)), isTrue); // 좋은 위치가 20초 끊기면 지하로 본다
     });
@@ -306,7 +315,7 @@ void main() {
         'shifts by the next departure', () {
       final t = LegTracker(ride(), now: at(9, 0));
       expect(
-        t.update(37.501, 127.0, accuracyM: 8, now: at(9, 7)),
+        t.update(37.501, 127.0, accuracyMeters: 8, now: at(9, 7)),
         isTrue,
       ); // 09:05 차를 놓침 → 09:09 차
       expect(t.shift, const Duration(minutes: 4));
@@ -320,7 +329,7 @@ void main() {
       final legs = ride()
         ..[1] = leg('SUBWAY', 37.52, 127.0, start: ts(9, 5), end: ts(9, 20));
       final t = LegTracker(legs, now: at(9, 0));
-      expect(t.update(37.501, 127.0, accuracyM: 8, now: at(9, 8)), isTrue);
+      expect(t.update(37.501, 127.0, accuracyMeters: 8, now: at(9, 8)), isTrue);
       expect(t.shift, const Duration(minutes: 3));
     });
 
@@ -404,15 +413,15 @@ void main() {
         'advances on the second sample with zero shift', () {
       final t = LegTracker(walkThen('SUBWAY'), now: at(9, 0));
       expect(
-        t.update(37.5, 127.0, accuracyM: 15, now: at(9, 4)),
+        t.update(37.5, 127.0, accuracyMeters: 15, now: at(9, 4)),
         isFalse,
       ); // 승강장(출입구에서 55m)
       expect(
-        t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8)),
+        t.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 8)),
         isFalse,
       );
       expect(
-        t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8, 2)),
+        t.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 8, 2)),
         isTrue,
       );
       expect(t.index, 1);
@@ -423,16 +432,16 @@ void main() {
     test('with the walk leg replaced between the two samples '
         'keeps the count', () {
       final t = LegTracker(walkThen('SUBWAY'), now: at(9, 0));
-      t.update(37.5, 127.0, accuracyM: 15, now: at(9, 4));
+      t.update(37.5, 127.0, accuracyMeters: 15, now: at(9, 4));
       expect(
-        t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8)),
+        t.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 8)),
         isFalse,
       );
       t.replaceCurrent([
         leg('WALK', 37.4995, 127.0, polyline: walkLine),
       ], at(9, 8, 1)); // 도보 이탈 재탐색
       expect(
-        t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8, 2)),
+        t.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 8, 2)),
         isTrue,
       );
       expect(t.boardedByPosition, isTrue);
@@ -467,10 +476,15 @@ void main() {
       ];
       // 계획한 09:05 차 — 판정 직전에 09:07:30 차가 떠났어도 그 차가 아니다
       final planned = LegTracker(withNext([hms(7, 30)]), now: at(9, 0));
-      planned.update(37.5, 127.0, accuracyM: 15, now: at(9, 4));
-      planned.update(37.50045, 127.016, accuracyM: 15, now: at(9, 7, 38));
+      planned.update(37.5, 127.0, accuracyMeters: 15, now: at(9, 4));
+      planned.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 7, 38));
       expect(
-        planned.update(37.50045, 127.016, accuracyM: 15, now: at(9, 7, 40)),
+        planned.update(
+          37.50045,
+          127.016,
+          accuracyMeters: 15,
+          now: at(9, 7, 40),
+        ),
         isTrue,
       );
       expect(planned.shift, Duration.zero);
@@ -479,10 +493,10 @@ void main() {
         withNext([hms(7, 30), hms(10, 0)]),
         now: at(9, 0),
       );
-      later.update(37.5, 127.0, accuracyM: 15, now: at(9, 7));
-      later.update(37.50045, 127.016, accuracyM: 15, now: at(9, 12, 18));
+      later.update(37.5, 127.0, accuracyMeters: 15, now: at(9, 7));
+      later.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 12, 18));
       expect(
-        later.update(37.50045, 127.016, accuracyM: 15, now: at(9, 12, 20)),
+        later.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 12, 20)),
         isTrue,
       );
       expect(later.shift, const Duration(minutes: 2, seconds: 30));
@@ -514,10 +528,10 @@ void main() {
       ];
       // 09:20:00 판정 — 추정 출발 09:15:12 에 아직 안 떠난 09:20:10 차가 계획 09:05 보다 가깝지만 그 차는 아니다
       final notYet = LegTracker(withNext([hms(20, 10)]), now: at(9, 0));
-      notYet.update(37.5, 127.0, accuracyM: 15, now: at(9, 15));
-      notYet.update(37.50045, 127.016, accuracyM: 15, now: at(9, 19, 58));
+      notYet.update(37.5, 127.0, accuracyMeters: 15, now: at(9, 15));
+      notYet.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 19, 58));
       expect(
-        notYet.update(37.50045, 127.016, accuracyM: 15, now: at(9, 20, 0)),
+        notYet.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 20, 0)),
         isTrue,
       );
       expect(notYet.shift, Duration.zero);
@@ -542,10 +556,20 @@ void main() {
         ),
         leg('WALK', 37.502, 127.05, start: ts(9, 25), end: ts(9, 28)),
       ], now: at(9, 0));
-      realtime.update(37.5, 127.0, accuracyM: 15, now: at(9, 7));
-      realtime.update(37.50045, 127.016, accuracyM: 15, now: at(9, 12, 58));
+      realtime.update(37.5, 127.0, accuracyMeters: 15, now: at(9, 7));
+      realtime.update(
+        37.50045,
+        127.016,
+        accuracyMeters: 15,
+        now: at(9, 12, 58),
+      );
       expect(
-        realtime.update(37.50045, 127.016, accuracyM: 15, now: at(9, 13, 0)),
+        realtime.update(
+          37.50045,
+          127.016,
+          accuracyMeters: 15,
+          now: at(9, 13, 0),
+        ),
         isTrue,
       );
       expect(realtime.shift, Duration.zero);
@@ -569,21 +593,21 @@ void main() {
         ...walkThen('SUBWAY'),
       ], now: at(8, 50));
       expect(
-        t.update(37.497, 127.0, accuracyM: 8, now: at(9, 0)),
+        t.update(37.497, 127.0, accuracyMeters: 8, now: at(9, 0)),
         isTrue,
       ); // 하차 정류장 40m 안 — 도보로
       expect(t.walksToBoardRail, isFalse);
-      t.update(37.5, 127.0, accuracyM: 15, now: at(9, 1));
-      t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 4));
-      t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 4, 2));
+      t.update(37.5, 127.0, accuracyMeters: 15, now: at(9, 1));
+      t.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 4));
+      t.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 4, 2));
       expect(t.index, 1);
     });
 
     test('at train speed when the next leg is a bus keeps the walk leg', () {
       final t = LegTracker(walkThen('BUS'), now: at(9, 0));
-      t.update(37.5, 127.0, accuracyM: 15, now: at(9, 4));
-      t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8));
-      t.update(37.50045, 127.016, accuracyM: 15, now: at(9, 8, 2));
+      t.update(37.5, 127.0, accuracyMeters: 15, now: at(9, 4));
+      t.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 8));
+      t.update(37.50045, 127.016, accuracyMeters: 15, now: at(9, 8, 2));
       expect(t.index, 0);
     });
   });
@@ -601,8 +625,8 @@ void main() {
       leg('SUBWAY', 37.53, 127.0),
       leg('WALK', 37.532, 127.0, polyline: last),
     ]);
-    expect(t.update(37.5306, 127.0, accuracyM: 8), isFalse);
-    expect(t.update(37.5306, 127.0, accuracyM: 8), isTrue);
+    expect(t.update(37.5306, 127.0, accuracyMeters: 8), isFalse);
+    expect(t.update(37.5306, 127.0, accuracyMeters: 8), isTrue);
     expect(t.index, 3);
   });
 
@@ -631,8 +655,8 @@ void main() {
         ]),
       ),
     ]);
-    t.update(37.5006, eastLon, accuracyM: 8);
-    t.update(37.5006, eastLon, accuracyM: 8);
+    t.update(37.5006, eastLon, accuracyMeters: 8);
+    t.update(37.5006, eastLon, accuracyMeters: 8);
     expect(t.index, 0);
   });
 }

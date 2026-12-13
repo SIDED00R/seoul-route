@@ -68,7 +68,7 @@ func TestArriveCrossings(t *testing.T) {
 		index, polylineByName := crossingIndex(map[string]int{"w": 2})
 		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSec: 30}, func() []otp.Itinerary {
 			return []otp.Itinerary{itineraryBetween("2026-10-05T08:40:00+09:00", "2026-10-05T09:00:00+09:00",
-				otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], Duration: 1200,
+				otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], DurationSeconds: 1200,
 					Start: "2026-10-05T08:40:00+09:00", End: "2026-10-05T09:00:00+09:00"})}
 		})
 		if err != nil || len(itineraries) != 1 || itineraries[0].Start != "2026-10-05T08:39:00+09:00" ||

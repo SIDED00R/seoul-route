@@ -68,7 +68,7 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, it otp.Itinera
 	// (그 사이 오는 차는 탄다)
 	var access float64
 	for _, l := range it.Legs[:k] {
-		access += l.Duration + l.StaySec + l.ViaTransferSec
+		access += l.DurationSeconds + l.StaySeconds + l.ViaTransferSeconds
 	}
 	// 역 앵커링이 여정 Start 앞에 벌려 둔 역 진입 틈(route.applyStationSlack)도 접근시간이다.
 	if st, e1 := time.Parse(time.RFC3339, it.Start); e1 == nil {
@@ -101,8 +101,8 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, it otp.Itinera
 	}
 	// 앱의 "다음 차 N분 후" 표시용. 이미 지나간 차(음수)는 뺀다.
 	for _, s := range eta {
-		if s >= 0 && len(it.Legs[k].RealtimeArrivals) < 3 {
-			it.Legs[k].RealtimeArrivals = append(it.Legs[k].RealtimeArrivals, s)
+		if s >= 0 && len(it.Legs[k].RealtimeArrivalsSeconds) < 3 {
+			it.Legs[k].RealtimeArrivalsSeconds = append(it.Legs[k].RealtimeArrivalsSeconds, s)
 		}
 	}
 	if board.IsZero() {
@@ -111,7 +111,7 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, it otp.Itinera
 	delta := board.Sub(sched)
 	// 첫 탑승 leg 부터 다음 대중교통 탑승 직전 leg 까지는 delta 만큼 옮기고, 탑승 전 leg 와 출발도 같이 옮기되
 	// 출발이 now 보다 앞서지는 않게 한다(그만큼은 정류장에서 기다린다). 다음 대중교통 탑승부터의 leg 와 End 의
-	// 이동량은 laterShifts(transfer_connect.go)가 정한다. RealtimeDelta 는 End 이동량(tail)이다.
+	// 이동량은 laterShifts(transfer_connect.go)가 정한다. RealtimeDeltaSeconds 는 End 이동량(tail)이다.
 	// 소요시간은 옮긴 Start·End 로 다시 재되, Start·End 차이에 들어 있지 않은 몫(대중교통 탑승 앞 도보의 횡단보도
 	// 대기)은 그대로 얹는다.
 	later, tail := laterShifts(it.Legs, k, delta)
@@ -121,7 +121,7 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, it otp.Itinera
 	}
 	extra := 0.0
 	if e0, err0 := time.Parse(time.RFC3339, it.End); err0 == nil {
-		extra = it.Duration - e0.Sub(start).Seconds()
+		extra = it.DurationSeconds - e0.Sub(start).Seconds()
 	}
 	pre := delta
 	if start.Add(delta).Before(now) {
@@ -142,11 +142,11 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, it otp.Itinera
 	it.End = shift(it.End, tail)
 	if s, e1 := time.Parse(time.RFC3339, it.Start); e1 == nil {
 		if e, e2 := time.Parse(time.RFC3339, it.End); e2 == nil {
-			it.Duration = e.Sub(s).Seconds() + extra
+			it.DurationSeconds = e.Sub(s).Seconds() + extra
 		}
 	}
 	it.Realtime = true
-	it.RealtimeDelta = tail.Seconds()
+	it.RealtimeDeltaSeconds = tail.Seconds()
 	return it, true, false
 }
 

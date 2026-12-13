@@ -16,7 +16,7 @@ class GuideOverlaySnapshot {
     required this.turn,
     required this.now,
     required this.next,
-    required this.remainMin,
+    required this.remainMinutes,
     required this.eta,
     required this.color,
   });
@@ -28,7 +28,7 @@ class GuideOverlaySnapshot {
   final LatLng? turn;
   final String now;
   final String next;
-  final int remainMin;
+  final int remainMinutes;
   final String eta;
   final int color;
 
@@ -42,7 +42,7 @@ class GuideOverlaySnapshot {
     if (turn != null) 'turn': [turn!.latitude, turn!.longitude],
     'now': now,
     'next': next,
-    'remain_min': remainMin,
+    'remain_minutes': remainMinutes,
     'eta': eta,
     'color': color,
   };
@@ -64,7 +64,7 @@ class GuideOverlaySnapshot {
       turn: point(map['turn']),
       now: map['now'] as String? ?? '',
       next: map['next'] as String? ?? '',
-      remainMin: (map['remain_min'] as num?)?.toInt() ?? 0,
+      remainMinutes: (map['remain_minutes'] as num?)?.toInt() ?? 0,
       eta: map['eta'] as String? ?? '',
       color: (map['color'] as num?)?.toInt() ?? 0xFF00695C,
     );
@@ -317,7 +317,7 @@ class _GuideOverlayViewState extends State<GuideOverlayView> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '${snapshot.remainMin}분\n${snapshot.eta}',
+                    '${snapshot.remainMinutes}분\n${snapshot.eta}',
                     textAlign: TextAlign.right,
                     textScaler: TextScaler.noScaling,
                     style: const TextStyle(

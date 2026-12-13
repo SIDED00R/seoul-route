@@ -33,7 +33,7 @@ func (p *Planner) annotateBikeStations(its []otp.Itinerary) {
 			if !l.RentedBike {
 				continue
 			}
-			if s := findStation(snap.Stations, l.FromName, l.FromLat, l.FromLon); s != nil {
+			if s := findStation(snap.Stations, l.FromName, l.FromLatitude, l.FromLongitude); s != nil {
 				l.BikesAvailable = s.Bikes
 				l.HasBikeCount = true
 			}

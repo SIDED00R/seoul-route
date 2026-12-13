@@ -39,8 +39,8 @@ class StopTracker {
   int _passedSeen = 0;
 
   /// 남은 정거장 수(하차역 포함). 위치가 없으면 시간표로 센다.
-  int remaining(double? lat, double? lon, double accuracyM, DateTime now) {
-    final alongM = _alongHere(lat, lon, accuracyM);
+  int remaining(double? lat, double? lon, double accuracyMeters, DateTime now) {
+    final alongM = _alongHere(lat, lon, accuracyMeters);
     int? n;
     if (alongM == null) {
       n = _bySchedule(now);
@@ -75,7 +75,7 @@ class StopTracker {
   /// 경로선 진행 alongM 에 해당하는 계획 경과초. 정차 사이는 거리로 비례 배분한다. 마지막 정차를 지났으면 남은
   /// 계획을 알 수 없어 null(그 뒤로는 셀 정차도 없다).
   int? _plannedSec(double alongM) {
-    // 중간 정차 앞뒤 passedM 안에서는 재지 않는다. offsetSec 은 도착 시각이고 출발 시각은 받아오지 않아, 계획대로
+    // 중간 정차 앞뒤 passedM 안에서는 재지 않는다. offsetSeconds 은 도착 시각이고 출발 시각은 받아오지 않아, 계획대로
     // 서 있는 시간(1~9호선 시각표 기준 20~30초)이 그대로 지연으로 잡힌다. 구간 출발역은 _alongStop 에 없어 예외다 —
     // 출발 시각을 알기 때문에 승강장에서 기다린 시간은 그대로 재야 한다.
     for (final along in _alongStop) {
@@ -83,7 +83,7 @@ class StopTracker {
     }
     var prevAlong = 0.0, prevSec = 0;
     for (var i = 0; i < stops.length; i++) {
-      final sec = stops[i].offsetSec;
+      final sec = stops[i].offsetSeconds;
       if (sec <= 0) continue; // 시각을 모르는 정차는 보간에서 건너뛴다(그 정차 30m 안은 위에서 이미 걸렀다)
       final along = _alongStop[i];
       if (alongM < along) {
@@ -106,10 +106,10 @@ class StopTracker {
   }
 
   /// 쓸 만한 위치면 경로선 위의 진행 거리, 아니면 null.
-  double? _alongHere(double? lat, double? lon, double accuracyM) {
+  double? _alongHere(double? lat, double? lon, double accuracyMeters) {
     if (lat == null ||
         lon == null ||
-        accuracyM > maxAccuracyM ||
+        accuracyMeters > maxAccuracyM ||
         _points.length < 2) {
       return null;
     }
@@ -130,8 +130,8 @@ class StopTracker {
     if (start == null) return null;
     var left = 1;
     for (final s in stops) {
-      if (s.offsetSec > 0 &&
-          start.add(Duration(seconds: s.offsetSec) + _delay).isAfter(now)) {
+      if (s.offsetSeconds > 0 &&
+          start.add(Duration(seconds: s.offsetSeconds) + _delay).isAfter(now)) {
         left++;
       }
     }

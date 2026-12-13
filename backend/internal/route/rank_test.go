@@ -10,7 +10,7 @@ import (
 
 // itineraryLasting 은 시각 없이 소요·환승만 정한 여정이다. 시각이 없어 Plan 은 출발 대기를 0 으로 둔다.
 func itineraryLasting(durationSeconds float64, transfers int, legs ...otp.Leg) otp.Itinerary {
-	return otp.Itinerary{Duration: durationSeconds, Transfers: transfers, Legs: legs}
+	return otp.Itinerary{DurationSeconds: durationSeconds, Transfers: transfers, Legs: legs}
 }
 
 func TestRank(t *testing.T) {
@@ -95,7 +95,7 @@ func TestRank(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(itineraries) != 2 || itineraries[0].Duration != 2280 || itineraries[1].Duration != 3600 {
+		if len(itineraries) != 2 || itineraries[0].DurationSeconds != 2280 || itineraries[1].DurationSeconds != 3600 {
 			t.Errorf("itineraries = %+v, want durations 2280, 3600", itineraries)
 		}
 	})
@@ -151,8 +151,8 @@ func TestSetDepartIn(t *testing.T) {
 		planner := &Planner{OTP: fake, Now: func() time.Time { return time.Date(2026, 9, 14, 14, 0, 0, 0, kst) }}
 		itineraries, err := planner.Plan(context.Background(),
 			PlanRequest{Origin: seoul, Destination: gangnam, Depart: &depart})
-		if err != nil || itineraries[0].DepartIn != 0 {
-			t.Errorf("itineraries = %+v, err = %v, want DepartIn 0", itineraries, err)
+		if err != nil || itineraries[0].DepartInSeconds != 0 {
+			t.Errorf("itineraries = %+v, err = %v, want DepartInSeconds 0", itineraries, err)
 		}
 	})
 
@@ -165,8 +165,8 @@ func TestSetDepartIn(t *testing.T) {
 		planner := &Planner{OTP: fake, Now: func() time.Time { return time.Date(2026, 10, 5, 7, 0, 0, 0, kst) }}
 		itineraries, err := planner.Plan(context.Background(),
 			PlanRequest{Origin: seoul, Destination: gangnam, Arrive: &arrive})
-		if err != nil || itineraries[0].DepartIn != 0 {
-			t.Errorf("itineraries = %+v, err = %v, want DepartIn 0", itineraries, err)
+		if err != nil || itineraries[0].DepartInSeconds != 0 {
+			t.Errorf("itineraries = %+v, err = %v, want DepartInSeconds 0", itineraries, err)
 		}
 	})
 }

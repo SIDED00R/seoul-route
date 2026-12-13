@@ -9,30 +9,30 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> _legJson(
   String to,
-  double toLat, {
+  double toLatitude, {
   String polyline = 'abc',
 }) => {
   'mode': 'WALK',
-  'duration_sec': 300,
-  'distance_m': 222,
+  'duration_seconds': 300,
+  'distance_meters': 222,
   'from_name': '출발',
   'to_name': to,
-  'from_lat': 37.5,
-  'from_lon': 127.0,
-  'to_lat': toLat,
-  'to_lon': 127.0,
+  'from_latitude': 37.5,
+  'from_longitude': 127.0,
+  'to_latitude': toLatitude,
+  'to_longitude': 127.0,
   'polyline': polyline,
   'start': '2026-09-20T09:00:00+09:00',
   'end': '2026-09-20T09:05:00+09:00',
   'crossings': 2,
-  'crossing_wait_sec': 76,
+  'crossing_wait_seconds': 76,
   'steps': [
     {
-      'dir': 'DEPART',
+      'direction': 'DEPART',
       'street': '테헤란로',
-      'distance_m': 120,
-      'lat': 37.5,
-      'lon': 127.0,
+      'distance_meters': 120,
+      'latitude': 37.5,
+      'longitude': 127.0,
     },
   ],
 };
@@ -40,9 +40,9 @@ Map<String, dynamic> _legJson(
 Map<String, dynamic> _itineraryJson(List<Map<String, dynamic>> legs) => {
   'start': '2026-09-20T09:00:00+09:00',
   'end': '2026-09-20T09:05:00+09:00',
-  'duration_sec': 300,
+  'duration_seconds': 300,
   'transfers': 0,
-  'walk_distance_m': 222,
+  'walk_distance_meters': 222,
   'legs': legs,
 };
 
@@ -101,7 +101,7 @@ void main() {
     expect(got.legs[1].crossings, 2);
     expect(got.legs[1].steps.single.street, '테헤란로');
     expect(got.itinerary.legs.length, 2);
-    expect(got.itinerary.durationSec, 300);
+    expect(got.itinerary.durationSeconds, 300);
   });
 
   test('GuideStore load after save with a replanned arrival returns the '
@@ -159,6 +159,26 @@ void main() {
   test('GuideStore load with an unreadable value deletes it', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'active_guide': '{"trip_id":',
+    });
+
+    expect(await store.load(now: now), isNull);
+    expect(
+      (await SharedPreferences.getInstance()).getString('active_guide'),
+      isNull,
+    );
+  });
+
+  // 키 이름을 바꾸기 전 앱이 남긴 안내다. 일부만 읽어 좌표 없는 안내를 되살리면 안 된다.
+  test('GuideStore load with a guide saved under the old keys deletes '
+      'it', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'active_guide':
+          '{"trip_id":"T1","request":{"origin":{"lat":37.5,"lon":127.0,'
+          '"name":"출발"},"destination":{"lat":37.502,"lon":127.0,'
+          '"name":"도착지"}},"itinerary":{"start":"2026-09-20T09:00:00+09:00",'
+          '"end":"2026-09-20T09:05:00+09:00","duration_sec":300,"transfers":0,'
+          '"walk_distance_m":222,"legs":[]},"legs":[],"leg_index":0,'
+          '"shift_sec":95,"started_at":"2026-09-20T09:40:00+09:00"}',
     });
 
     expect(await store.load(now: now), isNull);

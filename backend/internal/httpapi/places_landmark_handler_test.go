@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const landmarkPath = "/places/landmark?lat=37.5300&lon=126.8720"
+const landmarkPath = "/places/landmark?latitude=37.5300&longitude=126.8720"
 
 // landmarkRouter 는 카카오 대역 kakao 로 랜드마크를 찾는 새 서버(빈 캐시)와 그 라우터다.
 func landmarkRouter(t *testing.T, base *Server, kakao http.HandlerFunc) (*Server, http.Handler) {
@@ -48,8 +48,8 @@ func TestHandlePlacesLandmark(t *testing.T) {
 			}
 		})
 		rr, out := do(t, h, http.MethodGet, landmarkPath, "", token)
-		want := map[string]any{"name": "우리은행 목동점", "category": "은행", "lat": 37.5301, "lon": 126.8721,
-			"distance_m": float64(8)}
+		want := map[string]any{"name": "우리은행 목동점", "category": "은행", "latitude": 37.5301, "longitude": 126.8721,
+			"distance_meters": float64(8)}
 		if rr.Code != http.StatusOK || !reflect.DeepEqual(out["landmark"], want) {
 			t.Fatalf("code=%d landmark=%v, want 200 %v", rr.Code, out["landmark"], want)
 		}

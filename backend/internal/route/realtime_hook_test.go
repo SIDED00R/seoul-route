@@ -52,8 +52,8 @@ func TestPlan(t *testing.T) {
 		}
 		// 402 는 10분 늦게 타서 총 48분, 4호선 40분이 앞선다.
 		if len(itineraries) != 2 || itineraries[0].Legs[0].Route != "서울4호선" || !itineraries[1].Realtime ||
-			itineraries[1].DepartIn != 600 {
-			t.Errorf("itineraries = %+v, want 서울4호선 first then realtime 402 with DepartIn 600", itineraries)
+			itineraries[1].DepartInSeconds != 600 {
+			t.Errorf("itineraries = %+v, want 서울4호선 first then realtime 402 with DepartInSeconds 600", itineraries)
 		}
 	})
 
@@ -102,15 +102,17 @@ func TestPlan(t *testing.T) {
 			 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"790","arvlCd":"99"}]}`))
 		}))
 		defer server.Close()
-		after := func(seconds int) string { return now.Add(time.Duration(seconds) * time.Second).Format(time.RFC3339) }
+		after := func(seconds int) string {
+			return now.Add(time.Duration(seconds) * time.Second).Format(time.RFC3339)
+		}
 		transfer := itineraryBetween(after(540), after(2160),
-			otp.Leg{Mode: "WALK", Duration: 60, Start: after(540), End: after(600)},
+			otp.Leg{Mode: "WALK", DurationSeconds: 60, Start: after(540), End: after(600)},
 			otp.Leg{Mode: "SUBWAY", Route: "서울4호선", RouteID: "seoul:RR_4", FromName: "서울(4호선)",
 				NextStop: "회현(4호선)", TransitLeg: true, Start: after(600), End: after(1200)},
-			otp.Leg{Mode: "WALK", Duration: 120, Start: after(1200), End: after(1320)},
+			otp.Leg{Mode: "WALK", DurationSeconds: 120, Start: after(1200), End: after(1320)},
 			otp.Leg{Mode: "SUBWAY", Route: "서울3호선", RouteID: "seoul:RR_3", FromName: "충무로(3호선)", TransitLeg: true,
 				Start: after(1500), End: after(2100), NextDepartures: []string{after(1800)}},
-			otp.Leg{Mode: "WALK", Duration: 60, Start: after(2100), End: after(2160)})
+			otp.Leg{Mode: "WALK", DurationSeconds: 60, Start: after(2100), End: after(2160)})
 		transfer.Transfers = 1
 		direct := itineraryBetween(after(0), after(2600),
 			otp.Leg{Mode: "RAIL", Route: "경부선", RouteID: "seoul:K_1", TransitLeg: true, Start: after(300),
@@ -125,10 +127,10 @@ func TestPlan(t *testing.T) {
 		if err != nil || len(itineraries) != 2 {
 			t.Fatalf("itineraries = %d, err = %v, want 2", len(itineraries), err)
 		}
-		if itineraries[0].Legs[0].Route != "경부선" || itineraries[1].RealtimeDelta != 300 ||
+		if itineraries[0].Legs[0].Route != "경부선" || itineraries[1].RealtimeDeltaSeconds != 300 ||
 			itineraries[1].End != "2026-09-15T14:41:00+09:00" {
 			t.Errorf("first route = %s, transfer delta = %v, end = %s, want 경부선, 300, 2026-09-15T14:41:00+09:00",
-				itineraries[0].Legs[0].Route, itineraries[1].RealtimeDelta, itineraries[1].End)
+				itineraries[0].Legs[0].Route, itineraries[1].RealtimeDeltaSeconds, itineraries[1].End)
 		}
 	})
 
@@ -136,18 +138,20 @@ func TestPlan(t *testing.T) {
 		// 첫 버스가 실시간으로 17.5분 일러도 뒤 환승은 시간표 차라 도착은 시간표 그대로고, 지하철 직행이 앞선다.
 		corrector := busCorrector(t, now, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
 		 {"stId":"1","arrmsg1":"2분후[1번째 전]","exps1":"120","arrmsg2":"11분후[6번째 전]","exps2":"660"}]}}`)
-		after := func(seconds int) string { return now.Add(time.Duration(seconds) * time.Second).Format(time.RFC3339) }
+		after := func(seconds int) string {
+			return now.Add(time.Duration(seconds) * time.Second).Format(time.RFC3339)
+		}
 		threeBuses := itineraryBetween(after(1410), after(6030),
-			otp.Leg{Mode: "WALK", Duration: 300, Start: after(1410), End: after(1710)},
+			otp.Leg{Mode: "WALK", DurationSeconds: 300, Start: after(1410), End: after(1710)},
 			otp.Leg{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_1", TransitLeg: true,
 				Start: after(1710), End: after(2910)},
-			otp.Leg{Mode: "WALK", Duration: 120, Start: after(2910), End: after(3030)},
+			otp.Leg{Mode: "WALK", DurationSeconds: 120, Start: after(2910), End: after(3030)},
 			otp.Leg{Mode: "BUS", Route: "B2", RouteID: "seoul:B_2", FromStopID: "seoul:BS_20", TransitLeg: true,
 				Start: after(3150), End: after(4350)},
-			otp.Leg{Mode: "WALK", Duration: 60, Start: after(4350), End: after(4410)},
+			otp.Leg{Mode: "WALK", DurationSeconds: 60, Start: after(4350), End: after(4410)},
 			otp.Leg{Mode: "BUS", Route: "B3", RouteID: "seoul:B_3", FromStopID: "seoul:BS_30", TransitLeg: true,
 				Start: after(4530), End: after(5730)},
-			otp.Leg{Mode: "WALK", Duration: 300, Start: after(5730), End: after(6030)})
+			otp.Leg{Mode: "WALK", DurationSeconds: 300, Start: after(5730), End: after(6030)})
 		threeBuses.Transfers = 2
 		subway := itineraryBetween(after(0), after(5700),
 			otp.Leg{Mode: "SUBWAY", Route: "2호선", RouteID: "seoul:RR_2", TransitLeg: true, Start: after(300),
@@ -160,11 +164,11 @@ func TestPlan(t *testing.T) {
 		if err != nil || len(itineraries) != 2 {
 			t.Fatalf("itineraries = %d, err = %v, want 2", len(itineraries), err)
 		}
-		if itineraries[0].Legs[0].Route != "2호선" || !itineraries[1].Realtime || itineraries[1].RealtimeDelta != 0 ||
+		if itineraries[0].Legs[0].Route != "2호선" || !itineraries[1].Realtime || itineraries[1].RealtimeDeltaSeconds != 0 ||
 			itineraries[1].End != "2026-09-15T15:40:30+09:00" {
 			t.Errorf("first route = %s, bus realtime = %v, delta = %v, end = %s, "+
 				"want 2호선, true, 0, 2026-09-15T15:40:30+09:00", itineraries[0].Legs[0].Route,
-				itineraries[1].Realtime, itineraries[1].RealtimeDelta, itineraries[1].End)
+				itineraries[1].Realtime, itineraries[1].RealtimeDeltaSeconds, itineraries[1].End)
 		}
 	})
 
@@ -183,13 +187,13 @@ func TestPlan(t *testing.T) {
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
 		}
-		// 실시간 3분은 출발을 미루는 것(DepartIn)이라 소요는 시간표 30분 + 횡단보도 38초 그대로다.
+		// 실시간 3분은 출발을 미루는 것(DepartInSeconds)이라 소요는 시간표 30분 + 횡단보도 38초 그대로다.
 		got := itineraries[0]
-		if !got.Realtime || got.RealtimeDelta != 180 || got.DepartIn != 180 || got.CrossingWait != 38 ||
-			got.Duration != 1838 {
-			t.Errorf("Realtime, RealtimeDelta, DepartIn, CrossingWait, Duration = %v, %v, %v, %v, %v, "+
-				"want true, 180, 180, 38, 1838", got.Realtime, got.RealtimeDelta, got.DepartIn, got.CrossingWait,
-				got.Duration)
+		if !got.Realtime || got.RealtimeDeltaSeconds != 180 || got.DepartInSeconds != 180 ||
+			got.CrossingWaitSeconds != 38 || got.DurationSeconds != 1838 {
+			t.Errorf("Realtime, RealtimeDeltaSeconds, DepartInSeconds, CrossingWaitSeconds, DurationSeconds = "+
+				"%v, %v, %v, %v, %v, want true, 180, 180, 38, 1838", got.Realtime, got.RealtimeDeltaSeconds,
+				got.DepartInSeconds, got.CrossingWaitSeconds, got.DurationSeconds)
 		}
 	})
 }

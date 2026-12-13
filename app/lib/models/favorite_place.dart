@@ -42,8 +42,8 @@ class FavoritePlace {
       'name': place.name,
       'address': place.address,
       'category': place.category,
-      'lat': place.lat,
-      'lon': place.lon,
+      'latitude': place.lat,
+      'longitude': place.lon,
     },
   };
 }

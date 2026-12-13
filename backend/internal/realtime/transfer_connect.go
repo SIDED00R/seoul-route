@@ -8,7 +8,7 @@ import (
 
 // TransferSlackSec: 도보 leg 없는 환승(같은 역 승강장 이동)에 OTP 가 두는 여유(초). 그 이동은 leg 으로 나오지
 // 않으므로 이 값이 그 자리를 대신한다. OTP 2.10 기본 transferSlack PT2M — router-config 에서 바꾸면 같이 바꾼다.
-// route.ViaTransferSec(앵커링된 경유지의 다음 구간 출발 여유)도 이 값을 쓴다.
+// route.ViaTransferSeconds(앵커링된 경유지의 다음 구간 출발 여유)도 이 값을 쓴다.
 const TransferSlackSec = 120
 
 // laterShifts 는 첫 탑승 leg k 가 d 만큼 옮겨졌을 때 k 뒤 leg 마다의 이동량과 도착(End) 이동량을 돌려준다.
@@ -37,7 +37,7 @@ func laterShifts(legs []otp.Leg, k int, d time.Duration) ([]time.Duration, time.
 
 // connect 는 직전 leg 가 cur 만큼 늦어졌을 때 leg legs[i] 의 원래 차를 타면 (0, true), 못 타면 NextDepartures 중
 // 탈 수 있는 첫 차까지의 이동량과 true 를 돌려준다. 시각을 못 읽거나 탈 수 있는 다음 차가 없으면 (cur, false).
-// 직전 leg 가 체류 경유지에 닿는 leg(StaySec > 0)면 도착 뒤 체류 시간이 지나야 탈 수 있다.
+// 직전 leg 가 체류 경유지에 닿는 leg(StaySeconds > 0)면 도착 뒤 체류 시간이 지나야 탈 수 있다.
 func connect(legs []otp.Leg, i int, cur time.Duration) (time.Duration, bool) {
 	l := legs[i]
 	e, err1 := time.Parse(time.RFC3339, legs[i-1].End)
@@ -46,14 +46,14 @@ func connect(legs []otp.Leg, i int, cur time.Duration) (time.Duration, bool) {
 		return cur, false
 	}
 	wait := boardWait(legs, i)
-	if stay := legs[i-1].StaySec; stay > 0 {
+	if stay := legs[i-1].StaySeconds; stay > 0 {
 		if legs[i-1].TransitLeg {
 			wait = 0
 		}
 		wait += time.Duration(stay * float64(time.Second))
 	}
 	// 앵커링된 경유지(체류 0)의 환승 여유. 직전 leg 가 대중교통이면 boardWait 의 환승 여유가 같은 값이다.
-	if via := legs[i-1].ViaTransferSec; via > 0 && !legs[i-1].TransitLeg {
+	if via := legs[i-1].ViaTransferSeconds; via > 0 && !legs[i-1].TransitLeg {
 		wait += time.Duration(via * float64(time.Second))
 	}
 	ready := e.Add(cur + wait)
@@ -80,7 +80,7 @@ func boardWait(legs []otp.Leg, i int) time.Duration {
 	}
 	var acc float64
 	for j := i - 1; j >= 0 && !legs[j].TransitLeg; j-- {
-		acc += legs[j].CrossingWait
+		acc += legs[j].CrossingWaitSeconds
 		if j > 0 && !legs[j-1].TransitLeg && !continues(legs[j-1].End, legs[j].Start) {
 			break
 		}

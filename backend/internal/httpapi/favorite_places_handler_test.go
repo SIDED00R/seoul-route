@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	favoriteHome   = `{"kind":"home","label":"집","place":{"name":"서울역","lat":37.5547,"lon":126.9707}}`
-	favoriteCustom = `{"kind":"custom","label":"테스트","place":{"name":"강남역","lat":37.4979,"lon":127.0276}}`
+	favoriteHome   = `{"kind":"home","label":"집","place":{"name":"서울역","latitude":37.5547,"longitude":126.9707}}`
+	favoriteCustom = `{"kind":"custom","label":"테스트","place":{"name":"강남역","latitude":37.4979,"longitude":127.0276}}`
 )
 
 // createFavorite 는 즐겨찾기를 만들고 id 를 돌려준다.
@@ -53,9 +53,9 @@ func TestHandleCreateFavoritePlace(t *testing.T) {
 	invalid := []struct {
 		name, body string
 	}{
-		{"unknown_kind_returns_400", `{"kind":"auto","label":"장소","place":{"name":"A","lat":37.5,"lon":127}}`},
-		{"empty_label_returns_400", `{"kind":"custom","label":"","place":{"name":"A","lat":37.5,"lon":127}}`},
-		{"outside_seoul_returns_400", `{"kind":"custom","label":"장소","place":{"name":"A","lat":35.1,"lon":129}}`},
+		{"unknown_kind_returns_400", `{"kind":"auto","label":"장소","place":{"name":"A","latitude":37.5,"longitude":127}}`},
+		{"empty_label_returns_400", `{"kind":"custom","label":"","place":{"name":"A","latitude":37.5,"longitude":127}}`},
+		{"outside_seoul_returns_400", `{"kind":"custom","label":"장소","place":{"name":"A","latitude":35.1,"longitude":129}}`},
 	}
 	for _, tc := range invalid {
 		t.Run(tc.name, func(t *testing.T) {
@@ -100,7 +100,7 @@ func TestHandleUpdateFavoritePlace(t *testing.T) {
 	t.Run("update_overwrites_place", func(t *testing.T) {
 		token, _ := login(t, h, pool, "")
 		id := createFavorite(t, h, token, favoriteHome)
-		updated := `{"kind":"custom","label":"부모님댁","place":{"name":"부모님댁","lat":37.4979,"lon":127.0276}}`
+		updated := `{"kind":"custom","label":"부모님댁","place":{"name":"부모님댁","latitude":37.4979,"longitude":127.0276}}`
 		rr, out := do(t, h, http.MethodPut, "/users/me/favorites/"+id, updated, token)
 		if rr.Code != http.StatusOK || out["label"] != "부모님댁" || out["kind"] != "custom" {
 			t.Fatalf("code=%d body=%v, want 200 custom 부모님댁", rr.Code, out)

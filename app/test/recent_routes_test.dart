@@ -29,8 +29,8 @@ class _Api extends ApiClient {
 
 Map<String, dynamic> _row(String from, String to) => {
   'request': {
-    'origin': {'lat': 37.5547, 'lon': 126.9707, 'name': from},
-    'destination': {'lat': 37.4979, 'lon': 127.0276, 'name': to},
+    'origin': {'latitude': 37.5547, 'longitude': 126.9707, 'name': from},
+    'destination': {'latitude': 37.4979, 'longitude': 127.0276, 'name': to},
   },
   'searched_at': '2026-09-28T08:16:00Z',
 };
@@ -49,11 +49,20 @@ void main() {
     () {
       final route = RecentRoute.fromJson({
         'request': {
-          'origin': {'lat': 37.5547, 'lon': 126.9707, 'name': '서울역'},
-          'destination': {'lat': 37.4979, 'lon': 127.0276, 'name': '강남역'},
+          'origin': {'latitude': 37.5547, 'longitude': 126.9707, 'name': '서울역'},
+          'destination': {
+            'latitude': 37.4979,
+            'longitude': 127.0276,
+            'name': '강남역',
+          },
           'via': [
-            {'lat': 37.52, 'lon': 126.92, 'name': '여의도', 'stay_min': 40},
-            {'lat': 37.53, 'lon': 126.95, 'name': '용산'},
+            {
+              'latitude': 37.52,
+              'longitude': 126.92,
+              'name': '여의도',
+              'stay_minutes': 40,
+            },
+            {'latitude': 37.53, 'longitude': 126.95, 'name': '용산'},
           ],
           'segment_modes': ['transit', 'bike', 'walk'],
         },
@@ -70,7 +79,7 @@ void main() {
       expect(route.request.via[1].name, '용산');
       expect(route.request.via[1].lat, 37.53);
       expect(route.request.via[1].lon, 126.95);
-      expect(route.request.viaStayMin, [40, 0]);
+      expect(route.request.viaStayMinutes, [40, 0]);
       expect(route.request.segmentModes, [
         SegmentMode.transit,
         SegmentMode.bike,
@@ -84,10 +93,14 @@ void main() {
   test('RecentRoute fromJson without segment_modes fills any per segment', () {
     final route = RecentRoute.fromJson({
       'request': {
-        'origin': {'lat': 37.5547, 'lon': 126.9707, 'name': '서울역'},
-        'destination': {'lat': 37.4979, 'lon': 127.0276, 'name': '강남역'},
+        'origin': {'latitude': 37.5547, 'longitude': 126.9707, 'name': '서울역'},
+        'destination': {
+          'latitude': 37.4979,
+          'longitude': 127.0276,
+          'name': '강남역',
+        },
         'via': [
-          {'lat': 37.52, 'lon': 126.92, 'name': '여의도'},
+          {'latitude': 37.52, 'longitude': 126.92, 'name': '여의도'},
         ],
       },
       'searched_at': '2026-09-28T08:16:00Z',

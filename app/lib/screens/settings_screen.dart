@@ -41,7 +41,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late bool _voiceGuide = widget.initial.voiceGuide;
   late bool _overlayGuide = widget.initial.overlayGuide;
   late double _overlayOpacity = widget.initial.overlayOpacity;
-  late int _bikeLimitMin = widget.initial.bikeLimitMin;
+  late int _bikeLimitMinutes = widget.initial.bikeLimitMinutes;
 
   @override
   void initState() {
@@ -58,7 +58,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     voiceGuide: _voiceGuide,
     overlayGuide: _overlayGuide,
     overlayOpacity: _overlayOpacity,
-    bikeLimitMin: _bikeLimitMin,
+    bikeLimitMinutes: _bikeLimitMinutes,
   );
 
   /// 켜기·끄기 모두 "저장" 때 진행 중인 안내에 반영된다(_save). 여기서는 권한만 확인한다.
@@ -268,11 +268,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               for (final m in Settings.bikeLimitChoices)
                 ButtonSegment(value: m, label: Text('${m ~/ 60}시간권')),
             ],
-            selected: {_bikeLimitMin},
+            selected: {_bikeLimitMinutes},
             showSelectedIcon: false,
             onSelectionChanged: _busy
                 ? null
-                : (s) => setState(() => _bikeLimitMin = s.first),
+                : (s) => setState(() => _bikeLimitMinutes = s.first),
           ),
           const SizedBox(height: 8),
           Row(

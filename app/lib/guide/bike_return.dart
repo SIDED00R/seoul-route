@@ -35,10 +35,10 @@ class BikeReturnDetector {
     required double stationM,
     required double routeM,
     required double speedMps,
-    required double accuracyM,
+    required double accuracyMeters,
     required DateTime at,
   }) {
-    if (accuracyM > maxAccuracyM) return false;
+    if (accuracyMeters > maxAccuracyM) return false;
     _over = speedMps > walkMps ? _over + 1 : 0;
     if (stationM < awayFromStationM ||
         routeM < offRouteM ||
@@ -54,7 +54,7 @@ class BikeReturnDetector {
       return false;
     }
     final elapsed = at.difference(since);
-    final moved = geo.distanceM(_lat0, _lon0, lat, lon);
+    final moved = geo.distanceMeters(_lat0, _lon0, lat, lon);
     if (moved > walkMps * elapsed.inSeconds + jitterM) {
       reset();
       return false;

@@ -80,9 +80,9 @@ func TestHandlePlacesSearch(t *testing.T) {
 			 "category_group_name":"지하철역","x":"126.9707","y":"37.5547","distance":"140"},
 			{"place_name":"주소만","road_address_name":"","address_name":"서울 중구 어딘가","x":"127.0","y":"37.5"},
 			{"place_name":"좌표 깨짐","address_name":"서울","x":"x","y":"y"}]}`}
-		got := searchPlaces(t, searchRouter(t, base, k, nil), token, "q="+url.QueryEscape("서울역"))
+		got := searchPlaces(t, searchRouter(t, base, k, nil), token, "query="+url.QueryEscape("서울역"))
 		want := []Place{
-			{Name: "서울역", Address: "서울 중구 세종대로 2", Category: "지하철역", Lat: 37.5547, Lon: 126.9707, DistanceM: 140},
+			{Name: "서울역", Address: "서울 중구 세종대로 2", Category: "지하철역", Lat: 37.5547, Lon: 126.9707, DistanceMeters: 140},
 			{Name: "주소만", Address: "서울 중구 어딘가", Lat: 37.5, Lon: 127.0},
 		}
 		if !reflect.DeepEqual(got, want) {
@@ -91,7 +91,7 @@ func TestHandlePlacesSearch(t *testing.T) {
 	})
 	t.Run("station_search_queries_name_with_station_suffix", func(t *testing.T) {
 		k := &kakaoSearch{main: regionBody(kakaoDoc("m1", "가나공원", "")), stations: docsBody()}
-		searchPlaces(t, searchRouter(t, base, k, nil), token, "q="+url.QueryEscape("가나"))
+		searchPlaces(t, searchRouter(t, base, k, nil), token, "query="+url.QueryEscape("가나"))
 		if len(k.stationQueries) != 1 || k.stationQueries[0].Get("query") != "가나역" {
 			t.Fatalf("역 검색 쿼리=%v, want query=가나역 한 번", k.stationQueries)
 		}
@@ -99,7 +99,7 @@ func TestHandlePlacesSearch(t *testing.T) {
 	// "…역" 으로 끝나면 카카오 본 검색이 역을 찾으므로 역 검색을 부르지 않는다.
 	t.Run("query_ending_with_station_suffix_skips_station_search", func(t *testing.T) {
 		k := &kakaoSearch{main: keywordBody("선릉역", kakaoDoc("m1", "서울선릉과정릉", "")), stations: docsBody()}
-		searchPlaces(t, searchRouter(t, base, k, nil), token, "q="+url.QueryEscape("선릉역"))
+		searchPlaces(t, searchRouter(t, base, k, nil), token, "query="+url.QueryEscape("선릉역"))
 		if len(k.stationQueries) != 0 {
 			t.Fatalf("역 검색 쿼리=%v, want 없음", k.stationQueries)
 		}
@@ -109,7 +109,7 @@ func TestHandlePlacesSearch(t *testing.T) {
 		s := freshServer(base)
 		s.KakaoKey, s.HTTP = "k", &http.Client{Transport: failingTransport{}}
 		s.Log = slog.New(slog.NewTextHandler(&logs, nil))
-		rr, out := do(t, s.Router(), http.MethodGet, "/places/search?q=%EB%B9%84%EB%B0%80%EC%9E%A5%EC%86%8C", "", token)
+		rr, out := do(t, s.Router(), http.MethodGet, "/places/search?query=%EB%B9%84%EB%B0%80%EC%9E%A5%EC%86%8C", "", token)
 		if rr.Code != http.StatusBadGateway {
 			t.Fatalf("code=%d body=%v, want 502", rr.Code, out)
 		}

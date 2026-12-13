@@ -91,18 +91,18 @@ Leg _leg(
   String polyline, {
   required String name,
   String mode = 'WALK',
-  double fromLat = 37.5,
-  double toLat = 37.502,
+  double fromLatitude = 37.5,
+  double toLatitude = 37.502,
 }) => Leg(
   mode: mode,
-  durationSec: 300,
-  distanceM: 222,
+  durationSeconds: 300,
+  distanceMeters: 222,
   fromName: 'Origin',
   toName: name,
-  fromLat: fromLat,
-  fromLon: 127.0,
-  toLat: toLat,
-  toLon: 127.0,
+  fromLatitude: fromLatitude,
+  fromLongitude: 127.0,
+  toLatitude: toLatitude,
+  toLongitude: 127.0,
   route: '',
   rentedBike: mode == 'BICYCLE',
   transitLeg: false,
@@ -114,9 +114,9 @@ Leg _leg(
 Itinerary _itinerary(List<Leg> legs) => Itinerary(
   start: _t(0),
   end: _t(10),
-  durationSec: 600,
+  durationSeconds: 600,
   transfers: 0,
-  walkM: 444,
+  walkDistanceMeters: 444,
   legs: legs,
 );
 
@@ -129,8 +129,8 @@ Itinerary _twoWalks() => _itinerary([
   _leg(
     encodePolyline([const LatLng(37.502, 127.0), const LatLng(37.504, 127.0)]),
     name: '도착지',
-    fromLat: 37.502,
-    toLat: 37.504,
+    fromLatitude: 37.502,
+    toLatitude: 37.504,
   ),
 ]);
 

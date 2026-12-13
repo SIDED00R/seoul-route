@@ -14,12 +14,18 @@ import (
 type okOTP struct{}
 
 func (okOTP) Plan(context.Context, otp.Request) ([]otp.Itinerary, error) {
-	return []otp.Itinerary{{Start: "2026-09-19T09:00:00+09:00", End: "2026-09-19T09:30:00+09:00", Duration: 1800,
+	return []otp.Itinerary{{Start: "2026-09-19T09:00:00+09:00", End: "2026-09-19T09:30:00+09:00", DurationSeconds: 1800,
 		Legs: []otp.Leg{{Mode: "WALK"}}}}, nil
 }
 
-const seoulToGangnam = `{"origin":{"lat":37.5547,"lon":126.9707,"name":"서울역"},` +
-	`"destination":{"lat":37.4979,"lon":127.0276,"name":"강남역"}}`
+const seoulToGangnam = `{"origin":{"latitude":37.5547,"longitude":126.9707,"name":"서울역"},` +
+	`"destination":{"latitude":37.4979,"longitude":127.0276,"name":"강남역"}}`
+
+// 이름 없는 서울역 출발지와 강남역 도착지.
+const (
+	seoulOrigin        = `"origin":{"latitude":37.5547,"longitude":126.9707}`
+	gangnamDestination = `"destination":{"latitude":37.4979,"longitude":127.0276}`
+)
 
 // plan 은 /routes/plan 을 불러 성공했는지 확인한다(성공한 검색만 최근 경로에 남는다).
 func plan(t *testing.T, h http.Handler, token, body string) {
@@ -47,8 +53,8 @@ func TestSaveRecentRoute(t *testing.T) {
 	t.Run("same_request_updates_row_and_moves_to_top", func(t *testing.T) {
 		token, _ := login(t, h, pool, "")
 		plan(t, h, token, seoulToGangnam)
-		plan(t, h, token, `{"origin":{"lat":37.5547,"lon":126.9707,"name":"서울역"},`+
-			`"destination":{"lat":37.5326,"lon":126.9906,"name":"이태원"}}`)
+		plan(t, h, token, `{"origin":{"latitude":37.5547,"longitude":126.9707,"name":"서울역"},`+
+			`"destination":{"latitude":37.5326,"longitude":126.9906,"name":"이태원"}}`)
 		plan(t, h, token, seoulToGangnam)
 		list := recentRoutes(t, h, token)
 		if len(list) != 2 {
@@ -75,11 +81,9 @@ func TestSaveRecentRoute(t *testing.T) {
 	t.Run("different_via_modes_or_destination_keep_separate_rows", func(t *testing.T) {
 		token, _ := login(t, h, pool, "")
 		plan(t, h, token, seoulToGangnam)
-		plan(t, h, token, `{"origin":{"lat":37.5547,"lon":126.9707},"destination":{"lat":37.4979,"lon":127.0276},`+
-			`"via":[{"lat":37.52,"lon":126.92}]}`)
-		plan(t, h, token, `{"origin":{"lat":37.5547,"lon":126.9707},"destination":{"lat":37.4979,"lon":127.0276},`+
-			`"segment_modes":["walk"]}`)
-		plan(t, h, token, `{"origin":{"lat":37.5547,"lon":126.9707},"destination":{"lat":37.4979,"lon":127.0299}}`)
+		plan(t, h, token, `{`+seoulOrigin+`,`+gangnamDestination+`,"via":[{"latitude":37.52,"longitude":126.92}]}`)
+		plan(t, h, token, `{`+seoulOrigin+`,`+gangnamDestination+`,"segment_modes":["walk"]}`)
+		plan(t, h, token, `{`+seoulOrigin+`,"destination":{"latitude":37.4979,"longitude":127.0299}}`)
 		if list := recentRoutes(t, h, token); len(list) != 4 {
 			t.Fatalf("routes=%v, want 4줄", list)
 		}
@@ -88,7 +92,7 @@ func TestSaveRecentRoute(t *testing.T) {
 	t.Run("sub_meter_difference_shares_row", func(t *testing.T) {
 		token, _ := login(t, h, pool, "")
 		plan(t, h, token, seoulToGangnam)
-		plan(t, h, token, `{"origin":{"lat":37.55470004,"lon":126.97070004},"destination":{"lat":37.4979,"lon":127.0276}}`)
+		plan(t, h, token, `{"origin":{"latitude":37.55470004,"longitude":126.97070004},`+gangnamDestination+`}`)
 		if list := recentRoutes(t, h, token); len(list) != 1 {
 			t.Fatalf("routes=%v, want 1줄", list)
 		}

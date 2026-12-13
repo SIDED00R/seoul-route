@@ -52,7 +52,7 @@ func TestPlan(t *testing.T) {
 	t.Run("bike_speed_only_sends_bicycle_prefs_without_walk", func(t *testing.T) {
 		vars := planVariables(t, Request{
 			Origin: Coord{37.55, 126.97}, Destination: Coord{37.49, 127.02},
-			Modes: Modes{Direct: []string{"BICYCLE_RENTAL", "WALK"}, Only: true}, BikeSpeed: 4.2, First: 3,
+			Modes: Modes{Direct: []string{"BICYCLE_RENTAL", "WALK"}, Only: true}, BikeSpeedMPS: 4.2, First: 3,
 		})
 		want := map[string]any{"street": map[string]any{"bicycle": map[string]any{
 			"optimization": map[string]any{"type": "SHORTEST_DURATION"},
@@ -67,7 +67,7 @@ func TestPlan(t *testing.T) {
 	t.Run("walk_speed_only_sends_walk_speed_and_bicycle_prefs_without_speed", func(t *testing.T) {
 		vars := planVariables(t, Request{
 			Origin: Coord{37.55, 126.97}, Destination: Coord{37.49, 127.02},
-			Modes: Modes{Direct: []string{"WALK"}, Only: true}, WalkSpeed: 1.3, First: 3,
+			Modes: Modes{Direct: []string{"WALK"}, Only: true}, WalkSpeedMPS: 1.3, First: 3,
 		})
 		want := map[string]any{"street": map[string]any{
 			"bicycle": map[string]any{

@@ -69,10 +69,10 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final store = SettingsStore(tokenStorage: MemoryTokenStorage());
     await store.save(
-      const Settings(baseUrl: 'http://x', token: 't', bikeLimitMin: 120),
+      const Settings(baseUrl: 'http://x', token: 't', bikeLimitMinutes: 120),
     );
 
-    expect((await store.load()).bikeLimitMin, 120);
+    expect((await store.load()).bikeLimitMinutes, 120);
   });
 
   test(
@@ -83,7 +83,7 @@ void main() {
       });
       final store = SettingsStore(tokenStorage: MemoryTokenStorage());
 
-      expect((await store.load()).bikeLimitMin, 60);
+      expect((await store.load()).bikeLimitMinutes, 60);
     },
   );
 }

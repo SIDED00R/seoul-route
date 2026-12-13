@@ -151,7 +151,7 @@ class GuideSession extends ChangeNotifier {
   bool _activityOn = false;
   (String, String)? _rawActivity;
   LatLng? _here;
-  double? _accuracyM;
+  double? _accuracyMeters;
   int _samples = 0;
   String _status = '준비 중…';
   bool _ending = false;
@@ -165,7 +165,7 @@ class GuideSession extends ChangeNotifier {
 
   Instruction get instr => _instr;
   LatLng? get here => _here;
-  double? get accuracyM => _accuracyM;
+  double? get accuracyMeters => _accuracyMeters;
   int get samples => _samples;
   String get status => _status;
   bool get ending => _ending;
@@ -189,7 +189,7 @@ class GuideSession extends ChangeNotifier {
   DateTime? get eta => (_replannedEnd ?? _eta)?.add(tracker.shift);
 
   /// 남은 시간(분). 도착 예정 시각까지 남은 값이다.
-  int get remainMin {
+  int get remainMinutes {
     final at = eta;
     if (at == null) return 0;
     final left = at.difference(now()).inSeconds;
@@ -339,7 +339,7 @@ class GuideSession extends ChangeNotifier {
         tracker.update(
           p.latitude,
           p.longitude,
-          accuracyM: p.accuracy,
+          accuracyMeters: p.accuracy,
           now: at,
           activity: _activity.ridingView(at),
         )) {
@@ -349,7 +349,7 @@ class GuideSession extends ChangeNotifier {
       // 경유지 체류 중이거나 대중교통에서 내리기 전(탈것 안)에는 위치로 도보 안내 단계를 넘기지 않는다.
       if (_stayUntil == null &&
           !tracker.riding(_activity.ridingView(at)) &&
-          _steps.update(p.latitude, p.longitude, accuracyM: p.accuracy)) {
+          _steps.update(p.latitude, p.longitude, accuracyMeters: p.accuracy)) {
         refreshLandmarks = true;
       }
       // 열차로 가는 중이면 걷는 사람 기준의 도보 이탈 재탐색보다 먼저 판정한다(시작한 재탐색이 도보 이탈을 막는다).
@@ -363,19 +363,19 @@ class GuideSession extends ChangeNotifier {
     if (_arrivedAt == null) {
       _uploader?.add(
         TraceSample(
-          ts: p.timestamp,
+          timestamp: p.timestamp,
           lat: p.latitude,
           lon: p.longitude,
-          accuracyM: p.accuracy,
+          accuracyMeters: p.accuracy,
           mode: tracker.mode,
           activity: _activityOn ? _activity.current : null,
           activityRaw: _rawActivity?.$1,
-          activityConf: _rawActivity?.$2,
+          activityConfidence: _rawActivity?.$2,
         ),
       );
     }
     _here = here;
-    _accuracyM = p.accuracy;
+    _accuracyMeters = p.accuracy;
     _samples++;
     _instr = _buildInstruction(here: here);
     _announce();
@@ -396,7 +396,12 @@ class GuideSession extends ChangeNotifier {
     }
     final leg = tracker.current;
     if (!_arrival.update(
-      geo.distanceM(p.latitude, p.longitude, leg.toLat, leg.toLon),
+      geo.distanceMeters(
+        p.latitude,
+        p.longitude,
+        leg.toLatitude,
+        leg.toLongitude,
+      ),
       p.accuracy,
     )) {
       return;
@@ -498,11 +503,21 @@ class GuideSession extends ChangeNotifier {
     final deviation = _transitDeviation.update(
       lat: p.latitude,
       lon: p.longitude,
-      accuracyM: p.accuracy,
+      accuracyMeters: p.accuracy,
       at: at,
       pathM: _railPathM(p.latitude, p.longitude),
-      boardM: geo.distanceM(p.latitude, p.longitude, leg.fromLat, leg.fromLon),
-      alightM: geo.distanceM(p.latitude, p.longitude, leg.toLat, leg.toLon),
+      boardM: geo.distanceMeters(
+        p.latitude,
+        p.longitude,
+        leg.fromLatitude,
+        leg.fromLongitude,
+      ),
+      alightM: geo.distanceMeters(
+        p.latitude,
+        p.longitude,
+        leg.toLatitude,
+        leg.toLongitude,
+      ),
       riding: tracker.riding(_activity.ridingView(at)),
       watchWalk: watchWalk,
     );
@@ -541,17 +556,17 @@ class GuideSession extends ChangeNotifier {
     final atBoard =
         trustBoard ||
         (here != null &&
-            geo.distanceM(
+            geo.distanceMeters(
                   here.latitude,
                   here.longitude,
-                  leg.fromLat,
-                  leg.fromLon,
+                  leg.fromLatitude,
+                  leg.fromLongitude,
                 ) <=
                 TransitDeviationDetector.offLineM);
     _transitDeviation.start(
       at: now(),
-      boardLat: atBoard ? leg.fromLat : null,
-      boardLon: atBoard ? leg.fromLon : null,
+      boardLat: atBoard ? leg.fromLatitude : null,
+      boardLon: atBoard ? leg.fromLongitude : null,
     );
   }
 
@@ -569,7 +584,7 @@ class GuideSession extends ChangeNotifier {
       originOnBoard: onBoard,
       destination: request.destination,
       segmentModes: request.segmentModes,
-      bikeLimitMin: request.bikeLimitMin,
+      bikeLimitMinutes: request.bikeLimitMinutes,
     ),
     searching: onBoard ? '열차 안에서 다시 찾는 중…' : '지하철에서 내린 것 같아 다시 찾는 중…',
     found: onBoard ? '타고 있는 열차 기준으로 다시 찾았습니다' : '내린 곳에서 다시 찾았습니다',
@@ -621,12 +636,17 @@ class GuideSession extends ChangeNotifier {
     if (!_bikeReturn.update(
       lat: p.latitude,
       lon: p.longitude,
-      stationM: geo.distanceM(p.latitude, p.longitude, leg.toLat, leg.toLon),
+      stationM: geo.distanceMeters(
+        p.latitude,
+        p.longitude,
+        leg.toLatitude,
+        leg.toLongitude,
+      ),
       routeM: geo
           .projectOnPolyline(p.latitude, p.longitude, tracker.currentPoints)
           .distM,
       speedMps: p.speed,
-      accuracyM: p.accuracy,
+      accuracyMeters: p.accuracy,
       at: at,
     )) {
       return;
@@ -690,8 +710,8 @@ class GuideSession extends ChangeNotifier {
         destination: Place(
           name: target.toName,
           address: '',
-          lat: target.toLat,
-          lon: target.toLon,
+          lat: target.toLatitude,
+          lon: target.toLongitude,
         ),
         segmentModes: const [SegmentMode.walk],
       ),
@@ -710,7 +730,7 @@ class GuideSession extends ChangeNotifier {
             Leg.fromJson({
               ...fresh.last.raw,
               'stay_via': target.stayVia,
-              'stay_sec': target.staySec,
+              'stay_seconds': target.staySeconds,
             }),
           ];
         }
@@ -810,8 +830,8 @@ class GuideSession extends ChangeNotifier {
     final i = tracker.index;
     if (i == 0) return null;
     final before = tracker.legs[i - 1];
-    if (before.stayVia <= 0 || before.staySec <= 0) return null;
-    final until = now().add(Duration(seconds: before.staySec.round()));
+    if (before.stayVia <= 0 || before.staySeconds <= 0) return null;
+    final until = now().add(Duration(seconds: before.staySeconds.round()));
     _shiftFrom(until);
     return until;
   }
@@ -915,13 +935,13 @@ class GuideSession extends ChangeNotifier {
     final at = eta;
     final when = at == null ? '' : '도착 예정 ${hhmm(at.toLocal())} · ';
     _statusNotification.show(
-      '남은 $remainMin분 · ${_instr.now}',
+      '남은 $remainMinutes분 · ${_instr.now}',
       '$when다음: ${_instr.next}',
     );
   }
 
   StepTracker _stepTrackerFor(Leg leg) =>
-      StepTracker(leg.steps, endLat: leg.toLat, endLon: leg.toLon);
+      StepTracker(leg.steps, endLat: leg.toLatitude, endLon: leg.toLongitude);
 
   String _landmarkKey(WalkStep step) =>
       '${step.lat.toStringAsFixed(5)},${step.lon.toStringAsFixed(5)}';
@@ -991,7 +1011,7 @@ class GuideSession extends ChangeNotifier {
     return stayInstruction(
       request: request,
       stayVia: before.stayVia,
-      staySec: before.staySec,
+      staySeconds: before.staySeconds,
       until: until,
       now: now(),
       legIndex: tracker.index,
@@ -1100,7 +1120,7 @@ class GuideSession extends ChangeNotifier {
       final index = nextTurnStepIndex(leg.steps, _steps.index);
       if (index >= 0) turn = LatLng(leg.steps[index].lat, leg.steps[index].lon);
     }
-    turn ??= LatLng(leg.toLat, leg.toLon);
+    turn ??= LatLng(leg.toLatitude, leg.toLongitude);
     var color = int.tryParse(leg.color, radix: 16);
     color = color == null
         ? switch (leg.mode) {
@@ -1121,7 +1141,7 @@ class GuideSession extends ChangeNotifier {
           turn: turn,
           now: _instr.now,
           next: _instr.next,
-          remainMin: remainMin,
+          remainMinutes: remainMinutes,
           eta: eta == null ? '' : hhmm(eta!.toLocal()),
           color: color,
         ),

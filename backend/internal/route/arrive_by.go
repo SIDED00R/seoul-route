@@ -46,7 +46,7 @@ func validateArrive(req PlanRequest, now time.Time) error {
 func arriveCrossings(it *otp.Itinerary, k int, acc float64, end0 string) bool {
 	if !hasTransit(*it) {
 		it.End = end0
-		it.Start = shiftRFC3339(it.Start, -it.CrossingWait)
+		it.Start = shiftRFC3339(it.Start, -it.CrossingWaitSeconds)
 		return true
 	}
 	if k < 0 {

@@ -26,7 +26,10 @@ class LegTracker {
   static List<List<LatLng>> _decode(List<Leg> legs) => [
     for (final l in legs)
       l.polyline.isEmpty
-          ? [LatLng(l.fromLat, l.fromLon), LatLng(l.toLat, l.toLon)]
+          ? [
+              LatLng(l.fromLatitude, l.fromLongitude),
+              LatLng(l.toLatitude, l.toLongitude),
+            ]
           : decodePolyline(l.polyline),
   ];
 
@@ -82,22 +85,22 @@ class LegTracker {
   bool update(
     double lat,
     double lon, {
-    double accuracyM = 0,
+    double accuracyMeters = 0,
     DateTime? now,
     String activity = 'unknown',
   }) {
     final t = now ?? DateTime.now();
     if (isLast) return false;
-    final good = accuracyM <= maxAccuracyM;
+    final good = accuracyMeters <= maxAccuracyM;
     if (good) _lastGoodFix = t;
     if (good &&
-        geo.distanceM(lat, lon, current.toLat, current.toLon) <=
+        geo.distanceMeters(lat, lon, current.toLatitude, current.toLongitude) <=
             arriveRadiusM) {
       if (_holdRiding(index + 1, activity)) return false;
       _goto(index + 1, t);
       return true;
     }
-    final boardedAlongM = _boardedAlongM(lat, lon, accuracyM, t);
+    final boardedAlongM = _boardedAlongM(lat, lon, accuracyMeters, t);
     if (boardedAlongM != null) {
       _goto(index + 1, t);
       shift = _boardedShift(t, boardedAlongM);
@@ -162,13 +165,18 @@ class LegTracker {
 
   /// 지하철·철도를 타러 가는 도보 구간에서 다음 구간 열차를 이미 타고 가는 것으로 판정됐으면 판정 자리의 그 경로선 위
   /// 진행 거리, 아니면 null.
-  double? _boardedAlongM(double lat, double lon, double accuracyM, DateTime t) {
+  double? _boardedAlongM(
+    double lat,
+    double lon,
+    double accuracyMeters,
+    DateTime t,
+  ) {
     if (!walksToBoardRail) return null;
     final p = geo.projectOnPolyline(lat, lon, points[index + 1]);
     final boarded = _boarding.update(
       lat: lat,
       lon: lon,
-      accuracyM: accuracyM,
+      accuracyMeters: accuracyMeters,
       at: t,
       lineM: p.distM,
       alongM: p.alongM,
@@ -201,7 +209,7 @@ class LegTracker {
   static double _lengthM(List<LatLng> pts) {
     var m = 0.0;
     for (var i = 0; i + 1 < pts.length; i++) {
-      m += geo.distanceM(
+      m += geo.distanceMeters(
         pts[i].latitude,
         pts[i].longitude,
         pts[i + 1].latitude,
@@ -294,7 +302,7 @@ class LegTracker {
     if (plannedEnd == null) return;
     var sec = 0.0;
     for (final l in fresh) {
-      sec += l.durationSec;
+      sec += l.durationSeconds;
     }
     final late = now.add(Duration(seconds: sec.round())).difference(plannedEnd);
     if (late > shift) shift = late;

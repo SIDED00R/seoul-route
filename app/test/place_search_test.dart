@@ -15,7 +15,7 @@ void main() {
       () => MockClient(
         (_) async => http.Response(
           '{"places":[{"name":"가나","address":"a","category":"카페",'
-          '"lat":37.5,"lon":127.0,"distance_m":850}]}',
+          '"latitude":37.5,"longitude":127.0,"distance_meters":850}]}',
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
         ),
@@ -27,6 +27,6 @@ void main() {
     expect(places.single.category, '카페');
     expect(places.single.lat, 37.5);
     expect(places.single.lon, 127.0);
-    expect(places.single.distanceM, 850);
+    expect(places.single.distanceMeters, 850);
   });
 }

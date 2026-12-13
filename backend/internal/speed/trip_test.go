@@ -10,8 +10,8 @@ import (
 func walkSamples(t0 time.Time, mode string, v, dt float64, n int, acc float64) []Sample {
 	var out []Sample
 	for i := 0; i < n; i++ {
-		out = append(out, Sample{TS: t0.Add(time.Duration(float64(i) * dt * float64(time.Second))),
-			Lat: 37.5 + v*dt*float64(i)/111195, Lon: 127.0, AccuracyM: acc, Mode: mode})
+		out = append(out, Sample{Timestamp: t0.Add(time.Duration(float64(i) * dt * float64(time.Second))),
+			Lat: 37.5 + v*dt*float64(i)/111195, Lon: 127.0, AccuracyMeters: acc, Mode: mode})
 	}
 	return out
 }
@@ -25,8 +25,8 @@ type move struct {
 func appendMoves(s []Sample, dt float64, moves ...move) []Sample {
 	for _, m := range moves {
 		last := s[len(s)-1]
-		s = append(s, Sample{TS: last.TS.Add(time.Duration(dt * float64(time.Second))), Lat: last.Lat + m.meters/111195,
-			Lon: last.Lon, AccuracyM: m.accuracyM, Mode: last.Mode})
+		s = append(s, Sample{Timestamp: last.Timestamp.Add(time.Duration(dt * float64(time.Second))),
+			Lat: last.Lat + m.meters/111195, Lon: last.Lon, AccuracyMeters: m.accuracyM, Mode: last.Mode})
 	}
 	return s
 }

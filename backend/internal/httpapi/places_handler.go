@@ -23,16 +23,16 @@ const shopMax = 5
 
 // Place 는 앱에 내려주는 장소 검색 결과 한 건.
 type Place struct {
-	Name      string  `json:"name"`
-	Address   string  `json:"address"`
-	Category  string  `json:"category,omitempty"`
-	Lat       float64 `json:"lat"`
-	Lon       float64 `json:"lon"`
-	DistanceM int     `json:"distance_m,omitempty"` // 검색 요청에 위치가 있을 때 그 위치에서 직선거리
+	Name           string  `json:"name"`
+	Address        string  `json:"address"`
+	Category       string  `json:"category,omitempty"`
+	Lat            float64 `json:"latitude"`
+	Lon            float64 `json:"longitude"`
+	DistanceMeters int     `json:"distance_meters,omitempty"` // 검색 요청에 위치가 있을 때 그 위치에서 직선거리
 }
 
 // handlePlacesSearch 는 카카오 로컬 키워드 검색을 서울 bbox 로 한정해 대신 호출하고 길찾기 용도 순서로 다시 세운다
-// (rankPlaces). lat·lon(선택)은 사용자 위치로 카카오에 x·y 로 넘긴다: 카카오 정확도순은 그때 체인·업종 검색
+// (rankPlaces). latitude·longitude(선택)는 사용자 위치로 카카오에 x·y 로 넘긴다: 카카오 정확도순은 그때 체인·업종 검색
 // ("스타벅스"·"약국")을 가까운 곳부터 세우고(지역·명소 검색 "강남"·"홍대" 순서는 그대로, 2026-09-29 실측) 거리를 붙인다.
 // 카카오 REST 키는 서버 .env 에만 두므로 앱은 이 경로를 통해서만 검색한다.
 func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
@@ -40,14 +40,14 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "장소 검색 미설정")
 		return
 	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	q := strings.TrimSpace(r.URL.Query().Get("query"))
 	if q == "" || utf8.RuneCountInString(q) > 100 {
-		writeError(w, http.StatusBadRequest, "q 는 1~100자")
+		writeError(w, http.StatusBadRequest, "query 는 1~100자")
 		return
 	}
 	at, ok := searchLocation(r.URL.Query())
 	if !ok {
-		writeError(w, http.StatusBadRequest, "lat·lon 은 둘 다 숫자여야 한다")
+		writeError(w, http.StatusBadRequest, "latitude·longitude 는 둘 다 숫자여야 한다")
 		return
 	}
 	rect := fmt.Sprintf("%.2f,%.2f,%.2f,%.2f", route.MinLon, route.MinLat, route.MaxLon, route.MaxLat)
@@ -79,7 +79,7 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 			d := kakaoPlaceDoc{ID: "shop:" + m.ID, PlaceName: m.Name, RoadAddress: m.Address, Category: m.Category,
 				X: strconv.FormatFloat(m.Lon, 'f', 7, 64), Y: strconv.FormatFloat(m.Lat, 'f', 7, 64)}
 			if at.ok {
-				d.Distance = strconv.Itoa(int(math.Round(m.DistanceM)))
+				d.Distance = strconv.Itoa(int(math.Round(m.DistanceMeters)))
 			}
 			shopDocs = append(shopDocs, d)
 		}
@@ -98,7 +98,7 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		dist, _ := strconv.Atoi(d.Distance)
 		places = append(places,
-			Place{Name: d.PlaceName, Address: addr, Category: d.Category, Lat: lat, Lon: lon, DistanceM: dist})
+			Place{Name: d.PlaceName, Address: addr, Category: d.Category, Lat: lat, Lon: lon, DistanceMeters: dist})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"places": places})
 }
@@ -118,10 +118,10 @@ func (p searchPoint) with(v url.Values) url.Values {
 	return v
 }
 
-// searchLocation 은 lat·lon 쿼리를 읽는다. 둘 다 없으면 위치 없음, 하나만 있거나 숫자가 아니면 ok=false(400).
+// searchLocation 은 latitude·longitude 쿼리를 읽는다. 둘 다 없으면 위치 없음, 하나만 있거나 숫자가 아니면 ok=false(400).
 // 서울 bbox 밖 위치는 위치 없음으로 본다(검색 대상은 bbox 안이고, 서울 밖에서도 검색은 된다).
 func searchLocation(v url.Values) (searchPoint, bool) {
-	latStr, lonStr := v.Get("lat"), v.Get("lon")
+	latStr, lonStr := v.Get("latitude"), v.Get("longitude")
 	if latStr == "" && lonStr == "" {
 		return searchPoint{}, true
 	}

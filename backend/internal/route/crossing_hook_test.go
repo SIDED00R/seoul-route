@@ -26,12 +26,13 @@ func crossingIndex(countByName map[string]int) (*crossing.Index, map[string]stri
 }
 
 func walkLeg(polyline, start, end string, toLat, toLon float64) otp.Leg {
-	return otp.Leg{Mode: "WALK", Polyline: polyline, Start: start, End: end, Duration: 300, Distance: 400,
-		ToLat: toLat, ToLon: toLon}
+	return otp.Leg{Mode: "WALK", Polyline: polyline, Start: start, End: end, DurationSeconds: 300, DistanceMeters: 400,
+		ToLatitude: toLat, ToLongitude: toLon}
 }
 
 func bikeLeg(polyline, start, end string) otp.Leg {
-	return otp.Leg{Mode: "BICYCLE", Polyline: polyline, Start: start, End: end, Duration: 1200, Distance: 4000}
+	return otp.Leg{Mode: "BICYCLE", Polyline: polyline, Start: start, End: end, DurationSeconds: 1200,
+		DistanceMeters: 4000}
 }
 
 func TestAddCrossingWaits(t *testing.T) {
@@ -51,12 +52,14 @@ func TestAddCrossingWaits(t *testing.T) {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
 		}
 		got := itineraries[0]
-		if got.Replanned || got.CrossingWait != 114 || got.Duration != 1914 || got.End != "2026-09-14T14:30:38+09:00" {
-			t.Errorf("Replanned, CrossingWait, Duration, End = %v, %v, %v, %s, "+
-				"want false, 114, 1914, 2026-09-14T14:30:38+09:00", got.Replanned, got.CrossingWait, got.Duration, got.End)
+		if got.Replanned || got.CrossingWaitSeconds != 114 || got.DurationSeconds != 1914 ||
+			got.End != "2026-09-14T14:30:38+09:00" {
+			t.Errorf("Replanned, CrossingWaitSeconds, DurationSeconds, End = %v, %v, %v, %s, "+
+				"want false, 114, 1914, 2026-09-14T14:30:38+09:00",
+				got.Replanned, got.CrossingWaitSeconds, got.DurationSeconds, got.End)
 		}
-		if got.Legs[0].Crossings != 2 || got.Legs[0].Duration != 376 || got.Legs[1].Crossings != 0 ||
-			got.Legs[2].Crossings != 1 || got.Legs[2].Duration != 338 {
+		if got.Legs[0].Crossings != 2 || got.Legs[0].DurationSeconds != 376 || got.Legs[1].Crossings != 0 ||
+			got.Legs[2].Crossings != 1 || got.Legs[2].DurationSeconds != 338 {
 			t.Errorf("legs = %+v, want crossings 2, 0, 1 and walk durations 376, 338", got.Legs)
 		}
 	})
@@ -74,8 +77,8 @@ func TestAddCrossingWaits(t *testing.T) {
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
 		}
-		if got := itineraries[0]; got.End != "2026-09-14T14:33:10+09:00" || got.Duration != 1990 {
-			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:33:10+09:00, 1990", got.End, got.Duration)
+		if got := itineraries[0]; got.End != "2026-09-14T14:33:10+09:00" || got.DurationSeconds != 1990 {
+			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:33:10+09:00, 1990", got.End, got.DurationSeconds)
 		}
 	})
 
@@ -101,9 +104,11 @@ func TestAddCrossingWaits(t *testing.T) {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
 		}
 		got := itineraries[0]
-		if got.Legs[2].Crossings != 0 || got.Legs[2].Duration != 300 || got.CrossingWait != 38 || got.Duration != 2438 {
-			t.Errorf("passage crossings, passage duration, CrossingWait, Duration = %d, %v, %v, %v, want 0, 300, 38, 2438",
-				got.Legs[2].Crossings, got.Legs[2].Duration, got.CrossingWait, got.Duration)
+		if got.Legs[2].Crossings != 0 || got.Legs[2].DurationSeconds != 300 || got.CrossingWaitSeconds != 38 ||
+			got.DurationSeconds != 2438 {
+			t.Errorf("passage crossings, passage duration, CrossingWaitSeconds, DurationSeconds = %d, %v, %v, %v, "+
+				"want 0, 300, 38, 2438",
+				got.Legs[2].Crossings, got.Legs[2].DurationSeconds, got.CrossingWaitSeconds, got.DurationSeconds)
 		}
 	})
 
@@ -117,7 +122,7 @@ func TestAddCrossingWaits(t *testing.T) {
 						Start: "2026-09-14T14:15:00+09:00", End: "2026-09-14T14:40:00+09:00"})}, nil
 			}
 			bike := otp.Leg{Mode: "BICYCLE", Polyline: polylineByName["bike"], Start: "2026-09-14T14:02:00+09:00",
-				End: "2026-09-14T14:05:00+09:00", Duration: 180, ToLat: 37.55, ToLon: 126.97}
+				End: "2026-09-14T14:05:00+09:00", DurationSeconds: 180, ToLatitude: 37.55, ToLongitude: 126.97}
 			return []otp.Itinerary{itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:30:00+09:00",
 				walkLeg("", "2026-09-14T14:00:00+09:00", "2026-09-14T14:02:00+09:00", 37.551, 126.971),
 				bike,
@@ -186,9 +191,11 @@ func TestReplanFrom(t *testing.T) {
 			t.Fatalf("legs = %+v, want the replanned subway and walk c swapped in", got.Legs)
 		}
 		// 소요 = 14:00 → 14:40 + 뒤 도보 대기 76초. 대기 합 = 앞 도보 114 + 뒤 도보 76
-		if got.Duration != 2476 || got.CrossingWait != 190 || got.End != "2026-09-14T14:41:16+09:00" || got.Transfers != 0 {
-			t.Errorf("Duration, CrossingWait, End, Transfers = %v, %v, %s, %d, "+
-				"want 2476, 190, 2026-09-14T14:41:16+09:00, 0", got.Duration, got.CrossingWait, got.End, got.Transfers)
+		if got.DurationSeconds != 2476 || got.CrossingWaitSeconds != 190 || got.End != "2026-09-14T14:41:16+09:00" ||
+			got.Transfers != 0 {
+			t.Errorf("DurationSeconds, CrossingWaitSeconds, End, Transfers = %v, %v, %s, %d, "+
+				"want 2476, 190, 2026-09-14T14:41:16+09:00, 0",
+				got.DurationSeconds, got.CrossingWaitSeconds, got.End, got.Transfers)
 		}
 	})
 
@@ -208,9 +215,9 @@ func TestReplanFrom(t *testing.T) {
 		if err != nil || len(itineraries) != 1 {
 			t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
 		}
-		if got := itineraries[0]; got.Replanned || got.CrossingWait != 114 || got.Duration != 1914 {
-			t.Errorf("Replanned, CrossingWait, Duration = %v, %v, %v, want false, 114, 1914",
-				got.Replanned, got.CrossingWait, got.Duration)
+		if got := itineraries[0]; got.Replanned || got.CrossingWaitSeconds != 114 || got.DurationSeconds != 1914 {
+			t.Errorf("Replanned, CrossingWaitSeconds, DurationSeconds = %v, %v, %v, want false, 114, 1914",
+				got.Replanned, got.CrossingWaitSeconds, got.DurationSeconds)
 		}
 	})
 
@@ -241,8 +248,8 @@ func TestReplanFrom(t *testing.T) {
 		got := planToGangnamStation(t, itineraryBetween("2026-09-14T14:06:54+09:00", "2026-09-14T14:40:00+09:00",
 			otp.Leg{Mode: "SUBWAY", Route: "9호선", FromStopID: "seoul:ST_A", TransitLeg: true,
 				Start: "2026-09-14T14:12:00+09:00", End: "2026-09-14T14:40:00+09:00"}))
-		if got.End != "2026-09-14T14:41:00+09:00" || got.Duration != 2460 {
-			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:41:00+09:00, 2460", got.End, got.Duration)
+		if got.End != "2026-09-14T14:41:00+09:00" || got.DurationSeconds != 2460 {
+			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:41:00+09:00, 2460", got.End, got.DurationSeconds)
 		}
 	})
 
@@ -251,8 +258,8 @@ func TestReplanFrom(t *testing.T) {
 			otp.Leg{Mode: "BUS", Route: "402", FromStopID: "seoul:ST_A", TransitLeg: true,
 				Start: "2026-09-14T14:12:00+09:00", End: "2026-09-14T14:40:00+09:00"},
 			walkLeg("", "2026-09-14T14:40:00+09:00", "2026-09-14T14:42:00+09:00", gangnam.Lat, gangnam.Lon)))
-		if got.End != "2026-09-14T14:42:00+09:00" || got.Duration != 2520 {
-			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:42:00+09:00, 2520", got.End, got.Duration)
+		if got.End != "2026-09-14T14:42:00+09:00" || got.DurationSeconds != 2520 {
+			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:42:00+09:00, 2520", got.End, got.DurationSeconds)
 		}
 	})
 }
@@ -300,9 +307,9 @@ func TestApplyCrossings(t *testing.T) {
 		if err != nil || len(itineraries) == 0 {
 			t.Fatalf("itineraries = %d, err = %v, want some", len(itineraries), err)
 		}
-		if got := itineraries[0]; got.Replanned || got.CrossingWait != 114 || got.Duration != 1914 {
-			t.Errorf("Replanned, CrossingWait, Duration = %v, %v, %v, want false, 114, 1914",
-				got.Replanned, got.CrossingWait, got.Duration)
+		if got := itineraries[0]; got.Replanned || got.CrossingWaitSeconds != 114 || got.DurationSeconds != 1914 {
+			t.Errorf("Replanned, CrossingWaitSeconds, DurationSeconds = %v, %v, %v, want false, 114, 1914",
+				got.Replanned, got.CrossingWaitSeconds, got.DurationSeconds)
 		}
 	})
 

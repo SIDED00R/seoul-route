@@ -20,12 +20,12 @@ func (s *Server) handlePlacesReverse(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "장소 검색 미설정")
 		return
 	}
-	lat, errLat := strconv.ParseFloat(r.URL.Query().Get("lat"), 64)
-	lon, errLon := strconv.ParseFloat(r.URL.Query().Get("lon"), 64)
+	lat, errLat := strconv.ParseFloat(r.URL.Query().Get("latitude"), 64)
+	lon, errLon := strconv.ParseFloat(r.URL.Query().Get("longitude"), 64)
 	// NaN 은 어떤 비교에도 false 라 범위 검사를 그냥 지나간다(무한대는 범위 검사에 걸린다).
 	if errLat != nil || errLon != nil || math.IsNaN(lat) || math.IsNaN(lon) ||
 		lat < route.MinLat || lat > route.MaxLat || lon < route.MinLon || lon > route.MaxLon {
-		writeError(w, http.StatusBadRequest, "서울 범위의 lat·lon 이 필요하다")
+		writeError(w, http.StatusBadRequest, "서울 범위의 latitude·longitude 가 필요하다")
 		return
 	}
 	params := url.Values{"x": {strconv.FormatFloat(lon, 'f', 7, 64)}, "y": {strconv.FormatFloat(lat, 'f', 7, 64)}}

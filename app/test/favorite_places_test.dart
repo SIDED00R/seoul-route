@@ -12,7 +12,7 @@ import 'package:seoul_route/settings/settings_store.dart';
 
 http.Response _favoritesResponse(String label) => http.Response(
   '{"favorites":[{"id":"1","kind":"custom","label":"$label",'
-  '"place":{"name":"장소","address":"서울","lat":37.53,"lon":126.87}}]}',
+  '"place":{"name":"장소","address":"서울","latitude":37.53,"longitude":126.87}}]}',
   200,
   headers: const {'content-type': 'application/json; charset=utf-8'},
 );

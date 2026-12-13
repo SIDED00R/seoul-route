@@ -20,7 +20,7 @@ void main() {
     stationM: stationM,
     routeM: routeM,
     speedMps: speed,
-    accuracyM: acc,
+    accuracyMeters: acc,
     at: t0.add(Duration(seconds: sec)),
   );
 
