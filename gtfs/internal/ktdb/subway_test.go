@@ -3,10 +3,11 @@ package ktdb
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
-// 파일럿 형식의 소형 데이터셋으로 Load 배선을 탄다. routes.txt 에는 BOM 을 붙여 실제 파일과 같게 한다.
+// 파일럿 형식의 소형 데이터셋. routes.txt 에는 BOM 을 붙여 실제 파일과 같게 한다.
 func writeFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -34,22 +35,45 @@ func writeFixture(t *testing.T) string {
 	return dir
 }
 
-func TestLoadKeepsOnlySubwayTripsThroughBBox(t *testing.T) {
-	dir := writeFixture(t)
-	s, err := Load(dir, BBox{MinLon: 126.70, MinLat: 37.38, MaxLon: 127.25, MaxLat: 37.75})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(s.Trips) != 1 || s.Trips[0]["trip_id"] != "RR_1_Ord001" {
-		t.Fatalf("trips=%v", s.Trips)
-	}
-	if len(s.Routes) != 1 || s.Routes[0]["route_id"] != "RR_1" {
-		t.Fatalf("routes=%v (BOM 헤더가 route_id 로 읽혀야 한다)", s.Routes)
-	}
-	if len(s.StopTimes) != 2 || len(s.Stops) != 2 {
-		t.Fatalf("stop_times=%d stops=%d", len(s.StopTimes), len(s.Stops))
-	}
-	if len(s.Transfers) != 1 || s.Transfers[0]["to_stop_id"] != "RS_B" {
-		t.Fatalf("transfers=%v (양끝이 남은 역인 것만)", s.Transfers)
-	}
+func TestLoad(t *testing.T) {
+	bbox := BBox{MinLon: 126.70, MinLat: 37.38, MaxLon: 127.25, MaxLat: 37.75}
+	// BOM 이 붙은 헤더도 route_id 로 읽혀야 한다.
+	t.Run("bus_and_high_speed_routes_dropped", func(t *testing.T) {
+		s, err := Load(writeFixture(t), bbox)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Row{{"route_id": "RR_1", "agency_id": "A1", "route_short_name": "1호선", "route_long_name": "-",
+			"route_type": "1"}}
+		if !reflect.DeepEqual(s.Routes, want) {
+			t.Errorf("Routes = %v, want %v", s.Routes, want)
+		}
+	})
+	t.Run("trip_only_outside_bbox_dropped", func(t *testing.T) {
+		s, err := Load(writeFixture(t), bbox)
+		if err != nil {
+			t.Fatal(err)
+		}
+		trips := []Row{{"route_id": "RR_1", "service_id": "B1", "trip_id": "RR_1_Ord001"}}
+		stopTimes := []Row{
+			{"trip_id": "RR_1_Ord001", "arrival_time": "05:00:00", "departure_time": "05:00:00", "stop_id": "RS_A",
+				"stop_sequence": "1", "pickup_type": "0", "drop_off_type": "0", "timepoint": "1"},
+			{"trip_id": "RR_1_Ord001", "arrival_time": "05:03:00", "departure_time": "05:03:00", "stop_id": "RS_B",
+				"stop_sequence": "2", "pickup_type": "0", "drop_off_type": "0", "timepoint": "1"},
+		}
+		if !reflect.DeepEqual(s.Trips, trips) || !reflect.DeepEqual(s.StopTimes, stopTimes) || len(s.Stops) != 2 {
+			t.Errorf("Trips = %v, StopTimes = %v, Stops = %v, want %v, %v, 2 stops", s.Trips, s.StopTimes, s.Stops, trips,
+				stopTimes)
+		}
+	})
+	t.Run("transfer_to_dropped_stop_removed", func(t *testing.T) {
+		s, err := Load(writeFixture(t), bbox)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Row{{"from_stop_id": "RS_A", "to_stop_id": "RS_B", "transfer_type": "2", "min_transfer_time": "120"}}
+		if !reflect.DeepEqual(s.Transfers, want) {
+			t.Errorf("Transfers = %v, want %v", s.Transfers, want)
+		}
+	})
 }

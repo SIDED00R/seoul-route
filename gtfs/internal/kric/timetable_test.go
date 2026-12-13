@@ -3,6 +3,7 @@ package kric
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -15,15 +16,14 @@ func write(t *testing.T, dir, name, body string) string {
 	return p
 }
 
-// 행이 열차 순이 아니어도 (노선, 요일, 열차번호)로 묶어 시각순으로 정렬한다. 자정 이후는 24:xx, 중복 정차는 뒤 것을 버린다.
-func TestLoadGroupsAndSorts(t *testing.T) {
+func TestLoad(t *testing.T) {
 	dir := t.TempDir()
-	st := write(t, dir, "s.csv", "line,opr,ln_cd,ln_name,stin_cd,order,name,lat,lon\n"+
+	stations := write(t, dir, "s.csv", "line,opr,ln_cd,ln_name,stin_cd,order,name,lat,lon\n"+
 		"KJ,KR,K4,경의중앙,K112,3,서빙고,37.5196,126.9884\n"+
 		"KJ,KR,K4,경의중앙,K110,1,용산,37.5299,126.9648\n"+
 		"KJ,KR,K4,경의중앙,K111,2,이촌,37.5225,126.9738\n"+
 		"WS,UI,UI,우이신설,S110,1,북한산우이,37.663,127.012\n")
-	tt := write(t, dir, "t.csv", "line,day,trn_no,stin_cd,arv,dep,org,tmn\n"+
+	timetable := write(t, dir, "t.csv", "line,day,trn_no,stin_cd,arv,dep,org,tmn\n"+
 		"KJ,8,K5003,K112,050830,050900,K110,K137\n"+
 		"KJ,8,K5003,K110,,050100,K110,K137\n"+
 		"KJ,8,K5003,K111,050400,050430,K110,K137\n"+
@@ -32,35 +32,40 @@ func TestLoadGroupsAndSorts(t *testing.T) {
 		"KJ,9,K5166,K110,001100,,K126,K110\n"+
 		"WS,7,1508,S110,,060000,S110,S122\n"+
 		"XX,8,1,K110,,050000,K110,K111\n") // 역 파일에 없는 노선은 무시
-	got, err := Load(st, tt)
+	got, err := Load(stations, timetable)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Lines) != 2 || got.NDup != 1 || len(got.Trains) != 3 {
-		t.Fatalf("lines=%d dup=%d trains=%d", len(got.Lines), got.NDup, len(got.Trains))
-	}
-	kj := got.Lines["KJ"]
-	if kj.Opr != "KR" || kj.Name != "경의중앙" || kj.HasSat || len(kj.Stations) != 3 || kj.Stations[0].Code != "K110" ||
-		kj.Stations[2].Name != "서빙고" || kj.Stations[1].Lat != 37.5225 {
-		t.Fatalf("line=%+v", kj)
-	}
-	if !got.Lines["WS"].HasSat {
-		t.Fatal("우이신설은 토요일 시각표가 있다")
-	}
-	a := got.Trains[0]
-	if a.Line != "KJ" || a.Day != "8" || a.No != "K5003" || a.Tmn != "K137" || len(a.Stops) != 3 ||
-		a.Stops[0].Code != "K110" || a.Stops[0].Arr != "" || a.Stops[0].Dep != "05:01:00" ||
-		a.Stops[1].Code != "K111" || a.Stops[2].Arr != "05:08:30" {
-		t.Fatalf("train=%+v", a)
-	}
-	b := got.Trains[1]
-	if b.Day != "9" || b.Stops[0].Dep != "24:05:30" || b.Stops[1].Arr != "24:11:00" || b.Stops[1].Dep != "" {
-		t.Fatalf("자정 이후 열차: %+v", b)
-	}
-	if got.Trains[2].Line != "WS" || got.Trains[2].Day != "7" {
-		t.Fatalf("정렬: %+v", got.Trains[2])
-	}
-	if _, err := Load(write(t, dir, "bad.csv", "line,opr\n"), tt); err == nil {
-		t.Fatal("필수 열이 없으면 오류")
-	}
+	t.Run("stations_sorted_by_order_and_saturday_rows_flag_line", func(t *testing.T) {
+		want := map[string]*Line{
+			"KJ": {Opr: "KR", Name: "경의중앙", Stations: []Station{
+				{Code: "K110", Name: "용산", Order: 1, Lat: 37.5299, Lon: 126.9648},
+				{Code: "K111", Name: "이촌", Order: 2, Lat: 37.5225, Lon: 126.9738},
+				{Code: "K112", Name: "서빙고", Order: 3, Lat: 37.5196, Lon: 126.9884}}},
+			"WS": {Opr: "UI", Name: "우이신설", HasSat: true, Stations: []Station{
+				{Code: "S110", Name: "북한산우이", Order: 1, Lat: 37.663, Lon: 127.012}}},
+		}
+		if !reflect.DeepEqual(got.Lines, want) {
+			t.Errorf("Lines = %+v, want %+v", got.Lines, want)
+		}
+	})
+	// 행이 열차 순이 아니어도 (노선, 요일, 열차번호)로 묶어 시각순으로 정렬한다. 자정 이후는 24:xx, 중복 정차는 뒤 것을 버린다.
+	t.Run("rows_grouped_into_trains_sorted_by_time_without_duplicates", func(t *testing.T) {
+		want := []Train{
+			{Line: "KJ", Day: "8", No: "K5003", Tmn: "K137", Stops: []StopTime{
+				{Code: "K110", Dep: "05:01:00"}, {Code: "K111", Arr: "05:04:00", Dep: "05:04:30"},
+				{Code: "K112", Arr: "05:08:30", Dep: "05:09:00"}}},
+			{Line: "KJ", Day: "9", No: "K5166", Tmn: "K110", Stops: []StopTime{
+				{Code: "K112", Arr: "24:05:00", Dep: "24:05:30"}, {Code: "K110", Arr: "24:11:00"}}},
+			{Line: "WS", Day: "7", No: "1508", Tmn: "S122", Stops: []StopTime{{Code: "S110", Dep: "06:00:00"}}},
+		}
+		if !reflect.DeepEqual(got.Trains, want) || got.NDup != 1 {
+			t.Errorf("Trains = %+v, NDup = %d, want %+v, 1", got.Trains, got.NDup, want)
+		}
+	})
+	t.Run("missing_required_column_returns_error", func(t *testing.T) {
+		if got, err := Load(write(t, dir, "bad.csv", "line,opr\n"), timetable); err == nil {
+			t.Errorf("Load = %+v, want error", got)
+		}
+	})
 }

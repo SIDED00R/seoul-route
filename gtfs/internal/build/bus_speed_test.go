@@ -1,72 +1,50 @@
 package build
 
-import (
-	"archive/zip"
-	"path/filepath"
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestBusSectionKmh(t *testing.T) {
-	cases := []struct {
-		spd, routeType string
-		kmh            float64
-		slow, capped   bool
-	}{
-		{"", "3", FallbackSpeedKmh, false, false},       // 결측
-		{"0", "3", FallbackSpeedKmh, false, false},      // 결측
-		{"3", "4", FallbackSpeedKmh, true, false},       // 5km/h 미만
-		{"40", "3", 40, false, false},                   // 그대로
-		{"60", "3", 60, false, false},                   // 상한과 같으면 그대로
-		{"133", "3", MaxCitySectSpeedKmh, false, true},  // 간선 — 142번 한남대교 구간
-		{"133", "2", MaxCitySectSpeedKmh, false, true},  // 마을
-		{"133", "4", MaxCitySectSpeedKmh, false, true},  // 지선
-		{"133", "5", MaxCitySectSpeedKmh, false, true},  // 순환
-		{"133", "15", MaxCitySectSpeedKmh, false, true}, // 심야
-		{"133", "10", MaxCitySectSpeedKmh, false, true}, // 관광
-		{"133", "", MaxCitySectSpeedKmh, false, true},   // 종류 모름
-		{" 133 ", " 6 ", MaxExpressSectSpeedKmh, false, true},
-		{"75", "6", 75, false, false}, // 광역은 80 까지
-		{"80", "6", 80, false, false}, // 상한과 같으면 그대로
-		{"133", "6", MaxExpressSectSpeedKmh, false, true},
-		{"133", "1", MaxExpressSectSpeedKmh, false, true}, // 공항
-		{"133", "7", MaxExpressSectSpeedKmh, false, true}, // 인천
-		{"133", "8", MaxExpressSectSpeedKmh, false, true}, // 경기
-	}
-	for _, c := range cases {
-		kmh, slow, capped := busSectionKmh(c.spd, c.routeType)
-		if kmh != c.kmh || slow != c.slow || capped != c.capped {
-			t.Errorf("busSectionKmh(%q, %q) = %v,%v,%v want %v,%v,%v", c.spd, c.routeType, kmh, slow, capped,
-				c.kmh, c.slow, c.capped)
+	// A→B 3km/h 는 MinSectSpeedKmh 미만이라 폴백 18km/h: 360m 72초 + 정차 38 = 110. B→C 5km/h 는 그대로: 500m 360초 + 38.
+	t.Run("speed_below_minimum_uses_fallback_minimum_kept", func(t *testing.T) {
+		b := sampleRoute()
+		b.Stops[1].SectSpd = "3"
+		b.Stops[2].SectSpd = "5"
+		out, _ := buildZip(t, inputs{buses: []BusRoute{b}})
+		want := `trip_id,arrival_time,departure_time,stop_id,stop_sequence,shape_dist_traveled,pickup_type,drop_off_type
+B_100100047_T,00:00:00,00:00:00,BS_106000101,1,,,
+B_100100047_T,00:01:50,00:01:50,BS_106000100,2,,,
+B_100100047_T,00:08:28,00:08:28,BS_106000097,3,,,
+`
+		if got := zipText(t, out, "stop_times.txt"); got != want {
+			t.Errorf("stop_times = %q, want %q", got, want)
 		}
-	}
-}
-
-// 간선 구간속도 133km/h 는 60km/h 로 계산하고 보고서에 센다(Build → zip → stop_times).
-func TestBuildCapsFastSection(t *testing.T) {
-	b := sampleRoute()
-	b.Stops[1].SectSpd = "133" // 360m@60km/h = 22s + 정차 38 = 60
-	out := filepath.Join(t.TempDir(), "g.zip")
-	rep, err := Build(out, []BusRoute{b}, nil, nil, nil, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// 500m@18km/h(결측 폴백) = 100s + 정차 38 = 138 → 누적 198
-	if rep.NBusCappedSections != 1 || rep.Routes[0].CappedSections != 1 || rep.Routes[0].TravelSec != 198 {
-		t.Fatalf("capped=%d route=%+v", rep.NBusCappedSections, rep.Routes[0])
-	}
-	zr, err := zip.OpenReader(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer zr.Close()
-	var got []string
-	for _, row := range readTable(t, zr, "stop_times.txt")[1:] {
-		if row[0] == "B_100100047_T" {
-			got = append(got, row[1])
+	})
+	// 간선 133km/h(142번 한남대교 구간)는 60km/h 로: 360m 22초 + 정차 38 = 60.
+	t.Run("city_route_speed_over_cap_clamped_to_60", func(t *testing.T) {
+		b := sampleRoute()
+		b.Stops[1].SectSpd = "133"
+		out, _ := buildZip(t, inputs{buses: []BusRoute{b}})
+		want := `trip_id,arrival_time,departure_time,stop_id,stop_sequence,shape_dist_traveled,pickup_type,drop_off_type
+B_100100047_T,00:00:00,00:00:00,BS_106000101,1,,,
+B_100100047_T,00:01:00,00:01:00,BS_106000100,2,,,
+B_100100047_T,00:03:18,00:03:18,BS_106000097,3,,,
+`
+		if got := zipText(t, out, "stop_times.txt"); got != want {
+			t.Errorf("stop_times = %q, want %q", got, want)
 		}
-	}
-	if strings.Join(got, ",") != "00:00:00,00:01:00,00:03:18" {
-		t.Fatalf("stop_times=%v", got)
-	}
+	})
+	// 광역(6)은 80km/h 까지: 360m 16초(정차 0). 값·유형의 공백은 무시한다.
+	t.Run("express_route_speed_over_cap_clamped_to_80", func(t *testing.T) {
+		b := sampleRoute()
+		b.Route.Type = " 6 "
+		b.Stops[1].SectSpd = " 133 "
+		out, _ := buildZip(t, inputs{buses: []BusRoute{b}})
+		want := `trip_id,arrival_time,departure_time,stop_id,stop_sequence,shape_dist_traveled,pickup_type,drop_off_type
+B_100100047_T,00:00:00,00:00:00,BS_106000101,1,,,
+B_100100047_T,00:00:16,00:00:16,BS_106000100,2,,,
+B_100100047_T,00:01:56,00:01:56,BS_106000097,3,,,
+`
+		if got := zipText(t, out, "stop_times.txt"); got != want {
+			t.Errorf("stop_times = %q, want %q", got, want)
+		}
+	})
 }

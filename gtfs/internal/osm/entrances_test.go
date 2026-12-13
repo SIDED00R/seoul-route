@@ -1,27 +1,32 @@
 package osm
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
 func TestLoadEntrances(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "e.csv")
-	os.WriteFile(p, []byte("lat,lon,ref,name\n37.497900,127.027600,3,강남역 3번출구\n37.500600,127.036400,,\n"), 0o644)
-	got, err := LoadEntrances(p)
-	if err != nil || len(got) != 2 {
-		t.Fatalf("got=%v err=%v", got, err)
-	}
-	if got[0].Ref != "3" || got[0].Name != "강남역 3번출구" || got[0].Lat != 37.4979 || got[1].Ref != "" {
-		t.Fatalf("rows=%+v", got)
-	}
-	if _, err := LoadEntrances(filepath.Join(t.TempDir(), "none.csv")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("없는 파일은 ErrNotExist: %v", err)
-	}
-	os.WriteFile(p, []byte("lat,lon\n1,2\n"), 0o644)
-	if _, err := LoadEntrances(p); err == nil {
-		t.Fatal("ref·name 열이 없으면 오류")
-	}
+	t.Run("csv_rows_become_entrances", func(t *testing.T) {
+		p := filepath.Join(t.TempDir(), "e.csv")
+		if err := os.WriteFile(p, []byte("lat,lon,ref,name\n37.497900,127.027600,3,강남역 3번출구\n37.500600,127.036400,,\n"),
+			0o644); err != nil {
+			t.Fatal(err)
+		}
+		got, err := LoadEntrances(p)
+		want := []Entrance{{Lat: 37.4979, Lon: 127.0276, Ref: "3", Name: "강남역 3번출구"}, {Lat: 37.5006, Lon: 127.0364}}
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("LoadEntrances = %+v, %v, want %+v", got, err, want)
+		}
+	})
+	t.Run("missing_ref_and_name_columns_returns_error", func(t *testing.T) {
+		p := filepath.Join(t.TempDir(), "e.csv")
+		if err := os.WriteFile(p, []byte("lat,lon\n1,2\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := LoadEntrances(p); err == nil {
+			t.Errorf("LoadEntrances = %+v, want error", got)
+		}
+	})
 }

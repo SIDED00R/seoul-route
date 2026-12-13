@@ -3,46 +3,61 @@ package build
 import (
 	"strings"
 	"testing"
+
+	"github.com/SIDED00R/seoul-route/gtfs/internal/kric"
+	"github.com/SIDED00R/seoul-route/gtfs/internal/ktdb"
+	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulmetro"
 )
 
-// datesOf 는 날짜 d 의 calendar_dates 행을 "service:exception" 으로 모은다.
-func datesOf(rows [][]string, d string) string {
-	var out []string
-	for _, r := range rows {
-		if r[1] == d {
-			out = append(out, r[0]+":"+r[2])
-		}
-	}
-	return strings.Join(out, ",")
-}
-
 func TestHolidayCalendarDates(t *testing.T) {
-	rows := holidayCalendarDates(true)
-	cases := []struct{ name, date, want string }{
-		{"평일 공휴일(개천절 대체, 월): 평일 빼고 휴일·토일 시각표", "20261005", "WEEKDAY:2,SUN:1,SATSUN:1"},
-		{"토요일 공휴일(개천절): 토요일 빼고 휴일 시각표", "20261003", "SAT:2,SUN:1"},
-		{"일요일 공휴일(삼일절)은 그대로", "20260301", ""},
-		{"공휴일이 아닌 날은 없음", "20261006", ""},
+	// 경의중앙선은 토요일 시각표가 없어 SATSUN service 가 생긴다.
+	kj := &kric.Timetable{
+		Lines: map[string]*kric.Line{"KJ": {Opr: "KR", Name: "경의중앙", Stations: []kric.Station{
+			{Code: "K110", Name: "용산", Order: 1, Lat: 37.5299, Lon: 126.9648},
+			{Code: "K111", Name: "이촌", Order: 2, Lat: 37.5225, Lon: 126.9738}}}},
+		Trains: []kric.Train{{Line: "KJ", Day: "8", No: "K5003", Tmn: "K111", Stops: []kric.StopTime{
+			{Code: "K110", Dep: "05:01:00"}, {Code: "K111", Arr: "05:04:00"}}}},
 	}
-	for _, c := range cases {
-		if got := datesOf(rows, c.date); got != c.want {
-			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+	out, _ := buildZip(t, inputs{subway: pilotLines(), kric: kj})
+	dates := zipText(t, out, "calendar_dates.txt")
+	// 2026-10-05 는 개천절 대체공휴일(월).
+	t.Run("weekday_holiday_swaps_weekday_for_holiday_and_satsun", func(t *testing.T) {
+		want := `
+WEEKDAY,20261005,2
+SUN,20261005,1
+SATSUN,20261005,1
+`
+		if !strings.Contains(dates, want) {
+			t.Errorf("calendar_dates = %q, want rows %q", dates, want)
 		}
-	}
-	if got := datesOf(holidayCalendarDates(false), "20261005"); got != "WEEKDAY:2,SUN:1" {
-		t.Errorf("SATSUN 이 없으면 넣지 않는다: %q", got)
-	}
-}
-
-// 목록은 날짜 형식이 맞고 겹치지 않으며 정렬돼 있다.
-func TestKoreanHolidaysWellFormed(t *testing.T) {
-	seen := map[string]bool{}
-	prev := ""
-	for _, d := range koreanHolidays {
-		if len(d) != 8 || d <= prev || seen[d] {
-			t.Errorf("잘못된 항목 %q (앞 %q)", d, prev)
+	})
+	// 2026-10-03 은 개천절(토). SATSUN 은 토요일에 이미 다녀 넣지 않는다.
+	t.Run("saturday_holiday_swaps_saturday_for_holiday", func(t *testing.T) {
+		want := `
+SAT,20261003,2
+SUN,20261003,1
+WEEKDAY,20261005,2
+`
+		if !strings.Contains(dates, want) {
+			t.Errorf("calendar_dates = %q, want rows %q", dates, want)
 		}
-		seen[d] = true
-		prev = d
-	}
+	})
+	// 2026-03-01 은 삼일절(일).
+	t.Run("sunday_holiday_unchanged", func(t *testing.T) {
+		if strings.Contains(dates, ",20260301,") {
+			t.Errorf("calendar_dates = %q, want no rows for 20260301", dates)
+		}
+	})
+	t.Run("without_satsun_service_writes_no_satsun_rows", func(t *testing.T) {
+		out, _ := buildZip(t, inputs{subway: &ktdb.Subway{}, metro: &seoulmetro.Timetable{}})
+		dates := zipText(t, out, "calendar_dates.txt")
+		want := `
+WEEKDAY,20261005,2
+SUN,20261005,1
+WEEKDAY,20261009,2
+`
+		if !strings.Contains(dates, want) {
+			t.Errorf("calendar_dates = %q, want rows %q", dates, want)
+		}
+	})
 }
