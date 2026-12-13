@@ -76,9 +76,9 @@ class _SummaryState extends State<_Summary> {
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.session;
-    final leg = s.tracker.current;
-    final at = s.eta;
+    final session = widget.session;
+    final leg = session.tracker.current;
+    final eta = session.eta;
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -86,37 +86,52 @@ class _SummaryState extends State<_Summary> {
           child: ListTile(
             leading: Icon(modeIcon(leg), color: modeColor(leg)),
             title: Text(
-              s.instr.now,
+              session.instr.now,
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             subtitle: Text(
-              '${at == null ? '' : '도착 예정 ${hhmm(at.toLocal())} · '}남은 ${s.remainMin}분\n'
-              '다음: ${s.instr.next}',
+              '${eta == null ? '' : '도착 예정 ${hhmm(eta.toLocal())} · '}남은 ${session.remainMin}분\n'
+              '다음: ${session.instr.next}',
             ),
             isThreeLine: true,
           ),
         ),
-        ListTile(
-          leading: const Icon(Icons.route),
-          title: Text(
-            '${legEndpointName(s.request, s.itinerary.legs.first.fromName, s.itinerary.legs.first.fromLat, s.itinerary.legs.first.fromLon)} → '
-            '${legEndpointName(s.request, s.itinerary.legs.last.toName, s.itinerary.legs.last.toLat, s.itinerary.legs.last.toLon)}',
-          ),
-          subtitle: Text(
-            '구간 ${s.tracker.index + 1}/${s.tracker.legs.length} · '
-            '${hhmm(s.startedAt.toLocal())} 시작 · ${s.status}',
-          ),
-        ),
+        _buildRouteTile(session),
         const SizedBox(height: 8),
         FilledButton.icon(
           onPressed: () => Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => GuideScreen.resume(s)),
+            MaterialPageRoute(builder: (_) => GuideScreen.resume(session)),
           ),
           icon: const Icon(Icons.navigation),
           label: const Text('안내 화면으로'),
         ),
       ],
+    );
+  }
+
+  Widget _buildRouteTile(GuideSession session) {
+    final first = session.itinerary.legs.first;
+    final last = session.itinerary.legs.last;
+    final origin = legEndpointName(
+      session.request,
+      first.fromName,
+      first.fromLat,
+      first.fromLon,
+    );
+    final destination = legEndpointName(
+      session.request,
+      last.toName,
+      last.toLat,
+      last.toLon,
+    );
+    return ListTile(
+      leading: const Icon(Icons.route),
+      title: Text('$origin → $destination'),
+      subtitle: Text(
+        '구간 ${session.tracker.index + 1}/${session.tracker.legs.length} · '
+        '${hhmm(session.startedAt.toLocal())} 시작 · ${session.status}',
+      ),
     );
   }
 }
