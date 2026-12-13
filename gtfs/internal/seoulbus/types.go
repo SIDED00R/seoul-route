@@ -18,35 +18,35 @@ type Route struct {
 
 // Stop 은 getStaionByRoute 의 한 행이다.
 type Stop struct {
-	Seq       string `json:"seq"`
-	StationID string `json:"station"` // 정류소 고유 ID
-	ARSID     string `json:"arsId"`
-	Name      string `json:"stationNm"`
-	Lon       string `json:"gpsX"`
-	Lat       string `json:"gpsY"`
-	SectDist  string `json:"fullSectDist"` // 직전 정류장부터 거리(m). 첫 정류장은 0
-	SectSpd   string `json:"sectSpd"`      // 구간 평균속도(km/h). 0 이면 결측
-	BeginTm   string `json:"beginTm"`      // 정류장별 첫차 통과시각 HH:MM. 첫 정류장은 ":"
-	LastTm    string `json:"lastTm"`
-	Direction string `json:"direction"`
-	TransYn   string `json:"transYn"` // Y = 회차 지점
+	Seq             string `json:"seq"`
+	StationID       string `json:"station"` // 정류소 고유 ID
+	ARSID           string `json:"arsId"`
+	Name            string `json:"stationNm"`
+	Longitude       string `json:"gpsX"`
+	Latitude        string `json:"gpsY"`
+	SectionDistance string `json:"fullSectDist"` // 직전 정류장부터 거리(m). 첫 정류장은 0
+	SectionSpeed    string `json:"sectSpd"`      // 구간 평균속도(km/h). 0 이면 결측
+	BeginTime       string `json:"beginTm"`      // 정류장별 첫차 통과시각 HH:MM. 첫 정류장은 ":"
+	LastTime        string `json:"lastTm"`
+	Direction       string `json:"direction"`
+	TransferFlag    string `json:"transYn"` // Y = 회차 지점
 }
 
-type msgHeader struct {
-	HeaderCd  string `json:"headerCd"`
-	HeaderMsg string `json:"headerMsg"`
+type messageHeader struct {
+	HeaderCode    string `json:"headerCd"`
+	HeaderMessage string `json:"headerMsg"`
 }
 
-type routeListResp struct {
-	MsgHeader msgHeader `json:"msgHeader"`
-	MsgBody   struct {
+type routeListResponse struct {
+	MessageHeader messageHeader `json:"msgHeader"`
+	MessageBody   struct {
 		ItemList []Route `json:"itemList"`
 	} `json:"msgBody"`
 }
 
-type stopListResp struct {
-	MsgHeader msgHeader `json:"msgHeader"`
-	MsgBody   struct {
+type stopListResponse struct {
+	MessageHeader messageHeader `json:"msgHeader"`
+	MessageBody   struct {
 		ItemList []Stop `json:"itemList"`
 	} `json:"msgBody"`
 }

@@ -29,9 +29,9 @@ type kricStats struct {
 
 // pilotStop 은 파일럿 stop 한 개(이름·좌표). kricRows 가 노선별 후보로 쓴다.
 type pilotStop struct {
-	ID       string
-	Name     string
-	Lat, Lon float64
+	ID                  string
+	Name                string
+	Latitude, Longitude float64
 }
 
 // kricLineOf 는 파일럿 route_id "RR_ACC1_S-1-KJ-1D" 에서 노선 코드 "KJ" 를 꺼낸다. 형식이 다르면 "".
@@ -44,39 +44,39 @@ func kricLineOf(routeID string) string {
 }
 
 // kricAgencies 는 시각표에 있는 운영기관마다 agency 행을 만든다(코드 순).
-func kricAgencies(tt *kric.Timetable) [][]string {
+func kricAgencies(timetable *kric.Timetable) [][]string {
 	names := map[string]string{"KR": "코레일", "AR": "공항철도", "DX": "신분당선(네오트랜스)", "UL": "의정부경전철",
 		"SL": "신림선(남서울경전철)", "UI": "우이신설경전철", "GM": "김포골드라인", "IC": "인천교통공사"}
 	seen := map[string]bool{}
 	var rows [][]string
-	for _, code := range sortedLineCodes(tt) {
-		opr := tt.Lines[code].Opr
-		if seen[opr] {
+	for _, code := range sortedLineCodes(timetable) {
+		operator := timetable.Lines[code].Operator
+		if seen[operator] {
 			continue
 		}
-		seen[opr] = true
-		name := names[opr]
+		seen[operator] = true
+		name := names[operator]
 		if name == "" {
-			name = opr
+			name = operator
 		}
-		rows = append(rows, []string{"A_" + opr, name, "https://data.kric.go.kr/", "Asia/Seoul"})
+		rows = append(rows, []string{"A_" + operator, name, "https://data.kric.go.kr/", "Asia/Seoul"})
 	}
 	return rows
 }
 
-func sortedLineCodes(tt *kric.Timetable) []string {
-	codes := make([]string, 0, len(tt.Lines))
-	for c := range tt.Lines {
-		codes = append(codes, c)
+func sortedLineCodes(timetable *kric.Timetable) []string {
+	codes := make([]string, 0, len(timetable.Lines))
+	for code := range timetable.Lines {
+		codes = append(codes, code)
 	}
 	sort.Strings(codes)
 	return codes
 }
 
 // kricNeedsSatSun: 토요일 시각표가 없는 노선이 하나라도 있으면 SATSUN service 가 필요하다.
-func kricNeedsSatSun(tt *kric.Timetable) bool {
-	for _, l := range tt.Lines {
-		if !l.HasSat {
+func kricNeedsSatSun(timetable *kric.Timetable) bool {
+	for _, line := range timetable.Lines {
+		if !line.HasSat {
 			return true
 		}
 	}
@@ -85,99 +85,99 @@ func kricNeedsSatSun(tt *kric.Timetable) bool {
 
 // kricRows 는 routes·trips·stop_times 행을 만든다. pilotStops 는 노선 코드 → 그 노선 파일럿 trip 이 서는 stop 들,
 // pilotNames 는 노선 코드 → 파일럿 route_short_name(앱 표시용, 예 "경의중앙선").
-func kricRows(tt *kric.Timetable, pilotStops map[string][]pilotStop, pilotNames map[string]string) (
-	routes, trips, stopTimes [][]string, st kricStats) {
+func kricRows(timetable *kric.Timetable, pilotStops map[string][]pilotStop, pilotNames map[string]string) (
+	routes, trips, stopTimes [][]string, stats kricStats) {
 	stopOf := map[string]map[string]string{}          // 노선 → 레일포털 역 코드 → 파일럿 stop_id
 	stationOf := map[string]map[string]kric.Station{} // 노선 → 역 코드 → 역
-	for _, code := range sortedLineCodes(tt) {
-		l := tt.Lines[code]
+	for _, code := range sortedLineCodes(timetable) {
+		line := timetable.Lines[code]
 		stopOf[code], stationOf[code] = map[string]string{}, map[string]kric.Station{}
-		for _, s := range l.Stations {
-			stationOf[code][s.Code] = s
-			if id, nearest, ok := matchPilotStop(s, pilotStops[code]); ok {
-				stopOf[code][s.Code] = id
+		for _, station := range line.Stations {
+			stationOf[code][station.Code] = station
+			if id, nearest, ok := matchPilotStop(station, pilotStops[code]); ok {
+				stopOf[code][station.Code] = id
 				if nearest {
-					st.NearestMatched++
+					stats.NearestMatched++
 				}
 			}
 		}
-		routes = append(routes, kricRouteRow(code, l, pilotNames[code]))
+		routes = append(routes, kricRouteRow(code, line, pilotNames[code]))
 	}
-	rt, rst := kricTripRows(tt, stopOf, stationOf, &st)
-	return routes, rt, rst, st
+	routeRows, rows := kricTripRows(timetable, stopOf, stationOf, &stats)
+	return routes, routeRows, rows, stats
 }
 
 // kricRouteRow 는 노선 하나의 routes 행이다. 이름은 파일럿 이름 pilotName, 없으면 레일포털 노선 이름이다.
-func kricRouteRow(code string, l *kric.Line, pilotName string) []string {
+func kricRouteRow(code string, line *kric.Line, pilotName string) []string {
 	name := pilotName
 	if name == "" {
-		name = l.Name
+		name = line.Name
 	}
-	c := kricColor(code)
-	return []string{"K_" + code, "A_" + l.Opr, name, name, "1", c, textColor(c)}
+	color := kricColor(code)
+	return []string{"K_" + code, "A_" + line.Operator, name, name, "1", color, textColor(color)}
 }
 
-// kricTripRows 는 열차마다 trips 행과 stop_times 행을 만든다. 시각이 역행하거나 정차가 2개 미만인 열차는 빼고 st 에 센다.
-func kricTripRows(tt *kric.Timetable, stopOf map[string]map[string]string,
-	stationOf map[string]map[string]kric.Station, st *kricStats) (trips, stopTimes [][]string) {
-	for _, t := range tt.Trains {
-		rows, firstOrder, lastOrder, monotonic := kricStopRows(t, stopOf[t.Line], stationOf[t.Line], st)
+// kricTripRows 는 열차마다 trips 행과 stop_times 행을 만든다. 시각이 역행하거나 정차가 2개 미만인 열차는 빼고 stats 에 센다.
+func kricTripRows(timetable *kric.Timetable, stopOf map[string]map[string]string,
+	stationOf map[string]map[string]kric.Station, stats *kricStats) (trips, stopTimes [][]string) {
+	for _, train := range timetable.Trains {
+		rows, firstOrder, lastOrder, monotonic := kricStopRows(train, stopOf[train.Line], stationOf[train.Line], stats)
 		if !monotonic {
-			st.NonMonotonic++
+			stats.NonMonotonic++
 			continue
 		}
 		if len(rows) < 2 {
-			st.SkippedTrips++
+			stats.SkippedTrips++
 			continue
 		}
-		service := kricService(t.Day, tt.Lines[t.Line].HasSat)
-		dir := "0"
+		service := kricService(train.Day, timetable.Lines[train.Line].HasSat)
+		directionID := "0"
 		if lastOrder < firstOrder {
-			dir = "1"
+			directionID = "1"
 		}
-		headsign := stationOf[t.Line][t.Tmn].Name
+		headsign := stationOf[train.Line][train.Terminal].Name
 		if headsign == "" {
-			headsign = stationOf[t.Line][t.Stops[len(t.Stops)-1].Code].Name
+			headsign = stationOf[train.Line][train.Stops[len(train.Stops)-1].Code].Name
 		}
-		tripID := "K_" + t.Line + "_" + service + "_" + t.No
-		trips = append(trips, []string{"K_" + t.Line, service, tripID, headsign, dir})
-		for i, r := range rows {
-			r[0] = tripID
-			r[4] = itoa(i + 1)
-			stopTimes = append(stopTimes, r)
+		tripID := "K_" + train.Line + "_" + service + "_" + train.No
+		trips = append(trips, []string{"K_" + train.Line, service, tripID, headsign, directionID})
+		for i, row := range rows {
+			row[0] = tripID
+			row[4] = formatInt(i + 1)
+			stopTimes = append(stopTimes, row)
 		}
-		st.Trips++
+		stats.Trips++
 	}
 	return trips, stopTimes
 }
 
-// kricStopRows 는 열차 t 의 정차를 stop_times 행(trip_id 와 순번은 빈 칸)으로 바꾸고 첫·끝 정차역의 노선 내 순서를
-// 돌려준다. stopOf 에 없는 역은 빼고 st.SkippedStops 에 센다. 시각이 역행하면 monotonic 이 false 다.
-func kricStopRows(t kric.Train, stopOf map[string]string, stationOf map[string]kric.Station,
-	st *kricStats) (rows [][]string, firstOrder, lastOrder int, monotonic bool) {
-	prevDep := ""
-	for _, s := range t.Stops {
-		id, ok := stopOf[s.Code]
+// kricStopRows 는 열차 train 의 정차를 stop_times 행(trip_id 와 순번은 빈 칸)으로 바꾸고 첫·끝 정차역의 노선 내 순서를
+// 돌려준다. stopOf 에 없는 역은 빼고 stats.SkippedStops 에 센다. 시각이 역행하면 monotonic 이 false 다.
+func kricStopRows(train kric.Train, stopOf map[string]string, stationOf map[string]kric.Station,
+	stats *kricStats) (rows [][]string, firstOrder, lastOrder int, monotonic bool) {
+	previousDeparture := ""
+	for _, stopTime := range train.Stops {
+		id, ok := stopOf[stopTime.Code]
 		if !ok {
-			st.SkippedStops++
+			stats.SkippedStops++
 			continue
 		}
-		arr, dep := s.Arr, s.Dep
-		if arr == "" {
-			arr = dep
+		arrival, departure := stopTime.Arrival, stopTime.Departure
+		if arrival == "" {
+			arrival = departure
 		}
-		if dep == "" {
-			dep = arr
+		if departure == "" {
+			departure = arrival
 		}
-		if arr < prevDep || dep < arr {
+		if arrival < previousDeparture || departure < arrival {
 			return rows, firstOrder, lastOrder, false
 		}
-		prevDep = dep
+		previousDeparture = departure
 		if len(rows) == 0 {
-			firstOrder = stationOf[s.Code].Order
+			firstOrder = stationOf[stopTime.Code].Order
 		}
-		lastOrder = stationOf[s.Code].Order
-		rows = append(rows, []string{"", arr, dep, id, ""})
+		lastOrder = stationOf[stopTime.Code].Order
+		rows = append(rows, []string{"", arrival, departure, id, ""})
 	}
 	return rows, firstOrder, lastOrder, true
 }
@@ -198,28 +198,29 @@ func kricService(day string, hasSat bool) string {
 }
 
 // matchPilotStop 은 레일포털 역을 파일럿 stop 에 붙인다. 이름(괄호 앞) 일치 → 그중 최근접, 없으면 KricNearestMeters 안 최근접.
-func matchPilotStop(s kric.Station, cands []pilotStop) (id string, nearest, ok bool) {
-	base := baseName(s.Name)
+func matchPilotStop(station kric.Station, candidates []pilotStop) (id string, nearest, ok bool) {
+	base := baseName(station.Name)
 	bestD := -1.0
-	for _, c := range cands {
-		if baseName(c.Name) != base {
+	for _, candidate := range candidates {
+		if baseName(candidate.Name) != base {
 			continue
 		}
-		d := haversineMeters(s.Lat, s.Lon, c.Lat, c.Lon)
-		if bestD < 0 || d < bestD {
-			bestD, id = d, c.ID
+		meters := haversineMeters(station.Latitude, station.Longitude, candidate.Latitude, candidate.Longitude)
+		if bestD < 0 || meters < bestD {
+			bestD, id = meters, candidate.ID
 		}
 	}
 	if id != "" {
 		return id, false, true
 	}
-	if s.Lat == 0 && s.Lon == 0 {
+	if station.Latitude == 0 && station.Longitude == 0 {
 		return "", false, false
 	}
 	bestD = KricNearestMeters
-	for _, c := range cands {
-		if d := haversineMeters(s.Lat, s.Lon, c.Lat, c.Lon); d < bestD {
-			bestD, id = d, c.ID
+	for _, candidate := range candidates {
+		meters := haversineMeters(station.Latitude, station.Longitude, candidate.Latitude, candidate.Longitude)
+		if meters < bestD {
+			bestD, id = meters, candidate.ID
 		}
 	}
 	return id, id != "", id != ""

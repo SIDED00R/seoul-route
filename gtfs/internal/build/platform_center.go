@@ -45,21 +45,21 @@ func stationKey(name string) string {
 // lightRailStops 는 경전철 노선 trip 이 서는 승강장 stop_id.
 func lightRailStops(sub *ktdb.Subway) map[string]bool {
 	lightRoutes := map[string]bool{}
-	for _, r := range sub.Routes {
-		if lightRailLines[r["route_short_name"]] {
-			lightRoutes[r["route_id"]] = true
+	for _, row := range sub.Routes {
+		if lightRailLines[row["route_short_name"]] {
+			lightRoutes[row["route_id"]] = true
 		}
 	}
 	lightTrips := map[string]bool{}
-	for _, t := range sub.Trips {
-		if lightRoutes[t["route_id"]] {
-			lightTrips[t["trip_id"]] = true
+	for _, trip := range sub.Trips {
+		if lightRoutes[trip["route_id"]] {
+			lightTrips[trip["trip_id"]] = true
 		}
 	}
 	out := map[string]bool{}
-	for _, st := range sub.StopTimes {
-		if lightTrips[st["trip_id"]] {
-			out[st["stop_id"]] = true
+	for _, stopTime := range sub.StopTimes {
+		if lightTrips[stopTime["trip_id"]] {
+			out[stopTime["stop_id"]] = true
 		}
 	}
 	return out
@@ -71,36 +71,36 @@ func platformCenters(stops []ktdb.Row, parentOf, baseOf map[string]string, stati
 	matched map[string][]osm.Entrance) (map[string][2]float64, int) {
 	byKey := map[string][]osm.Station{}
 	for _, station := range stations {
-		if k := stationKey(station.Name); k != "" {
-			byKey[k] = append(byKey[k], station)
+		if key := stationKey(station.Name); key != "" {
+			byKey[key] = append(byKey[key], station)
 		}
 	}
 	platforms := map[string]int{}
 	for _, stop := range stops {
-		if p := parentOf[stop["stop_id"]]; p != "" {
-			platforms[p]++
+		if parent := parentOf[stop["stop_id"]]; parent != "" {
+			platforms[parent]++
 		}
 	}
 	out := map[string][2]float64{}
 	nodeCenters := 0
 	for _, stop := range stops {
-		p := parentOf[stop["stop_id"]]
-		if p == "" {
+		parent := parentOf[stop["stop_id"]]
+		if parent == "" {
 			continue
 		}
-		lat, lon := parseF(stop["stop_lat"]), parseF(stop["stop_lon"])
-		point := [2]float64{lat, lon}
+		latitude, longitude := parseFloat(stop["stop_lat"]), parseFloat(stop["stop_lon"])
+		point := [2]float64{latitude, longitude}
 		out[stop["stop_id"]] = point
-		if platforms[p] != 1 || len(matched[p]) == 0 {
+		if platforms[parent] != 1 || len(matched[parent]) == 0 {
 			continue
 		}
 		node, bestD, found := point, PlatformCenterMatchMeters, false
-		for _, station := range byKey[stationKey(baseOf[p])] {
-			if d := haversineMeters(lat, lon, station.Lat, station.Lon); d <= bestD {
-				node, bestD, found = [2]float64{station.Lat, station.Lon}, d, true
+		for _, station := range byKey[stationKey(baseOf[parent])] {
+			if meters := haversineMeters(latitude, longitude, station.Latitude, station.Longitude); meters <= bestD {
+				node, bestD, found = [2]float64{station.Latitude, station.Longitude}, meters, true
 			}
 		}
-		if found && meanDistanceMeters(matched[p], node) < meanDistanceMeters(matched[p], point) {
+		if found && meanDistanceMeters(matched[parent], node) < meanDistanceMeters(matched[parent], point) {
 			out[stop["stop_id"]] = node
 			nodeCenters++
 		}
@@ -108,20 +108,20 @@ func platformCenters(stops []ktdb.Row, parentOf, baseOf map[string]string, stati
 	return out, nodeCenters
 }
 
-// meanDistanceMeters 는 출입구들에서 c 까지 평균 직선거리(m).
-func meanDistanceMeters(ents []osm.Entrance, c [2]float64) float64 {
+// meanDistanceMeters 는 출입구들에서 center 까지 평균 직선거리(m).
+func meanDistanceMeters(entrances []osm.Entrance, center [2]float64) float64 {
 	sum := 0.0
-	for _, e := range ents {
-		sum += haversineMeters(e.Lat, e.Lon, c[0], c[1])
+	for _, entrance := range entrances {
+		sum += haversineMeters(entrance.Latitude, entrance.Longitude, center[0], center[1])
 	}
-	return sum / float64(len(ents))
+	return sum / float64(len(entrances))
 }
 
-// entranceWalkMeters 는 출입구(lat, lon)에서 중심이 center 인 승강장까지의 통로 거리(m). light 면 경전철 승강장.
-func entranceWalkMeters(lat, lon float64, center [2]float64, light bool) float64 {
+// entranceWalkMeters 는 출입구(latitude, longitude)에서 중심이 center 인 승강장까지의 통로 거리(m). light 면 경전철 승강장.
+func entranceWalkMeters(latitude, longitude float64, center [2]float64, light bool) float64 {
 	half, along := PlatformHalfMeters, PlatformAlongMeters
 	if light {
 		half, along = LightPlatformHalfMeters, LightPlatformAlongMeters
 	}
-	return math.Max(0, haversineMeters(lat, lon, center[0], center[1])-half) + along
+	return math.Max(0, haversineMeters(latitude, longitude, center[0], center[1])-half) + along
 }

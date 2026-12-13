@@ -46,12 +46,12 @@ var pilotSubwayColors = map[string]string{"서해": "81A914", "GTX-A": "9A6292"}
 func pilotColor(routeID, name string) string {
 	code := kricLineOf(routeID)
 	if len(code) == 2 && code[0] == '0' {
-		if c := metroColors[code[1:]]; c != "" {
-			return c
+		if color := metroColors[code[1:]]; color != "" {
+			return color
 		}
 	}
-	if c := kricColors[code]; c != "" {
-		return c
+	if color := kricColors[code]; color != "" {
+		return color
 	}
 	return pilotSubwayColor(name)
 }
@@ -75,14 +75,14 @@ var lightBackground = map[string]bool{
 }
 
 // textColor 는 배경색 위에 얹을 글자색.
-func textColor(bg string) string {
-	if bg == "" {
+func textColor(background string) string {
+	if background == "" {
 		return ""
 	}
-	if lightBackground[bg] {
+	if lightBackground[background] {
 		return colorBlack
 	}
-	if bg == "3D5BAB" { // 심야버스는 남색 바탕에 노란 글자(실제 차량 도색)
+	if background == "3D5BAB" { // 심야버스는 남색 바탕에 노란 글자(실제 차량 도색)
 		return "FFC600"
 	}
 	return colorWhite
@@ -96,9 +96,9 @@ func kricColor(code string) string { return kricColors[code] }
 
 // pilotSubwayColor 는 파일럿 노선 이름("서해선"·"GTX-A")으로 색을 찾는다.
 func pilotSubwayColor(name string) string {
-	for key, c := range pilotSubwayColors {
+	for key, color := range pilotSubwayColors {
 		if strings.Contains(name, key) {
-			return c
+			return color
 		}
 	}
 	return ""

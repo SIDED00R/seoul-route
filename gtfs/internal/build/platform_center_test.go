@@ -11,13 +11,13 @@ import (
 // 거리를 잰다. 통로 거리는 중심에서 120m 안이면 평균 걷기 82m, 밖이면 (직선−120)+82. 진입 60·이탈 30초를 더한다.
 func TestPlatformCenters(t *testing.T) {
 	gana := ktdb.Row{"stop_id": "RS_1", "stop_name": "가나(4호선)", "stop_lat": "37.500000", "stop_lon": "127.000000"}
-	ents := []osm.Entrance{
-		{Lat: 37.4996, Lon: 127.0, Ref: "1"},   // 좌표에서 남쪽 44m, 노드에서 143m
-		{Lat: 37.501817, Lon: 127.0, Ref: "2"}, // 좌표에서 북쪽 202m, 노드에서 103m
-		{Lat: 37.501619, Lon: 127.0, Ref: "3"}, // 좌표에서 북쪽 180m, 노드에서 81m
+	entrances := []osm.Entrance{
+		{Latitude: 37.4996, Longitude: 127.0, Reference: "1"},   // 좌표에서 남쪽 44m, 노드에서 143m
+		{Latitude: 37.501817, Longitude: 127.0, Reference: "2"}, // 좌표에서 북쪽 202m, 노드에서 103m
+		{Latitude: 37.501619, Longitude: 127.0, Reference: "3"}, // 좌표에서 북쪽 180m, 노드에서 81m
 	}
-	node := osm.Station{Lat: 37.500890, Lon: 127.0, Name: "가나역"}   // 이름 끝 "역"은 비교에서 뺀다
-	farther := osm.Station{Lat: 37.501349, Lon: 127.0, Name: "가나"} // 북쪽 150m, 출입구 평균 92m
+	node := osm.Station{Latitude: 37.500890, Longitude: 127.0, Name: "가나역"}   // 이름 끝 "역"은 비교에서 뺀다
+	farther := osm.Station{Latitude: 37.501349, Longitude: 127.0, Name: "가나"} // 북쪽 150m, 출입구 평균 92m
 	// 1번: (143−120)+82=105 → 진입 165·이탈 135. 2번·3번: 120m 안이라 82 → 142·112.
 	fromNode := `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
 PWI_EN_ST_가나_1_RS_1,EN_ST_가나_1,RS_1,1,0,165
@@ -44,7 +44,9 @@ PWO_EN_ST_가나_3_RS_1,RS_1,EN_ST_가나_3,1,0,172
 		{"nearest_same_name_node_first_measured_from_node", []osm.Station{node, farther}, fromNode},
 		{"nearest_same_name_node_last_measured_from_node", []osm.Station{farther, node}, fromNode},
 		// 150m 노드에서 1번 194m → (194−120)+82=156 → 216·186.
-		{"parenthesized_name_node_measured_from_node", []osm.Station{{Lat: 37.501349, Lon: 127.0, Name: "가나 (4호선)"}},
+		{
+			"parenthesized_name_node_measured_from_node",
+			[]osm.Station{{Latitude: 37.501349, Longitude: 127.0, Name: "가나 (4호선)"}},
 			`pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
 PWI_EN_ST_가나_1_RS_1,EN_ST_가나_1,RS_1,1,0,216
 PWO_EN_ST_가나_1_RS_1,RS_1,EN_ST_가나_1,1,0,186
@@ -52,19 +54,34 @@ PWI_EN_ST_가나_2_RS_1,EN_ST_가나_2,RS_1,1,0,142
 PWO_EN_ST_가나_2_RS_1,RS_1,EN_ST_가나_2,1,0,112
 PWI_EN_ST_가나_3_RS_1,EN_ST_가나_3,RS_1,1,0,142
 PWO_EN_ST_가나_3_RS_1,RS_1,EN_ST_가나_3,1,0,112
-`},
+`,
+		},
 		{"no_node_measured_from_platform", nil, fromPlatform},
-		{"other_name_node_measured_from_platform", []osm.Station{{Lat: 37.500890, Lon: 127.0, Name: "다라"}}, fromPlatform},
-		{"node_beyond_200m_measured_from_platform", []osm.Station{{Lat: 37.502, Lon: 127.0, Name: "가나"}}, fromPlatform},
+		{
+			"other_name_node_measured_from_platform",
+			[]osm.Station{{Latitude: 37.500890, Longitude: 127.0, Name: "다라"}},
+			fromPlatform,
+		},
+		{
+			"node_beyond_200m_measured_from_platform",
+			[]osm.Station{{Latitude: 37.502, Longitude: 127.0, Name: "가나"}},
+			fromPlatform,
+		},
 		// 남쪽 167m 노드는 출입구 평균 279m 로 좌표(142m)보다 멀다.
-		{"node_farther_from_entrances_measured_from_platform", []osm.Station{{Lat: 37.4985, Lon: 127.0, Name: "가나"}},
-			fromPlatform},
+		{
+			"node_farther_from_entrances_measured_from_platform",
+			[]osm.Station{{Latitude: 37.4985, Longitude: 127.0, Name: "가나"}},
+			fromPlatform,
+		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			out, _ := buildZip(t, inputs{subway: &ktdb.Subway{Stops: []ktdb.Row{gana}}, entrances: ents, stations: tc.stations})
-			if got := zipText(t, out, "pathways.txt"); got != tc.want {
-				t.Errorf("pathways = %q, want %q", got, tc.want)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			out, _ := buildZip(
+				t,
+				inputs{subway: &ktdb.Subway{Stops: []ktdb.Row{gana}}, entrances: entrances, stations: testCase.stations},
+			)
+			if got := zipText(t, out, "pathways.txt"); got != testCase.want {
+				t.Errorf("pathways = %q, want %q", got, testCase.want)
 			}
 		})
 	}
@@ -72,8 +89,8 @@ PWO_EN_ST_가나_3_RS_1,RS_1,EN_ST_가나_3,1,0,112
 	t.Run("transfer_station_measured_from_platform", func(t *testing.T) {
 		sub := &ktdb.Subway{Stops: []ktdb.Row{gana,
 			{"stop_id": "RS_2", "stop_name": "가나(7호선)", "stop_lat": "37.500000", "stop_lon": "127.002000"}}}
-		out, _ := buildZip(t, inputs{subway: sub, entrances: ents[1:2],
-			stations: []osm.Station{{Lat: 37.500890, Lon: 127.0, Name: "가나"}}})
+		out, _ := buildZip(t, inputs{subway: sub, entrances: entrances[1:2],
+			stations: []osm.Station{{Latitude: 37.500890, Longitude: 127.0, Name: "가나"}}})
 		want := `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
 PWI_EN_ST_가나_1_RS_1,EN_ST_가나_1,RS_1,1,0,224
 PWO_EN_ST_가나_1_RS_1,RS_1,EN_ST_가나_1,1,0,194
@@ -94,13 +111,16 @@ func TestEntranceWalkMeters(t *testing.T) {
 		sub := &ktdb.Subway{
 			Routes:    []ktdb.Row{{"route_id": "R1", "route_short_name": "우이신설경전철", "route_long_name": "우이신설경전철"}},
 			Trips:     []ktdb.Row{{"route_id": "R1", "trip_id": "T1"}},
-			StopTimes: []ktdb.Row{pilotST("T1", "05:00:00", "RS_1", "1"), pilotST("T1", "05:02:00", "RS_3", "2")},
+			StopTimes: []ktdb.Row{pilotStopTime("T1", "05:00:00", "RS_1", "1"), pilotStopTime("T1", "05:02:00", "RS_3", "2")},
 			Stops: []ktdb.Row{
 				{"stop_id": "RS_1", "stop_name": "가나", "stop_lat": "37.500000", "stop_lon": "127.000000"},
 				{"stop_id": "RS_3", "stop_name": "다라", "stop_lat": "37.510000", "stop_lon": "127.000000"},
 			},
 		}
-		out, _ := buildZip(t, inputs{subway: sub, entrances: []osm.Entrance{{Lat: 37.50054, Lon: 127.0, Ref: "1"}}})
+		out, _ := buildZip(
+			t,
+			inputs{subway: sub, entrances: []osm.Entrance{{Latitude: 37.50054, Longitude: 127.0, Reference: "1"}}},
+		)
 		want := `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
 PWI_EN_ST_가나_1_RS_1,EN_ST_가나_1,RS_1,1,0,114
 PWO_EN_ST_가나_1_RS_1,RS_1,EN_ST_가나_1,1,0,84

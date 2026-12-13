@@ -23,22 +23,22 @@ var koreanHolidays = []string{
 // 운행). 일요일 공휴일은 그대로. 서비스 기간(ServiceStart~ServiceEnd) 밖은 뺀다. 버스·파일럿(ALL)은 요일 구분이 없어 그대로다.
 func holidayCalendarDates(satsun bool) [][]string {
 	var rows [][]string
-	for _, d := range koreanHolidays {
-		if d < ServiceStart || d > ServiceEnd {
+	for _, day := range koreanHolidays {
+		if day < ServiceStart || day > ServiceEnd {
 			continue
 		}
-		t, err := time.Parse("20060102", d)
+		date, err := time.Parse("20060102", day)
 		if err != nil {
 			continue
 		}
-		switch t.Weekday() {
+		switch date.Weekday() {
 		case time.Sunday:
 		case time.Saturday:
-			rows = append(rows, []string{"SAT", d, "2"}, []string{"SUN", d, "1"})
+			rows = append(rows, []string{"SAT", day, "2"}, []string{"SUN", day, "1"})
 		default:
-			rows = append(rows, []string{"WEEKDAY", d, "2"}, []string{"SUN", d, "1"})
+			rows = append(rows, []string{"WEEKDAY", day, "2"}, []string{"SUN", day, "1"})
 			if satsun {
-				rows = append(rows, []string{"SATSUN", d, "1"})
+				rows = append(rows, []string{"SATSUN", day, "1"})
 			}
 		}
 	}

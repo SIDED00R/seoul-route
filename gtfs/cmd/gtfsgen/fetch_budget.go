@@ -13,25 +13,25 @@ import (
 // 오래 받은 노선 순으로 budget 건까지 다시 받는다. 첫 패스는 실패한 노선 수만큼 건수를 남겨 두고 멈춰 그 몫으로 한 번 더
 // 받고, 그래도 실패하면 이전 파일을 그대로 쓴다(새 노선이면 파일이 없어 build 가 경고한다). 끝까지 실패한 노선은 fetch 와
 // 같은 "  <노선>(<id>): <오류>"·"  <노선>(<id>) 경로: <오류>" 줄로 남는다(deploy/refresh-data.ps1 이 센다).
-func fetchBudget(c *seoulbus.Client, budget int) error {
-	c.Refetch = true
-	routes, err := c.AllRoutes()
+func fetchBudget(client *seoulbus.Client, budget int) error {
+	client.Refetch = true
+	routes, err := client.AllRoutes()
 	if err != nil {
 		return err
 	}
 	ids := make([]string, len(routes))
 	names := map[string]string{}
-	for i, r := range routes {
-		ids[i] = r.ID
-		names[r.ID] = r.Name
+	for i, route := range routes {
+		ids[i] = route.ID
+		names[route.ID] = route.Name
 	}
 	fmt.Printf("노선 %d개, 정류장·경로를 기능마다 %d건까지 다시 받음\n", len(routes), budget)
 	kinds := []refetchKind{
-		{"정류장", "stops_", "", func(id string) error { _, err := c.StopsByRoute(id); return err }},
-		{"경로", "path_", " 경로", func(id string) error { _, err := c.RoutePath(id); return err }},
+		{"정류장", "stops_", "", func(id string) error { _, err := client.StopsByRoute(id); return err }},
+		{"경로", "path_", " 경로", func(id string) error { _, err := client.RoutePath(id); return err }},
 	}
-	for _, k := range kinds {
-		if err := refetch(c, k, ids, names, budget); err != nil {
+	for _, kind := range kinds {
+		if err := refetch(client, kind, ids, names, budget); err != nil {
 			return err
 		}
 	}
@@ -45,9 +45,9 @@ type refetchKind struct {
 	call                  func(id string) error
 }
 
-// refetch 는 상세기능 k 를 새 노선 → 가장 오래 받은 노선 순으로 budget 건까지 다시 받고 끝까지 실패한 노선을 출력한다.
-func refetch(c *seoulbus.Client, k refetchKind, ids []string, names map[string]string, budget int) error {
-	cachedAt := func(id string) (time.Time, bool) { return c.CachedAt(k.prefix + id + ".json") }
+// refetch 는 상세기능 kind 를 새 노선 → 가장 오래 받은 노선 순으로 budget 건까지 다시 받고 끝까지 실패한 노선을 출력한다.
+func refetch(client *seoulbus.Client, kind refetchKind, ids []string, names map[string]string, budget int) error {
+	cachedAt := func(id string) (time.Time, bool) { return client.CachedAt(kind.prefix + id + ".json") }
 	calls, added := 0, 0
 	var failed []string
 	errs := map[string]error{}
@@ -59,30 +59,30 @@ func refetch(c *seoulbus.Client, k refetchKind, ids []string, names map[string]s
 			added++
 		}
 		calls++
-		if err := k.call(id); err != nil {
+		if err := kind.call(id); err != nil {
 			if errors.Is(err, seoulbus.ErrQuota) {
-				fmt.Printf("한도 도달: %s %d건째에서 멈춤\n", k.label, calls)
+				fmt.Printf("한도 도달: %s %d건째에서 멈춤\n", kind.label, calls)
 				return err
 			}
 			failed = append(failed, id)
 			errs[id] = err
 		}
 	}
-	left, calls, err := retryFailed(k, failed, calls, budget, errs)
+	left, calls, err := retryFailed(kind, failed, calls, budget, errs)
 	if err != nil {
 		return err
 	}
 	for _, id := range left {
-		fmt.Printf("  %s(%s)%s: %v\n", names[id], id, k.suffix, errs[id])
+		fmt.Printf("  %s(%s)%s: %v\n", names[id], id, kind.suffix, errs[id])
 	}
-	fmt.Printf("%s %d건 조회(새 노선 %d개), 실패 %d개\n", k.label, calls, added, len(left))
+	fmt.Printf("%s %d건 조회(새 노선 %d개), 실패 %d개\n", kind.label, calls, added, len(left))
 	return nil
 }
 
 // retryFailed 는 첫 패스에서 실패한 노선을 budget 이 남은 만큼 한 번 더 받는다. 끝까지 실패한 노선과 누적 호출 수를
 // 돌려주고, 그 오류를 errs 에 적는다.
 func retryFailed(
-	k refetchKind, failed []string, calls, budget int, errs map[string]error,
+	kind refetchKind, failed []string, calls, budget int, errs map[string]error,
 ) (left []string, total int, err error) {
 	for _, id := range failed {
 		if calls >= budget { // 첫 패스의 마지막 호출이 실패하면 남긴 몫이 하나 모자란다
@@ -90,9 +90,9 @@ func retryFailed(
 			continue
 		}
 		calls++
-		if err := k.call(id); err != nil {
+		if err := kind.call(id); err != nil {
 			if errors.Is(err, seoulbus.ErrQuota) {
-				fmt.Printf("한도 도달: %s %d건째에서 멈춤\n", k.label, calls)
+				fmt.Printf("한도 도달: %s %d건째에서 멈춤\n", kind.label, calls)
 				return nil, calls, err
 			}
 			left = append(left, id)

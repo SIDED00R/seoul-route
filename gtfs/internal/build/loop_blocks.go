@@ -48,23 +48,23 @@ type loopEnd struct {
 // stopName 은 stop_id → 역 이름("성수(2호선)"). 반환은 trip_id → block_id.
 func loopBlocks(trips, stopTimes [][]string, stopName map[string]string) (map[string]string, loopStats) {
 	arrivals, departures := loopEnds(trips, stopTimes, stopName)
-	next, used, st := linkLoopTrips(arrivals, departures)
+	next, used, stats := linkLoopTrips(arrivals, departures)
 	blocks := map[string]string{}
 	var heads []string
-	for a := range next {
-		if !used[a] { // 다른 trip 에서 이어지지 않은 trip 이 묶음의 시작
-			heads = append(heads, a)
+	for tripID := range next {
+		if !used[tripID] { // 다른 trip 에서 이어지지 않은 trip 이 묶음의 시작
+			heads = append(heads, tripID)
 		}
 	}
 	sort.Strings(heads)
-	for _, h := range heads {
-		id := "B_" + h
-		for t := h; t != ""; t = next[t] {
-			blocks[t] = id
+	for _, head := range heads {
+		id := "B_" + head
+		for tripID := head; tripID != ""; tripID = next[tripID] {
+			blocks[tripID] = id
 		}
-		st.Blocks++
+		stats.Blocks++
 	}
-	return blocks, st
+	return blocks, stats
 }
 
 // loopEnds 는 회차역에서 끝나는 trip(도착)과 회차역에서 시작하는 trip(출발) 가운데 이웃 역이 loopTurns 와 맞는 것을
@@ -72,33 +72,33 @@ func loopBlocks(trips, stopTimes [][]string, stopName map[string]string) (map[st
 func loopEnds(trips, stopTimes [][]string, stopName map[string]string) (arrivals, departures []loopEnd) {
 	route := map[string]string{}
 	service := map[string]string{}
-	for _, t := range trips {
-		if _, ok := loopTurns[t[0]]; ok {
-			route[t[2]], service[t[2]] = t[0], t[1]
+	for _, trip := range trips {
+		if _, ok := loopTurns[trip[0]]; ok {
+			route[trip[2]], service[trip[2]] = trip[0], trip[1]
 		}
 	}
 	rows := map[string][][]string{}
-	for _, r := range stopTimes {
-		if _, ok := route[r[0]]; ok {
-			rows[r[0]] = append(rows[r[0]], r)
+	for _, stopTime := range stopTimes {
+		if _, ok := route[stopTime[0]]; ok {
+			rows[stopTime[0]] = append(rows[stopTime[0]], stopTime)
 		}
 	}
 	base := func(stopID string) string { return baseName(stopName[stopID]) }
-	for trip, rs := range rows {
-		if len(rs) < 2 {
+	for trip, rows := range rows {
+		if len(rows) < 2 {
 			continue
 		}
 		turn := loopTurns[route[trip]]
-		last, prev := rs[len(rs)-1], rs[len(rs)-2]
-		if base(last[3]) == turn.station && turn.next[base(prev[3])] != "" {
-			if s, ok := gtfsSeconds(last[1]); ok {
-				arrivals = append(arrivals, loopEnd{trip, route[trip], service[trip], base(prev[3]), s})
+		last, previous := rows[len(rows)-1], rows[len(rows)-2]
+		if base(last[3]) == turn.station && turn.next[base(previous[3])] != "" {
+			if seconds, ok := gtfsSeconds(last[1]); ok {
+				arrivals = append(arrivals, loopEnd{trip, route[trip], service[trip], base(previous[3]), seconds})
 			}
 		}
-		first, next := rs[0], rs[1]
+		first, next := rows[0], rows[1]
 		if base(first[3]) == turn.station && isLoopNext(turn, base(next[3])) {
-			if s, ok := gtfsSeconds(first[2]); ok {
-				departures = append(departures, loopEnd{trip, route[trip], service[trip], base(next[3]), s})
+			if seconds, ok := gtfsSeconds(first[2]); ok {
+				departures = append(departures, loopEnd{trip, route[trip], service[trip], base(next[3]), seconds})
 			}
 		}
 	}
@@ -119,36 +119,37 @@ func sortLoopEnds(ends []loopEnd) {
 
 // linkLoopTrips 는 도착마다 같은 노선·요일에서 loopBlockMaxGapSeconds 안에 이어지는 첫 출발을 짝짓는다. next 는 도착
 // trip → 이어지는 출발 trip, used 는 앞 trip 에서 이어진 출발 trip 이다. 두 입력은 시각순이어야 한다.
-func linkLoopTrips(arrivals, departures []loopEnd) (next map[string]string, used map[string]bool, st loopStats) {
+func linkLoopTrips(arrivals, departures []loopEnd) (next map[string]string, used map[string]bool, stats loopStats) {
 	next = map[string]string{}
 	used = map[string]bool{}
-	for _, a := range arrivals {
-		want := loopTurns[a.route].next[a.via]
+	for _, first := range arrivals {
+		want := loopTurns[first.route].next[first.via]
 		found := false
-		for _, d := range departures {
-			if d.seconds < a.seconds {
+		for _, departure := range departures {
+			if departure.seconds < first.seconds {
 				continue
 			}
-			if d.seconds-a.seconds > loopBlockMaxGapSeconds {
+			if departure.seconds-first.seconds > loopBlockMaxGapSeconds {
 				break
 			}
-			if !used[d.trip] && d.route == a.route && d.service == a.service && d.via == want {
-				next[a.trip], used[d.trip], found = d.trip, true, true
-				st.Links++
+			if !used[departure.trip] && departure.route == first.route && departure.service == first.service &&
+				departure.via == want {
+				next[first.trip], used[departure.trip], found = departure.trip, true, true
+				stats.Links++
 				break
 			}
 		}
 		if !found {
-			st.Unpaired++
+			stats.Unpaired++
 		}
 	}
-	return next, used, st
+	return next, used, stats
 }
 
 // isLoopNext 는 name 이 회차역 뒤에 이어지는 다음 역(loopTurn.next 의 값)인지.
 func isLoopNext(turn loopTurn, name string) bool {
-	for _, n := range turn.next {
-		if n == name {
+	for _, nextName := range turn.next {
+		if nextName == name {
 			return true
 		}
 	}
@@ -156,16 +157,16 @@ func isLoopNext(turn loopTurn, name string) bool {
 }
 
 // gtfsSeconds 는 GTFS 시각("25:03:30")을 초로 읽는다.
-func gtfsSeconds(s string) (int, bool) {
-	p := strings.Split(strings.TrimSpace(s), ":")
-	if len(p) != 3 {
+func gtfsSeconds(text string) (int, bool) {
+	parts := strings.Split(strings.TrimSpace(text), ":")
+	if len(parts) != 3 {
 		return 0, false
 	}
-	h, e1 := strconv.Atoi(p[0])
-	m, e2 := strconv.Atoi(p[1])
-	x, e3 := strconv.Atoi(p[2])
-	if e1 != nil || e2 != nil || e3 != nil {
+	hours, err1 := strconv.Atoi(parts[0])
+	minutes, err2 := strconv.Atoi(parts[1])
+	x, err3 := strconv.Atoi(parts[2])
+	if err1 != nil || err2 != nil || err3 != nil {
 		return 0, false
 	}
-	return h*3600 + m*60 + x, true
+	return hours*3600 + minutes*60 + x, true
 }

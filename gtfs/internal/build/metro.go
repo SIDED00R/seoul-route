@@ -40,74 +40,74 @@ func metroReplacesRoute(routeID string) bool {
 
 // metroRows 는 routes·trips·stop_times 행을 만든다. stopIDs 는 파일럿 stop_id 집합, stopByName 은 파일럿 stop_name → stop_id.
 // 열차는 입력 순(호선·요일·코드)이라 결정적이다.
-func metroRows(tt *seoulmetro.Timetable, stopIDs map[string]bool, stopByName map[string]string) (
-	routes, trips, stopTimes [][]string, st metroStats) {
+func metroRows(timetable *seoulmetro.Timetable, stopIDs map[string]bool, stopByName map[string]string) (
+	routes, trips, stopTimes [][]string, stats metroStats) {
 	seenRoute := map[string]bool{}
-	for _, t := range tt.Trains {
-		routeID := "M_" + t.Line
-		name := t.Line + "호선"
-		if t.Express {
+	for _, train := range timetable.Trains {
+		routeID := "M_" + train.Line
+		name := train.Line + "호선"
+		if train.Express {
 			routeID += "_X"
 			name += "(급행)"
 		}
-		rows, monotonic := metroStopRows(t, stopIDs, stopByName, &st)
+		rows, monotonic := metroStopRows(train, stopIDs, stopByName, &stats)
 		if !monotonic {
-			st.NonMonotonic++
+			stats.NonMonotonic++
 			continue
 		}
 		if len(rows) < 2 {
-			st.SkippedTrips++
+			stats.SkippedTrips++
 			continue
 		}
 		if !seenRoute[routeID] {
 			seenRoute[routeID] = true
-			c := metroColor(t.Line)
-			routes = append(routes, []string{routeID, MetroAgencyID, t.Line + "호선", name, "1", c, textColor(c)})
+			color := metroColor(train.Line)
+			routes = append(routes, []string{routeID, MetroAgencyID, train.Line + "호선", name, "1", color, textColor(color)})
 		}
-		tripID := "M_" + t.Line + "_" + t.Day + "_" + t.Code
-		dir := "0"
-		if t.Dir == "DOWN" || t.Dir == "OUT" {
-			dir = "1"
+		tripID := "M_" + train.Line + "_" + train.Day + "_" + train.Code
+		directionID := "0"
+		if train.Direction == "DOWN" || train.Direction == "OUT" {
+			directionID = "1"
 		}
-		trips = append(trips, []string{routeID, metroService(t.Day), tripID, t.Dest, dir})
-		for i, r := range rows {
-			r[0] = tripID
-			r[4] = itoa(i + 1)
-			stopTimes = append(stopTimes, r)
+		trips = append(trips, []string{routeID, metroService(train.Day), tripID, train.Dest, directionID})
+		for i, row := range rows {
+			row[0] = tripID
+			row[4] = formatInt(i + 1)
+			stopTimes = append(stopTimes, row)
 		}
-		st.Trips++
+		stats.Trips++
 	}
-	return routes, trips, stopTimes, st
+	return routes, trips, stopTimes, stats
 }
 
-// metroStopRows 는 열차 t 의 정차를 stop_times 행(trip_id 와 순번은 빈 칸)으로 바꾼다. 역 코드로 못 찾은 역은 이름으로
-// 찾고(st.NameMatched), 그래도 없으면 뺀다(st.SkippedStops). 시각이 역행하면 monotonic 이 false 다.
-func metroStopRows(t seoulmetro.Train, stopIDs map[string]bool, stopByName map[string]string,
-	st *metroStats) (rows [][]string, monotonic bool) {
-	prevDep := ""
-	for _, s := range t.Stops {
-		id := "RS_ACC1_S-1-" + s.Code
+// metroStopRows 는 열차 train 의 정차를 stop_times 행(trip_id 와 순번은 빈 칸)으로 바꾼다. 역 코드로 못 찾은 역은 이름으로
+// 찾고(stats.NameMatched), 그래도 없으면 뺀다(stats.SkippedStops). 시각이 역행하면 monotonic 이 false 다.
+func metroStopRows(train seoulmetro.Train, stopIDs map[string]bool, stopByName map[string]string,
+	stats *metroStats) (rows [][]string, monotonic bool) {
+	previousDeparture := ""
+	for _, stopTime := range train.Stops {
+		id := "RS_ACC1_S-1-" + stopTime.Code
 		if !stopIDs[id] {
-			byName, ok := stopByName[s.Name+"("+t.Line+"호선)"]
+			byName, ok := stopByName[stopTime.Name+"("+train.Line+"호선)"]
 			if !ok {
-				st.SkippedStops++
+				stats.SkippedStops++
 				continue
 			}
 			id = byName
-			st.NameMatched++
+			stats.NameMatched++
 		}
-		arr, dep := s.Arr, s.Dep
-		if arr == "" {
-			arr = dep
+		arrival, departure := stopTime.Arrival, stopTime.Departure
+		if arrival == "" {
+			arrival = departure
 		}
-		if dep == "" {
-			dep = arr
+		if departure == "" {
+			departure = arrival
 		}
-		if arr < prevDep || dep < arr {
+		if arrival < previousDeparture || departure < arrival {
 			return rows, false
 		}
-		prevDep = dep
-		rows = append(rows, []string{"", arr, dep, id, ""})
+		previousDeparture = departure
+		rows = append(rows, []string{"", arrival, departure, id, ""})
 	}
 	return rows, true
 }
@@ -132,16 +132,16 @@ func metroCalendar() [][]string {
 	}
 }
 
-func itoa(n int) string {
-	if n == 0 {
+func formatInt(number int) string {
+	if number == 0 {
 		return "0"
 	}
-	var b [12]byte
-	i := len(b)
-	for n > 0 {
+	var data [12]byte
+	i := len(data)
+	for number > 0 {
 		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
+		data[i] = byte('0' + number%10)
+		number /= 10
 	}
-	return string(b[i:])
+	return string(data[i:])
 }

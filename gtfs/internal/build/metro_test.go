@@ -18,8 +18,8 @@ func TestMetroRows(t *testing.T) {
 		Trips: []ktdb.Row{{"route_id": "RR_ACC1_S-1-07-1D", "trip_id": "P7"},
 			{"route_id": "RR_ACC1_S-1-SB-1D", "trip_id": "PSB"}},
 		StopTimes: []ktdb.Row{
-			pilotST("P7", "17:04:00", "RS_ACC1_S-1-2731", "1"), pilotST("P7", "17:06:00", "RS_ACC1_S-1-2732", "2"),
-			pilotST("PSB", "06:00:00", "RS_ACC1_S-1-4307", "1"), pilotST("PSB", "06:03:00", "RS_ACC1_S-1-4308", "2"),
+			pilotStopTime("P7", "17:04:00", "RS_ACC1_S-1-2731", "1"), pilotStopTime("P7", "17:06:00", "RS_ACC1_S-1-2732", "2"),
+			pilotStopTime("PSB", "06:00:00", "RS_ACC1_S-1-4307", "1"), pilotStopTime("PSB", "06:03:00", "RS_ACC1_S-1-4308", "2"),
 		},
 		Stops: []ktdb.Row{
 			{"stop_id": "RS_ACC1_S-1-2731", "stop_name": "청담(7호선)", "stop_lat": "37.5193", "stop_lon": "127.0532"},
@@ -33,25 +33,41 @@ func TestMetroRows(t *testing.T) {
 			{"stop_id": "RS_ACC1_S-1-4308", "stop_name": "양재(신분당선)", "stop_lat": "37.4843", "stop_lon": "127.0344"},
 		},
 	}
-	tt := &seoulmetro.Timetable{Trains: []seoulmetro.Train{
-		{Line: "7", Day: "DAY", Code: "7006", Dir: "DOWN", Dest: "온수", Stops: []seoulmetro.StopTime{
-			{Code: "2731", Dep: "05:39:00"}, {Code: "2732", Arr: "05:41:30", Dep: "05:41:50"}, {Code: "2733", Arr: "05:43:20"}}},
+	timetable := &seoulmetro.Timetable{Trains: []seoulmetro.Train{
+		{Line: "7", Day: "DAY", Code: "7006", Direction: "DOWN", Dest: "온수", Stops: []seoulmetro.StopTime{
+			{
+				Code:      "2731",
+				Departure: "05:39:00",
+			}, {Code: "2732", Arrival: "05:41:30", Departure: "05:41:50"}, {Code: "2733", Arrival: "05:43:20"}}},
 		// 9999 는 파일럿에 없는 역.
-		{Line: "9", Day: "END", Code: "9502", Dir: "UP", Express: true, Dest: "중앙보훈병원", Stops: []seoulmetro.StopTime{
-			{Code: "4101", Dep: "23:58:00"}, {Code: "9999", Arr: "24:01:00", Dep: "24:01:30"}, {Code: "4103", Arr: "24:03:00"}}},
-		{Line: "2", Day: "SAT", Code: "2001", Dir: "IN", Stops: []seoulmetro.StopTime{
-			{Code: "0222", Dep: "06:00:00"}, {Code: "9998", Arr: "06:02:00"}}},
+		{Line: "9", Day: "END", Code: "9502", Direction: "UP", Express: true, Dest: "중앙보훈병원", Stops: []seoulmetro.StopTime{
+			{
+				Code:      "4101",
+				Departure: "23:58:00",
+			}, {Code: "9999", Arrival: "24:01:00", Departure: "24:01:30"}, {Code: "4103", Arrival: "24:03:00"}}},
+		{Line: "2", Day: "SAT", Code: "2001", Direction: "IN", Stops: []seoulmetro.StopTime{
+			{Code: "0222", Departure: "06:00:00"}, {Code: "9998", Arrival: "06:02:00"}}},
 		// 까치산: 코드 0200 은 파일럿에 없지만 이름 "까치산(2호선)" 으로 찾는다.
-		{Line: "2", Day: "DAY", Code: "2300", Dir: "OUT", Dest: "까치산", Stops: []seoulmetro.StopTime{
-			{Code: "0222", Arr: "07:00:00", Dep: "07:00:30"}, {Code: "0200", Name: "까치산", Arr: "07:05:00", Dep: "07:05:00"}}},
+		{Line: "2", Day: "DAY", Code: "2300", Direction: "OUT", Dest: "까치산", Stops: []seoulmetro.StopTime{
+			{
+				Code:      "0222",
+				Arrival:   "07:00:00",
+				Departure: "07:00:30",
+			}, {Code: "0200", Name: "까치산", Arrival: "07:05:00", Departure: "07:05:00"}}},
 		// 둘째 정차 도착 < 첫 정차 출발.
-		{Line: "9", Day: "SAT", Code: "C9199", Dir: "DOWN", Dest: "동작", Stops: []seoulmetro.StopTime{
-			{Code: "4101", Dep: "23:18:00"}, {Code: "4103", Arr: "23:10:00", Dep: "23:58:05"}, {Code: "4101", Arr: "23:59:00"}}},
+		{Line: "9", Day: "SAT", Code: "C9199", Direction: "DOWN", Dest: "동작", Stops: []seoulmetro.StopTime{
+			{
+				Code:      "4101",
+				Departure: "23:18:00",
+			}, {Code: "4103", Arrival: "23:10:00", Departure: "23:58:05"}, {Code: "4101", Arrival: "23:59:00"}}},
 		// 출발 < 도착인 정차(신논현 24:02:10 → 24:00:00).
-		{Line: "9", Day: "SAT", Code: "C9201", Dir: "DOWN", Dest: "신논현", Stops: []seoulmetro.StopTime{
-			{Code: "4101", Dep: "23:31:00"}, {Code: "4103", Arr: "24:02:10", Dep: "24:00:00"}, {Code: "4101", Arr: "24:05:00"}}},
+		{Line: "9", Day: "SAT", Code: "C9201", Direction: "DOWN", Dest: "신논현", Stops: []seoulmetro.StopTime{
+			{
+				Code:      "4101",
+				Departure: "23:31:00",
+			}, {Code: "4103", Arrival: "24:02:10", Departure: "24:00:00"}, {Code: "4101", Arrival: "24:05:00"}}},
 	}}
-	out, _ := buildZip(t, inputs{subway: sub, metro: tt})
+	out, _ := buildZip(t, inputs{subway: sub, metro: timetable})
 	t.Run("pilot_metro_trips_replaced_by_timetable_trains", func(t *testing.T) {
 		want := `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
 RR_ACC1_S-1-SB-1D,ALL,PSB,,0,,

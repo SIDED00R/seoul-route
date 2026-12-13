@@ -19,79 +19,85 @@ const (
 )
 
 type edge struct {
-	to int
-	w  float64
+	to     int
+	meters float64
 }
 
 // Graph 는 한 노선(또는 선로를 같이 쓰는 노선 묶음)의 선로 그래프다. 방향은 가리지 않는다.
 type Graph struct {
-	pts  []geo.Point
-	adj  [][]edge
-	grid map[[2]int][]int
+	points []geo.Point
+	adj    [][]edge
+	grid   map[[2]int][]int
 }
 
 const cellDeg = 0.003 // 격자 한 칸(위도 약 330m). SnapMeters 보다 커서 이웃 9칸이면 후보를 다 본다
 
 // NewGraph 는 선로들을 StepMeters 간격으로 쪼개 그래프를 만든다. OSM 노드 ID 가 같으면 같은 정점이다.
 func NewGraph(ways []osm.RailWay) *Graph {
-	g := &Graph{grid: map[[2]int][]int{}}
+	graph := &Graph{grid: map[[2]int][]int{}}
 	byID := map[int64]int{}
-	vertex := func(n osm.RailNode) int {
-		if i, ok := byID[n.ID]; ok {
+	vertex := func(node osm.RailNode) int {
+		if i, ok := byID[node.ID]; ok {
 			return i
 		}
-		byID[n.ID] = g.add(geo.Point{Lat: n.Lat, Lon: n.Lon})
-		return byID[n.ID]
+		byID[node.ID] = graph.add(geo.Point{Latitude: node.Latitude, Longitude: node.Longitude})
+		return byID[node.ID]
 	}
-	for _, w := range ways {
-		for i := 1; i < len(w.Nodes); i++ {
-			a, b := w.Nodes[i-1], w.Nodes[i]
-			prev := vertex(a)
-			last := vertex(b)
-			pa, pb := geo.Point{Lat: a.Lat, Lon: a.Lon}, geo.Point{Lat: b.Lat, Lon: b.Lon}
-			n := int(math.Ceil(geo.DistanceMeters(pa, pb) / StepMeters))
-			for k := 1; k < n; k++ {
-				cur := g.add(geo.Lerp(pa, pb, float64(k)/float64(n)))
-				g.link(prev, cur)
-				prev = cur
+	for _, way := range ways {
+		for i := 1; i < len(way.Nodes); i++ {
+			fromNode, toNode := way.Nodes[i-1], way.Nodes[i]
+			previous := vertex(fromNode)
+			last := vertex(toNode)
+			first, second := geo.Point{
+				Latitude:  fromNode.Latitude,
+				Longitude: fromNode.Longitude,
+			}, geo.Point{
+				Latitude:  toNode.Latitude,
+				Longitude: toNode.Longitude,
 			}
-			g.link(prev, last)
+			count := int(math.Ceil(geo.DistanceMeters(first, second) / StepMeters))
+			for k := 1; k < count; k++ {
+				current := graph.add(geo.Lerp(first, second, float64(k)/float64(count)))
+				graph.link(previous, current)
+				previous = current
+			}
+			graph.link(previous, last)
 		}
 	}
-	return g
+	return graph
 }
 
-func (g *Graph) add(p geo.Point) int {
-	g.pts = append(g.pts, p)
+func (g *Graph) add(point geo.Point) int {
+	g.points = append(g.points, point)
 	g.adj = append(g.adj, nil)
-	i := len(g.pts) - 1
-	c := cellOf(p)
-	g.grid[c] = append(g.grid[c], i)
+	i := len(g.points) - 1
+	cost := cellOf(point)
+	g.grid[cost] = append(g.grid[cost], i)
 	return i
 }
 
-func (g *Graph) link(a, b int) {
-	if a == b {
+func (g *Graph) link(first, second int) {
+	if first == second {
 		return
 	}
-	w := geo.DistanceMeters(g.pts[a], g.pts[b])
-	g.adj[a] = append(g.adj[a], edge{b, w})
-	g.adj[b] = append(g.adj[b], edge{a, w})
+	meters := geo.DistanceMeters(g.points[first], g.points[second])
+	g.adj[first] = append(g.adj[first], edge{second, meters})
+	g.adj[second] = append(g.adj[second], edge{first, meters})
 }
 
-func cellOf(p geo.Point) [2]int {
-	return [2]int{int(math.Floor(p.Lat / cellDeg)), int(math.Floor(p.Lon / cellDeg))}
+func cellOf(point geo.Point) [2]int {
+	return [2]int{int(math.Floor(point.Latitude / cellDeg)), int(math.Floor(point.Longitude / cellDeg))}
 }
 
-// near 는 p 에서 SnapMeters 안에 있는 정점과 그 거리.
-func (g *Graph) near(p geo.Point) map[int]float64 {
+// near 는 point 에서 SnapMeters 안에 있는 정점과 그 거리.
+func (g *Graph) near(point geo.Point) map[int]float64 {
 	out := map[int]float64{}
-	c := cellOf(p)
-	for dy := -1; dy <= 1; dy++ {
-		for dx := -1; dx <= 1; dx++ {
-			for _, i := range g.grid[[2]int{c[0] + dy, c[1] + dx}] {
-				if d := geo.DistanceMeters(p, g.pts[i]); d <= SnapMeters {
-					out[i] = d
+	cost := cellOf(point)
+	for deltaY := -1; deltaY <= 1; deltaY++ {
+		for deltaX := -1; deltaX <= 1; deltaX++ {
+			for _, i := range g.grid[[2]int{cost[0] + deltaY, cost[1] + deltaX}] {
+				if meters := geo.DistanceMeters(point, g.points[i]); meters <= SnapMeters {
+					out[i] = meters
 				}
 			}
 		}
@@ -99,62 +105,66 @@ func (g *Graph) near(p geo.Point) map[int]float64 {
 	return out
 }
 
-// Path 는 a 에서 b 까지 선로를 따라가는 점들을 돌려준다. 양쪽 역 근처에 선로가 없거나, 이어지지 않거나, 우회 상한을
+// Path 는 first 에서 second 까지 선로를 따라가는 점들을 돌려준다. 양쪽 역 근처에 선로가 없거나, 이어지지 않거나, 우회 상한을
 // 넘으면 false.
-func (g *Graph) Path(a, b geo.Point) ([]geo.Point, bool) {
-	src, dst := g.near(a), g.near(b)
-	if len(src) == 0 || len(dst) == 0 {
+func (g *Graph) Path(first, second geo.Point) ([]geo.Point, bool) {
+	sources, destination := g.near(first), g.near(second)
+	if len(sources) == 0 || len(destination) == 0 {
 		return nil, false
 	}
-	goal, from := g.shortest(src, dst)
+	goal, from := g.shortest(sources, destination)
 	if goal < 0 {
 		return nil, false
 	}
 	var rev []geo.Point
-	for v := goal; v >= 0; v = from[v] {
-		rev = append(rev, g.pts[v])
+	for vertex := goal; vertex >= 0; vertex = from[vertex] {
+		rev = append(rev, g.points[vertex])
 	}
 	path := make([]geo.Point, len(rev))
-	for i, p := range rev {
-		path[len(rev)-1-i] = p
+	for i, point := range rev {
+		path[len(rev)-1-i] = point
 	}
-	if cum := geo.Cumulative(path); cum[len(cum)-1] > geo.DistanceMeters(a, b)*DetourFactor+DetourSlackMeters {
+	if cumulative := geo.Cumulative(path); cumulative[len(cumulative)-1] > geo.DistanceMeters(
+		first,
+		second,
+	)*DetourFactor+DetourSlackMeters {
 		return nil, false
 	}
 	return path, true
 }
 
-// shortest 는 src 점들(점 번호 → 역까지 거리)에서 dst 점들까지 비용이 가장 작은 도착 점 번호와 되짚을 앞 점 표를 돌려준다.
+// shortest 는 sources 점들(점 번호 → 역까지 거리)에서 destinations 점들까지 비용이 가장 작은 도착 점 번호와
+// 되짚을 앞 점 표를 돌려준다.
 // 이어지지 않으면 goal 이 -1 이다.
-func (g *Graph) shortest(src, dst map[int]float64) (goal int, from map[int]int) {
+func (g *Graph) shortest(sources, destinations map[int]float64) (goal int, from map[int]int) {
 	distance := map[int]float64{}
 	from = map[int]int{}
-	pq := &queue{}
-	for i, d := range src {
-		distance[i] = d * SnapPenalty
+	pending := &queue{}
+	for i, meters := range sources {
+		distance[i] = meters * SnapPenalty
 		from[i] = -1
-		heap.Push(pq, item{i, distance[i]})
+		heap.Push(pending, item{i, distance[i]})
 	}
 	goal, best := -1, math.Inf(1)
 	done := map[int]bool{}
-	for pq.Len() > 0 {
-		it := heap.Pop(pq).(item)
-		if done[it.v] {
+	for pending.Len() > 0 {
+		current := heap.Pop(pending).(item)
+		if done[current.vertex] {
 			continue
 		}
-		done[it.v] = true
-		if it.cost >= best {
+		done[current.vertex] = true
+		if current.cost >= best {
 			break
 		}
-		if d, ok := dst[it.v]; ok && it.cost+d*SnapPenalty < best {
-			goal, best = it.v, it.cost+d*SnapPenalty
+		if meters, ok := destinations[current.vertex]; ok && current.cost+meters*SnapPenalty < best {
+			goal, best = current.vertex, current.cost+meters*SnapPenalty
 		}
-		for _, e := range g.adj[it.v] {
-			c := it.cost + e.w
-			if old, ok := distance[e.to]; !ok || c < old {
-				distance[e.to] = c
-				from[e.to] = it.v
-				heap.Push(pq, item{e.to, c})
+		for _, edge := range g.adj[current.vertex] {
+			cost := current.cost + edge.meters
+			if old, ok := distance[edge.to]; !ok || cost < old {
+				distance[edge.to] = cost
+				from[edge.to] = current.vertex
+				heap.Push(pending, item{edge.to, cost})
 			}
 		}
 	}
@@ -162,21 +172,21 @@ func (g *Graph) shortest(src, dst map[int]float64) (goal int, from map[int]int) 
 }
 
 type item struct {
-	v    int
-	cost float64
+	vertex int
+	cost   float64
 }
 
 type queue []item
 
 func (q queue) Len() int { return len(q) }
 func (q queue) Less(i, j int) bool {
-	return q[i].cost < q[j].cost || (q[i].cost == q[j].cost && q[i].v < q[j].v) // 같은 비용이면 정점 번호순(빌드마다 같은 결과)
+	return q[i].cost < q[j].cost || (q[i].cost == q[j].cost && q[i].vertex < q[j].vertex) // 같은 비용이면 정점 번호순(빌드마다 같은 결과)
 }
 func (q queue) Swap(i, j int) { q[i], q[j] = q[j], q[i] }
 func (q *queue) Push(x any)   { *q = append(*q, x.(item)) }
 func (q *queue) Pop() any {
 	old := *q
-	it := old[len(old)-1]
+	current := old[len(old)-1]
 	*q = old[:len(old)-1]
-	return it
+	return current
 }

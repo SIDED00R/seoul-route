@@ -73,18 +73,18 @@ PWO_RS_2,RS_2,EN_RS_2,1,0,60
 	// 무시하고 "출입구". 출입구가 없는 다승강장 역(서울)은 승강장 좌표 폴백.
 	// 강남 2번 출구 ↔ 강남(2호선): 환승역이라 승강장 좌표 중심, 직선 127m → 통로 거리 (127−120)+82=89 → 진입 149, 이탈 119.
 	t.Run("osm_entrances_within_350m_numbered_and_linked", func(t *testing.T) {
-		ents := []osm.Entrance{
-			{Lat: 37.4980, Lon: 127.0290, Ref: "10"},                       // 가장 가까운 승강장 강남(2호선)에서 124m
-			{Lat: 37.4968, Lon: 127.0272, Ref: "2"},                        // 강남(신분당선)에서 100m
-			{Lat: 37.4940, Lon: 127.0240, Ref: "9"},                        // 가장 가까운 승강장까지 477m → 무시
-			{Lat: 37.4939, Lon: 127.0283, Ref: "11"},                       // 강남(신분당선)에서 300m → 매칭
-			{Lat: 37.4930, Lon: 127.0283, Ref: "12"},                       // 400m → 무시(350m 밖)
-			{Lat: 37.5008, Lon: 127.0370, Ref: ""},                         // 역삼 57m, 번호 없음
-			{Lat: 37.5004, Lon: 127.0360, Ref: "엘리베이터", Name: "역삼(엘리베이터)"}, // 숫자가 아닌 ref → name
-			{Lat: 37.5010, Lon: 127.0368, Ref: "", Name: "3"},              // ref 없음 → name 을 보지 않는다
+		entrances := []osm.Entrance{
+			{Latitude: 37.4980, Longitude: 127.0290, Reference: "10"},                       // 가장 가까운 승강장 강남(2호선)에서 124m
+			{Latitude: 37.4968, Longitude: 127.0272, Reference: "2"},                        // 강남(신분당선)에서 100m
+			{Latitude: 37.4940, Longitude: 127.0240, Reference: "9"},                        // 가장 가까운 승강장까지 477m → 무시
+			{Latitude: 37.4939, Longitude: 127.0283, Reference: "11"},                       // 강남(신분당선)에서 300m → 매칭
+			{Latitude: 37.4930, Longitude: 127.0283, Reference: "12"},                       // 400m → 무시(350m 밖)
+			{Latitude: 37.5008, Longitude: 127.0370, Reference: ""},                         // 역삼 57m, 번호 없음
+			{Latitude: 37.5004, Longitude: 127.0360, Reference: "엘리베이터", Name: "역삼(엘리베이터)"}, // 숫자가 아닌 ref → name
+			{Latitude: 37.5010, Longitude: 127.0368, Reference: "", Name: "3"},              // ref 없음 → name 을 보지 않는다
 		}
 		sub := &ktdb.Subway{Stops: []ktdb.Row{gangnam2, gangnamSB, yeoksam, seoul1, seoul4}}
-		out, _ := buildZip(t, inputs{subway: sub, entrances: ents})
+		out, _ := buildZip(t, inputs{subway: sub, entrances: entrances})
 		stops := `stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
 RS_1,강남(2호선),37.4979,127.0276,,ST_강남
 RS_2,강남(신분당선),37.4966,127.0283,,ST_강남
@@ -137,11 +137,11 @@ PWO_EN_ST_역삼_3_RS_3,RS_3,EN_ST_역삼_3,1,0,112
 	// 신촌: 두 승강장이 684m 떨어져 부모 평균 좌표에서는 실제 출구가 250m 밖이지만 각 승강장에서는 40~55m. 승강장
 	// 기준으로 매칭해 붙이고, 출입구↔승강장 통로는 500m 안 승강장에만 잇는다.
 	t.Run("entrances_matched_by_platform_linked_to_near_platform_only", func(t *testing.T) {
-		ents := []osm.Entrance{
-			{Lat: 37.555500, Lon: 126.936800, Ref: "3"}, // 2호선 승강장 40m
-			{Lat: 37.559300, Lon: 126.942300, Ref: "1"}, // 경의중앙선 승강장 55m
+		entrances := []osm.Entrance{
+			{Latitude: 37.555500, Longitude: 126.936800, Reference: "3"}, // 2호선 승강장 40m
+			{Latitude: 37.559300, Longitude: 126.942300, Reference: "1"}, // 경의중앙선 승강장 55m
 		}
-		out, _ := buildZip(t, inputs{subway: &ktdb.Subway{Stops: []ktdb.Row{sinchon2, sinchonKJ}}, entrances: ents})
+		out, _ := buildZip(t, inputs{subway: &ktdb.Subway{Stops: []ktdb.Row{sinchon2, sinchonKJ}}, entrances: entrances})
 		want := `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
 PWI_EN_ST_신촌_1_RS_2,EN_ST_신촌_1,RS_2,1,0,142
 PWO_EN_ST_신촌_1_RS_2,RS_2,EN_ST_신촌_1,1,0,112

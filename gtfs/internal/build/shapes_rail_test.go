@@ -11,18 +11,22 @@ import (
 )
 
 // 2호선 선로는 동쪽으로 불룩하게 휘어 있다(A 37.500 → 37.510,127.003 → C 37.520). 역 B 는 휜 꼭짓점에 있다.
-var railWays = []osm.RailWay{{Ref: "2", ID: 1, Nodes: []osm.RailNode{
-	{ID: 1, Lat: 37.500, Lon: 127.000}, {ID: 2, Lat: 37.510, Lon: 127.003}, {ID: 3, Lat: 37.520, Lon: 127.000}}}}
+var railWays = []osm.RailWay{{Reference: "2", ID: 1, Nodes: []osm.RailNode{
+	{
+		ID:        1,
+		Latitude:  37.500,
+		Longitude: 127.000,
+	}, {ID: 2, Latitude: 37.510, Longitude: 127.003}, {ID: 3, Latitude: 37.520, Longitude: 127.000}}}}
 
-// railSubway 는 역 A·B·C 와 선로가 없는 곳(추출 범위 밖)의 FAR, 모르는 노선 파일럿 trip 하나다. aLon 은 A 의 경도.
-func railSubway(aLon string) *ktdb.Subway {
+// railSubway 는 역 A·B·C 와 선로가 없는 곳(추출 범위 밖)의 FAR, 모르는 노선 파일럿 trip 하나다. firstLongitude 는 A 의 경도.
+func railSubway(firstLongitude string) *ktdb.Subway {
 	return &ktdb.Subway{
 		Routes: []ktdb.Row{{"route_id": "RR_ACC1_S-1-ZZ-1D", "route_short_name": "모르는 노선", "route_long_name": "-"}},
 		Trips:  []ktdb.Row{{"route_id": "RR_ACC1_S-1-ZZ-1D", "trip_id": "unknown"}},
-		StopTimes: []ktdb.Row{pilotST("unknown", "09:00:00", "RS_ACC1_S-1-0201", "1"),
-			pilotST("unknown", "09:02:00", "RS_ACC1_S-1-0202", "2")},
+		StopTimes: []ktdb.Row{pilotStopTime("unknown", "09:00:00", "RS_ACC1_S-1-0201", "1"),
+			pilotStopTime("unknown", "09:02:00", "RS_ACC1_S-1-0202", "2")},
 		Stops: []ktdb.Row{
-			{"stop_id": "RS_ACC1_S-1-0201", "stop_name": "가(2호선)", "stop_lat": "37.5002", "stop_lon": aLon},
+			{"stop_id": "RS_ACC1_S-1-0201", "stop_name": "가(2호선)", "stop_lat": "37.5002", "stop_lon": firstLongitude},
 			{"stop_id": "RS_ACC1_S-1-0202", "stop_name": "나(2호선)", "stop_lat": "37.510", "stop_lon": "127.0031"},
 			{"stop_id": "RS_ACC1_S-1-0203", "stop_name": "다(2호선)", "stop_lat": "37.5198", "stop_lon": "127.0001"},
 			{"stop_id": "RS_ACC1_S-1-0299", "stop_name": "라(2호선)", "stop_lat": "37.600", "stop_lon": "127.000"},
@@ -31,17 +35,17 @@ func railSubway(aLon string) *ktdb.Subway {
 }
 
 func railTrain(line, code string, express bool, stops ...seoulmetro.StopTime) seoulmetro.Train {
-	return seoulmetro.Train{Line: line, Day: "DAY", Code: code, Dir: "IN", Express: express, Dest: "다", Stops: stops}
+	return seoulmetro.Train{Line: line, Day: "DAY", Code: code, Direction: "IN", Express: express, Dest: "다", Stops: stops}
 }
 
 func TestRailShapes(t *testing.T) {
-	const a, b, c, far = "0201", "0202", "0203", "0299"
+	const stationA, b, stationC, far = "0201", "0202", "0203", "0299"
 	metro := &seoulmetro.Timetable{Trains: []seoulmetro.Train{
-		railTrain("2", "L1", false, at(a, "09:00:00"), at(b, "09:02:00"), at(c, "09:04:00")),
-		railTrain("2", "L2", false, at(a, "09:10:00"), at(b, "09:12:00"), at(c, "09:14:00")),
-		railTrain("2", "X1", true, at(a, "09:20:00"), at(c, "09:23:00")),
-		railTrain("2", "BY", false, at(b, "09:30:00"), at(c, "09:32:00"), at(far, "09:40:00")),
-		railTrain("3", "N3", false, at(a, "09:50:00"), at(b, "09:52:00")), // 3호선 선로가 없다
+		railTrain("2", "L1", false, at(stationA, "09:00:00"), at(b, "09:02:00"), at(stationC, "09:04:00")),
+		railTrain("2", "L2", false, at(stationA, "09:10:00"), at(b, "09:12:00"), at(stationC, "09:14:00")),
+		railTrain("2", "X1", true, at(stationA, "09:20:00"), at(stationC, "09:23:00")),
+		railTrain("2", "BY", false, at(b, "09:30:00"), at(stationC, "09:32:00"), at(far, "09:40:00")),
+		railTrain("3", "N3", false, at(stationA, "09:50:00"), at(b, "09:52:00")), // 3호선 선로가 없다
 	}}
 	t.Run("trips_follow_track_and_share_shape_per_stop_sequence", func(t *testing.T) {
 		out, _ := buildZip(t, inputs{subway: railSubway("127.0001"), metro: metro, rail: railWays})
@@ -91,7 +95,7 @@ M_3_DAY_N3,09:52:00,09:52:00,RS_ACC1_S-1-0202,2,,,
 	// 역 좌표가 선로에서 100m 넘게 떨어져 있으면(A 가 서쪽으로 약 200m) shape 가 역 좌표를 거친다.
 	t.Run("station_far_from_track_visited_by_shape", func(t *testing.T) {
 		metro := &seoulmetro.Timetable{Trains: []seoulmetro.Train{
-			railTrain("2", "L1", false, at(a, "09:00:00"), at(b, "09:02:00"))}}
+			railTrain("2", "L1", false, at(stationA, "09:00:00"), at(b, "09:02:00"))}}
 		out, _ := buildZip(t, inputs{subway: railSubway("126.9978"), metro: metro, rail: railWays})
 		// 역 좌표에서 시작해 약 200m 떨어진 선로의 붙은 자리로 들어간다.
 		want := `shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence,shape_dist_traveled

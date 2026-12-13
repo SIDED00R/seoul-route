@@ -7,23 +7,23 @@ import (
 	"testing"
 )
 
-func write(t *testing.T, dir, name, body string) string {
+func write(t *testing.T, directory, name, body string) string {
 	t.Helper()
-	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+	path := filepath.Join(directory, name)
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return p
+	return path
 }
 
 func TestLoad(t *testing.T) {
-	dir := t.TempDir()
-	stations := write(t, dir, "s.csv", "line,opr,ln_cd,ln_name,stin_cd,order,name,lat,lon\n"+
+	directory := t.TempDir()
+	stations := write(t, directory, "s.csv", "line,opr,ln_cd,ln_name,stin_cd,order,name,lat,lon\n"+
 		"KJ,KR,K4,경의중앙,K112,3,서빙고,37.5196,126.9884\n"+
 		"KJ,KR,K4,경의중앙,K110,1,용산,37.5299,126.9648\n"+
 		"KJ,KR,K4,경의중앙,K111,2,이촌,37.5225,126.9738\n"+
 		"WS,UI,UI,우이신설,S110,1,북한산우이,37.663,127.012\n")
-	timetable := write(t, dir, "t.csv", "line,day,trn_no,stin_cd,arv,dep,org,tmn\n"+
+	timetable := write(t, directory, "t.csv", "line,day,trn_no,stin_cd,arv,dep,org,tmn\n"+
 		"KJ,8,K5003,K112,050830,050900,K110,K137\n"+
 		"KJ,8,K5003,K110,,050100,K110,K137\n"+
 		"KJ,8,K5003,K111,050400,050430,K110,K137\n"+
@@ -38,12 +38,12 @@ func TestLoad(t *testing.T) {
 	}
 	t.Run("stations_sorted_by_order_and_saturday_rows_flag_line", func(t *testing.T) {
 		want := map[string]*Line{
-			"KJ": {Opr: "KR", Name: "경의중앙", Stations: []Station{
-				{Code: "K110", Name: "용산", Order: 1, Lat: 37.5299, Lon: 126.9648},
-				{Code: "K111", Name: "이촌", Order: 2, Lat: 37.5225, Lon: 126.9738},
-				{Code: "K112", Name: "서빙고", Order: 3, Lat: 37.5196, Lon: 126.9884}}},
-			"WS": {Opr: "UI", Name: "우이신설", HasSat: true, Stations: []Station{
-				{Code: "S110", Name: "북한산우이", Order: 1, Lat: 37.663, Lon: 127.012}}},
+			"KJ": {Operator: "KR", Name: "경의중앙", Stations: []Station{
+				{Code: "K110", Name: "용산", Order: 1, Latitude: 37.5299, Longitude: 126.9648},
+				{Code: "K111", Name: "이촌", Order: 2, Latitude: 37.5225, Longitude: 126.9738},
+				{Code: "K112", Name: "서빙고", Order: 3, Latitude: 37.5196, Longitude: 126.9884}}},
+			"WS": {Operator: "UI", Name: "우이신설", HasSat: true, Stations: []Station{
+				{Code: "S110", Name: "북한산우이", Order: 1, Latitude: 37.663, Longitude: 127.012}}},
 		}
 		if !reflect.DeepEqual(got.Lines, want) {
 			t.Errorf("Lines = %+v, want %+v", got.Lines, want)
@@ -52,19 +52,19 @@ func TestLoad(t *testing.T) {
 	// 행이 열차 순이 아니어도 (노선, 요일, 열차번호)로 묶어 시각순으로 정렬한다. 자정 이후는 24:xx, 중복 정차는 뒤 것을 버린다.
 	t.Run("rows_grouped_into_trains_sorted_by_time_without_duplicates", func(t *testing.T) {
 		want := []Train{
-			{Line: "KJ", Day: "8", No: "K5003", Tmn: "K137", Stops: []StopTime{
-				{Code: "K110", Dep: "05:01:00"}, {Code: "K111", Arr: "05:04:00", Dep: "05:04:30"},
-				{Code: "K112", Arr: "05:08:30", Dep: "05:09:00"}}},
-			{Line: "KJ", Day: "9", No: "K5166", Tmn: "K110", Stops: []StopTime{
-				{Code: "K112", Arr: "24:05:00", Dep: "24:05:30"}, {Code: "K110", Arr: "24:11:00"}}},
-			{Line: "WS", Day: "7", No: "1508", Tmn: "S122", Stops: []StopTime{{Code: "S110", Dep: "06:00:00"}}},
+			{Line: "KJ", Day: "8", No: "K5003", Terminal: "K137", Stops: []StopTime{
+				{Code: "K110", Departure: "05:01:00"}, {Code: "K111", Arrival: "05:04:00", Departure: "05:04:30"},
+				{Code: "K112", Arrival: "05:08:30", Departure: "05:09:00"}}},
+			{Line: "KJ", Day: "9", No: "K5166", Terminal: "K110", Stops: []StopTime{
+				{Code: "K112", Arrival: "24:05:00", Departure: "24:05:30"}, {Code: "K110", Arrival: "24:11:00"}}},
+			{Line: "WS", Day: "7", No: "1508", Terminal: "S122", Stops: []StopTime{{Code: "S110", Departure: "06:00:00"}}},
 		}
-		if !reflect.DeepEqual(got.Trains, want) || got.NDup != 1 {
-			t.Errorf("Trains = %+v, NDup = %d, want %+v, 1", got.Trains, got.NDup, want)
+		if !reflect.DeepEqual(got.Trains, want) || got.DuplicateCount != 1 {
+			t.Errorf("Trains = %+v, NDup = %d, want %+v, 1", got.Trains, got.DuplicateCount, want)
 		}
 	})
 	t.Run("missing_required_column_returns_error", func(t *testing.T) {
-		if got, err := Load(write(t, dir, "bad.csv", "line,opr\n"), timetable); err == nil {
+		if got, err := Load(write(t, directory, "bad.csv", "line,opr\n"), timetable); err == nil {
 			t.Errorf("Load = %+v, want error", got)
 		}
 	})

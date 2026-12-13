@@ -22,11 +22,11 @@ func TestKricRows(t *testing.T) {
 			{"route_id": "RR_ACC1_S-1-KJ-1U", "trip_id": "PKJU"}, {"route_id": "RR_ACC1_S-1-WS-1D", "trip_id": "PWS"},
 			{"route_id": "RR_ACC1_S-1-SB-1D", "trip_id": "PSB"}},
 		StopTimes: []ktdb.Row{
-			pilotST("PKJ", "17:00:00", "RS_1007", "1"), pilotST("PKJ", "17:02:00", "RS_1009", "2"),
-			pilotST("PKJ", "17:08:00", "RS_1008", "3"),
-			pilotST("PKJU", "17:00:00", "RS_1300", "1"), pilotST("PKJU", "17:30:00", "RS_1301", "2"),
-			pilotST("PWS", "06:00:00", "RS_4701", "1"), pilotST("PWS", "06:02:00", "RS_4702", "2"),
-			pilotST("PSB", "06:00:00", "RS_4307", "1"), pilotST("PSB", "06:03:00", "RS_4308", "2"),
+			pilotStopTime("PKJ", "17:00:00", "RS_1007", "1"), pilotStopTime("PKJ", "17:02:00", "RS_1009", "2"),
+			pilotStopTime("PKJ", "17:08:00", "RS_1008", "3"),
+			pilotStopTime("PKJU", "17:00:00", "RS_1300", "1"), pilotStopTime("PKJU", "17:30:00", "RS_1301", "2"),
+			pilotStopTime("PWS", "06:00:00", "RS_4701", "1"), pilotStopTime("PWS", "06:02:00", "RS_4702", "2"),
+			pilotStopTime("PSB", "06:00:00", "RS_4307", "1"), pilotStopTime("PSB", "06:03:00", "RS_4308", "2"),
 		},
 		Stops: []ktdb.Row{
 			{"stop_id": "RS_1007", "stop_name": "용산(경의중앙선)", "stop_lat": "37.5299", "stop_lon": "126.9648"},
@@ -40,41 +40,41 @@ func TestKricRows(t *testing.T) {
 			{"stop_id": "RS_4308", "stop_name": "양재(신분당선)", "stop_lat": "37.4843", "stop_lon": "127.0344"},
 		},
 	}
-	tt := &kric.Timetable{
+	timetable := &kric.Timetable{
 		Lines: map[string]*kric.Line{
-			"KJ": {Opr: "KR", Name: "경의중앙", Stations: []kric.Station{
-				{Code: "K110", Name: "용산", Order: 1, Lat: 37.5299, Lon: 126.9648},
-				{Code: "K111", Name: "이촌", Order: 2, Lat: 37.5225, Lon: 126.9738},
-				{Code: "K114", Name: "옥수", Order: 5, Lat: 37.5405, Lon: 127.0177},
-				{Code: "K334", Name: "파주(두원대학)", Order: 50, Lat: 37.8330, Lon: 126.7970},
-				{Code: "K999", Name: "없는역", Order: 60, Lat: 37.9, Lon: 126.9},
+			"KJ": {Operator: "KR", Name: "경의중앙", Stations: []kric.Station{
+				{Code: "K110", Name: "용산", Order: 1, Latitude: 37.5299, Longitude: 126.9648},
+				{Code: "K111", Name: "이촌", Order: 2, Latitude: 37.5225, Longitude: 126.9738},
+				{Code: "K114", Name: "옥수", Order: 5, Latitude: 37.5405, Longitude: 127.0177},
+				{Code: "K334", Name: "파주(두원대학)", Order: 50, Latitude: 37.8330, Longitude: 126.7970},
+				{Code: "K999", Name: "없는역", Order: 60, Latitude: 37.9, Longitude: 126.9},
 			}},
-			"WS": {Opr: "UI", Name: "우이신설", HasSat: true, Stations: []kric.Station{
-				{Code: "S110", Name: "북한산우이", Order: 1, Lat: 37.663, Lon: 127.012},
-				{Code: "S111", Name: "솔밭공원", Order: 2, Lat: 37.658, Lon: 127.013},
+			"WS": {Operator: "UI", Name: "우이신설", HasSat: true, Stations: []kric.Station{
+				{Code: "S110", Name: "북한산우이", Order: 1, Latitude: 37.663, Longitude: 127.012},
+				{Code: "S111", Name: "솔밭공원", Order: 2, Latitude: 37.658, Longitude: 127.013},
 			}},
 		},
 		Trains: []kric.Train{
 			// 상행(순서 증가), 기점 도착 없음·종점 출발 없음, 없는역은 빠진다
-			{Line: "KJ", Day: "8", No: "K5003", Tmn: "K334", Stops: []kric.StopTime{
-				{Code: "K110", Dep: "05:01:00"}, {Code: "K111", Arr: "05:04:00", Dep: "05:04:30"},
-				{Code: "K999", Arr: "05:06:00", Dep: "05:06:30"}, {Code: "K334", Arr: "05:40:00"}}},
+			{Line: "KJ", Day: "8", No: "K5003", Terminal: "K334", Stops: []kric.StopTime{
+				{Code: "K110", Departure: "05:01:00"}, {Code: "K111", Arrival: "05:04:00", Departure: "05:04:30"},
+				{Code: "K999", Arrival: "05:06:00", Departure: "05:06:30"}, {Code: "K334", Arrival: "05:40:00"}}},
 			// 하행 휴일 → 토요일 시각표가 없는 노선이라 SATSUN. 종점 코드가 역 목록에 없으면 마지막 정차 이름
-			{Line: "KJ", Day: "9", No: "K5166", Tmn: "K000", Stops: []kric.StopTime{
-				{Code: "K114", Arr: "24:05:00", Dep: "24:05:30"}, {Code: "K110", Arr: "24:11:00"}}},
+			{Line: "KJ", Day: "9", No: "K5166", Terminal: "K000", Stops: []kric.StopTime{
+				{Code: "K114", Arrival: "24:05:00", Departure: "24:05:30"}, {Code: "K110", Arrival: "24:11:00"}}},
 			// 정차 2개 미만(없는역 + 1개) → 뺀다
-			{Line: "KJ", Day: "8", No: "K1", Tmn: "K111", Stops: []kric.StopTime{
-				{Code: "K999", Dep: "06:00:00"}, {Code: "K111", Arr: "06:03:00"}}},
+			{Line: "KJ", Day: "8", No: "K1", Terminal: "K111", Stops: []kric.StopTime{
+				{Code: "K999", Departure: "06:00:00"}, {Code: "K111", Arrival: "06:03:00"}}},
 			// 시각 역행 → 뺀다
-			{Line: "KJ", Day: "8", No: "K2", Tmn: "K114", Stops: []kric.StopTime{
-				{Code: "K110", Dep: "07:00:00"}, {Code: "K111", Arr: "06:59:00", Dep: "07:03:30"},
-				{Code: "K114", Arr: "07:10:00"}}},
+			{Line: "KJ", Day: "8", No: "K2", Terminal: "K114", Stops: []kric.StopTime{
+				{Code: "K110", Departure: "07:00:00"}, {Code: "K111", Arrival: "06:59:00", Departure: "07:03:30"},
+				{Code: "K114", Arrival: "07:10:00"}}},
 			// 우이신설 토요일 → SAT
-			{Line: "WS", Day: "7", No: "1508", Tmn: "S111", Stops: []kric.StopTime{
-				{Code: "S110", Dep: "06:00:00"}, {Code: "S111", Arr: "06:02:00"}}},
+			{Line: "WS", Day: "7", No: "1508", Terminal: "S111", Stops: []kric.StopTime{
+				{Code: "S110", Departure: "06:00:00"}, {Code: "S111", Arrival: "06:02:00"}}},
 		},
 	}
-	out, _ := buildZip(t, inputs{subway: sub, kric: tt})
+	out, _ := buildZip(t, inputs{subway: sub, kric: timetable})
 	t.Run("pilot_line_trips_replaced_by_timetable_trains", func(t *testing.T) {
 		want := `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
 RR_ACC1_S-1-SB-1D,ALL,PSB,,0,,

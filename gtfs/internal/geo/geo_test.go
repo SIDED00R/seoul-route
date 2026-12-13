@@ -29,22 +29,22 @@ func TestCumulative(t *testing.T) {
 }
 
 func TestProject(t *testing.T) {
-	a, b := Point{37.5, 127.0}, Point{37.502, 127.0}
+	first, second := Point{37.5, 127.0}, Point{37.502, 127.0}
 	t.Run("point_beside_segment_projects_to_middle", func(t *testing.T) {
-		d, tt := Project(Point{37.501, 127.001}, a, b) // 선분 가운데에서 동쪽으로 88m
-		if got := fmt.Sprintf("%.1f %.2f", d, tt); got != "88.2 0.50" {
+		meters, fraction := Project(Point{37.501, 127.001}, first, second) // 선분 가운데에서 동쪽으로 88m
+		if got := fmt.Sprintf("%.1f %.2f", meters, fraction); got != "88.2 0.50" {
 			t.Errorf("Project = %s, want 88.2 0.50", got)
 		}
 	})
 	t.Run("point_before_start_clamps_to_start", func(t *testing.T) {
-		d, tt := Project(Point{37.499, 127.0}, a, b)
-		if got := fmt.Sprintf("%.1f %.2f", d, tt); got != "111.2 0.00" {
+		meters, fraction := Project(Point{37.499, 127.0}, first, second)
+		if got := fmt.Sprintf("%.1f %.2f", meters, fraction); got != "111.2 0.00" {
 			t.Errorf("Project = %s, want 111.2 0.00", got)
 		}
 	})
 	t.Run("zero_length_segment_returns_start", func(t *testing.T) {
-		d, tt := Project(Point{37.5, 127.0}, a, a)
-		if got := fmt.Sprintf("%.1f %.2f", d, tt); got != "0.0 0.00" {
+		meters, fraction := Project(Point{37.5, 127.0}, first, first)
+		if got := fmt.Sprintf("%.1f %.2f", meters, fraction); got != "0.0 0.00" {
 			t.Errorf("Project = %s, want 0.0 0.00", got)
 		}
 	})

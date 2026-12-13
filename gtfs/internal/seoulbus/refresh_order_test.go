@@ -15,7 +15,7 @@ func TestRefreshOrder(t *testing.T) {
 			"30": base.Add(2 * time.Hour),
 			"40": base.Add(1 * time.Hour),
 		}
-		cachedAt := func(id string) (time.Time, bool) { v, ok := at[id]; return v, ok }
+		cachedAt := func(id string) (time.Time, bool) { value, ok := at[id]; return value, ok }
 		got := RefreshOrder([]string{"30", "99", "10", "50", "20", "40"}, cachedAt)
 		if want := []string{"50", "99", "20", "40", "30", "10"}; !reflect.DeepEqual(got, want) {
 			t.Errorf("RefreshOrder = %v, want %v", got, want)

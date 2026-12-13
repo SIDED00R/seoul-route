@@ -11,14 +11,14 @@ import (
 
 func TestHolidayCalendarDates(t *testing.T) {
 	// 경의중앙선은 토요일 시각표가 없어 SATSUN service 가 생긴다.
-	kj := &kric.Timetable{
-		Lines: map[string]*kric.Line{"KJ": {Opr: "KR", Name: "경의중앙", Stations: []kric.Station{
-			{Code: "K110", Name: "용산", Order: 1, Lat: 37.5299, Lon: 126.9648},
-			{Code: "K111", Name: "이촌", Order: 2, Lat: 37.5225, Lon: 126.9738}}}},
-		Trains: []kric.Train{{Line: "KJ", Day: "8", No: "K5003", Tmn: "K111", Stops: []kric.StopTime{
-			{Code: "K110", Dep: "05:01:00"}, {Code: "K111", Arr: "05:04:00"}}}},
+	timetable := &kric.Timetable{
+		Lines: map[string]*kric.Line{"KJ": {Operator: "KR", Name: "경의중앙", Stations: []kric.Station{
+			{Code: "K110", Name: "용산", Order: 1, Latitude: 37.5299, Longitude: 126.9648},
+			{Code: "K111", Name: "이촌", Order: 2, Latitude: 37.5225, Longitude: 126.9738}}}},
+		Trains: []kric.Train{{Line: "KJ", Day: "8", No: "K5003", Terminal: "K111", Stops: []kric.StopTime{
+			{Code: "K110", Departure: "05:01:00"}, {Code: "K111", Arrival: "05:04:00"}}}},
 	}
-	out, _ := buildZip(t, inputs{subway: pilotLines(), kric: kj})
+	out, _ := buildZip(t, inputs{subway: pilotLines(), kric: timetable})
 	dates := zipText(t, out, "calendar_dates.txt")
 	// 2026-10-05 는 개천절 대체공휴일(월).
 	t.Run("weekday_holiday_swaps_weekday_for_holiday_and_satsun", func(t *testing.T) {

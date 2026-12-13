@@ -9,12 +9,12 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/ktdb"
 )
 
-func parseF(s string) float64 {
-	f, _ := strconv.ParseFloat(strings.TrimSpace(s), 64)
-	return f
+func parseFloat(text string) float64 {
+	value, _ := strconv.ParseFloat(strings.TrimSpace(text), 64)
+	return value
 }
 
-func fmtCoord(f float64) string { return strconv.FormatFloat(f, 'f', 6, 64) }
+func formatCoordinate(degrees float64) string { return strconv.FormatFloat(degrees, 'f', 6, 64) }
 
 // StationRadiusMeters:같은 기준명 stop 을 한 역으로 묶는 반경. 지하철 stop 실측에서 그룹 내 최대 이격(신촌 2호선↔
 // 경의중앙선)보다 크고, 이 반경을 넘는 같은 기준명은 동명이역(양평)뿐이다(도봉·도봉산 좌표 ktdb 보정 뒤).
@@ -28,15 +28,18 @@ func stationGroups(stops []ktdb.Row) (parents [][]string, parentOf map[string]st
 	parentOf = map[string]string{}
 	sort.Strings(order)
 	for _, base := range order {
-		for i, c := range byBase[base] {
+		for i, cluster := range byBase[base] {
 			id := "ST_" + base
 			if i > 0 {
 				id += "_" + strings.Repeat("2", i) // 동명이역: 두 번째 그룹부터 접미사
 			}
-			n := float64(len(c.ids))
-			parents = append(parents, []string{id, base, fmtCoord(c.lat / n), fmtCoord(c.lon / n)})
-			for _, sid := range c.ids {
-				parentOf[sid] = id
+			count := float64(len(cluster.ids))
+			parents = append(
+				parents,
+				[]string{id, base, formatCoordinate(cluster.latitude / count), formatCoordinate(cluster.longitude / count)},
+			)
+			for _, stopID := range cluster.ids {
+				parentOf[stopID] = id
 			}
 		}
 	}
@@ -45,8 +48,8 @@ func stationGroups(stops []ktdb.Row) (parents [][]string, parentOf map[string]st
 
 // stationCluster 는 한 부모역으로 묶인 stop 들이다.
 type stationCluster struct {
-	ids      []string
-	lat, lon float64 // 누적 합
+	ids                 []string
+	latitude, longitude float64 // 누적 합
 }
 
 // clusterStations 는 stop 을 기준명별 묶음으로 나눈다. order 는 기준명이 처음 나온 순서다.
@@ -56,14 +59,14 @@ func clusterStations(stops []ktdb.Row) (byBase map[string][]*stationCluster, ord
 	sorted := append([]ktdb.Row(nil), stops...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i]["stop_id"] < sorted[j]["stop_id"] })
 	byBase = map[string][]*stationCluster{}
-	for _, s := range sorted {
-		base := baseName(s["stop_name"])
-		lat, lon := parseF(s["stop_lat"]), parseF(s["stop_lon"])
+	for _, stop := range sorted {
+		base := baseName(stop["stop_name"])
+		latitude, longitude := parseFloat(stop["stop_lat"]), parseFloat(stop["stop_lon"])
 		var joined *stationCluster
-		for _, c := range byBase[base] {
-			n := float64(len(c.ids))
-			if haversineMeters(lat, lon, c.lat/n, c.lon/n) <= StationRadiusMeters {
-				joined = c
+		for _, cluster := range byBase[base] {
+			count := float64(len(cluster.ids))
+			if haversineMeters(latitude, longitude, cluster.latitude/count, cluster.longitude/count) <= StationRadiusMeters {
+				joined = cluster
 				break
 			}
 		}
@@ -74,9 +77,9 @@ func clusterStations(stops []ktdb.Row) (byBase map[string][]*stationCluster, ord
 			joined = &stationCluster{}
 			byBase[base] = append(byBase[base], joined)
 		}
-		joined.ids = append(joined.ids, s["stop_id"])
-		joined.lat += lat
-		joined.lon += lon
+		joined.ids = append(joined.ids, stop["stop_id"])
+		joined.latitude += latitude
+		joined.longitude += longitude
 	}
 	return byBase, order
 }
@@ -89,12 +92,12 @@ func baseName(name string) string {
 	return strings.TrimSpace(name)
 }
 
-func haversineMeters(lat1, lon1, lat2, lon2 float64) float64 {
-	const r = 6371000.0
-	toRad := func(d float64) float64 { return d * math.Pi / 180 }
-	dLat := toRad(lat2 - lat1)
-	dLon := toRad(lon2 - lon1)
-	a := math.Sin(dLat/2)*math.Sin(dLat/2) +
-		math.Cos(toRad(lat1))*math.Cos(toRad(lat2))*math.Sin(dLon/2)*math.Sin(dLon/2)
-	return 2 * r * math.Asin(math.Sqrt(a))
+func haversineMeters(latitude1, longitude1, latitude2, longitude2 float64) float64 {
+	const earthRadiusMeters = 6371000.0
+	toRad := func(degrees float64) float64 { return degrees * math.Pi / 180 }
+	deltaLatitude := toRad(latitude2 - latitude1)
+	deltaLongitude := toRad(longitude2 - longitude1)
+	haversine := math.Sin(deltaLatitude/2)*math.Sin(deltaLatitude/2) +
+		math.Cos(toRad(latitude1))*math.Cos(toRad(latitude2))*math.Sin(deltaLongitude/2)*math.Sin(deltaLongitude/2)
+	return 2 * earthRadiusMeters * math.Asin(math.Sqrt(haversine))
 }

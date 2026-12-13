@@ -18,9 +18,9 @@ const (
 // busSectionKMH 는 구간 주행시간 계산에 쓸 속도(km/h)를 돌려준다. sectSpd 가 비었거나 MinSectionSpeedKMH 미만이면
 // FallbackSpeedKMH(slow 는 0 이 아닌 값이 MinSectionSpeedKMH 미만이었을 때 참), 노선 종류별 상한을 넘으면
 // 상한(capped 참).
-func busSectionKMH(sectSpd, routeType string) (kmh float64, slow, capped bool) {
-	spd, _ := strconv.Atoi(strings.TrimSpace(sectSpd))
-	kmh = float64(spd)
+func busSectionKMH(sectionSpeed, routeType string) (kmh float64, slow, capped bool) {
+	speed, _ := strconv.Atoi(strings.TrimSpace(sectionSpeed))
+	kmh = float64(speed)
 	if kmh < MinSectionSpeedKMH {
 		return FallbackSpeedKMH, kmh > 0, false
 	}

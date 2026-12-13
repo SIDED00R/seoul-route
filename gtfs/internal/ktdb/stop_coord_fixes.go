@@ -20,23 +20,23 @@ var stopCoordFixes = []coordFix{
 // stop_id — 파일럿이 바뀐 것이니 목록을 다시 본다.
 func fixStopCoords(stops []Row, fixes []coordFix) (missed []string) {
 	byID := map[string]Row{}
-	for _, r := range stops {
-		byID[r["stop_id"]] = r
+	for _, row := range stops {
+		byID[row["stop_id"]] = row
 	}
-	for _, f := range fixes {
-		r, ok := byID[f.stopID]
+	for _, fix := range fixes {
+		row, ok := byID[fix.stopID]
 		if !ok {
-			missed = append(missed, f.stopID)
+			missed = append(missed, fix.stopID)
 			continue
 		}
-		lat, e1 := strconv.ParseFloat(r["stop_lat"], 64)
-		lon, e2 := strconv.ParseFloat(r["stop_lon"], 64)
-		if e1 != nil || e2 != nil || lat != f.from[0] || lon != f.from[1] {
-			missed = append(missed, f.stopID)
+		latitude, err1 := strconv.ParseFloat(row["stop_lat"], 64)
+		longitude, err2 := strconv.ParseFloat(row["stop_lon"], 64)
+		if err1 != nil || err2 != nil || latitude != fix.from[0] || longitude != fix.from[1] {
+			missed = append(missed, fix.stopID)
 			continue
 		}
-		r["stop_lat"] = strconv.FormatFloat(f.to[0], 'f', 6, 64)
-		r["stop_lon"] = strconv.FormatFloat(f.to[1], 'f', 6, 64)
+		row["stop_lat"] = strconv.FormatFloat(fix.to[0], 'f', 6, 64)
+		row["stop_lon"] = strconv.FormatFloat(fix.to[1], 'f', 6, 64)
 	}
 	return missed
 }
