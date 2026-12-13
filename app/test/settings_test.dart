@@ -79,11 +79,43 @@ void main() {
     'SettingsStore load with a stored bike limit of 90 returns 60',
     () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
-        'bike_limit_min': 90,
+        'bike_limit_minutes': 90,
       });
       final store = SettingsStore(tokenStorage: MemoryTokenStorage());
 
       expect((await store.load()).bikeLimitMinutes, 60);
     },
   );
+
+  // 키 이름을 바꾸기 전 앱은 한도를 bike_limit_min 에 저장했다.
+  test('SettingsStore load with a bike limit under the old key moves it to '
+      'the new key', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'bike_limit_min': 120,
+    });
+    final store = SettingsStore(tokenStorage: MemoryTokenStorage());
+
+    final loaded = await store.load();
+
+    final preferences = await SharedPreferences.getInstance();
+    expect(loaded.bikeLimitMinutes, 120);
+    expect(preferences.getInt('bike_limit_minutes'), 120);
+    expect(preferences.containsKey('bike_limit_min'), isFalse);
+  });
+
+  test('SettingsStore load with a bike limit under both keys keeps the new '
+      'key', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'bike_limit_min': 60,
+      'bike_limit_minutes': 120,
+    });
+    final store = SettingsStore(tokenStorage: MemoryTokenStorage());
+
+    final loaded = await store.load();
+
+    final preferences = await SharedPreferences.getInstance();
+    expect(loaded.bikeLimitMinutes, 120);
+    expect(preferences.getInt('bike_limit_minutes'), 120);
+    expect(preferences.containsKey('bike_limit_min'), isFalse);
+  });
 }

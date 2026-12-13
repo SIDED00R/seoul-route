@@ -59,7 +59,8 @@ class SettingsStore {
   static const _kVoiceGuide = 'voice_guide';
   static const _kOverlayGuide = 'overlay_guide';
   static const _kOverlayOpacity = 'overlay_opacity';
-  static const _kBikeLimitMin = 'bike_limit_min';
+  static const _kBikeLimitMinutes = 'bike_limit_minutes';
+  static const _kLegacyBikeLimit = 'bike_limit_min';
   static const _kProdTokenPurged =
       'prod_token_purged'; // prod 첫 실행 토큰 폐기를 한 번만 하기 위한 표시
   final TokenStorage tokenStorage;
@@ -83,6 +84,7 @@ class SettingsStore {
       token = null;
       await p.setBool(_kProdTokenPurged, true);
     }
+    await _moveLegacyBikeLimit(p);
     return Settings(
       // prod 는 저장값을 무시하고 빌드에 박힌 주소만 쓴다(설정 화면에서도 못 바꾼다).
       baseUrl: Env.isProd
@@ -92,8 +94,18 @@ class SettingsStore {
       voiceGuide: p.getBool(_kVoiceGuide) ?? true,
       overlayGuide: p.getBool(_kOverlayGuide) ?? false,
       overlayOpacity: _clampOpacity(p.getDouble(_kOverlayOpacity)),
-      bikeLimitMinutes: _bikeLimit(p.getInt(_kBikeLimitMin)),
+      bikeLimitMinutes: _bikeLimit(p.getInt(_kBikeLimitMinutes)),
     );
+  }
+
+  /// 옛 키에 남은 따릉이 한도를 새 키로 옮기고 옛 키를 지운다. 새 키에 값이 있으면 그 값을 둔다.
+  static Future<void> _moveLegacyBikeLimit(SharedPreferences p) async {
+    final legacy = p.getInt(_kLegacyBikeLimit);
+    if (legacy == null) return;
+    if (!p.containsKey(_kBikeLimitMinutes)) {
+      await p.setInt(_kBikeLimitMinutes, legacy);
+    }
+    await p.remove(_kLegacyBikeLimit);
   }
 
   static int _bikeLimit(int? v) => Settings.bikeLimitChoices.contains(v)
@@ -154,7 +166,7 @@ class SettingsStore {
     await p.setBool(_kVoiceGuide, s.voiceGuide);
     await p.setBool(_kOverlayGuide, s.overlayGuide);
     await p.setDouble(_kOverlayOpacity, _clampOpacity(s.overlayOpacity));
-    await p.setInt(_kBikeLimitMin, _bikeLimit(s.bikeLimitMinutes));
+    await p.setInt(_kBikeLimitMinutes, _bikeLimit(s.bikeLimitMinutes));
     final token = s.token.trim();
     if (token.isEmpty) {
       await tokenStorage.delete();
