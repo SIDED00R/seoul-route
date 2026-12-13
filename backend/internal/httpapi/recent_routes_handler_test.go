@@ -18,169 +18,125 @@ func (okOTP) Plan(context.Context, otp.Request) ([]otp.Itinerary, error) {
 		Legs: []otp.Leg{{Mode: "WALK"}}}}, nil
 }
 
-// 검색하면 최근 경로에 쌓이고, 같은 출발·도착은 한 줄로 묶이며, 새 것부터 나온다.
-func TestRecentRoutesRecordAndList(t *testing.T) {
-	s, pool := testServer(t)
-	s.Planner = &route.Planner{OTP: okOTP{}}
-	h := s.Router()
-	sub := "sub-recent-" + time.Now().Format("150405.000000")
-	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM users WHERE google_sub = $1`, sub) })
-	_, out := do(t, h, http.MethodPost, "/auth/google", `{"id_token":"good:`+sub+`"}`, "")
-	token := out["token"].(string)
+const seoulToGangnam = `{"origin":{"lat":37.5547,"lon":126.9707,"name":"서울역"},` +
+	`"destination":{"lat":37.4979,"lon":127.0276,"name":"강남역"}}`
 
-	plan := func(body string) {
-		t.Helper()
-		if rr, out := do(t, h, http.MethodPost, "/routes/plan", body, token); rr.Code != 200 {
-			t.Fatalf("plan code=%d body=%v", rr.Code, out)
-		}
+// plan 은 /routes/plan 을 불러 성공했는지 확인한다(성공한 검색만 최근 경로에 남는다).
+func plan(t *testing.T, h http.Handler, token, body string) {
+	t.Helper()
+	if rr, out := do(t, h, http.MethodPost, "/routes/plan", body, token); rr.Code != http.StatusOK {
+		t.Fatalf("plan code=%d body=%v", rr.Code, out)
 	}
-	seoulToGangnam := `{"origin":{"lat":37.5547,"lon":126.9707,"name":"서울역"},` +
-		`"destination":{"lat":37.4979,"lon":127.0276,"name":"강남역"}}`
-	plan(seoulToGangnam)
-	plan(`{"origin":{"lat":37.5547,"lon":126.9707,"name":"서울역"},` +
-		`"destination":{"lat":37.5326,"lon":126.9906,"name":"이태원"}}`)
-	plan(seoulToGangnam) // 같은 검색 → 줄이 늘지 않고 맨 위로 온다
+}
 
+// recentRoutes 는 /routes/recent 의 줄 목록이다.
+func recentRoutes(t *testing.T, h http.Handler, token string) []any {
+	t.Helper()
 	rr, out := do(t, h, http.MethodGet, "/routes/recent", "", token)
-	if rr.Code != 200 {
-		t.Fatalf("code=%d", rr.Code)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("recent code=%d body=%v", rr.Code, out)
 	}
-	list, _ := out["routes"].([]any)
-	if len(list) != 2 {
-		t.Fatalf("줄 수=%d body=%v", len(list), out)
-	}
-	first, _ := list[0].(map[string]any)["request"].(map[string]any)
-	dest, _ := first["destination"].(map[string]any)
-	if dest["name"] != "강남역" {
-		t.Errorf("가장 최근이 맨 위여야 한다: %v", first)
-	}
-	// 저장한 요청을 그대로 다시 보내면 같은 검색이 된다.
-	again, err := json.Marshal(first)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rr, _ := do(t, h, http.MethodPost, "/routes/plan", string(again), token); rr.Code != 200 {
-		t.Errorf("저장된 요청 재사용: code=%d", rr.Code)
-	}
-
-	if rr, _ := do(t, h, http.MethodDelete, "/routes/recent", "", token); rr.Code != 204 {
-		t.Fatalf("삭제 code=%d", rr.Code)
-	}
-	_, out = do(t, h, http.MethodGet, "/routes/recent", "", token)
-	if list, _ := out["routes"].([]any); len(list) != 0 {
-		t.Errorf("삭제 뒤: %v", out)
-	}
+	return out["routes"].([]any)
 }
 
-// 경유지·구간 수단이 다르면 다른 줄이다(고른 대로 다시 검색되어야 한다).
-func TestRecentRoutesKeyIncludesViaAndModes(t *testing.T) {
-	p := func(lat, lon float64) route.Point { return route.Point{Lat: lat, Lon: lon} }
-	base := route.PlanRequest{Origin: p(37.5547, 126.9707), Destination: p(37.4979, 127.0276)}
-	withVia := base
-	withVia.Via = []route.Point{p(37.52, 126.92)}
-	withModes := base
-	withModes.Modes = []route.SegmentMode{route.ModeBike}
-	moved := route.PlanRequest{Origin: p(37.5547, 126.9707), Destination: p(37.4979, 127.0299)}
-	sameSpot := route.PlanRequest{Origin: p(37.55470004, 126.97070004), Destination: p(37.4979, 127.0276)}
-	keys := map[string]string{
-		"기본": recentRouteKey(base), "경유지": recentRouteKey(withVia), "수단 고정": recentRouteKey(withModes),
-		"도착지 다름": recentRouteKey(moved),
-	}
-	seen := map[string]string{}
-	for name, k := range keys {
-		if other, dup := seen[k]; dup {
-			t.Errorf("%s 와 %s 가 같은 줄로 묶인다", name, other)
-		}
-		seen[k] = name
-	}
-	if recentRouteKey(sameSpot) != recentRouteKey(base) { // 1m 안쪽 차이는 같은 곳
-		t.Errorf("소수 5자리 아래 차이는 같은 줄이어야 한다")
-	}
-}
-
-// 탈퇴가 끝난 뒤에 도착한 검색은 이동 기록을 되살리면 안 된다.
-func TestRecentRoutesNotSavedForDeletedUser(t *testing.T) {
+func TestSaveRecentRoute(t *testing.T) {
 	s, pool := testServer(t)
 	s.Planner = &route.Planner{OTP: okOTP{}}
 	h := s.Router()
-	sub := "sub-deleted-" + time.Now().Format("150405.000000")
-	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM users WHERE google_sub = $1`, sub) })
-	do(t, h, http.MethodPost, "/auth/google", `{"id_token":"good:`+sub+`"}`, "")
 
-	var userID string
-	if err := pool.QueryRow(context.Background(),
-		`UPDATE users SET deleted_at = now() WHERE google_sub = $1 RETURNING id`, sub).Scan(&userID); err != nil {
-		t.Fatalf("탈퇴 처리: %v", err)
-	}
-	// 탐색 요청은 탈퇴 전에 인증을 통과했다고 보고, 저장 경로만 직접 부른다.
-	s.saveRecentRoute(context.Background(), userID, route.PlanRequest{
-		Origin:      route.Point{Lat: 37.5547, Lon: 126.9707, Name: "서울역"},
-		Destination: route.Point{Lat: 37.4979, Lon: 127.0276, Name: "강남역"},
+	t.Run("same_request_updates_row_and_moves_to_top", func(t *testing.T) {
+		token, _ := login(t, h, pool, "")
+		plan(t, h, token, seoulToGangnam)
+		plan(t, h, token, `{"origin":{"lat":37.5547,"lon":126.9707,"name":"서울역"},`+
+			`"destination":{"lat":37.5326,"lon":126.9906,"name":"이태원"}}`)
+		plan(t, h, token, seoulToGangnam)
+		list := recentRoutes(t, h, token)
+		if len(list) != 2 {
+			t.Fatalf("routes=%v, want 2줄", list)
+		}
+		first := list[0].(map[string]any)["request"].(map[string]any)
+		if first["destination"].(map[string]any)["name"] != "강남역" {
+			t.Fatalf("맨 위=%v, want 강남역", first)
+		}
 	})
-	var n int
-	if err := pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM recent_routes WHERE user_id = $1`, userID).Scan(&n); err != nil {
-		t.Fatalf("조회: %v", err)
-	}
-	if n != 0 {
-		t.Errorf("탈퇴한 사용자에게 최근 경로가 %d줄 저장됐다", n)
-	}
+	// 앱은 저장된 요청을 그대로 다시 보내 같은 검색을 한다.
+	t.Run("saved_request_plans_again", func(t *testing.T) {
+		token, _ := login(t, h, pool, "")
+		plan(t, h, token, seoulToGangnam)
+		saved, err := json.Marshal(recentRoutes(t, h, token)[0].(map[string]any)["request"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rr, out := do(t, h, http.MethodPost, "/routes/plan", string(saved), token); rr.Code != http.StatusOK {
+			t.Fatalf("저장된 요청 %s code=%d body=%v, want 200", saved, rr.Code, out)
+		}
+	})
+	// 경유지·구간 수단이 다르면 고른 대로 다시 검색되도록 다른 줄이다.
+	t.Run("different_via_modes_or_destination_keep_separate_rows", func(t *testing.T) {
+		token, _ := login(t, h, pool, "")
+		plan(t, h, token, seoulToGangnam)
+		plan(t, h, token, `{"origin":{"lat":37.5547,"lon":126.9707},"destination":{"lat":37.4979,"lon":127.0276},`+
+			`"via":[{"lat":37.52,"lon":126.92}]}`)
+		plan(t, h, token, `{"origin":{"lat":37.5547,"lon":126.9707},"destination":{"lat":37.4979,"lon":127.0276},`+
+			`"segment_modes":["walk"]}`)
+		plan(t, h, token, `{"origin":{"lat":37.5547,"lon":126.9707},"destination":{"lat":37.4979,"lon":127.0299}}`)
+		if list := recentRoutes(t, h, token); len(list) != 4 {
+			t.Fatalf("routes=%v, want 4줄", list)
+		}
+	})
+	// 좌표는 소수 5자리(약 1m)까지만 본다. 이름도 보지 않는다.
+	t.Run("sub_meter_difference_shares_row", func(t *testing.T) {
+		token, _ := login(t, h, pool, "")
+		plan(t, h, token, seoulToGangnam)
+		plan(t, h, token, `{"origin":{"lat":37.55470004,"lon":126.97070004},"destination":{"lat":37.4979,"lon":127.0276}}`)
+		if list := recentRoutes(t, h, token); len(list) != 1 {
+			t.Fatalf("routes=%v, want 1줄", list)
+		}
+	})
+	// 탈퇴가 사용자 행을 먼저 잠그면 저장은 기다렸다가 아무것도 남기지 않는다(handleDeleteMe 와 같은 잠금 순서).
+	t.Run("plan_during_account_deletion_saves_nothing", func(t *testing.T) {
+		ctx := context.Background()
+		token, userID := login(t, h, pool, "")
+		tx := beginAccountDeletion(t, pool, userID)
+		done := make(chan int, 1)
+		go func() {
+			rr, _ := do(t, h, http.MethodPost, "/routes/plan", seoulToGangnam, token)
+			done <- rr.Code
+		}()
+		time.Sleep(200 * time.Millisecond)
+		if len(done) != 0 {
+			t.Fatalf("탈퇴가 잠근 행을 기다리지 않고 끝났다: code=%d", <-done)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM recent_routes WHERE user_id = $1`, userID); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		code := <-done
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM recent_routes WHERE user_id = $1`, userID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if code != http.StatusOK || n != 0 {
+			t.Fatalf("code=%d recent_routes=%d, want 200 0", code, n)
+		}
+	})
 }
 
-// 탈퇴가 진행 중일 때 들어온 검색은 기다렸다가 아무것도 남기지 않아야 한다. 사용자 행을 두 흐름이 같은 순서로
-// 잠그므로, 탈퇴가 먼저 잡으면 저장은 그 뒤에 "이미 탈퇴" 로 판정한다.
-func TestRecentRoutesLosesRaceWithDelete(t *testing.T) {
+func TestHandleDeleteRecentRoutes(t *testing.T) {
 	s, pool := testServer(t)
-	ctx := context.Background()
-	sub := "sub-race-" + time.Now().Format("150405.000000")
-	t.Cleanup(func() { pool.Exec(ctx, `DELETE FROM users WHERE google_sub = $1`, sub) })
-	var userID string
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO users(google_sub) VALUES ($1) RETURNING id`, sub).Scan(&userID); err != nil {
-		t.Fatalf("사용자 생성: %v", err)
-	}
+	s.Planner = &route.Planner{OTP: okOTP{}}
+	h := s.Router()
 
-	// 탈퇴 트랜잭션이 사용자 행을 먼저 잠근다(handleDeleteMe 와 같은 순서).
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin: %v", err)
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `UPDATE users SET deleted_at = now() WHERE id = $1`, userID); err != nil {
-		t.Fatalf("탈퇴 UPDATE: %v", err)
-	}
-
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		s.saveRecentRoute(ctx, userID, route.PlanRequest{
-			Origin:      route.Point{Lat: 37.5547, Lon: 126.9707, Name: "서울역"},
-			Destination: route.Point{Lat: 37.4979, Lon: 127.0276, Name: "강남역"},
-		})
-	}()
-	waited := true
-	select { // 저장이 잠금에 걸려 기다리는지 확인한다
-	case <-done:
-		waited = false
-	case <-time.After(200 * time.Millisecond):
-	}
-
-	if _, err := tx.Exec(ctx, `DELETE FROM recent_routes WHERE user_id = $1`, userID); err != nil {
-		t.Fatalf("기록 삭제: %v", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatalf("commit: %v", err)
-	}
-	<-done
-	if !waited {
-		t.Error("탈퇴가 잠근 행을 기다리지 않고 저장이 끝났다")
-	}
-
-	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM recent_routes WHERE user_id = $1`, userID).Scan(&n); err != nil {
-		t.Fatalf("조회: %v", err)
-	}
-	if n != 0 {
-		t.Errorf("탈퇴 뒤에 최근 경로가 %d줄 남았다", n)
-	}
+	t.Run("delete_removes_all_rows", func(t *testing.T) {
+		token, _ := login(t, h, pool, "")
+		plan(t, h, token, seoulToGangnam)
+		if rr, out := do(t, h, http.MethodDelete, "/routes/recent", "", token); rr.Code != http.StatusNoContent {
+			t.Fatalf("code=%d body=%v, want 204", rr.Code, out)
+		}
+		if list := recentRoutes(t, h, token); len(list) != 0 {
+			t.Fatalf("routes=%v, want 빈 목록", list)
+		}
+	})
 }

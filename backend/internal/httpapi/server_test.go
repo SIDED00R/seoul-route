@@ -4,14 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/auth"
@@ -42,6 +45,11 @@ func testServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		DB: pool, JWT: auth.NewJWT(strings.Repeat("t", 32)), Google: fakeGoogle{},
 		OTPURL: otp.URL, HTTP: otp.Client(), Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
 	}, pool
+}
+
+// freshServer 는 base 와 같은 DB·JWT 를 쓰는 새 서버다. base 에서 받은 토큰이 그대로 통하고, 랜드마크 캐시는 비어 있다.
+func freshServer(base *Server) *Server {
+	return &Server{DB: base.DB, JWT: base.JWT, HTTP: &http.Client{}, Log: slog.New(slog.DiscardHandler)}
 }
 
 // fakeGoogle: "good:<sub>" 형식만 통과시킨다(이메일 <sub>@example.com, 확인됨). "unverified:<sub>" 는 미확인 이메일.
@@ -75,82 +83,141 @@ func do(t *testing.T, h http.Handler, method, path, body, bearer string) (*httpt
 	return rr, out
 }
 
-func TestHealth(t *testing.T) {
-	s, _ := testServer(t)
-	rr, out := do(t, s.Router(), http.MethodGet, "/health", "", "")
-	if rr.Code != 200 || out["db"] != "ok" || out["otp"] != "ok" || out["version"] != "dev" {
-		t.Fatalf("code=%d body=%v (Version 미설정이면 version=dev)", rr.Code, out)
-	}
-	s.Version = "abc1234" // 빌드 커밋. 배포 스모크가 체크아웃 커밋과 대조한다
-	if _, out := do(t, s.Router(), http.MethodGet, "/health", "", ""); out["version"] != "abc1234" {
-		t.Fatalf("version 이 그대로 나가야 한다: body=%v", out)
-	}
-	s.OTPURL = "http://127.0.0.1:1"
-	s.HTTP = &http.Client{Timeout: time.Second}
-	rr, out = do(t, s.Router(), http.MethodGet, "/health", "", "")
-	if rr.Code != 503 || out["db"] != "ok" || out["otp"] != "fail" {
-		t.Fatalf("OTP 죽었을 때 503 이고 본문에는 오류 원문 없이 fail 만: code=%d body=%v", rr.Code, out)
-	}
+// testSub 은 이 테스트만 쓰는 Google sub 다. 끝나면 그 사용자와, users 를 따라 지워지지 않는 trips·speed_profiles 를 지운다.
+func testSub(t *testing.T, pool *pgxpool.Pool, suffix string) string {
+	t.Helper()
+	sub := strings.ReplaceAll(t.Name(), "/", "-") + suffix + "-" + time.Now().Format("150405.000000")
+	t.Cleanup(func() {
+		ctx := context.Background()
+		pool.Exec(ctx, `DELETE FROM speed_profiles WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, sub)
+		pool.Exec(ctx, `DELETE FROM trips WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, sub)
+		pool.Exec(ctx, `DELETE FROM users WHERE google_sub = $1`, sub)
+	})
+	return sub
 }
 
-// /auth/config 는 무인증으로 웹 클라이언트 ID 를 준다. 미설정이면 빈 문자열.
-func TestAuthConfig(t *testing.T) {
-	s, _ := testServer(t)
-	rr, out := do(t, s.Router(), http.MethodGet, "/auth/config", "", "")
-	if rr.Code != 200 || out["google_client_id"] != "" {
-		t.Fatalf("미설정 code=%d body=%v", rr.Code, out)
+// login 은 새 사용자로 로그인해 토큰과 사용자 id 를 돌려준다.
+func login(t *testing.T, h http.Handler, pool *pgxpool.Pool, suffix string) (token, userID string) {
+	t.Helper()
+	sub := testSub(t, pool, suffix)
+	rr, out := do(t, h, http.MethodPost, "/auth/google", `{"id_token":"good:`+sub+`"}`, "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("로그인 code=%d body=%v", rr.Code, out)
 	}
-	s.GoogleClientID = "123.apps.googleusercontent.com"
-	_, out = do(t, s.Router(), http.MethodGet, "/auth/config", "", "")
-	if out["google_client_id"] != "123.apps.googleusercontent.com" {
-		t.Fatalf("body=%v", out)
-	}
+	return out["token"].(string), out["user_id"].(string)
 }
 
-func TestAuthAndUserLifecycle(t *testing.T) {
+// beginAccountDeletion 은 handleDeleteMe 처럼 사용자 행을 잠가 deleted_at 을 찍고 아직 커밋하지 않은 트랜잭션이다.
+// 커밋 전에는 requireAuth 가 사용자를 살아 있다고 보므로, 탈퇴와 겹친 요청을 재현한다.
+func beginAccountDeletion(t *testing.T, pool *pgxpool.Pool, userID string) pgx.Tx {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tx.Rollback(ctx) })
+	if _, err := tx.Exec(ctx, `UPDATE users SET deleted_at = now() WHERE id = $1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	return tx
+}
+
+// fixedServer 는 모든 요청에 body 로 답하는 외부 API 대역의 주소다. query 가 nil 이 아니면 마지막 요청의 쿼리를 담는다.
+func fixedServer(t *testing.T, body string, query *url.Values) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if query != nil {
+			*query = r.URL.Query()
+		}
+		io.WriteString(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func TestRequireAuth(t *testing.T) {
 	s, pool := testServer(t)
 	h := s.Router()
-	sub := "sub-" + time.Now().Format("150405.000000")
-	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM users WHERE google_sub = $1`, sub) })
 
-	// 잘못된 Google 토큰 → 401, 본문 없음 → 400
-	if rr, _ := do(t, h, http.MethodPost, "/auth/google", `{"id_token":"bad"}`, ""); rr.Code != 401 {
-		t.Fatalf("bad token code=%d", rr.Code)
-	}
-	if rr, _ := do(t, h, http.MethodPost, "/auth/google", `{}`, ""); rr.Code != 400 {
-		t.Fatalf("empty body code=%d", rr.Code)
-	}
-	// 로그인 → JWT
-	rr, out := do(t, h, http.MethodPost, "/auth/google", `{"id_token":"good:`+sub+`"}`, "")
-	if rr.Code != 200 || out["token"] == nil {
-		t.Fatalf("login code=%d body=%v", rr.Code, out)
-	}
-	token := out["token"].(string)
-	userID := out["user_id"].(string)
-	// 같은 sub 재로그인은 같은 사용자
-	if _, out2 := do(t, h, http.MethodPost, "/auth/google", `{"id_token":"good:`+sub+`"}`, ""); out2["user_id"] != userID {
-		t.Fatalf("재로그인 user_id 불일치: %v vs %v", out2["user_id"], userID)
-	}
-	// 보호 경로: 토큰 없음 401, 있으면 200
-	if rr, _ := do(t, h, http.MethodGet, "/users/me", "", ""); rr.Code != 401 {
-		t.Fatalf("no bearer code=%d", rr.Code)
-	}
-	if rr, out := do(t, h, http.MethodGet, "/users/me", "", token); rr.Code != 200 || out["user_id"] != userID {
-		t.Fatalf("me code=%d body=%v", rr.Code, out)
-	}
-	// 탈퇴 → 204, 이후 같은 토큰 401, 같은 계정 재로그인 401
-	if rr, _ := do(t, h, http.MethodDelete, "/users/me", "", token); rr.Code != 204 {
-		t.Fatalf("delete code=%d", rr.Code)
-	}
-	if rr, _ := do(t, h, http.MethodGet, "/users/me", "", token); rr.Code != 401 {
-		t.Fatalf("탈퇴 후 토큰이 통과했다: code=%d", rr.Code)
-	}
-	if rr, _ := do(t, h, http.MethodPost, "/auth/google", `{"id_token":"good:`+sub+`"}`, ""); rr.Code != 401 {
-		t.Fatalf("탈퇴 계정 재로그인 code=%d", rr.Code)
-	}
-	var deleted bool
-	pool.QueryRow(context.Background(), `SELECT deleted_at IS NOT NULL FROM users WHERE id = $1`, userID).Scan(&deleted)
-	if !deleted {
-		t.Fatal("deleted_at 이 찍히지 않았다")
-	}
+	t.Run("missing_bearer_returns_401", func(t *testing.T) {
+		if rr, out := do(t, h, http.MethodGet, "/users/me", "", ""); rr.Code != http.StatusUnauthorized {
+			t.Fatalf("code=%d body=%v, want 401", rr.Code, out)
+		}
+	})
+	t.Run("valid_token_passes_with_its_user_id", func(t *testing.T) {
+		token, userID := login(t, h, pool, "")
+		rr, out := do(t, h, http.MethodGet, "/users/me", "", token)
+		if rr.Code != http.StatusOK || out["user_id"] != userID {
+			t.Fatalf("code=%d body=%v, want 200 user_id=%s", rr.Code, out, userID)
+		}
+	})
+	t.Run("unknown_user_returns_401", func(t *testing.T) {
+		token, err := s.JWT.Issue("11111111-1111-1111-1111-111111111111")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rr, out := do(t, h, http.MethodGet, "/users/me", "", token); rr.Code != http.StatusUnauthorized {
+			t.Fatalf("code=%d body=%v, want 401", rr.Code, out)
+		}
+	})
+	t.Run("deleted_user_returns_401", func(t *testing.T) {
+		token, userID := login(t, h, pool, "")
+		if _, err := pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`,
+			userID); err != nil {
+			t.Fatal(err)
+		}
+		if rr, out := do(t, h, http.MethodGet, "/users/me", "", token); rr.Code != http.StatusUnauthorized {
+			t.Fatalf("code=%d body=%v, want 401", rr.Code, out)
+		}
+	})
+	// 앱은 401 을 토큰이 없거나 만료된 것으로 안내하므로 DB 장애는 401 이 아니어야 한다.
+	t.Run("unreachable_db_returns_503", func(t *testing.T) {
+		down, err := pgxpool.New(context.Background(),
+			"postgres://seoul:seoul@127.0.0.1:1/none?sslmode=disable&connect_timeout=1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(down.Close)
+		unreachable := &Server{DB: down, JWT: s.JWT, Log: slog.New(slog.DiscardHandler)}
+		token, err := s.JWT.Issue("11111111-1111-1111-1111-111111111111")
+		if err != nil {
+			t.Fatal(err)
+		}
+		rr, out := do(t, unreachable.Router(), http.MethodGet, "/users/me", "", token)
+		if rr.Code != http.StatusServiceUnavailable {
+			t.Fatalf("code=%d body=%v, want 503", rr.Code, out)
+		}
+	})
+}
+
+func TestHandleDeleteMe(t *testing.T) {
+	s, pool := testServer(t)
+	h := s.Router()
+
+	t.Run("delete_marks_account_and_removes_traces", func(t *testing.T) {
+		ctx := context.Background()
+		token, userID := login(t, h, pool, "")
+		var tripID string
+		if err := pool.QueryRow(ctx, `INSERT INTO trips(user_id) VALUES ($1) RETURNING id`,
+			userID).Scan(&tripID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode)
+			VALUES ($1, now(), 37.55, 126.97, 5, 'walk')`, tripID); err != nil {
+			t.Fatal(err)
+		}
+		if rr, out := do(t, h, http.MethodDelete, "/users/me", "", token); rr.Code != http.StatusNoContent {
+			t.Fatalf("code=%d body=%v, want 204", rr.Code, out)
+		}
+		var deleted bool
+		var traces int
+		if err := pool.QueryRow(ctx, `SELECT deleted_at IS NOT NULL, (SELECT count(*) FROM traces WHERE trip_id = $2)
+			FROM users WHERE id = $1`, userID, tripID).Scan(&deleted, &traces); err != nil {
+			t.Fatal(err)
+		}
+		if !deleted || traces != 0 {
+			t.Fatalf("deleted=%v traces=%d, want true 0", deleted, traces)
+		}
+	})
 }
