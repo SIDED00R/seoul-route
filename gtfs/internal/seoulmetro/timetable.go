@@ -61,6 +61,29 @@ func Load(path string) (*Timetable, error) {
 	}
 	r := csv.NewReader(br)
 	r.ReuseRecord = true
+	idx, err := columnIndex(r, path)
+	if err != nil {
+		return nil, err
+	}
+	out, err := readTrains(r, idx, path)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(out.Trains, func(i, j int) bool {
+		a, b := out.Trains[i], out.Trains[j]
+		if a.Line != b.Line {
+			return a.Line < b.Line
+		}
+		if a.Day != b.Day {
+			return a.Day < b.Day
+		}
+		return a.Code < b.Code
+	})
+	return out, nil
+}
+
+// columnIndex 는 머리글 행을 읽어 열 이름 → 위치를 돌려준다. cols 의 열이 하나라도 없으면 오류다.
+func columnIndex(r *csv.Reader, path string) (map[string]int, error) {
 	header, err := r.Read()
 	if err != nil {
 		return nil, fmt.Errorf("%s: 헤더 없음: %w", path, err)
@@ -74,6 +97,11 @@ func Load(path string) (*Timetable, error) {
 			return nil, fmt.Errorf("%s: %s 열 없음", path, c)
 		}
 	}
+	return idx, nil
+}
+
+// readTrains 는 머리글 뒤 행을 열차(호선·요일·열차코드)별로 묶는다. 정차는 시각순이고 열차 순서는 정해져 있지 않다.
+func readTrains(r *csv.Reader, idx map[string]int, path string) (*Timetable, error) {
 	type key struct{ line, day, code string }
 	trains := map[key]*Train{}
 	out := &Timetable{}
@@ -109,16 +137,6 @@ func Load(path string) (*Timetable, error) {
 		sort.SliceStable(t.Stops, func(i, j int) bool { return timeKey(t.Stops[i]) < timeKey(t.Stops[j]) })
 		out.Trains = append(out.Trains, *t)
 	}
-	sort.Slice(out.Trains, func(i, j int) bool {
-		a, b := out.Trains[i], out.Trains[j]
-		if a.Line != b.Line {
-			return a.Line < b.Line
-		}
-		if a.Day != b.Day {
-			return a.Day < b.Day
-		}
-		return a.Code < b.Code
-	})
 	return out, nil
 }
 

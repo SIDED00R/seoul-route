@@ -36,26 +36,74 @@ func (b BBox) Contains(lon, lat float64) bool {
 // Load 는 dir 의 파일럿 txt 를 읽어 route_type=="1"(도시철도) 이면서 bbox 안 정류장을 하나라도 지나는 trip 만 남긴다.
 func Load(dir string, bbox BBox) (*Subway, error) {
 	s := &Subway{}
+	keepRoutes, err := s.readRoutes(dir)
+	if err != nil {
+		return nil, err
+	}
+	stopByID, inBox, err := s.readStops(dir, bbox)
+	if err != nil {
+		return nil, err
+	}
+	trips, err := s.read(dir, "trips.txt")
+	if err != nil {
+		return nil, err
+	}
+	railTrips := map[string]bool{}
+	for _, t := range trips {
+		if keepRoutes[t["route_id"]] {
+			railTrips[t["trip_id"]] = true
+		}
+	}
+	usedStops, err := s.readTripsInBox(dir, trips, railTrips, inBox)
+	if err != nil {
+		return nil, err
+	}
+	usedRoutes := map[string]bool{}
+	for _, t := range s.Trips {
+		usedRoutes[t["route_id"]] = true
+	}
+	s.Routes = filter(s.Routes, func(r Row) bool { return usedRoutes[r["route_id"]] })
+	for id := range usedStops {
+		if r, ok := stopByID[id]; ok {
+			s.Stops = append(s.Stops, r)
+		}
+	}
+	transfers, err := s.read(dir, "transfers.txt")
+	if err != nil {
+		return nil, err
+	}
+	s.Transfers = filter(transfers, func(r Row) bool { return usedStops[r["from_stop_id"]] && usedStops[r["to_stop_id"]] })
+	if len(s.Trips) == 0 {
+		return nil, fmt.Errorf("ktdb: bbox 안 도시철도 trip 이 없다 (%s)", dir)
+	}
+	return s, nil
+}
 
+// readRoutes 는 도시철도(route_type 1) 노선을 s.Routes 에 담고 그 route_id 집합을 돌려준다.
+func (s *Subway) readRoutes(dir string) (map[string]bool, error) {
 	routes, err := s.read(dir, "routes.txt")
 	if err != nil {
 		return nil, err
 	}
-	keepRoutes := map[string]bool{}
+	keep := map[string]bool{}
 	for _, r := range routes {
 		if r["route_type"] == "1" {
-			keepRoutes[r["route_id"]] = true
+			keep[r["route_id"]] = true
 			s.Routes = append(s.Routes, r)
 		}
 	}
+	return keep, nil
+}
 
+// readStops 는 좌표를 보정한 정류장을 stop_id 로 찾는 표와, bbox 안에 있는 stop_id 집합을 돌려준다.
+func (s *Subway) readStops(dir string, bbox BBox) (stopByID map[string]Row, inBox map[string]bool, err error) {
 	stops, err := s.read(dir, "stops.txt")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s.CoordFixMissed = fixStopCoords(stops, stopCoordFixes)
-	stopByID := map[string]Row{}
-	inBox := map[string]bool{}
+	stopByID = map[string]Row{}
+	inBox = map[string]bool{}
 	for _, r := range stops {
 		stopByID[r["stop_id"]] = r
 		lon, e1 := strconv.ParseFloat(r["stop_lon"], 64)
@@ -64,22 +112,16 @@ func Load(dir string, bbox BBox) (*Subway, error) {
 			inBox[r["stop_id"]] = true
 		}
 	}
+	return stopByID, inBox, nil
+}
 
-	trips, err := s.read(dir, "trips.txt")
-	if err != nil {
-		return nil, err
-	}
-	tripRoute := map[string]string{}
-	for _, t := range trips {
-		if keepRoutes[t["route_id"]] {
-			tripRoute[t["trip_id"]] = t["route_id"]
-		}
-	}
-
+// readTripsInBox 는 railTrips 가운데 inBox 정류장을 하나라도 지나는 trip 과 그 정차를 s.Trips·s.StopTimes 에 담고,
+// 그 trip 들이 서는 stop_id 집합을 돌려준다.
+func (s *Subway) readTripsInBox(dir string, trips []Row, railTrips, inBox map[string]bool) (map[string]bool, error) {
 	// stop_times 는 1.4GB 라 두 번 스트리밍한다: 1) bbox 를 지나는 trip 확정 2) 그 trip 의 행 수집.
 	keepTrips := map[string]bool{}
-	err = s.stream(dir, "stop_times.txt", func(r Row) {
-		if _, ok := tripRoute[r["trip_id"]]; ok && inBox[r["stop_id"]] {
+	err := s.stream(dir, "stop_times.txt", func(r Row) {
+		if railTrips[r["trip_id"]] && inBox[r["stop_id"]] {
 			keepTrips[r["trip_id"]] = true
 		}
 	})
@@ -101,25 +143,7 @@ func Load(dir string, bbox BBox) (*Subway, error) {
 			s.Trips = append(s.Trips, t)
 		}
 	}
-	usedRoutes := map[string]bool{}
-	for _, t := range s.Trips {
-		usedRoutes[t["route_id"]] = true
-	}
-	s.Routes = filter(s.Routes, func(r Row) bool { return usedRoutes[r["route_id"]] })
-	for id := range usedStops {
-		if r, ok := stopByID[id]; ok {
-			s.Stops = append(s.Stops, r)
-		}
-	}
-	transfers, err := s.read(dir, "transfers.txt")
-	if err != nil {
-		return nil, err
-	}
-	s.Transfers = filter(transfers, func(r Row) bool { return usedStops[r["from_stop_id"]] && usedStops[r["to_stop_id"]] })
-	if len(s.Trips) == 0 {
-		return nil, fmt.Errorf("ktdb: bbox 안 도시철도 trip 이 없다 (%s)", dir)
-	}
-	return s, nil
+	return usedStops, nil
 }
 
 func (s *Subway) read(dir, name string) ([]Row, error) {

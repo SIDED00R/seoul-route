@@ -54,10 +54,20 @@ const LateNightHour = 3
 // Load 는 두 CSV 를 읽는다. 역 파일이 있어야 노선이 생기고, 그 노선의 시각표 행만 받는다.
 func Load(stationsPath, timetablePath string) (*Timetable, error) {
 	tt := &Timetable{Lines: map[string]*Line{}}
-	srows, err := readCSV(stationsPath,
-		[]string{"line", "opr", "ln_cd", "ln_name", "stin_cd", "order", "name", "lat", "lon"})
-	if err != nil {
+	if err := tt.loadStations(stationsPath); err != nil {
 		return nil, err
+	}
+	if err := tt.loadTrains(timetablePath); err != nil {
+		return nil, err
+	}
+	return tt, nil
+}
+
+// loadStations 는 역 CSV 로 노선과 그 역들을 채운다. 역은 노선 안 순서로 정렬한다.
+func (tt *Timetable) loadStations(path string) error {
+	srows, err := readCSV(path, []string{"line", "opr", "ln_cd", "ln_name", "stin_cd", "order", "name", "lat", "lon"})
+	if err != nil {
+		return err
 	}
 	for _, r := range srows {
 		l := tt.Lines[r["line"]]
@@ -73,9 +83,14 @@ func Load(stationsPath, timetablePath string) (*Timetable, error) {
 	for _, l := range tt.Lines {
 		sort.Slice(l.Stations, func(i, j int) bool { return l.Stations[i].Order < l.Stations[j].Order })
 	}
-	trows, err := readCSV(timetablePath, []string{"line", "day", "trn_no", "stin_cd", "arv", "dep", "org", "tmn"})
+	return nil
+}
+
+// loadTrains 는 시각표 CSV 를 열차(노선·요일·열차번호)별로 묶어 (Line, Day, No) 순으로 담는다. 정차는 시각순이다.
+func (tt *Timetable) loadTrains(path string) error {
+	trows, err := readCSV(path, []string{"line", "day", "trn_no", "stin_cd", "arv", "dep", "org", "tmn"})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	type key struct{ line, day, no string }
 	trains := map[key]*Train{}
@@ -119,7 +134,7 @@ func Load(stationsPath, timetablePath string) (*Timetable, error) {
 		sort.SliceStable(t.Stops, func(i, j int) bool { return timeKey(t.Stops[i]) < timeKey(t.Stops[j]) })
 		tt.Trains = append(tt.Trains, *t)
 	}
-	return tt, nil
+	return nil
 }
 
 // hhmmss: "050100" → "05:01:00", "" → "", "001730"(자정 이후) → "24:17:30".
