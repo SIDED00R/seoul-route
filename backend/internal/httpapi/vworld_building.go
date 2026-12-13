@@ -22,8 +22,8 @@ import (
 const buildingRadiusM = 30
 
 // buildingTimeout: VWorld 건물 조회 한 번의 상한. 응답 실측 50~280ms(2026-09-29). 넘기면 buildingsNear 는 nil 이고
-// 핸들러는 카카오 이름으로 답한다(앱은 /places/reverse 를 10초에 끊는다). 테스트에서 줄여 끼운다.
-var buildingTimeout = 3 * time.Second
+// 핸들러는 카카오 이름으로 답한다(앱은 /places/reverse 를 10초에 끊는다).
+const buildingTimeout = 3 * time.Second
 
 // vworldBuildings 는 VWorld 2D 데이터 API 도로명주소건물(LT_C_SPBD) 응답 중 쓰는 필드다.
 type vworldBuildings struct {

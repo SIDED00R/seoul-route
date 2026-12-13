@@ -15,8 +15,8 @@ import (
 )
 
 // stationTimeout: 역 검색(보조 호출) 상한. 카카오 키워드 검색 응답 실측 49~130ms(2026-09-29). 넘기면 본 검색 순서로
-// 답한다(앱은 /places/search 를 15초에 끊는다). 테스트에서 줄여 끼운다.
-var stationTimeout = 3 * time.Second
+// 답한다(앱은 /places/search 를 15초에 끊는다).
+const stationTimeout = 3 * time.Second
 
 // shopMax: 카카오가 검색어를 못 알아들었을 때 앞에 두는 상가 부분 일치 수. 나머지 자리는 카카오 결과다.
 const shopMax = 5

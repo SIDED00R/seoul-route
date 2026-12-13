@@ -28,8 +28,7 @@ const tileAttempts = 2
 
 // tileAttemptTimeout: 시도 하나에 주는 시간. 요청 전체 데드라인(server.go 의 DefaultTimeout 30초)을 그대로 쓰면
 // 첫 시도가 그 데드라인으로 끝났을 때 남은 시간이 없어 재시도가 상류에 닿지 못한다. 두 번을 시도하고도 남게 잡는다.
-// 테스트에서 줄여 끼운다.
-var tileAttemptTimeout = 10 * time.Second
+const tileAttemptTimeout = 10 * time.Second
 
 // tileBody 는 본문을 다 읽고 닫을 때 그 시도의 컨텍스트를 거둔다.
 type tileBody struct {

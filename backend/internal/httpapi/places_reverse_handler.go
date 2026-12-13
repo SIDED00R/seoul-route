@@ -61,11 +61,7 @@ func (s *Server) handlePlacesReverse(w http.ResponseWriter, r *http.Request) {
 			address = d.Address.AddressName
 		}
 	}
-	// 라우터에서는 requireAuth 뒤라 늘 사용자가 있다. 핸들러를 바로 부르는 단위 테스트에는 없다.
-	fav := ""
-	if uid := userIDFrom(r.Context()); uid != "" {
-		fav = s.favoriteNear(r.Context(), uid, lat, lon)
-	}
+	fav := s.favoriteNear(r.Context(), userIDFrom(r.Context()), lat, lon)
 	if fav != "" {
 		name = fav
 	} else if blds := s.buildingsNear(r.Context(), lat, lon); len(blds) > 0 {
