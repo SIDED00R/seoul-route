@@ -9,6 +9,7 @@ import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 // 안내 알림(위치 포그라운드 서비스)을 알림창에 띄우는 POST_NOTIFICATIONS 요청 채널(lib/guide/background_location.dart).
@@ -106,29 +107,33 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
 
-                "setOpacity" -> {
-                    val opacity = call.argument<Double>("opacity")
-                    if (opacity == null) {
-                        result.error("bad_args", "opacity 가 없습니다", null)
-                    } else {
-                        guideOverlay.setOpacity(opacity.toFloat())
-                        result.success(null)
-                    }
-                }
+                "setOpacity" -> setOverlayOpacity(call, result)
 
-                "update" -> {
-                    @Suppress("UNCHECKED_CAST")
-                    val data = call.arguments as? Map<String, Any?>
-                    if (data == null) {
-                        result.error("bad_args", "오버레이 데이터가 없습니다", null)
-                    } else {
-                        guideOverlay.update(data)
-                        result.success(null)
-                    }
-                }
+                "update" -> updateOverlay(call, result)
 
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun setOverlayOpacity(call: MethodCall, result: MethodChannel.Result) {
+        val opacity = call.argument<Double>("opacity")
+        if (opacity == null) {
+            result.error("bad_args", "opacity 가 없습니다", null)
+        } else {
+            guideOverlay.setOpacity(opacity.toFloat())
+            result.success(null)
+        }
+    }
+
+    private fun updateOverlay(call: MethodCall, result: MethodChannel.Result) {
+        @Suppress("UNCHECKED_CAST")
+        val data = call.arguments as? Map<String, Any?>
+        if (data == null) {
+            result.error("bad_args", "오버레이 데이터가 없습니다", null)
+        } else {
+            guideOverlay.update(data)
+            result.success(null)
         }
     }
 
