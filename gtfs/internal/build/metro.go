@@ -50,34 +50,7 @@ func metroRows(tt *seoulmetro.Timetable, stopIDs map[string]bool, stopByName map
 			routeID += "_X"
 			name += "(급행)"
 		}
-		var rows [][]string
-		prevDep := ""
-		monotonic := true
-		for _, s := range t.Stops {
-			id := "RS_ACC1_S-1-" + s.Code
-			if !stopIDs[id] {
-				byName, ok := stopByName[s.Name+"("+t.Line+"호선)"]
-				if !ok {
-					st.SkippedStops++
-					continue
-				}
-				id = byName
-				st.NameMatched++
-			}
-			arr, dep := s.Arr, s.Dep
-			if arr == "" {
-				arr = dep
-			}
-			if dep == "" {
-				dep = arr
-			}
-			if arr < prevDep || dep < arr {
-				monotonic = false
-				break
-			}
-			prevDep = dep
-			rows = append(rows, []string{"", arr, dep, id, ""})
-		}
+		rows, monotonic := metroStopRows(t, stopIDs, stopByName, &st)
 		if !monotonic {
 			st.NonMonotonic++
 			continue
@@ -105,6 +78,38 @@ func metroRows(tt *seoulmetro.Timetable, stopIDs map[string]bool, stopByName map
 		st.Trips++
 	}
 	return routes, trips, stopTimes, st
+}
+
+// metroStopRows 는 열차 t 의 정차를 stop_times 행(trip_id 와 순번은 빈 칸)으로 바꾼다. 역 코드로 못 찾은 역은 이름으로
+// 찾고(st.NameMatched), 그래도 없으면 뺀다(st.SkippedStops). 시각이 역행하면 monotonic 이 false 다.
+func metroStopRows(t seoulmetro.Train, stopIDs map[string]bool, stopByName map[string]string,
+	st *metroStats) (rows [][]string, monotonic bool) {
+	prevDep := ""
+	for _, s := range t.Stops {
+		id := "RS_ACC1_S-1-" + s.Code
+		if !stopIDs[id] {
+			byName, ok := stopByName[s.Name+"("+t.Line+"호선)"]
+			if !ok {
+				st.SkippedStops++
+				continue
+			}
+			id = byName
+			st.NameMatched++
+		}
+		arr, dep := s.Arr, s.Dep
+		if arr == "" {
+			arr = dep
+		}
+		if dep == "" {
+			dep = arr
+		}
+		if arr < prevDep || dep < arr {
+			return rows, false
+		}
+		prevDep = dep
+		rows = append(rows, []string{"", arr, dep, id, ""})
+	}
+	return rows, true
 }
 
 func metroService(day string) string {

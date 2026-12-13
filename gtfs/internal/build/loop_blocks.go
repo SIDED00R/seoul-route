@@ -48,6 +48,29 @@ type loopEnd struct {
 // [route_id, service_id, trip_id, …], stopTimes 는 [trip_id, arrival, departure, stop_id, …] 행(trip 안에서 정차 순),
 // stopName 은 stop_id → 역 이름("성수(2호선)"). 반환은 trip_id → block_id.
 func loopBlocks(trips, stopTimes [][]string, stopName map[string]string) (map[string]string, loopStats) {
+	arrivals, departures := loopEnds(trips, stopTimes, stopName)
+	next, used, st := linkLoopTrips(arrivals, departures)
+	blocks := map[string]string{}
+	var heads []string
+	for a := range next {
+		if !used[a] { // 다른 trip 에서 이어지지 않은 trip 이 묶음의 시작
+			heads = append(heads, a)
+		}
+	}
+	sort.Strings(heads)
+	for _, h := range heads {
+		id := "B_" + h
+		for t := h; t != ""; t = next[t] {
+			blocks[t] = id
+		}
+		st.Blocks++
+	}
+	return blocks, st
+}
+
+// loopEnds 는 회차역에서 끝나는 trip(도착)과 회차역에서 시작하는 trip(출발) 가운데 이웃 역이 loopTurns 와 맞는 것을
+// 시각순으로 돌려준다.
+func loopEnds(trips, stopTimes [][]string, stopName map[string]string) (arrivals, departures []loopEnd) {
 	route := map[string]string{}
 	service := map[string]string{}
 	for _, t := range trips {
@@ -62,7 +85,6 @@ func loopBlocks(trips, stopTimes [][]string, stopName map[string]string) (map[st
 		}
 	}
 	base := func(stopID string) string { return baseName(stopName[stopID]) }
-	var arrivals, departures []loopEnd
 	for trip, rs := range rows {
 		if len(rs) < 2 {
 			continue
@@ -91,9 +113,14 @@ func loopBlocks(trips, stopTimes [][]string, stopName map[string]string) (map[st
 	}
 	byTime(arrivals)
 	byTime(departures)
-	var st loopStats
-	next := map[string]string{} // 도착 trip → 이어지는 출발 trip
-	used := map[string]bool{}
+	return arrivals, departures
+}
+
+// linkLoopTrips 는 도착마다 같은 노선·요일에서 loopBlockMaxGapSeconds 안에 이어지는 첫 출발을 짝짓는다. next 는 도착
+// trip → 이어지는 출발 trip, used 는 앞 trip 에서 이어진 출발 trip 이다. 두 입력은 시각순이어야 한다.
+func linkLoopTrips(arrivals, departures []loopEnd) (next map[string]string, used map[string]bool, st loopStats) {
+	next = map[string]string{}
+	used = map[string]bool{}
 	for _, a := range arrivals {
 		want := loopTurns[a.route].next[a.via]
 		found := false
@@ -114,22 +141,7 @@ func loopBlocks(trips, stopTimes [][]string, stopName map[string]string) (map[st
 			st.Unpaired++
 		}
 	}
-	blocks := map[string]string{}
-	var heads []string
-	for a := range next {
-		if !used[a] { // 다른 trip 에서 이어지지 않은 trip 이 묶음의 시작
-			heads = append(heads, a)
-		}
-	}
-	sort.Strings(heads)
-	for _, h := range heads {
-		id := "B_" + h
-		for t := h; t != ""; t = next[t] {
-			blocks[t] = id
-		}
-		st.Blocks++
-	}
-	return blocks, st
+	return next, used, st
 }
 
 // isLoopNext 는 name 이 회차역 뒤에 이어지는 다음 역(loopTurn.next 의 값)인지.
