@@ -46,6 +46,9 @@ class _Api extends ApiClient {
   int planCalls = 0;
   final List<TraceSample> uploaded = [];
 
+  /// 종료 요청을 받는 순간에 부른다.
+  void Function()? onEnd;
+
   /// 있으면 종료 응답을 이것이 끝날 때까지 붙잡아 둔다.
   Completer<void>? endGate;
 
@@ -65,6 +68,7 @@ class _Api extends ApiClient {
   @override
   Future<Map<String, dynamic>> endTrip(String tripId) async {
     ended.add(tripId);
+    onEnd?.call();
     await endGate?.future;
     if (endFails) throw ApiException(503, '서버 없음');
     return const {'samples': 3};
@@ -220,6 +224,19 @@ void main() {
 
     expect(api.ended, ['T1']);
     expect(s.ended, isTrue);
+  });
+
+  // 회귀(이슈 #127): 위치 스트림은 포그라운드 서비스라, 종료 요청보다 먼저 끊으면 백그라운드 앱은 네트워크를 잃어
+  // 요청이 나가지 못했다.
+  test('GuideSession ending the trip keeps the position stream until the end '
+      'request succeeds', () async {
+    final listeningAtRequest = <bool>[];
+    api.onEnd = () => listeningAtRequest.add(geo.controller.hasListener);
+    await startSession(_oneLeg);
+    await push(_atDestination(), count: 3);
+
+    expect(listeningAtRequest, [true]);
+    expect(geo.controller.hasListener, isFalse);
   });
 
   // 다시 보내는 것은 10초 점검이 맡는다.
