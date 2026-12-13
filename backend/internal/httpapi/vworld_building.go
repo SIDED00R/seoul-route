@@ -16,7 +16,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// buildingRadiusMeters:이름 후보로 받을 건물까지의 상한(m, VWorld buffer). 아파트 단지 안 실내 GPS 정지 표본과 현재
+// buildingRadiusMeters: 이름 후보로 받을 건물까지의 상한(m, VWorld buffer). 아파트 단지 안 실내 GPS 정지 표본과 현재
 // 위치 버튼 좌표가 가장 가까운 건물 벽에서 떨어진 거리를 덮는 값이다(실측).
 // 건물 사이 좌표에서 이름이 주소로 떨어지면 늘리고, 옆 건물 이름이 나오면 줄인다.
 const buildingRadiusMeters = 30

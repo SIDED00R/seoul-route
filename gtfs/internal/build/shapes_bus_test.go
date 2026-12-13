@@ -31,7 +31,7 @@ func busStop(seq int, latitude, longitude float64, section int, turn bool) seoul
 	}
 	return seoulbus.Stop{Seq: fmt.Sprint(seq), StationID: fmt.Sprint(1000 + seq), Name: fmt.Sprint("S", seq),
 		Latitude: fmt.Sprintf("%.6f", latitude), Longitude: fmt.Sprintf("%.6f", longitude),
-		SectionDistance: fmt.Sprint(section), SectionSpeed: "20", TransferFlag: flag}
+		SectionDistance: fmt.Sprint(section), SectionSpeed: "20", TurnaroundFlag: flag}
 }
 
 // 올라가는 길의 정류장 S2 는 되돌아오는 길에 더 가깝게 찍혀 있다(4m 대 13m). S3 에서 회차한다.

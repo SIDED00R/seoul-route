@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// busClockToleranceSeconds:정류장별 첫차·막차 통과시각(API)을 믿는 범위. 모델 시각(노선 첫차·막차 + 누적 소요)과 이보다 더 다르면
+// busClockToleranceSeconds: 정류장별 첫차·막차 통과시각(API)을 믿는 범위. 모델 시각(노선 첫차·막차 + 누적 소요)과 이보다 더 다르면
 // 자료 오류로 보고 쓰지 않는다.
 const busClockToleranceSeconds = 3 * 3600
 

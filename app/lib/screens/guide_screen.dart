@@ -131,16 +131,17 @@ class _GuideScreenState extends State<GuideScreen> {
     String line(String mode, String name) {
       final tripJson = (trip[mode] as Map<String, dynamic>?) ?? const {};
       final speed = tripJson['speed_mps'];
+      final usedText = tripJson['used'] == true ? '반영' : '표본 부족·미반영';
       final tripText = speed == null
           ? '표본 없음'
-          : '${(speed as num).toStringAsFixed(2)} m/s (${tripJson['pairs']}쌍, ${tripJson['used'] == true ? '반영' : '표본 부족·미반영'})';
+          : '${(speed as num).toStringAsFixed(2)} m/s (${tripJson['pairs']}쌍, $usedText)';
       final mismatch = (tripJson['mismatch'] as num?)?.toInt() ?? 0;
-      final mmText = mismatch > 0 ? ' · 활동 불일치 제외 $mismatch쌍' : '';
+      final mismatchText = mismatch > 0 ? ' · 활동 불일치 제외 $mismatch쌍' : '';
       final profileJson = profile[mode];
       final profileText = profileJson == null
           ? ''
           : ' · 내 속도 ${SpeedProfile.fromJson(profileJson as Map<String, dynamic>).label}';
-      return '$name: $tripText$mmText$profileText';
+      return '$name: $tripText$mismatchText$profileText';
     }
 
     return '샘플 ${result['samples']}개\n${line('walk', '걷기')}\n${line('bicycle', '자전거')}';

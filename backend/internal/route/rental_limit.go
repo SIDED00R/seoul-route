@@ -21,10 +21,10 @@ import (
 //   - OTP via 후보(경유지 있고 체류 없음)는 나누지 않고 한도를 넘으면 빼기만 한다. 구간별 탐색이 구간마다 나눈 후보를 낸다.
 
 const (
-	// RentalMarginSeconds:한도에서 뺄 여유. 반납·대여 조작과 예상 소요 오차를 흡수하는 초기 제품값,
+	// RentalMarginSeconds: 한도에서 뺄 여유. 반납·대여 조작과 예상 소요 오차를 흡수하는 초기 제품값,
 	// 실제 대여 기록이 쌓이면 재보정한다.
 	RentalMarginSeconds = 300.0
-	// SplitStationMeters:반납할 대여소를 찾는 경로선으로부터의 거리.
+	// SplitStationMeters: 반납할 대여소를 찾는 경로선으로부터의 거리.
 	SplitStationMeters = 200.0
 	// MaxRentalSplits: 한 구간에서 반납 후 재대여를 넣는 최대 횟수.
 	MaxRentalSplits = 3

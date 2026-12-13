@@ -15,7 +15,7 @@ import (
 //     부터 짝 없는 출발 중 가장 이른 것을 고른다. 짝이 없는 도착(차량기지 입고)은 묶지 않는다.
 //   - block_id 는 이어진 trip 묶음의 첫 trip_id 에 "B_" 를 붙인 것.
 
-// loopBlockMaxGapSeconds:회차역 도착과 이어지는 출발 사이 최대 간격. 출처: 생성 GTFS 전 요일에서 2호선 본선 성수
+// loopBlockMaxGapSeconds: 회차역 도착과 이어지는 출발 사이 최대 간격. 출처: 생성 GTFS 전 요일에서 2호선 본선 성수
 // 도착과 6호선 새절→응암 도착이 같은 방향 다음 출발까지 걸린 간격 분포(docs/gtfs-generator.md).
 // 시각표를 새로 받으면 다시 잰다.
 const loopBlockMaxGapSeconds = 180
@@ -77,14 +77,14 @@ func loopEnds(trips, stopTimes [][]string, stopName map[string]string) (arrivals
 			route[trip[2]], service[trip[2]] = trip[0], trip[1]
 		}
 	}
-	rows := map[string][][]string{}
+	rowsByTrip := map[string][][]string{}
 	for _, stopTime := range stopTimes {
 		if _, ok := route[stopTime[0]]; ok {
-			rows[stopTime[0]] = append(rows[stopTime[0]], stopTime)
+			rowsByTrip[stopTime[0]] = append(rowsByTrip[stopTime[0]], stopTime)
 		}
 	}
 	base := func(stopID string) string { return baseName(stopName[stopID]) }
-	for trip, rows := range rows {
+	for trip, rows := range rowsByTrip {
 		if len(rows) < 2 {
 			continue
 		}

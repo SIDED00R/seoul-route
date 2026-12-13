@@ -183,7 +183,7 @@ BS_106000101,A,37.586,127.095,,
 			seoulbus.Stop{Seq: "4", StationID: "106000090", Name: "D", Longitude: "127.099", Latitude: "37.594",
 				SectionDistance: "360", SectionSpeed: "36"},
 		) // C→D 36+38 = 74 → 누적 286
-		bus.Stops[2].TransferFlag = "Y" // C 가 회차
+		bus.Stops[2].TurnaroundFlag = "Y" // C 가 회차
 		out, report := buildZip(t, inputs{buses: []BusRoute{bus}})
 		if report.Routes[0].TravelSeconds != 286 || report.Routes[0].DroppedDirections != 0 {
 			t.Errorf("TravelSeconds, DroppedDirections =%d, %d, want 286, 0", report.Routes[0].TravelSeconds,

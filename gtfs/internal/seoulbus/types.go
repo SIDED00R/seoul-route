@@ -29,7 +29,7 @@ type Stop struct {
 	BeginTime       string `json:"beginTm"`      // 정류장별 첫차 통과시각 HH:MM. 첫 정류장은 ":"
 	LastTime        string `json:"lastTm"`
 	Direction       string `json:"direction"`
-	TransferFlag    string `json:"transYn"` // Y = 회차 지점
+	TurnaroundFlag  string `json:"transYn"` // Y = 회차 지점
 }
 
 type messageHeader struct {

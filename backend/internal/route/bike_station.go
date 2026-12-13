@@ -13,7 +13,7 @@ type BikeStations interface {
 	Current() (*gbfs.Snapshot, bool)
 }
 
-// BikeStationMatchMeters:leg 출발점에서 이만큼 안에 있는 대여소만 같은 곳으로 본다. OTP 는 우리가 만든 GBFS 피드의
+// BikeStationMatchMeters: leg 출발점에서 이만큼 안에 있는 대여소만 같은 곳으로 본다. OTP 는 우리가 만든 GBFS 피드의
 // 좌표를 그대로 쓰므로 정상적으로는 0m 다. 이 값은 좌표 반올림·피드 갱신으로 어긋나는 경우만 흡수한다.
 const BikeStationMatchMeters = 30.0
 
@@ -23,8 +23,8 @@ func (p *Planner) annotateBikeStations(itineraries []otp.Itinerary) {
 	if p.Bikes == nil {
 		return
 	}
-	snap, stale := p.Bikes.Current()
-	if snap == nil || stale {
+	snapshot, stale := p.Bikes.Current()
+	if snapshot == nil || stale {
 		return
 	}
 	for i := range itineraries {
@@ -33,7 +33,7 @@ func (p *Planner) annotateBikeStations(itineraries []otp.Itinerary) {
 			if !leg.RentedBike {
 				continue
 			}
-			if station := findStation(snap.Stations, leg.FromName, leg.FromLatitude, leg.FromLongitude); station != nil {
+			if station := findStation(snapshot.Stations, leg.FromName, leg.FromLatitude, leg.FromLongitude); station != nil {
 				leg.BikesAvailable = station.Bikes
 				leg.HasBikeCount = true
 			}
@@ -45,14 +45,14 @@ func (p *Planner) annotateBikeStations(itineraries []otp.Itinerary) {
 func findStation(stations []gbfs.Station, name string, latitude, longitude float64) *gbfs.Station {
 	want := strings.TrimSpace(name)
 	best := -1
-	bestD := BikeStationMatchMeters
+	bestMeters := BikeStationMatchMeters
 	for i := range stations {
 		station := &stations[i]
 		if strings.TrimSpace(station.Name) == want {
 			return station
 		}
-		if meters := geo.DistanceMeters(latitude, longitude, station.Latitude, station.Longitude); meters <= bestD {
-			best, bestD = i, meters
+		if meters := geo.DistanceMeters(latitude, longitude, station.Latitude, station.Longitude); meters <= bestMeters {
+			best, bestMeters = i, meters
 		}
 	}
 	if best < 0 {

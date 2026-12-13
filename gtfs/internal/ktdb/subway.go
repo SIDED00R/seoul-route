@@ -190,9 +190,9 @@ func (s *Subway) stream(directory, name string, visit func(Row)) error {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		row := make(Row, len(header))
-		for i, name := range header {
+		for i, column := range header {
 			if i < len(record) {
-				row[name] = record[i]
+				row[column] = record[i]
 			}
 		}
 		visit(row)

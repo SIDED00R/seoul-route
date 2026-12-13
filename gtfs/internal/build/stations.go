@@ -16,7 +16,7 @@ func parseFloat(text string) float64 {
 
 func formatCoordinate(degrees float64) string { return strconv.FormatFloat(degrees, 'f', 6, 64) }
 
-// StationRadiusMeters:같은 기준명 stop 을 한 역으로 묶는 반경. 지하철 stop 실측에서 그룹 내 최대 이격(신촌 2호선↔
+// StationRadiusMeters: 같은 기준명 stop 을 한 역으로 묶는 반경. 지하철 stop 실측에서 그룹 내 최대 이격(신촌 2호선↔
 // 경의중앙선)보다 크고, 이 반경을 넘는 같은 기준명은 동명이역(양평)뿐이다(도봉·도봉산 좌표 ktdb 보정 뒤).
 const StationRadiusMeters = 800
 

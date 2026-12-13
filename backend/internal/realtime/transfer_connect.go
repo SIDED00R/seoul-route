@@ -6,7 +6,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// TransferSlackSeconds:도보 leg 없는 환승(같은 역 승강장 이동)에 OTP 가 두는 여유(초). 그 이동은 leg 으로 나오지
+// TransferSlackSeconds: 도보 leg 없는 환승(같은 역 승강장 이동)에 OTP 가 두는 여유(초). 그 이동은 leg 으로 나오지
 // 않으므로 이 값이 그 자리를 대신한다. OTP 2.10 기본 transferSlack PT2M — router-config 에서 바꾸면 같이 바꾼다.
 // route.ViaTransferSeconds(앵커링된 경유지의 다음 구간 출발 여유)도 이 값을 쓴다.
 const TransferSlackSeconds = 120

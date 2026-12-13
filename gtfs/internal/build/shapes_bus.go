@@ -31,9 +31,9 @@ type busStopMatch struct {
 
 func busPathPoints(path []seoulbus.PathPoint) []geo.Point {
 	points := make([]geo.Point, 0, len(path))
-	for _, point := range path {
-		latitude, err1 := strconv.ParseFloat(strings.TrimSpace(point.Latitude), 64)
-		longitude, err2 := strconv.ParseFloat(strings.TrimSpace(point.Longitude), 64)
+	for _, pathPoint := range path {
+		latitude, err1 := strconv.ParseFloat(strings.TrimSpace(pathPoint.Latitude), 64)
+		longitude, err2 := strconv.ParseFloat(strings.TrimSpace(pathPoint.Longitude), 64)
 		// 좌표계가 다른 값(TM 좌표가 gpsX 에 온 노선이 있다)은 버린다.
 		if err1 != nil || err2 != nil || latitude < 30 || latitude > 45 || longitude < 120 || longitude > 135 {
 			continue

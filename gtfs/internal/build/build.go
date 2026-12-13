@@ -618,7 +618,7 @@ type busDirection struct {
 func busDirections(bus BusRoute) []busDirection {
 	k := -1
 	for i, stop := range bus.Stops {
-		if strings.TrimSpace(stop.TransferFlag) == "Y" {
+		if strings.TrimSpace(stop.TurnaroundFlag) == "Y" {
 			k = i
 			break
 		}

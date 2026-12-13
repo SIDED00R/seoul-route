@@ -241,14 +241,14 @@ const BikeWalkReluctance = 2.0
 // bicyclePrefs 는 자전거 선호. 최적화 기준은 소요시간(SHORTEST_DURATION)이다 — OTP 기본 SAFE_STREETS 는
 // 자전거길을 우대해 더 오래 걸리는 경로를 고른다. speed 는 평지 최대속도이며 0 이면 OTP 기본값을 쓴다.
 func bicyclePrefs(speed float64) map[string]any {
-	place := map[string]any{
+	preferences := map[string]any{
 		"optimization": map[string]any{"type": "SHORTEST_DURATION"},
 		"walk":         map[string]any{"cost": map[string]any{"reluctance": BikeWalkReluctance}},
 	}
 	if speed > 0 {
-		place["speed"] = speed
+		preferences["speed"] = speed
 	}
-	return place
+	return preferences
 }
 
 func location(coordinate Coord, stop string) map[string]any {

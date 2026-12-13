@@ -144,21 +144,21 @@ func shiftToBoarding(itinerary otp.Itinerary, k int, delta time.Duration, now ti
 		lead = now.Sub(start)
 	}
 	for i := range itinerary.Legs {
-		duration := delta
+		offset := delta
 		switch {
 		case i < k:
-			duration = lead
+			offset = lead
 		case i > k:
-			duration = later[i]
+			offset = later[i]
 		}
-		itinerary.Legs[i].Start = shift(itinerary.Legs[i].Start, duration)
-		itinerary.Legs[i].End = shift(itinerary.Legs[i].End, duration)
+		itinerary.Legs[i].Start = shift(itinerary.Legs[i].Start, offset)
+		itinerary.Legs[i].End = shift(itinerary.Legs[i].End, offset)
 	}
 	itinerary.Start = shift(itinerary.Start, lead)
 	itinerary.End = shift(itinerary.End, tail)
-	if start, err1 := time.Parse(time.RFC3339, itinerary.Start); err1 == nil {
-		if end, err2 := time.Parse(time.RFC3339, itinerary.End); err2 == nil {
-			itinerary.DurationSeconds = end.Sub(start).Seconds() + extra
+	if shiftedStart, err1 := time.Parse(time.RFC3339, itinerary.Start); err1 == nil {
+		if shiftedEnd, err2 := time.Parse(time.RFC3339, itinerary.End); err2 == nil {
+			itinerary.DurationSeconds = shiftedEnd.Sub(shiftedStart).Seconds() + extra
 		}
 	}
 	itinerary.Realtime = true
@@ -228,10 +228,10 @@ func baseName(name string) string {
 	return strings.TrimSpace(name)
 }
 
-func shift(rfc string, duration time.Duration) string {
+func shift(rfc string, offset time.Duration) string {
 	parsed, err := time.Parse(time.RFC3339, rfc)
 	if err != nil {
 		return rfc
 	}
-	return parsed.Add(duration).Format(time.RFC3339)
+	return parsed.Add(offset).Format(time.RFC3339)
 }

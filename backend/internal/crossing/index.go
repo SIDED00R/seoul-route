@@ -59,16 +59,16 @@ func Load(path string) (*Index, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: 헤더 없음: %w", path, err)
 	}
-	latitudeE5, longitudeE5 := -1, -1
+	latitudeColumn, longitudeColumn := -1, -1
 	for i, name := range header {
 		switch name {
 		case "lat":
-			latitudeE5 = i
+			latitudeColumn = i
 		case "lon":
-			longitudeE5 = i
+			longitudeColumn = i
 		}
 	}
-	if latitudeE5 < 0 || longitudeE5 < 0 {
+	if latitudeColumn < 0 || longitudeColumn < 0 {
 		return nil, fmt.Errorf("%s: lat/lon 열 없음", path)
 	}
 	var points []Point
@@ -80,8 +80,8 @@ func Load(path string) (*Index, error) {
 		if err != nil {
 			return nil, err
 		}
-		latitude, err1 := strconv.ParseFloat(record[latitudeE5], 64)
-		longitude, err2 := strconv.ParseFloat(record[longitudeE5], 64)
+		latitude, err1 := strconv.ParseFloat(record[latitudeColumn], 64)
+		longitude, err2 := strconv.ParseFloat(record[longitudeColumn], 64)
 		if err1 != nil || err2 != nil {
 			return nil, fmt.Errorf("%s: 좌표 파싱 실패: %v", path, record)
 		}

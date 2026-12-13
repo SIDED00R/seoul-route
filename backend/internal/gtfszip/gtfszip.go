@@ -47,8 +47,8 @@ func (r *Reader) Rows(name string) (rows []map[string]string, found bool, err er
 				return nil, true, err
 			}
 			row := make(map[string]string, len(header))
-			for i, name := range header {
-				row[name] = record[i]
+			for i, column := range header {
+				row[column] = record[i]
 			}
 			rows = append(rows, row)
 		}

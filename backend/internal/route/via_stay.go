@@ -14,8 +14,8 @@ import "time"
 // (app GuideStore.maxAge).
 const MaxStayMinutes = 180
 
-func hasStay(via []Point) bool {
-	for _, via := range via {
+func hasStay(vias []Point) bool {
+	for _, via := range vias {
 		if via.StayMinutes > 0 {
 			return true
 		}

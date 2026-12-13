@@ -58,16 +58,16 @@ var ods = []od{
 }
 
 type row struct {
-	Name           string   `json:"name"`
-	OursMinutes    float64  `json:"ours_min"`      // 1순위 소요(출발부터 도착, 출발 대기 제외 — ODsay totalTime 과 같은 기준)
-	OursWait       float64  `json:"ours_wait_min"` // 1순위 출발 대기
-	OursSignature  string   `json:"ours_sig"`
-	OursTop3       []string `json:"ours_top3"`
-	OdsayMinutes   float64  `json:"odsay_min"`
-	OdsaySignature string   `json:"odsay_sig"`
-	DeltaMinutes   float64  `json:"delta_min"` // ours − odsay
-	Top3Match      bool     `json:"top3_match"`
-	Err            string   `json:"err,omitempty"`
+	Name            string   `json:"name"`
+	OursMinutes     float64  `json:"ours_min"`      // 1순위 소요(출발부터 도착, 출발 대기 제외 — ODsay totalTime 과 같은 기준)
+	OursWaitMinutes float64  `json:"ours_wait_min"` // 1순위 출발 대기
+	OursSignature   string   `json:"ours_sig"`
+	OursTop3        []string `json:"ours_top3"`
+	OdsayMinutes    float64  `json:"odsay_min"`
+	OdsaySignature  string   `json:"odsay_sig"`
+	DeltaMinutes    float64  `json:"delta_min"` // ours − odsay
+	Top3Match       bool     `json:"top3_match"`
+	Err             string   `json:"err,omitempty"`
 }
 
 func main() {
@@ -97,7 +97,7 @@ func main() {
 		}
 		row := compare(ctx, planner, config.ODsayKey, pair, depart, refRows)
 		fmt.Printf("%-16s ours %5.1f분(+대기 %4.1f) %-32s | odsay %5.1f분 %-32s | Δ %+5.1f %s %s\n",
-			row.Name, row.OursMinutes, row.OursWait, row.OursSignature,
+			row.Name, row.OursMinutes, row.OursWaitMinutes, row.OursSignature,
 			row.OdsayMinutes, row.OdsaySignature, row.DeltaMinutes, mark(row.Top3Match), row.Err)
 		rows = append(rows, row)
 		time.Sleep(300 * time.Millisecond)
@@ -215,7 +215,7 @@ func compare(
 		row.Err = "ours: " + err.Error()
 	} else if len(itineraries) > 0 {
 		row.OursMinutes = itineraries[0].DurationSeconds / 60
-		row.OursWait = itineraries[0].DepartInSeconds / 60
+		row.OursWaitMinutes = itineraries[0].DepartInSeconds / 60
 		row.OursSignature = oursSignature(itineraries[0])
 		for _, itinerary := range itineraries[:min(3, len(itineraries))] {
 			row.OursTop3 = append(row.OursTop3, oursSignature(itinerary))
@@ -403,7 +403,7 @@ func renderReport(rows []row, started time.Time, depart *time.Time, reference st
 			continue
 		}
 		fmt.Fprintf(&builder, "| %s | %.1f분 %s | %.1f분 | %.1f분 %s | %+.1f | %s |\n",
-			row.Name, row.OursMinutes, row.OursSignature, row.OursWait,
+			row.Name, row.OursMinutes, row.OursSignature, row.OursWaitMinutes,
 			row.OdsayMinutes, row.OdsaySignature, row.DeltaMinutes, mark(row.Top3Match))
 	}
 	return builder.String()

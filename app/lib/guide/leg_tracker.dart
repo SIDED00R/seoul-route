@@ -24,13 +24,13 @@ class LegTracker {
       index = index < 0 ? 0 : (index >= legs.length ? legs.length - 1 : index);
 
   static List<List<LatLng>> _decode(List<Leg> legs) => [
-    for (final l in legs)
-      l.polyline.isEmpty
+    for (final leg in legs)
+      leg.polyline.isEmpty
           ? [
-              LatLng(l.fromLatitude, l.fromLongitude),
-              LatLng(l.toLatitude, l.toLongitude),
+              LatLng(leg.fromLatitude, leg.fromLongitude),
+              LatLng(leg.toLatitude, leg.toLongitude),
             ]
-          : decodePolyline(l.polyline),
+          : decodePolyline(leg.polyline),
   ];
 
   final List<Leg> legs;
@@ -322,8 +322,8 @@ class LegTracker {
     _lastGoodFix = now;
     if (plannedEnd == null) return;
     var seconds = 0.0;
-    for (final l in fresh) {
-      seconds += l.durationSeconds;
+    for (final leg in fresh) {
+      seconds += leg.durationSeconds;
     }
     final late = now
         .add(Duration(seconds: seconds.round()))
