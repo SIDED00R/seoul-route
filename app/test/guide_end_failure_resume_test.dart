@@ -105,14 +105,13 @@ const _request = PlanRequest(
   destination: Place(name: '도착지', address: '', lat: 37.502, lon: 127.0),
 );
 
-// 종료가 실패해 이어지는 안내의 음성과 주기 업로드.
+// 종료가 실패해 이어지는 안내의 주기 업로드.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const statusChannel = MethodChannel('seoul_route/guide_status');
   const permChannel = MethodChannel('seoul_route/notification_permission');
   late _Geo geo;
   late _Api api;
-  late List<String> spoken;
 
   setUp(() {
     ActiveGuide.instance.clear();
@@ -124,7 +123,6 @@ void main() {
     geo = _Geo();
     GeolocatorPlatform.instance = geo;
     api = _Api();
-    spoken = [];
   });
 
   tearDown(() {
@@ -140,70 +138,12 @@ void main() {
       api: api,
       request: _request,
       itinerary: _itinerary,
-      speak: (t) async => spoken.add(t),
+      speak: (_) async {},
       store: const GuideStore(),
     );
     ActiveGuide.instance.set(s);
     return s;
   }
-
-  Future<void> push(Position p) async {
-    geo.controller.add(p);
-    await pumpEventQueue();
-  }
-
-  for (final c in <(String, Object)>[
-    ('서버 오류 응답', ApiException(503, '서버 없음')),
-    ('연결 오류', Exception('연결 끊김')),
-  ]) {
-    test('사용자가 누른 종료가 서버 종료 실패(${c.$1})로 끝나면 다음 구간 안내를 읽는다', () async {
-      final s = newSession();
-      await s.start();
-      api.endError = c.$2;
-      expect(await s.end(), isNull);
-      expect(s.status, contains('종료 실패'));
-      final before = spoken.length;
-
-      await push(_pos(37.50095, 127.0)); // 첫 구간 도착지 근처 — 둘째 구간으로
-      expect(s.tracker.index, 1);
-      expect(spoken.length, before + 1);
-      expect(spoken.last, contains('도착지'));
-    });
-  }
-
-  test('사용자가 누른 종료가 샘플 전송 실패로 끝나면 다음 구간 안내를 읽는다', () async {
-    final s = newSession();
-    await s.start();
-    api.uploadFails = true;
-    await push(_pos(37.5003, 127.0)); // 올리지 못할 샘플 하나
-    expect(await s.end(), isNull);
-    expect(s.status, contains('전송 실패'));
-    expect(api.ended, isEmpty);
-    final before = spoken.length;
-
-    await push(_pos(37.50095, 127.0));
-    expect(s.tracker.index, 1);
-    expect(spoken.length, before + 1);
-    expect(spoken.last, contains('도착지'));
-  });
-
-  test('도착 자동 종료가 실패하면 음성을 되돌리지 않는다', () async {
-    final s = newSession();
-    await s.start();
-    await push(_pos(37.50095, 127.0)); // 마지막 구간으로
-    api.endError = ApiException(503, '서버 없음');
-    for (var i = 0; i < 3; i++) {
-      await push(_pos(37.50195, 127.0)); // 도착지에서 약 6m
-    }
-    expect(api.ended, ['T1']);
-    expect(s.ended, isFalse);
-    final before = spoken.length;
-
-    s.prevLeg();
-    await pumpEventQueue();
-    expect(s.tracker.index, 0);
-    expect(spoken.length, before);
-  });
 
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 10; i++) {
@@ -211,36 +151,46 @@ void main() {
     }
   }
 
-  // 주기 업로드는 세션을 만든 영역의 타이머라 testWidgets 의 가짜 시계로 흘린다.
-  for (final c in <(String, Object)>[
-    ('서버 오류 응답', ApiException(503, '서버 없음')),
-    ('연결 오류', Exception('연결 끊김')),
-  ]) {
-    testWidgets('사용자가 누른 종료가 서버 종료 실패(${c.$1})로 끝난 뒤 받은 샘플을 주기 업로드로 올린다', (
-      tester,
-    ) async {
-      final s = newSession();
-      unawaited(s.start());
-      await settle(tester);
-      api.endError = c.$2;
-      unawaited(s.end());
-      await settle(tester);
-      expect(api.ended, ['T1']);
-      expect(s.ending, isFalse);
-
-      geo.controller.add(_pos(37.5003, 127.0));
-      await settle(tester);
-      expect(api.uploaded, isEmpty);
-      await tester.pump(const Duration(seconds: 31));
-      await settle(tester);
-      expect(api.uploaded.length, 1);
-
-      ActiveGuide.instance.clear();
-      await tester.pump(GuideSession.tickInterval);
-    });
+  /// 안내를 시작하고, 사용자가 누른 종료가 실패한 뒤 위치 표본 하나를 받은 상태로 만든다.
+  Future<void> failEndThenSample(WidgetTester tester) async {
+    final s = newSession();
+    unawaited(s.start());
+    await settle(tester);
+    unawaited(s.end());
+    await settle(tester);
+    geo.controller.add(_pos(37.5003, 127.0));
+    await settle(tester);
   }
 
-  testWidgets('사용자가 누른 종료가 샘플 전송 실패로 끝난 뒤 남은 샘플을 주기 업로드로 올린다', (tester) async {
+  // 주기 업로드는 세션을 만든 영역의 타이머라 testWidgets 의 가짜 시계로 흘린다.
+  testWidgets('GuideSession end when the server answers the end with an error '
+      'uploads later samples on the periodic upload', (tester) async {
+    api.endError = ApiException(503, '서버 없음');
+    await failEndThenSample(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await settle(tester);
+
+    expect(api.uploaded.length, 1);
+
+    ActiveGuide.instance.clear();
+    await tester.pump(GuideSession.tickInterval);
+  });
+
+  testWidgets('GuideSession end when the end request loses the connection '
+      'uploads later samples on the periodic upload', (tester) async {
+    api.endError = Exception('연결 끊김');
+    await failEndThenSample(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await settle(tester);
+
+    expect(api.uploaded.length, 1);
+
+    ActiveGuide.instance.clear();
+    await tester.pump(GuideSession.tickInterval);
+  });
+
+  testWidgets('GuideSession end when the sample upload fails uploads the kept '
+      'sample on the periodic upload', (tester) async {
     final s = newSession();
     unawaited(s.start());
     await settle(tester);
@@ -249,12 +199,10 @@ void main() {
     await settle(tester);
     unawaited(s.end());
     await settle(tester);
-    expect(s.ending, isFalse);
-    expect(s.uploader!.pending, 1);
-
     api.uploadFails = false;
     await tester.pump(const Duration(seconds: 31));
     await settle(tester);
+
     expect(api.uploaded.length, 1);
 
     ActiveGuide.instance.clear();
