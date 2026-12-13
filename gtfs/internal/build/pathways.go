@@ -13,7 +13,7 @@ import (
 // 역 구내 통로(pathways.txt) 상수. 수치 근거는 docs/gtfs-generator.md.
 //   - 부모역 안 자식 stop(노선별 승강장) 사이에 walkway pathway 를 둔다.
 //   - 환승 통과시간은 transfers.txt 값이 있으면 그 값, 없으면 직선거리÷PathwayWalkMPS + PathwayStairSeconds.
-//     1.0 m/s·60초는 계단·개찰 포함 역 구내 보행 placeholder(2026-09-13). 서울교통공사 환승 소요 자료로 재보정한다.
+//     1.0 m/s·60초는 계단·개찰 포함 역 구내 보행 placeholder. 서울교통공사 환승 소요 자료로 재보정한다.
 //     거리 폴백은 PathwayFallbackMaxMeters 까지만 — 기준명+800m 로 묶인 부모역이 실제 환승역이라는 보장이 없다.
 //     상한에 걸린 쌍 수는 보고서에 남긴다.
 //   - 통로가 있는 역의 승강장은 OTP 가 도로에 직접 잇지 않고 출입구(location_type 2)만 잇는다. GTFS 검증기도 같은
@@ -33,11 +33,10 @@ const (
 	PathwayFallbackMaxMeters = 500.0
 	EntrySeconds             = 120
 	ExitSeconds              = 60
-	// 350m: 청담역 출구 8개가 KTDB 승강장 좌표에서 264~343m(OSM stop_area 관계로 청담역 출구 확인), 동작 9번 255m.
-	// 250m 면 250~350m 대 16개(청담 8·잠실 2·마곡 2·예술회관 1·동작 1·왕십리 1·의정부 1)가 탈락한다(2026-09-13 실측).
-	// 350m 에서 오부착 1건(상왕십리 4번 출구가 상왕십리 승강장 862m·왕십리 326m 라 왕십리에 붙음)은 감수.
+	// 청담·동작처럼 출구가 KTDB 승강장 좌표에서 250m 넘게 떨어진 역을 담는 값이다(실측).
+	// 상왕십리 4번 출구가 왕십리에 붙는 오부착은 감수한다.
 	EntranceMatchMeters  = 350.0
-	EntranceEntrySeconds = 60 // 실제 출입구→승강장: 계단·개찰 상수 + 통로 거리÷PathwayWalkMPS. placeholder(2026-09-13), Phase 3 궤적으로 재보정
+	EntranceEntrySeconds = 60 // 실제 출입구→승강장: 계단·개찰 상수 + 통로 거리÷PathwayWalkMPS. placeholder, Phase 3 궤적으로 재보정
 	EntranceExitSeconds  = 30 // 승강장→실제 출입구
 )
 

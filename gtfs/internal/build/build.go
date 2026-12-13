@@ -19,10 +19,9 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulmetro"
 )
 
-// 버스 속도 폴백과 정차시간은 2026-09-12 위치 표본으로 정한 초기값이며 시간대별 표본으로 재보정한다.
-// MinSectionSpeedKMH: 구간속도(sectSpd)가 이 값 미만이면 결측으로 보고 FallbackSpeedKMH 를 쓴다. 출처: fetch 캐시
-// 2026-09-30 — 정류장 행 88,835개 중 1~4km/h 534개, 그중 직전 행과 이 행의 beginTm 이 둘 다 있는 354개의 292개는 API 첫차
-// 시각 차이가 5분 이하. 캐시를 새로 받으면 다시 잰다.
+// 버스 속도 폴백과 정차시간은 위치 표본으로 정한 초기값이며 시간대별 표본으로 재보정한다.
+// MinSectionSpeedKMH: 구간속도(sectSpd)가 이 값 미만이면 결측으로 보고 FallbackSpeedKMH 를 쓴다. 출처: fetch 캐시의
+// 구간속도와 정류장별 첫차 시각 대조. 캐시를 새로 받으면 다시 잰다.
 const (
 	FallbackSpeedKMH   = 18.0
 	MinSectionSpeedKMH = 5.0
@@ -483,12 +482,11 @@ type busResult struct {
 // 회차 지점이 있으면 상행(`_T0`)·하행(`_T1`)으로 나누고, 없으면 접미사 없이 한 방향이다.
 // 방향마다 trip 은 `_T` 하나다: 방향 첫 정류장 00:00:00 기준 상대시각 + frequencies(첫차~막차를 정류장별 실제
 // 첫차·막차에 맞춰 좁힌 시간대(busWindow), exact_times=1). 시간대가 남지 않는 방향은 trip·shape·정류장 없이 뺀다.
-// exact_times=0 이면 OTP 2.10 이 승차마다 배차간격 전체를 대기로 더한다(출발 위상과 무관, 실측 2026-09-12).
+// exact_times=0 이면 OTP 2.10 이 승차마다 배차간격 전체를 대기로 더한다(출발 위상과 무관, 실측).
 // exact_times=1 은 첫차부터 배차간격 격자로 출발하는 고정 시간표로 다뤄 대기가 위상에 따라 0~배차간격이 된다.
 // GTFS 의 frequencies end_time 은 배타적이고 OTP 2.10 도 `< end` 로 비교하므로 막차 시각 자체의 출발은 생성되지 않는다.
 // 막차는 frequencies 의 end_time 으로만 표현한다. 막차 1회를 절대시각 stop_times 로 따로 두는 trip 은 OTP 2.10 이
-// frequencies 가 있는 패턴에서 경로 탐색에 쓰지 않아(실측 2026-09-30: 143번 22:10·101번 23:01 막차가 한 번도 경로에
-// 안 나옴) 만들지 않는다.
+// frequencies 가 있는 패턴에서 경로 탐색에 쓰지 않아(실측) 만들지 않는다.
 // 가상·미정차 지점(busNoBoarding)은 승하차 불가(pickup_type·drop_off_type 1).
 func busRoute(b BusRoute, routes [][]string, trips, stopTimes, freqs, shapes *[][]string,
 	stops map[string][]string) busResult {
@@ -690,7 +688,7 @@ func (l *busLine) addStopTimes(tripID string, inside, rel []int, shapeDists []fl
 }
 
 // 서울 OSM 추출 bbox(otp/extract_seoul.py, backend route.MinLon 등과 같은 값). 밖의 정류장은 도로망이 없어
-// OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(정류장 18.8%·504노선 실측 2026-09-13).
+// OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
 const (
 	BBoxMinLon, BBoxMinLat, BBoxMaxLon, BBoxMaxLat = 126.70, 37.38, 127.25, 37.75
 )

@@ -5,12 +5,11 @@ import (
 	"strings"
 )
 
-// 버스 구간 주행속도 상한(이슈 #193). 노선 API 의 구간 평균속도(sectSpd)는 9월 캐시(2026-09-12 받음)에서 0 아닌 구간
-// 87,230개 중 시속 60km 초과가 7,843개(간선·지선 8~9%)이고 최대 198km/h 였다(142번 한남오거리→신사역 2,434m 133km/h).
-// 고속도로를 타는 공항·광역·인천·경기 버스(routeType 1·6·7·8)는 MaxExpressSectionSpeedKMH(서울 도시고속도로
+// 버스 구간 주행속도 상한(이슈 #193). 노선 API 의 구간 평균속도(sectSpd)에는 시내 구간인데 시속 60km 를 넘는 값이
+// 섞여 있다(실측). 고속도로를 타는 공항·광역·인천·경기 버스(routeType 1·6·7·8)는 MaxExpressSectionSpeedKMH(서울 도시고속도로
 // 올림픽대로·강변북로 제한속도 80km/h), 그 밖의 시내버스(마을·간선·지선·순환·심야·관광·종류 모름)는
-// MaxCitySectionSpeedKMH(도심 제한속도 대부분 50~60km/h)로 자른다. 빌드 보고서의 상한 구간 수(9월 캐시 4,308)가 크게 달라지면 분포를 다시 보고, 버스 위치
-// 표본이 모이면 재보정한다.
+// MaxCitySectionSpeedKMH(도심 제한속도 대부분 50~60km/h)로 자른다. 빌드 보고서의 상한 구간 수가 크게 달라지면 분포를
+// 다시 보고, 버스 위치 표본이 모이면 재보정한다.
 const (
 	MaxCitySectionSpeedKMH    = 60.0
 	MaxExpressSectionSpeedKMH = 80.0

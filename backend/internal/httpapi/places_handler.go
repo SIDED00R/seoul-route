@@ -14,7 +14,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
-// stationTimeout: 역 검색(보조 호출) 상한. 카카오 키워드 검색 응답 실측 49~130ms(2026-09-29). 넘기면 본 검색 순서로
+// stationTimeout: 역 검색(보조 호출) 상한. 카카오 키워드 검색 응답은 보통 0.2초 안이다(실측). 넘기면 본 검색 순서로
 // 답한다(앱은 /places/search 를 15초에 끊는다).
 const stationTimeout = 3 * time.Second
 
@@ -33,7 +33,7 @@ type Place struct {
 
 // handlePlacesSearch 는 카카오 로컬 키워드 검색을 서울 bbox 로 한정해 대신 호출하고 길찾기 용도 순서로 다시 세운다
 // (rankPlaces). latitude·longitude(선택)는 사용자 위치로 카카오에 x·y 로 넘긴다: 카카오 정확도순은 그때 체인·업종 검색
-// ("스타벅스"·"약국")을 가까운 곳부터 세우고(지역·명소 검색 "강남"·"홍대" 순서는 그대로, 2026-09-29 실측) 거리를 붙인다.
+// ("스타벅스"·"약국")을 가까운 곳부터 세우고(지역·명소 검색 "강남"·"홍대" 순서는 그대로, 실측) 거리를 붙인다.
 // 카카오 REST 키는 서버 .env 에만 두므로 앱은 이 경로를 통해서만 검색한다.
 func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 	if s.KakaoKey == "" {

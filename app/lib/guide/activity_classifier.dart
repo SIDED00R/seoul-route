@@ -20,7 +20,7 @@ class ActivityClassifier {
   final Duration stillHold;
 
   /// vehicle 이 정지 감쇠로 미상이 된 뒤 ridingView 가 vehicle 을 이어 주는 시간.
-  /// 초기값(2026-09-28, 운영 안내 궤적 09-21·09-28 두 건 기준). 궤적이 더 모이면 재보정한다.
+  /// 운영 안내 궤적으로 정한 초기값. 궤적이 더 모이면 재보정한다.
   final Duration ridingGrace;
 
   String current = 'unknown';

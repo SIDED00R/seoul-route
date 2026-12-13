@@ -21,7 +21,7 @@ import (
 //   - OTP via 후보(경유지 있고 체류 없음)는 나누지 않고 한도를 넘으면 빼기만 한다. 구간별 탐색이 구간마다 나눈 후보를 낸다.
 
 const (
-	// RentalMarginSeconds:한도에서 뺄 여유. 반납·대여 조작과 예상 소요 오차를 흡수하는 초기 제품값(2026-09-28),
+	// RentalMarginSeconds:한도에서 뺄 여유. 반납·대여 조작과 예상 소요 오차를 흡수하는 초기 제품값,
 	// 실제 대여 기록이 쌓이면 재보정한다.
 	RentalMarginSeconds = 300.0
 	// SplitStationMeters:반납할 대여소를 찾는 경로선으로부터의 거리.
@@ -30,8 +30,8 @@ const (
 	MaxRentalSplits = 3
 	// SplitSlackSeconds·SplitTries: 반납 대여소는 원래 경로에서 한도보다 SplitSlackSeconds 앞에 닿는 곳에서 고르고, 그 대여소까지
 	// 다시 탐색한 대여가 한도를 넘으면 SplitSlackSeconds 씩 더 앞에서 SplitTries 번까지 다시 고른다.
-	// 출처: 2026-09-28 개발 스택 실측(발산→천호 따릉이 고정·1시간권). 여유 0 이면 둘째 반납 대여소까지 다시 탐색한 대여가
-	// 3568초로 한도 3300초를 넘어 경로 없음, 여유 300초면 대여 4회(42·53·48·10분). 실제 대여 기록이 쌓이면 재보정한다.
+	// 출처: 개발 스택 실측. 여유 0 이면 반납 대여소까지 다시 탐색한 대여가 한도를 넘어 경로 없음이 된다. 실제 대여
+	// 기록이 쌓이면 재보정한다.
 	SplitSlackSeconds = 300.0
 	SplitTries        = 3
 )

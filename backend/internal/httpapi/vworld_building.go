@@ -16,12 +16,12 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// buildingRadiusMeters:이름 후보로 받을 건물까지의 상한(m, VWorld buffer). 아파트 단지 안 실내
-// GPS 정지 표본 53개가 가장 가까운 건물 벽에서 중앙 5.0m·최대 22.1m, 현재 위치 버튼 좌표 7개가 0.9~8.3m(2026-09-29).
+// buildingRadiusMeters:이름 후보로 받을 건물까지의 상한(m, VWorld buffer). 아파트 단지 안 실내 GPS 정지 표본과 현재
+// 위치 버튼 좌표가 가장 가까운 건물 벽에서 떨어진 거리를 덮는 값이다(실측).
 // 건물 사이 좌표에서 이름이 주소로 떨어지면 늘리고, 옆 건물 이름이 나오면 줄인다.
 const buildingRadiusMeters = 30
 
-// buildingTimeout: VWorld 건물 조회 한 번의 상한. 응답 실측 50~280ms(2026-09-29). 넘기면 buildingsNear 는 nil 이고
+// buildingTimeout: VWorld 건물 조회 한 번의 상한. 응답은 보통 0.3초 안이다(실측). 넘기면 buildingsNear 는 nil 이고
 // 핸들러는 카카오 이름으로 답한다(앱은 /places/reverse 를 10초에 끊는다).
 const buildingTimeout = 3 * time.Second
 

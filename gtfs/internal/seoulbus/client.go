@@ -108,11 +108,9 @@ func (c *Client) get(op string, q url.Values, cacheName string, out any) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
-	// 2xx 가 아니면 상태와 본문 첫 줄을 오류로 낸다(본문에 키는 없다). 2026-11-29 실측: 정류장·경로 조회를 그날 각각
-	// 1,000건(포털의 상세기능별 일일 트래픽) 넘게 부른 뒤, 같은 키로 getBusRouteList·getRouteInfo 는 200 인데 두 조회는
-	// 모든 노선이 HTTP 401 {"error":"Unauthorized","message":"유효하지 않은 서비스키입니다: 등록되지 않은 서비스키"}였다.
-	// msgHeader 가 없어 전에는 "headerCd=" 로만 보였다. 노선 오류로 내고 받기 전체를 멈추지는 않는다 — fetch -budget 이
-	// 한도 안에서만 부른다.
+	// 2xx 가 아니면 상태와 본문 첫 줄을 오류로 낸다(본문에 키는 없다). 실측: 상세기능별 일일 트래픽(1,000건)을 넘긴
+	// 조회는 msgHeader 없이 HTTP 401 "유효하지 않은 서비스키입니다: 등록되지 않은 서비스키" 로 답한다. 노선 오류로 내고
+	// 받기 전체를 멈추지는 않는다 — fetch -budget 이 한도 안에서만 부른다.
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return fmt.Errorf("%s: HTTP %d %s", op, resp.StatusCode, firstLine(body))
 	}
