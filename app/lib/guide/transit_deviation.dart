@@ -53,37 +53,43 @@ class TransitDeviationDetector {
   static const trainHits = 2;
 
   DateTime? _since;
-  double _lat0 = 0, _lon0 = 0;
+  double _originLatitude = 0, _originLongitude = 0;
   int _fixes = 0;
 
   DateTime? _stepAt;
-  double _stepLat = 0, _stepLon = 0, _stepAcc = 0;
+  double _stepLatitude = 0, _stepLongitude = 0, _stepAccuracy = 0;
 
-  double _refLat = 0, _refLon = 0, _refAcc = 0;
-  DateTime? _refAt;
+  double _referenceLatitude = 0,
+      _referenceLongitude = 0,
+      _referenceAccuracy = 0;
+  DateTime? _referenceAt;
   int _offHits = 0;
 
   /// 구간에 들어왔을 때 부른다. 탑승역(boardLat·boardLon)을 들어온 시각(at)의 다른 열차 판정 기준점으로 둔다. 탑승역을
   /// 주지 않으면 첫 믿을 만한 표본이 기준점이 된다.
-  void start({required DateTime at, double? boardLat, double? boardLon}) {
+  void start({
+    required DateTime at,
+    double? boardLatitude,
+    double? boardLongitude,
+  }) {
     _since = null;
     _stepAt = null;
     _offHits = 0;
-    if (boardLat == null || boardLon == null) {
-      _refAt = null;
+    if (boardLatitude == null || boardLongitude == null) {
+      _referenceAt = null;
       return;
     }
-    _refLat = boardLat;
-    _refLon = boardLon;
-    _refAcc = 0;
-    _refAt = at;
+    _referenceLatitude = boardLatitude;
+    _referenceLongitude = boardLongitude;
+    _referenceAccuracy = 0;
+    _referenceAt = at;
   }
 
   /// 표본 하나를 넣는다. pathMeters 는 계획 경로까지, boardMeters·alightMeters 는 지금 구간의 탑승역·계획 하차역까지 거리.
   /// watchWalk 가 거짓이면(내려서 걷는 구간) walkedAway 는 보지 않는다. 판정이 막 나면 그 종류를 주고 셈을 지운다.
   TransitDeviation update({
-    required double lat,
-    required double lon,
+    required double latitude,
+    required double longitude,
     required double accuracyMeters,
     required DateTime at,
     required double pathMeters,
@@ -94,27 +100,27 @@ class TransitDeviationDetector {
   }) {
     if (watchWalk &&
         _walkedAway(
-          lat,
-          lon,
+          latitude,
+          longitude,
           accuracyMeters,
           at,
           boardMeters,
           alightMeters,
           riding,
         )) {
-      _clear(lat, lon, accuracyMeters, at);
+      _clear(latitude, longitude, accuracyMeters, at);
       return TransitDeviation.walkedAway;
     }
-    if (_otherTrain(lat, lon, accuracyMeters, at, pathMeters)) {
-      _clear(lat, lon, accuracyMeters, at);
+    if (_otherTrain(latitude, longitude, accuracyMeters, at, pathMeters)) {
+      _clear(latitude, longitude, accuracyMeters, at);
       return TransitDeviation.otherTrain;
     }
     return TransitDeviation.none;
   }
 
   bool _walkedAway(
-    double lat,
-    double lon,
+    double latitude,
+    double longitude,
     double accuracyMeters,
     DateTime at,
     double boardMeters,
@@ -131,13 +137,13 @@ class TransitDeviationDetector {
     final jumped =
         stepAt != null &&
         at.isAfter(stepAt) &&
-        geo.distanceMeters(_stepLat, _stepLon, lat, lon) -
-                (_stepAcc + accuracyMeters) >
+        geo.distanceMeters(_stepLatitude, _stepLongitude, latitude, longitude) -
+                (_stepAccuracy + accuracyMeters) >
             stepMps * at.difference(stepAt).inMilliseconds / 1000;
     _stepAt = at;
-    _stepLat = lat;
-    _stepLon = lon;
-    _stepAcc = accuracyMeters;
+    _stepLatitude = latitude;
+    _stepLongitude = longitude;
+    _stepAccuracy = accuracyMeters;
     if (jumped) {
       _since = null;
       return false;
@@ -155,11 +161,16 @@ class TransitDeviationDetector {
         : at.difference(since).inMilliseconds / 1000;
     final moved = since == null
         ? 0
-        : geo.distanceMeters(_lat0, _lon0, lat, lon);
+        : geo.distanceMeters(
+            _originLatitude,
+            _originLongitude,
+            latitude,
+            longitude,
+          );
     if (since == null || moved > walkMps * seconds + jitterMeters) {
       _since = at;
-      _lat0 = lat;
-      _lon0 = lon;
+      _originLatitude = latitude;
+      _originLongitude = longitude;
       _fixes = 1;
       return false;
     }
@@ -171,26 +182,31 @@ class TransitDeviationDetector {
   }
 
   bool _otherTrain(
-    double lat,
-    double lon,
+    double latitude,
+    double longitude,
     double accuracyMeters,
     DateTime at,
     double pathMeters,
   ) {
     if (accuracyMeters > trainAccuracyMeters) return false;
-    final refAt = _refAt;
-    if (pathMeters <= offLineMeters || refAt == null) {
-      _refLat = lat;
-      _refLon = lon;
-      _refAcc = accuracyMeters;
-      _refAt = at;
+    final referenceAt = _referenceAt;
+    if (pathMeters <= offLineMeters || referenceAt == null) {
+      _referenceLatitude = latitude;
+      _referenceLongitude = longitude;
+      _referenceAccuracy = accuracyMeters;
+      _referenceAt = at;
       _offHits = 0;
       return false;
     }
-    final seconds = at.difference(refAt).inMilliseconds / 1000;
+    final seconds = at.difference(referenceAt).inMilliseconds / 1000;
     final moved =
-        geo.distanceMeters(_refLat, _refLon, lat, lon) -
-        (_refAcc + accuracyMeters);
+        geo.distanceMeters(
+          _referenceLatitude,
+          _referenceLongitude,
+          latitude,
+          longitude,
+        ) -
+        (_referenceAccuracy + accuracyMeters);
     if (seconds <= 0 || moved / seconds < trainMps) {
       _offHits = 0;
       return false;
@@ -198,13 +214,18 @@ class TransitDeviationDetector {
     return ++_offHits >= trainHits;
   }
 
-  void _clear(double lat, double lon, double accuracyMeters, DateTime at) {
+  void _clear(
+    double latitude,
+    double longitude,
+    double accuracyMeters,
+    DateTime at,
+  ) {
     _since = null;
     _stepAt = null;
-    _refLat = lat;
-    _refLon = lon;
-    _refAcc = accuracyMeters;
-    _refAt = at;
+    _referenceLatitude = latitude;
+    _referenceLongitude = longitude;
+    _referenceAccuracy = accuracyMeters;
+    _referenceAt = at;
     _offHits = 0;
   }
 }

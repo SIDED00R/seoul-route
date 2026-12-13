@@ -5,7 +5,7 @@ class FastExitFacility {
   factory FastExitFacility.fromJson(Map<String, dynamic> j) => FastExitFacility(
     name: j['facility'] as String? ?? '',
     doors: ((j['doors'] as List<dynamic>?) ?? const [])
-        .map((d) => d as String)
+        .map((door) => door as String)
         .toList(),
   );
 

@@ -53,7 +53,7 @@ class LifecycleApi extends ApiClient {
   }
 
   @override
-  Future<PlanResult> plan(PlanRequest req) async {
+  Future<PlanResult> plan(PlanRequest request) async {
     planCalls++;
     final gate = planGate;
     if (gate != null) return gate.future;
@@ -108,8 +108,13 @@ final subwayThenWalk = [
 ];
 
 const guideRequest = PlanRequest(
-  origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
-  destination: Place(name: '도착지', address: '', lat: 37.502, lon: 127.0),
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
 );
 
 // 도착지에서 약 6m.
@@ -153,7 +158,7 @@ GuideSession _session(
   List<Map<String, dynamic>> legs,
   DateTime Function()? clock,
 ) {
-  final s = GuideSession(
+  final session = GuideSession(
     api: api,
     request: guideRequest,
     itinerary: Itinerary.fromJson(itineraryJson(legs)),
@@ -161,23 +166,23 @@ GuideSession _session(
     store: store,
     clock: clock,
   );
-  ActiveGuide.instance.set(s);
-  return s;
+  ActiveGuide.instance.set(session);
+  return session;
 }
 
 Future<GuideSession> startSession(
   List<Map<String, dynamic>> legs, {
   DateTime Function()? clock,
 }) async {
-  final s = _session(legs, clock);
-  await s.start();
+  final session = _session(legs, clock);
+  await session.start();
   await pumpEventQueue();
-  return s;
+  return session;
 }
 
-Future<void> push(Position p, {int count = 1}) async {
+Future<void> push(Position position, {int count = 1}) async {
   for (var i = 0; i < count; i++) {
-    geo.controller.add(p);
+    geo.controller.add(position);
     await pumpEventQueue();
   }
 }
@@ -199,10 +204,10 @@ Future<GuideSession> startTicking(
   List<Map<String, dynamic>> legs,
   DateTime Function() clock,
 ) async {
-  final s = _session(legs, clock);
-  unawaited(s.start());
+  final session = _session(legs, clock);
+  unawaited(session.start());
   await settle(tester);
-  return s;
+  return session;
 }
 
 Future<void> arrive(WidgetTester tester) async {

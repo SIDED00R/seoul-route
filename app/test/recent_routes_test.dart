@@ -8,8 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// 정해 둔 최근 경로를 돌려주고 삭제 요청 횟수를 세는 서버.
 class _Api extends ApiClient {
-  _Api({required this.routes, this.delay = Duration.zero, String tok = 't'})
-    : super(baseUrl: 'http://x', token: tok);
+  _Api({required this.routes, this.delay = Duration.zero, super.token = 't'})
+    : super(baseUrl: 'http://x');
 
   final List<Map<String, dynamic>> routes;
   final Duration delay;
@@ -70,15 +70,15 @@ void main() {
       });
 
       expect(route.request.origin.name, '서울역');
-      expect(route.request.origin.lat, 37.5547);
-      expect(route.request.origin.lon, 126.9707);
+      expect(route.request.origin.latitude, 37.5547);
+      expect(route.request.origin.longitude, 126.9707);
       expect(route.request.destination.name, '강남역');
-      expect(route.request.destination.lat, 37.4979);
-      expect(route.request.destination.lon, 127.0276);
+      expect(route.request.destination.latitude, 37.4979);
+      expect(route.request.destination.longitude, 127.0276);
       expect(route.request.via[0].name, '여의도');
       expect(route.request.via[1].name, '용산');
-      expect(route.request.via[1].lat, 37.53);
-      expect(route.request.via[1].lon, 126.95);
+      expect(route.request.via[1].latitude, 37.53);
+      expect(route.request.via[1].longitude, 126.95);
       expect(route.request.viaStayMinutes, [40, 0]);
       expect(route.request.segmentModes, [
         SegmentMode.transit,
@@ -146,7 +146,7 @@ void main() {
         _Api(
           routes: [_row('이태원', '홍대입구')],
           delay: const Duration(milliseconds: 300),
-          tok: 'other',
+          token: 'other',
         ),
       ),
     );
@@ -171,7 +171,7 @@ void main() {
     );
     await tester.pump(); // 조회를 걸어 둔 채로
     await tester.pumpWidget(
-      _tab(_Api(routes: [_row('이태원', '홍대입구')], tok: 'other')),
+      _tab(_Api(routes: [_row('이태원', '홍대입구')], token: 'other')),
     );
     await tester.pumpAndSettle(const Duration(milliseconds: 500));
 

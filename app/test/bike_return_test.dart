@@ -4,30 +4,30 @@ import 'package:seoul_route/guide/bike_return.dart';
 
 // 위도 0.00001도 ≈ 1.1m. 계획 대여소·경로선에서 충분히 떨어진 자리에서 북쪽으로 걷는다.
 void main() {
-  final t0 = DateTime(2026, 9, 30, 9);
+  final start = DateTime(2026, 9, 30, 9);
 
   bool feed(
-    BikeReturnDetector d,
-    int sec, {
-    double lat = 37.5,
+    BikeReturnDetector detector,
+    int seconds, {
+    double latitude = 37.5,
     double speed = 1.2,
     double stationMeters = 400,
     double routeMeters = 180,
-    double acc = 8,
-  }) => d.update(
-    lat: lat,
-    lon: 127.0,
+    double accuracy = 8,
+  }) => detector.update(
+    latitude: latitude,
+    longitude: 127.0,
     stationMeters: stationMeters,
     routeMeters: routeMeters,
     speedMps: speed,
-    accuracyMeters: acc,
-    at: t0.add(Duration(seconds: sec)),
+    accuracyMeters: accuracy,
+    at: start.add(Duration(seconds: seconds)),
   );
 
   /// fromSeconds 부터 untilSeconds 초까지 2초마다 북쪽으로 실제 mps 로 움직이는 표본을 넣고 각 결과를 돌려준다(위치는 0초 기준).
   /// speed 는 보고 속도.
   List<bool> walk(
-    BikeReturnDetector d,
+    BikeReturnDetector detector,
     int untilSeconds, {
     int fromSeconds = 0,
     double mps = 1.2,
@@ -35,11 +35,11 @@ void main() {
     double stationMeters = 400,
     double routeMeters = 180,
   }) => [
-    for (var s = fromSeconds; s <= untilSeconds; s += 2)
+    for (var seconds = fromSeconds; seconds <= untilSeconds; seconds += 2)
       feed(
-        d,
-        s,
-        lat: 37.5 + s * mps / 111195,
+        detector,
+        seconds,
+        latitude: 37.5 + seconds * mps / 111195,
         speed: speed,
         stationMeters: stationMeters,
         routeMeters: routeMeters,
@@ -47,15 +47,19 @@ void main() {
   ];
 
   /// 0초부터 untilSeconds 초까지 2초마다 같은 자리에 서 있는 표본(보고 속도 0).
-  List<bool> stand(BikeReturnDetector d, int untilSeconds) => [
-    for (var s = 0; s <= untilSeconds; s += 2) feed(d, s, speed: 0),
+  List<bool> stand(BikeReturnDetector detector, int untilSeconds) => [
+    for (var seconds = 0; seconds <= untilSeconds; seconds += 2)
+      feed(detector, seconds, speed: 0),
   ];
 
   test('BikeReturnDetector update walking 90 seconds away from station and '
       'route returns true once', () {
-    final d = BikeReturnDetector();
-    expect(walk(d, 88), everyElement(isFalse));
-    expect(walk(d, 92, fromSeconds: 90), [true, false]); // 판정 뒤에는 창을 새로 시작한다
+    final detector = BikeReturnDetector();
+    expect(walk(detector, 88), everyElement(isFalse));
+    expect(walk(detector, 92, fromSeconds: 90), [
+      true,
+      false,
+    ]); // 판정 뒤에는 창을 새로 시작한다
   });
 
   test('BikeReturnDetector update within 150m of the planned station '
@@ -76,19 +80,22 @@ void main() {
 
   test('BikeReturnDetector update with four samples over walking speed '
       'keeps the window', () {
-    final d = BikeReturnDetector();
-    walk(d, 80);
-    walk(d, 88, fromSeconds: 82, speed: 2.0);
-    expect(walk(d, 90, fromSeconds: 90), [true]);
+    final detector = BikeReturnDetector();
+    walk(detector, 80);
+    walk(detector, 88, fromSeconds: 82, speed: 2.0);
+    expect(walk(detector, 90, fromSeconds: 90), [true]);
   });
 
   test('BikeReturnDetector update with five samples over walking speed '
       'restarts the window', () {
-    final d = BikeReturnDetector();
-    walk(d, 80);
-    expect(walk(d, 90, fromSeconds: 82, speed: 2.0), everyElement(isFalse));
-    expect(walk(d, 180, fromSeconds: 92), everyElement(isFalse));
-    expect(walk(d, 182, fromSeconds: 182), [true]);
+    final detector = BikeReturnDetector();
+    walk(detector, 80);
+    expect(
+      walk(detector, 90, fromSeconds: 82, speed: 2.0),
+      everyElement(isFalse),
+    );
+    expect(walk(detector, 180, fromSeconds: 92), everyElement(isFalse));
+    expect(walk(detector, 182, fromSeconds: 182), [true]);
   });
 
   test(
@@ -108,20 +115,20 @@ void main() {
 
   test('BikeReturnDetector update with a jump beyond walking distance '
       'restarts the window', () {
-    final d = BikeReturnDetector();
-    feed(d, 0);
-    expect(feed(d, 2, lat: 37.5009, speed: 0), isFalse); // 2초에 100m
+    final detector = BikeReturnDetector();
+    feed(detector, 0);
+    expect(feed(detector, 2, latitude: 37.5009, speed: 0), isFalse); // 2초에 100m
     expect(
-      walk(d, 92, fromSeconds: 4),
+      walk(detector, 92, fromSeconds: 4),
       everyElement(isFalse),
     ); // 창이 4초에 새로 시작된다
-    expect(walk(d, 94, fromSeconds: 94), [true]);
+    expect(walk(detector, 94, fromSeconds: 94), [true]);
   });
 
   test('BikeReturnDetector update with accuracy over 50m keeps the window', () {
-    final d = BikeReturnDetector();
-    walk(d, 60);
-    expect(feed(d, 62, stationMeters: 10, acc: 51), isFalse);
-    expect(walk(d, 90, fromSeconds: 90), [true]);
+    final detector = BikeReturnDetector();
+    walk(detector, 60);
+    expect(feed(detector, 62, stationMeters: 10, accuracy: 51), isFalse);
+    expect(walk(detector, 90, fromSeconds: 90), [true]);
   });
 }

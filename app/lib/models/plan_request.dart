@@ -48,8 +48,8 @@ class PlanRequest {
 
   // name 은 서버가 "…역" 이면 근처 같은 이름 역(GTFS 부모역)으로 앵커링하는 데 쓴다.
   static Map<String, dynamic> _pointJson(Place place) => {
-    'latitude': place.lat,
-    'longitude': place.lon,
+    'latitude': place.latitude,
+    'longitude': place.longitude,
     'name': place.name,
   };
 
@@ -64,8 +64,8 @@ class PlanRequest {
             if (stayMinutesAt(i) > 0) 'stay_minutes': stayMinutesAt(i),
           },
       ],
-    if (segmentModes.any((m) => m != SegmentMode.any))
-      'segment_modes': segmentModes.map((m) => m.value).toList(),
+    if (segmentModes.any((mode) => mode != SegmentMode.any))
+      'segment_modes': segmentModes.map((mode) => mode.value).toList(),
     if (bikeLimitMinutes > 0) 'bike_limit_minutes': bikeLimitMinutes,
     // 서버(Go time.Time)는 시간대가 붙은 RFC3339 만 읽으므로 UTC("…Z")로 보낸다.
     if (depart != null) 'depart': depart!.toUtc().toIso8601String(),
@@ -79,8 +79,8 @@ class PlanRequest {
     final via = rawVia.map(_place).toList();
     final modes = (j['segment_modes'] as List<dynamic>?)
         ?.map(
-          (v) => SegmentMode.values.firstWhere(
-            (m) => m.value == v,
+          (raw) => SegmentMode.values.firstWhere(
+            (mode) => mode.value == raw,
             orElse: () => SegmentMode.any,
           ),
         )
@@ -100,13 +100,13 @@ class PlanRequest {
     );
   }
 
-  static Place _place(dynamic v) {
-    final m = v as Map<String, dynamic>;
+  static Place _place(dynamic raw) {
+    final json = raw as Map<String, dynamic>;
     return Place(
-      name: (m['name'] as String?) ?? '',
+      name: (json['name'] as String?) ?? '',
       address: '',
-      lat: (m['latitude'] as num).toDouble(),
-      lon: (m['longitude'] as num).toDouble(),
+      latitude: (json['latitude'] as num).toDouble(),
+      longitude: (json['longitude'] as num).toDouble(),
     );
   }
 }

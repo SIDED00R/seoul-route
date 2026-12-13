@@ -64,7 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ApiClient(baseUrl: _settings.baseUrl, token: _settings.token);
 
   Future<void> _openSettings() async {
-    final s = await Navigator.push<Settings>(
+    final settings = await Navigator.push<Settings>(
       context,
       MaterialPageRoute(
         builder: (_) => SettingsScreen(
@@ -73,15 +73,15 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
-    if (s != null) setState(() => _settings = s);
+    if (settings != null) setState(() => _settings = settings);
   }
 
   /// 최근 경로 탭에 들어온 횟수. 들어올 때마다 목록을 새로 받게 하는 신호다.
   int _recentVisits = 0;
 
   /// 최근 경로를 골랐을 때: 길찾기 탭에 그 출발·도착을 채우고 바로 탐색한다.
-  void _useRecent(PlanScreenPreset p) => setState(() {
-    _preset = p;
+  void _useRecent(PlanScreenPreset preset) => setState(() {
+    _preset = preset;
     _tab = 2;
   });
 

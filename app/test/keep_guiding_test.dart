@@ -34,11 +34,12 @@ class _UploadFailingApi extends ApiClient {
 }
 
 final _base = DateTime.now();
-String _t(int m) => _base.add(Duration(minutes: m)).toIso8601String();
+String _minuteText(int minutes) =>
+    _base.add(Duration(minutes: minutes)).toIso8601String();
 
 Itinerary _itin(double toLatitude) => Itinerary(
-  start: _t(0),
-  end: _t(5),
+  start: _minuteText(0),
+  end: _minuteText(5),
   durationSeconds: 300,
   transfers: 0,
   walkDistanceMeters: 222,
@@ -57,15 +58,20 @@ Itinerary _itin(double toLatitude) => Itinerary(
       rentedBike: false,
       transitLeg: false,
       polyline: '',
-      start: _t(0),
-      end: _t(5),
+      start: _minuteText(0),
+      end: _minuteText(5),
     ),
   ],
 );
 
 const _request = PlanRequest(
-  origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
-  destination: Place(name: '도착', address: '', lat: 37.502, lon: 127.0),
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
 );
 
 Future<void> _settle(WidgetTester tester) async {

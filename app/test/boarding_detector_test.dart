@@ -4,25 +4,25 @@ import 'package:seoul_route/guide/boarding_detector.dart';
 
 // 합성 좌표. 다음 지하철 구간 경로선은 위도 37.5 를 따라 동쪽으로 뻗고 탑승역은 경도 127.0 이다.
 // 위도 37.5 에서 경도 0.001도 ≈ 88m.
-const _lat = 37.5, _boardLon = 127.0;
-const _mPerLon = 88220.0;
+const _latitude = 37.5, _boardLongitude = 127.0;
+const _metersPerLongitude = 88220.0;
 
-final _t0 = DateTime(2026, 11, 28, 12);
+final _start = DateTime(2026, 11, 28, 12);
 
 class _Feed {
   final detector = BoardingDetector();
 
   /// sec 초에 탑승역에서 경로선을 따라 alongMeters, 경로선 옆으로 lineMeters 떨어진 표본.
   bool at(
-    int sec,
+    int seconds,
     double alongMeters, {
     double lineMeters = 0,
-    double acc = 15,
+    double accuracy = 15,
   }) => detector.update(
-    lat: _lat + lineMeters / 111195,
-    lon: _boardLon + alongMeters / _mPerLon,
-    accuracyMeters: acc,
-    at: _t0.add(Duration(seconds: sec)),
+    latitude: _latitude + lineMeters / 111195,
+    longitude: _boardLongitude + alongMeters / _metersPerLongitude,
+    accuracyMeters: accuracy,
+    at: _start.add(Duration(seconds: seconds)),
     lineMeters: lineMeters,
     alongMeters: alongMeters,
   );
@@ -42,10 +42,10 @@ void main() {
       'station returns false', () {
     final f = _Feed();
     // 경로선 바로 위 길을 1.4m/s 로 걸어 탑승역 400m 를 지난다.
-    expect(f.at(0, 390, lineMeters: 10, acc: 5), isFalse);
-    expect(f.at(10, 404, lineMeters: 10, acc: 5), isFalse);
-    expect(f.at(300, 810, lineMeters: 10, acc: 5), isFalse);
-    expect(f.at(302, 812.8, lineMeters: 10, acc: 5), isFalse);
+    expect(f.at(0, 390, lineMeters: 10, accuracy: 5), isFalse);
+    expect(f.at(10, 404, lineMeters: 10, accuracy: 5), isFalse);
+    expect(f.at(300, 810, lineMeters: 10, accuracy: 5), isFalse);
+    expect(f.at(302, 812.8, lineMeters: 10, accuracy: 5), isFalse);
   });
 
   test('BoardingDetector update with samples over 100m from the line '
@@ -60,9 +60,9 @@ void main() {
       'neither counts nor moves the reference', () {
     final f = _Feed();
     expect(f.at(0, 0), isFalse);
-    expect(f.at(100, 30, acc: 51), isFalse); // 기준점을 옮기지 않는다
-    expect(f.at(120, 1400, acc: 51), isFalse);
-    expect(f.at(122, 1400, acc: 51), isFalse);
+    expect(f.at(100, 30, accuracy: 51), isFalse); // 기준점을 옮기지 않는다
+    expect(f.at(120, 1400, accuracy: 51), isFalse);
+    expect(f.at(122, 1400, accuracy: 51), isFalse);
     expect(f.at(124, 1400), isFalse);
     expect(f.at(126, 1400), isTrue);
   });

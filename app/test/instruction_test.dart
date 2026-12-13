@@ -8,8 +8,13 @@ import 'package:seoul_route/models/place.dart';
 import 'package:seoul_route/models/plan_request.dart';
 
 const _request = PlanRequest(
-  origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
-  destination: Place(name: '도착', address: '', lat: 37.52, lon: 127.04),
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착',
+    address: '',
+    latitude: 37.52,
+    longitude: 127.04,
+  ),
 );
 
 Leg _leg(
@@ -77,26 +82,26 @@ void main() {
           WalkStep(
             direction: 'DEPART',
             distanceMeters: 96,
-            lat: 37.5,
-            lon: 127.0,
+            latitude: 37.5,
+            longitude: 127.0,
           ),
           WalkStep(
             direction: 'CONTINUE',
             distanceMeters: 19,
-            lat: 37.5009,
-            lon: 127.0,
+            latitude: 37.5009,
+            longitude: 127.0,
           ),
           WalkStep(
             direction: 'CONTINUE',
             distanceMeters: 7,
-            lat: 37.501,
-            lon: 127.0,
+            latitude: 37.501,
+            longitude: 127.0,
           ),
           WalkStep(
             direction: 'LEFT',
             distanceMeters: 32,
-            lat: 37.5011,
-            lon: 127.0,
+            latitude: 37.5011,
+            longitude: 127.0,
           ),
         ],
       ),

@@ -49,71 +49,74 @@ class Settings {
 }
 
 /// 서버 주소 정규화. 끝의 `/` 를 지운다. 저장·세션 양쪽이 이 함수를 쓴다.
-String normalizeBaseUrl(String s) => s.trim().replaceAll(RegExp(r'/+$'), '');
+String normalizeBaseUrl(String url) =>
+    url.trim().replaceAll(RegExp(r'/+$'), '');
 
 class SettingsStore {
   const SettingsStore({this.tokenStorage = const SecureTokenStorage()});
 
-  static const _kBaseUrl = 'base_url';
-  static const _kLegacyToken = 'token';
-  static const _kVoiceGuide = 'voice_guide';
-  static const _kOverlayGuide = 'overlay_guide';
-  static const _kOverlayOpacity = 'overlay_opacity';
-  static const _kBikeLimitMinutes = 'bike_limit_minutes';
-  static const _kLegacyBikeLimit = 'bike_limit_min';
-  static const _kProdTokenPurged =
+  static const _baseUrlKey = 'base_url';
+  static const _legacyTokenKey = 'token';
+  static const _voiceGuideKey = 'voice_guide';
+  static const _overlayGuideKey = 'overlay_guide';
+  static const _overlayOpacityKey = 'overlay_opacity';
+  static const _bikeLimitMinutesKey = 'bike_limit_minutes';
+  static const _legacyBikeLimitKey = 'bike_limit_min';
+  static const _prodTokenPurgedKey =
       'prod_token_purged'; // prod 첫 실행 토큰 폐기를 한 번만 하기 위한 표시
   final TokenStorage tokenStorage;
 
   Future<Settings> load() async {
-    final p = await SharedPreferences.getInstance();
+    final preferences = await SharedPreferences.getInstance();
     var token = await tokenStorage.read();
-    final legacyToken = p.getString(_kLegacyToken);
+    final legacyToken = preferences.getString(_legacyTokenKey);
     if ((token == null || token.isEmpty) &&
         legacyToken != null &&
         legacyToken.isNotEmpty) {
       await tokenStorage.write(legacyToken);
       token = legacyToken;
     }
-    if (legacyToken != null) await p.remove(_kLegacyToken);
+    if (legacyToken != null) await preferences.remove(_legacyTokenKey);
     // prod 첫 실행 1회: flavor 가 없던 시절의 앱이 같은 패키지에 남긴 토큰(붙여 넣은 devtoken 일 수 있다)을 버린다.
     // prod 는 Google 로그인만 허용하므로 출처를 모르는 토큰은 쓰지 않는다. 홈이 "먼저 설정하세요" 를 띄워 재로그인을 이끈다.
     // 레거시 평문 토큰 수입(위) 뒤에 둬야 지운 직후 되살아나지 않는다.
-    if (Env.isProd && !(p.getBool(_kProdTokenPurged) ?? false)) {
+    if (Env.isProd && !(preferences.getBool(_prodTokenPurgedKey) ?? false)) {
       await tokenStorage.delete();
       token = null;
-      await p.setBool(_kProdTokenPurged, true);
+      await preferences.setBool(_prodTokenPurgedKey, true);
     }
-    await _moveLegacyBikeLimit(p);
+    await _moveLegacyBikeLimit(preferences);
     return Settings(
       // prod 는 저장값을 무시하고 빌드에 박힌 주소만 쓴다(설정 화면에서도 못 바꾼다).
       baseUrl: Env.isProd
           ? Env.fixedBaseUrl
-          : (p.getString(_kBaseUrl) ?? Settings.defaultBaseUrl),
+          : (preferences.getString(_baseUrlKey) ?? Settings.defaultBaseUrl),
       token: token ?? '',
-      voiceGuide: p.getBool(_kVoiceGuide) ?? true,
-      overlayGuide: p.getBool(_kOverlayGuide) ?? false,
-      overlayOpacity: _clampOpacity(p.getDouble(_kOverlayOpacity)),
-      bikeLimitMinutes: _bikeLimit(p.getInt(_kBikeLimitMinutes)),
+      voiceGuide: preferences.getBool(_voiceGuideKey) ?? true,
+      overlayGuide: preferences.getBool(_overlayGuideKey) ?? false,
+      overlayOpacity: _clampOpacity(preferences.getDouble(_overlayOpacityKey)),
+      bikeLimitMinutes: _bikeLimit(preferences.getInt(_bikeLimitMinutesKey)),
     );
   }
 
   /// 옛 키에 남은 따릉이 한도를 새 키로 옮기고 옛 키를 지운다. 새 키에 값이 있으면 그 값을 둔다.
-  static Future<void> _moveLegacyBikeLimit(SharedPreferences p) async {
-    final legacy = p.getInt(_kLegacyBikeLimit);
+  static Future<void> _moveLegacyBikeLimit(
+    SharedPreferences preferences,
+  ) async {
+    final legacy = preferences.getInt(_legacyBikeLimitKey);
     if (legacy == null) return;
-    if (!p.containsKey(_kBikeLimitMinutes)) {
-      await p.setInt(_kBikeLimitMinutes, legacy);
+    if (!preferences.containsKey(_bikeLimitMinutesKey)) {
+      await preferences.setInt(_bikeLimitMinutesKey, legacy);
     }
-    await p.remove(_kLegacyBikeLimit);
+    await preferences.remove(_legacyBikeLimitKey);
   }
 
-  static int _bikeLimit(int? v) => Settings.bikeLimitChoices.contains(v)
-      ? v!
+  static int _bikeLimit(int? value) => Settings.bikeLimitChoices.contains(value)
+      ? value!
       : Settings.defaultBikeLimitMinutes;
 
-  static double _clampOpacity(double? v) =>
-      (v ?? Settings.defaultOverlayOpacity).clamp(
+  static double _clampOpacity(double? value) =>
+      (value ?? Settings.defaultOverlayOpacity).clamp(
         Settings.minOverlayOpacity,
         Settings.maxOverlayOpacity,
       );
@@ -122,7 +125,7 @@ class SettingsStore {
   static Future<void> saveOverlayOpacity(double value) async {
     try {
       await (await SharedPreferences.getInstance()).setDouble(
-        _kOverlayOpacity,
+        _overlayOpacityKey,
         _clampOpacity(value),
       );
     } catch (_) {
@@ -134,7 +137,7 @@ class SettingsStore {
   static Future<double> loadOverlayOpacity() async {
     try {
       return _clampOpacity(
-        (await SharedPreferences.getInstance()).getDouble(_kOverlayOpacity),
+        (await SharedPreferences.getInstance()).getDouble(_overlayOpacityKey),
       );
     } catch (_) {
       return Settings.defaultOverlayOpacity;
@@ -144,7 +147,7 @@ class SettingsStore {
   /// 음성 안내 설정만 읽는다. 안내 화면이 토큰·주소 없이 이 값만 필요할 때 쓴다. 못 읽으면 켜진 것으로 본다.
   static Future<bool> loadVoiceGuide() async {
     try {
-      return (await SharedPreferences.getInstance()).getBool(_kVoiceGuide) ??
+      return (await SharedPreferences.getInstance()).getBool(_voiceGuideKey) ??
           true;
     } catch (_) {
       return true;
@@ -153,27 +156,38 @@ class SettingsStore {
 
   static Future<bool> loadOverlayGuide() async {
     try {
-      return (await SharedPreferences.getInstance()).getBool(_kOverlayGuide) ??
+      return (await SharedPreferences.getInstance()).getBool(
+            _overlayGuideKey,
+          ) ??
           false;
     } catch (_) {
       return false;
     }
   }
 
-  Future<void> save(Settings s) async {
-    final p = await SharedPreferences.getInstance();
-    await p.setString(_kBaseUrl, normalizeBaseUrl(s.baseUrl));
-    await p.setBool(_kVoiceGuide, s.voiceGuide);
-    await p.setBool(_kOverlayGuide, s.overlayGuide);
-    await p.setDouble(_kOverlayOpacity, _clampOpacity(s.overlayOpacity));
-    await p.setInt(_kBikeLimitMinutes, _bikeLimit(s.bikeLimitMinutes));
-    final token = s.token.trim();
+  Future<void> save(Settings settings) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      _baseUrlKey,
+      normalizeBaseUrl(settings.baseUrl),
+    );
+    await preferences.setBool(_voiceGuideKey, settings.voiceGuide);
+    await preferences.setBool(_overlayGuideKey, settings.overlayGuide);
+    await preferences.setDouble(
+      _overlayOpacityKey,
+      _clampOpacity(settings.overlayOpacity),
+    );
+    await preferences.setInt(
+      _bikeLimitMinutesKey,
+      _bikeLimit(settings.bikeLimitMinutes),
+    );
+    final token = settings.token.trim();
     if (token.isEmpty) {
       await tokenStorage.delete();
     } else {
       await tokenStorage.write(token);
     }
-    await p.remove(_kLegacyToken);
+    await preferences.remove(_legacyTokenKey);
   }
 }
 

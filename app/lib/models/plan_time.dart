@@ -21,25 +21,25 @@ class PlanTime {
 
   /// 경로 찾기 버튼 문구에 쓰는 시각: "09:05 출발", "내일 09:05 도착", "10월 5일(월) 09:05 도착". now 면 "지금 출발".
   String label(DateTime today) {
-    final t = at;
-    if (kind == PlanTimeKind.now || t == null) return PlanTimeKind.now.label;
+    final time = at;
+    if (kind == PlanTimeKind.now || time == null) return PlanTimeKind.now.label;
     final verb = kind == PlanTimeKind.depart ? '출발' : '도착';
-    return '${dayLabel(t, today)}${hhmm(t)} $verb';
+    return '${dayLabel(time, today)}${hhmm(time)} $verb';
   }
 }
 
 /// 오늘이면 "", 내일이면 "내일 ", 그 밖이면 "10월 5일(월) ".
-String dayLabel(DateTime t, DateTime today) {
-  final d = DateTime(
-    t.year,
-    t.month,
-    t.day,
+String dayLabel(DateTime time, DateTime today) {
+  final dayDifference = DateTime(
+    time.year,
+    time.month,
+    time.day,
   ).difference(DateTime(today.year, today.month, today.day)).inDays;
-  if (d == 0) return '';
-  if (d == 1) return '내일 ';
+  if (dayDifference == 0) return '';
+  if (dayDifference == 1) return '내일 ';
   const week = ['월', '화', '수', '목', '금', '토', '일'];
-  return '${t.month}월 ${t.day}일(${week[t.weekday - 1]}) ';
+  return '${time.month}월 ${time.day}일(${week[time.weekday - 1]}) ';
 }
 
-String hhmm(DateTime t) =>
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+String hhmm(DateTime time) =>
+    '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';

@@ -124,8 +124,8 @@ void main() {
     expect(leg.fastExit.single.doors, ['2-4', '4-3']);
     expect(leg.headsign, '외선순환');
     expect(leg.stops.single.name, '신당');
-    expect(leg.stops.single.lat, 37.5657);
-    expect(leg.stops.single.lon, 127.0196);
+    expect(leg.stops.single.latitude, 37.5657);
+    expect(leg.stops.single.longitude, 127.0196);
     expect(leg.stops.single.offsetSeconds, 180);
     expect(leg.stayVia, 1);
     expect(leg.staySeconds, 600);
@@ -156,8 +156,8 @@ void main() {
     expect(leg.steps.single.direction, 'RIGHT');
     expect(leg.steps.single.street, '테헤란로');
     expect(leg.steps.single.distanceMeters, 46);
-    expect(leg.steps.single.lat, 37.501);
-    expect(leg.steps.single.lon, 127.0);
+    expect(leg.steps.single.latitude, 37.501);
+    expect(leg.steps.single.longitude, 127.0);
     expect(leg.steps.single.exit, '3');
     expect(leg.steps.single.entrance, '강남 8번 출구');
   });

@@ -17,7 +17,8 @@ import 'support/guide_harness.dart';
 import 'support/polyline_encode.dart';
 
 final _base = DateTime.now();
-String _t(int m) => _base.add(Duration(minutes: m)).toIso8601String();
+String _minuteText(int minutes) =>
+    _base.add(Duration(minutes: minutes)).toIso8601String();
 
 // 37.5 에서 북쪽으로 곧게 가는 도보. 위도 0.001도 ≈ 111m.
 final _planned = encodePolyline([
@@ -51,13 +52,13 @@ Leg _leg(
   rentedBike: mode == 'BICYCLE',
   transitLeg: false,
   polyline: polyline,
-  start: _t(0),
-  end: _t(5),
+  start: _minuteText(0),
+  end: _minuteText(5),
 );
 
 Itinerary _itinerary(List<Leg> legs) => Itinerary(
-  start: _t(0),
-  end: _t(10),
+  start: _minuteText(0),
+  end: _minuteText(10),
   durationSeconds: 600,
   transfers: 0,
   walkDistanceMeters: 444,
@@ -86,8 +87,13 @@ PlanResult _detour(String name) => PlanResult(
 );
 
 const _request = PlanRequest(
-  origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
-  destination: Place(name: '도착지', address: '', lat: 37.502, lon: 127.0),
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
 );
 
 // 첫 구간 경로선에서 동쪽으로 약 176m 떨어진 자리. 연속 5회면 이탈로 본다.
@@ -120,9 +126,13 @@ void main() {
   });
 
   /// count 번 같은 자리 표본을 넣는다.
-  Future<void> push(WidgetTester tester, Position p, {int count = 1}) async {
+  Future<void> push(
+    WidgetTester tester,
+    Position position, {
+    int count = 1,
+  }) async {
     for (var i = 0; i < count; i++) {
-      geo.controller.add(p);
+      geo.controller.add(position);
       await settle(tester);
     }
   }
@@ -175,11 +185,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final sent = api.plans.single;
-    expect(sent.origin.lat, 37.501);
-    expect(sent.origin.lon, 127.002);
+    expect(sent.origin.latitude, 37.501);
+    expect(sent.origin.longitude, 127.002);
     expect(sent.destination.name, '도착지');
-    expect(sent.destination.lat, 37.502);
-    expect(sent.destination.lon, 127.0);
+    expect(sent.destination.latitude, 37.502);
+    expect(sent.destination.longitude, 127.0);
     expect(sent.segmentModes, [SegmentMode.walk]);
     expect(session.tracker.current.polyline, _fresh);
 
@@ -323,7 +333,7 @@ void main() {
     session.nextLeg();
     await settle(tester);
     await push(tester, _offSecondLeg(), count: 4);
-    session.prevLeg();
+    session.previousLeg();
     await settle(tester);
     await push(tester, _offFirstLeg(), count: 4);
     await tester.pumpAndSettle();

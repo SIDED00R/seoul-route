@@ -19,17 +19,18 @@ class PlanTimePicker extends StatelessWidget {
   final DateTime Function() now;
 
   DateTime _default(PlanTimeKind kind) {
-    final t = now().add(
+    final time = now().add(
       kind == PlanTimeKind.arrive ? const Duration(hours: 1) : Duration.zero,
     );
     // 초 이하가 남아 있으면 다음 분부터 5분 단위로 올린다(10:05:30 → 10:10, 10:05:00 → 10:05).
-    final whole = t.second == 0 && t.millisecond == 0 && t.microsecond == 0;
+    final whole =
+        time.second == 0 && time.millisecond == 0 && time.microsecond == 0;
     return DateTime(
-      t.year,
-      t.month,
-      t.day,
-      t.hour,
-      ((t.minute + (whole ? 0 : 1)) / 5).ceil() * 5,
+      time.year,
+      time.month,
+      time.day,
+      time.hour,
+      ((time.minute + (whole ? 0 : 1)) / 5).ceil() * 5,
     );
   }
 

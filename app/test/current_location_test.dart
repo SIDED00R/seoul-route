@@ -35,8 +35,8 @@ class StationNamingApi extends ApiClient {
 
   @override
   Future<({String address, String name})> reversePlace(
-    double lat,
-    double lon,
+    double latitude,
+    double longitude,
   ) async => (name: '서울역', address: '서울 중구 세종대로 2');
 }
 
@@ -48,7 +48,7 @@ void main() {
     final place = await currentPlace(StationNamingApi());
 
     expect(place.name, '현재 위치 · 서울역');
-    expect(place.lat, 37.5547);
-    expect(place.lon, 126.9707);
+    expect(place.latitude, 37.5547);
+    expect(place.longitude, 126.9707);
   });
 }

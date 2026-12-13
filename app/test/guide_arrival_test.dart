@@ -11,11 +11,11 @@ void main() {
 
   test('GuideSession on the last leg after 3 samples within the arrival '
       'radius ends the trip by itself', () async {
-    final s = await startSession(oneLeg);
+    final session = await startSession(oneLeg);
     await push(atDestination(), count: 3);
 
     expect(api.ended, ['T1']);
-    expect(s.ended, isTrue);
+    expect(session.ended, isTrue);
   });
 
   // 회귀(이슈 #127): 위치 스트림은 포그라운드 서비스라, 종료 요청보다 먼저 끊으면 백그라운드 앱은 네트워크를 잃어
@@ -35,21 +35,21 @@ void main() {
   test('GuideSession after a failed automatic end keeps the position stream '
       'and does not send the end request again on later samples', () async {
     api.endFails = true;
-    final s = await startSession(oneLeg);
+    final session = await startSession(oneLeg);
     await push(atDestination(), count: 8);
 
     expect(api.ended, ['T1']);
-    expect(s.ended, isFalse);
+    expect(session.ended, isFalse);
     expect(geo.controller.hasListener, isTrue);
   });
 
   test('GuideSession after moving legs by hand restarts the arrival '
       'count', () async {
-    final s = await startSession(twoLegs);
+    final session = await startSession(twoLegs);
     await push(position(37.50095, 127.0)); // 마지막 구간으로
     await push(atDestination(), count: 2);
-    s.prevLeg();
-    s.nextLeg();
+    session.previousLeg();
+    session.nextLeg();
     await push(atDestination(), count: 2);
 
     expect(api.ended, isEmpty);
@@ -71,7 +71,7 @@ void main() {
       'replan result', () async {
     api.planGate = Completer<PlanResult>();
     api.endFails = true;
-    final s = await startSession(oneLeg);
+    final session = await startSession(oneLeg);
     await push(offRoute(), count: 5);
     await push(atDestination(), count: 3);
     api.planGate!.complete(
@@ -87,16 +87,16 @@ void main() {
 
     expect(api.planCalls, 1);
     expect(api.ended, ['T1']);
-    expect(s.tracker.current.toName, '도착지');
+    expect(session.tracker.current.toName, '도착지');
   });
 
   test('GuideSession after arriving with the end request failing does not '
       'upload samples received after the arrival', () async {
     api.endFails = true;
-    final s = await startSession(oneLeg);
+    final session = await startSession(oneLeg);
     await pushStampedAtDestination(5); // 셋째가 도착 확정
     api.endFails = false;
-    await s.end();
+    await session.end();
 
     expect(api.uploaded.map((e) => e.timestamp), [
       DateTime(2026, 9, 20, 9, 4, 0),
@@ -124,13 +124,13 @@ void main() {
       'request again on the next 10 second tick', (tester) async {
     var now = DateTime(2026, 9, 20, 9, 5);
     api.endFails = true;
-    final s = await startTicking(tester, oneLeg, () => now);
+    final session = await startTicking(tester, oneLeg, () => now);
     await arrive(tester);
     now = DateTime(2026, 9, 20, 9, 5, 10);
     await tick(tester);
 
     expect(api.ended, ['T1', 'T1']);
-    expect(s.ended, isFalse);
+    expect(session.ended, isFalse);
 
     await stopTicking(tester);
   });
@@ -139,7 +139,7 @@ void main() {
       'whose retry succeeds and stops retrying', (tester) async {
     var now = DateTime(2026, 9, 20, 9, 5);
     api.endFails = true;
-    final s = await startTicking(tester, oneLeg, () => now);
+    final session = await startTicking(tester, oneLeg, () => now);
     await arrive(tester);
     api.endFails = false;
     now = DateTime(2026, 9, 20, 9, 5, 10);
@@ -148,7 +148,7 @@ void main() {
     await tick(tester);
 
     expect(api.ended, ['T1', 'T1']);
-    expect(s.ended, isTrue);
+    expect(session.ended, isTrue);
     expect(geo.controller.hasListener, isFalse);
 
     await stopTicking(tester);
@@ -172,7 +172,7 @@ void main() {
       'stream and stops retrying without ending', (tester) async {
     var now = DateTime(2026, 9, 20, 9, 5);
     api.endFails = true;
-    final s = await startTicking(tester, oneLeg, () => now);
+    final session = await startTicking(tester, oneLeg, () => now);
     await arrive(tester);
     now = DateTime(2026, 9, 20, 9, 10);
     await tick(tester);
@@ -181,7 +181,7 @@ void main() {
 
     expect(geo.controller.hasListener, isFalse);
     expect(api.ended, ['T1', 'T1']);
-    expect(s.ended, isFalse);
+    expect(session.ended, isFalse);
 
     await stopTicking(tester);
   });
@@ -190,14 +190,14 @@ void main() {
       'trip', (tester) async {
     var now = DateTime(2026, 9, 20, 9, 5);
     api.endFails = true;
-    final s = await startTicking(tester, oneLeg, () => now);
+    final session = await startTicking(tester, oneLeg, () => now);
     await arrive(tester);
     now = DateTime(2026, 9, 20, 9, 10);
     await tick(tester);
     api.endFails = false;
-    await tester.runAsync(s.end);
+    await tester.runAsync(session.end);
 
-    expect(s.ended, isTrue);
+    expect(session.ended, isTrue);
 
     await stopTicking(tester);
   });
@@ -206,16 +206,16 @@ void main() {
       'request', (tester) async {
     var now = DateTime(2026, 9, 20, 9, 5);
     api.endFails = true;
-    final s = await startTicking(tester, twoLegs, () => now);
+    final session = await startTicking(tester, twoLegs, () => now);
     geo.controller.add(position(37.50095, 127.0)); // 마지막 구간으로
     await settle(tester);
     await arrive(tester);
-    s.prevLeg();
+    session.previousLeg();
     now = DateTime(2026, 9, 20, 9, 5, 10);
     await tick(tester);
 
     expect(api.ended, ['T1']);
-    expect(s.tracker.index, 0);
+    expect(session.tracker.index, 0);
 
     await stopTicking(tester);
   });
@@ -223,11 +223,11 @@ void main() {
   testWidgets('GuideSession on a subway leg with no position samples '
       'advances the leg when the clock passes its planned end', (tester) async {
     var now = DateTime.parse('2026-09-20T09:00:00+09:00');
-    final s = await startTicking(tester, subwayThenWalk, () => now);
+    final session = await startTicking(tester, subwayThenWalk, () => now);
     now = DateTime.parse('2026-09-20T09:05:05+09:00');
     await tick(tester);
 
-    expect(s.tracker.index, 1);
+    expect(session.tracker.index, 1);
 
     await stopTicking(tester);
   });
@@ -235,7 +235,7 @@ void main() {
   // 화면이 정확도를 넘기지 않으면 지하에서 튄 위치가 도보 안내 단계를 넘긴다.
   test('GuideSession on a walk leg with a 100 m accuracy sample at the next '
       'corner does not advance the walk step', () async {
-    final s = await startSession([
+    final session = await startSession([
       {
         ...legJson(to: '도착지', toLatitude: 37.5215),
         'from_latitude': 37.52,
@@ -263,6 +263,6 @@ void main() {
     ]);
     await push(position(37.5209, 127.0, accuracy: 100)); // 첫 모퉁이(LEFT) 위
 
-    expect(s.instr.cueKey, 'L0:T1');
+    expect(session.instr.cueKey, 'L0:T1');
   });
 }

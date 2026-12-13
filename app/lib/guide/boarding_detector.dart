@@ -21,35 +21,42 @@ class BoardingDetector {
   static const trainMps = TransitDeviationDetector.trainMps;
   static const hits = TransitDeviationDetector.trainHits;
 
-  DateTime? _refAt;
-  double _refLat = 0, _refLon = 0, _refAcc = 0;
+  DateTime? _referenceAt;
+  double _referenceLatitude = 0,
+      _referenceLongitude = 0,
+      _referenceAccuracy = 0;
   int _hits = 0;
 
   /// 표본 하나를 넣는다. lineMeters·alongMeters 는 다음 구간 경로선까지 거리와 그 경로선 위 진행 거리. 판정이 나면 true.
   bool update({
-    required double lat,
-    required double lon,
+    required double latitude,
+    required double longitude,
     required double accuracyMeters,
     required DateTime at,
     required double lineMeters,
     required double alongMeters,
   }) {
     if (accuracyMeters > maxAccuracyMeters) return false;
-    final refAt = _refAt;
+    final referenceAt = _referenceAt;
     if (lineMeters > onLineMeters ||
         alongMeters <= clearMeters ||
-        refAt == null) {
-      _refAt = at;
-      _refLat = lat;
-      _refLon = lon;
-      _refAcc = accuracyMeters;
+        referenceAt == null) {
+      _referenceAt = at;
+      _referenceLatitude = latitude;
+      _referenceLongitude = longitude;
+      _referenceAccuracy = accuracyMeters;
       _hits = 0;
       return false;
     }
-    final seconds = at.difference(refAt).inMilliseconds / 1000;
+    final seconds = at.difference(referenceAt).inMilliseconds / 1000;
     final moved =
-        geo.distanceMeters(_refLat, _refLon, lat, lon) -
-        (_refAcc + accuracyMeters);
+        geo.distanceMeters(
+          _referenceLatitude,
+          _referenceLongitude,
+          latitude,
+          longitude,
+        ) -
+        (_referenceAccuracy + accuracyMeters);
     if (seconds <= 0 || moved <= trainMps * seconds) {
       _hits = 0;
       return false;
@@ -59,7 +66,7 @@ class BoardingDetector {
 
   /// 구간이 바뀌었을 때 기준점과 셈을 지운다.
   void reset() {
-    _refAt = null;
+    _referenceAt = null;
     _hits = 0;
   }
 }

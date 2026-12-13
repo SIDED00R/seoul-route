@@ -171,8 +171,8 @@ class Leg {
   /// 대중교통 구간의 "성수 방면 · 5정거장"(정거장 수는 하차역 포함). 행선지가 없으면 정거장 수만, 대중교통이 아니면 null.
   String? get rideLabel {
     if (!transitLeg) return null;
-    final n = stops.length + 1;
-    return headsign.isEmpty ? '$n정거장' : '$headsign 방면 · $n정거장';
+    final count = stops.length + 1;
+    return headsign.isEmpty ? '$count정거장' : '$headsign 방면 · $count정거장';
   }
 
   /// "14:05" 출발·"14:17" 도착. 시각이 없으면 빈 값.
@@ -250,8 +250,8 @@ class Itinerary {
 
   /// "횡단보도 +2분" 배지 문구. 대기가 30초 미만이면 null.
   String? get crossingLabel {
-    final m = (crossingWaitSeconds / 60).round();
-    return m >= 1 ? '횡단보도 +$m분' : null;
+    final minutes = (crossingWaitSeconds / 60).round();
+    return minutes >= 1 ? '횡단보도 +$minutes분' : null;
   }
 
   /// 횡단보도 대기로 원래 탑승을 놓쳐 다시 탐색한 여정이면 "재탐색" 배지 문구, 아니면 null.
@@ -267,16 +267,16 @@ class Itinerary {
 
   /// "3분 후 출발" 문구. 1분 미만이면 null.
   String? get departLabel {
-    final m = (departInSeconds / 60).round();
-    return m >= 1 ? '$m분 후 출발' : null;
+    final minutes = (departInSeconds / 60).round();
+    return minutes >= 1 ? '$minutes분 후 출발' : null;
   }
 
   /// "실시간 −3분" 같은 배지 문구(도착 시각 이동량). 도착이 그대로면 "실시간", 보정이 없으면 null.
   String? get realtimeLabel {
     if (!realtime) return null;
-    final m = (realtimeDeltaSeconds / 60).round();
-    if (m == 0) return '실시간';
-    return '실시간 ${m > 0 ? '+' : '−'}${m.abs()}분';
+    final minutes = (realtimeDeltaSeconds / 60).round();
+    if (minutes == 0) return '실시간';
+    return '실시간 ${minutes > 0 ? '+' : '−'}${minutes.abs()}분';
   }
 }
 

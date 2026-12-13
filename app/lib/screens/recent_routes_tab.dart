@@ -65,8 +65,8 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
       _error = '';
     });
     try {
-      final rs = await api.recentRoutes();
-      if (mounted && gen == _loadGen) setState(() => _routes = rs);
+      final routes = await api.recentRoutes();
+      if (mounted && gen == _loadGen) setState(() => _routes = routes);
     } on ApiException catch (e) {
       if (mounted && gen == _loadGen) {
         setState(
@@ -129,13 +129,13 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
         ),
       );
     }
-    final rs = _routes;
+    final routes = _routes;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
-          if (_busy && rs == null)
+          if (_busy && routes == null)
             const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
@@ -144,7 +144,7 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
             ),
           if (_error.isNotEmpty)
             Padding(padding: const EdgeInsets.all(16), child: Text(_error)),
-          if (rs != null && rs.isEmpty && _error.isEmpty)
+          if (routes != null && routes.isEmpty && _error.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
               child: Text(
@@ -152,8 +152,8 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
                 textAlign: TextAlign.center,
               ),
             ),
-          for (final r in rs ?? const <RecentRoute>[]) _routeTile(r),
-          if (rs != null && rs.isNotEmpty) _clearButton(),
+          for (final r in routes ?? const <RecentRoute>[]) _routeTile(r),
+          if (routes != null && routes.isNotEmpty) _clearButton(),
         ],
       ),
     );
@@ -182,12 +182,12 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
   );
 
   /// "방금 · 12분 전 · 3시간 전 · 09-17". 정확한 시각은 필요 없고 얼마나 지났는지만 본다.
-  static String _when(DateTime t) {
-    final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return '방금';
-    if (d.inMinutes < 60) return '${d.inMinutes}분 전';
-    if (d.inHours < 24) return '${d.inHours}시간 전';
-    final l = t.toLocal();
-    return '${l.month.toString().padLeft(2, '0')}-${l.day.toString().padLeft(2, '0')}';
+  static String _when(DateTime time) {
+    final elapsed = DateTime.now().difference(time);
+    if (elapsed.inMinutes < 1) return '방금';
+    if (elapsed.inMinutes < 60) return '${elapsed.inMinutes}분 전';
+    if (elapsed.inHours < 24) return '${elapsed.inHours}시간 전';
+    final local = time.toLocal();
+    return '${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
   }
 }

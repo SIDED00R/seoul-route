@@ -17,7 +17,7 @@ class GuideOverlaySnapshot {
     required this.now,
     required this.next,
     required this.remainMinutes,
-    required this.eta,
+    required this.arrival,
     required this.color,
   });
 
@@ -29,7 +29,7 @@ class GuideOverlaySnapshot {
   final String now;
   final String next;
   final int remainMinutes;
-  final String eta;
+  final String arrival;
   final int color;
 
   Map<String, dynamic> toMap() => {
@@ -43,7 +43,7 @@ class GuideOverlaySnapshot {
     'now': now,
     'next': next,
     'remain_minutes': remainMinutes,
-    'eta': eta,
+    'eta': arrival,
     'color': color,
   };
 
@@ -65,7 +65,7 @@ class GuideOverlaySnapshot {
       now: map['now'] as String? ?? '',
       next: map['next'] as String? ?? '',
       remainMinutes: (map['remain_minutes'] as num?)?.toInt() ?? 0,
-      eta: map['eta'] as String? ?? '',
+      arrival: map['eta'] as String? ?? '',
       color: (map['color'] as num?)?.toInt() ?? 0xFF00695C,
     );
   }
@@ -292,7 +292,7 @@ class _GuideOverlayViewState extends State<GuideOverlayView> {
           Expanded(child: _buildCues(snapshot)),
           const SizedBox(width: 8),
           Text(
-            '${snapshot.remainMinutes}분\n${snapshot.eta}',
+            '${snapshot.remainMinutes}분\n${snapshot.arrival}',
             textAlign: TextAlign.right,
             textScaler: TextScaler.noScaling,
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),

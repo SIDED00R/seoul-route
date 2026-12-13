@@ -58,11 +58,12 @@ String turnPhrase(String direction, {String entrance = '', String exit = ''}) {
 }
 
 /// 거리 문구. 10m 단위로 끊고, 그보다 짧으면 "잠시".
-String _distText(double m) => m < 10 ? '잠시' : '${(m / 10).round() * 10}m';
+String _distanceText(double meters) =>
+    meters < 10 ? '잠시' : '${(meters / 10).round() * 10}m';
 
 String _go(double distanceMeters, {required bool bike}) {
   final verb = bike ? '주행' : '직진';
-  return '${_distText(distanceMeters)} $verb';
+  return '${_distanceText(distanceMeters)} $verb';
 }
 
 /// 현재 단계부터 이어지는 CONTINUE 를 건너뛴 다음 실제 행동 단계. 없으면 -1이다.
@@ -89,10 +90,10 @@ Instruction buildInstruction({
   String? nextStopName,
   String landmark = '',
 }) {
-  final ls = legs ?? itinerary.legs;
-  final leg = ls[legIndex];
+  final legList = legs ?? itinerary.legs;
+  final leg = legList[legIndex];
   // 화면용 next 에는 짧은 칸-문 표기가 붙고, 읽는 문장에는 붙이지 않는다(칸-문은 fastExitPhrase 가 말로 읽는다).
-  final next = _nextAction(request, ls, legIndex, withDoor: true);
+  final next = _nextAction(request, legList, legIndex, withDoor: true);
   if (leg.transitLeg) {
     final to = legEndpointName(
       request,
@@ -103,7 +104,7 @@ Instruction buildInstruction({
     final unit = leg.mode == 'BUS' ? '정류장' : '역';
     final ride = '${leg.label}${_headsignText(leg)}';
     final total = leg.stops.length + 1; // 하차역 포함 전체 정거장 수
-    final transferAfter = _subwayTransferAfter(ls, legIndex);
+    final transferAfter = _subwayTransferAfter(legList, legIndex);
     final fast = fastExitPhrase(leg, transferAfter: transferAfter);
     final door = fastExitShort(leg, transferAfter: transferAfter);
     if (remainingStops <= 1) {
@@ -115,7 +116,7 @@ Instruction buildInstruction({
         now: '다음 $unit에서 내리세요 · $to$shown',
         next: next,
         utterance:
-            '$head다음 $unit에서 내리세요. $board${_nextAction(request, ls, legIndex)}',
+            '$head다음 $unit에서 내리세요. $board${_nextAction(request, legList, legIndex)}',
         cueKey: 'L$legIndex:alight',
       );
     }
@@ -153,8 +154,8 @@ Instruction buildInstruction({
   var j = i + 1;
   var ahead = 0.0; // 현재 단계 뒤, 회전 전까지의 직진 단계 거리 합
   while (j < leg.steps.length && leg.steps[j].direction == 'CONTINUE') {
-    final s = leg.steps[j];
-    ahead += s.distanceMeters;
+    final straight = leg.steps[j];
+    ahead += straight.distanceMeters;
     j++;
   }
   final live = (stepRemainMeters ?? step.distanceMeters) + ahead;
@@ -208,10 +209,12 @@ String withObjectParticle(String word) {
 
 /// 마지막 글자를 읽을 때 받침이 있는지. 숫자는 읽는 소리로 가린다.
 bool _hasFinalConsonant(String word) {
-  final c = word.codeUnitAt(word.length - 1);
-  if (c >= 0xAC00 && c <= 0xD7A3) return (c - 0xAC00) % 28 != 0;
-  if (c >= 0x30 && c <= 0x39) {
-    return '013678'.contains(String.fromCharCode(c)); // 영·일·삼·육·칠·팔
+  final codeUnit = word.codeUnitAt(word.length - 1);
+  if (codeUnit >= 0xAC00 && codeUnit <= 0xD7A3) {
+    return (codeUnit - 0xAC00) % 28 != 0;
+  }
+  if (codeUnit >= 0x30 && codeUnit <= 0x39) {
+    return '013678'.contains(String.fromCharCode(codeUnit)); // 영·일·삼·육·칠·팔
   }
   return false;
 }
@@ -258,16 +261,16 @@ String _doorText(String door) {
       return '${_doorText(ends[0])}과 ${_doorText(ends[1])} 사이';
     }
   }
-  final p = door.split('-');
-  return p.length == 2 ? '${p[0]}번 칸 ${p[1]}번 문' : door;
+  final parts = door.split('-');
+  return parts.length == 2 ? '${parts[0]}번 칸 ${parts[1]}번 문' : door;
 }
 
 /// legIndex 대중교통 구간에서 내린 뒤 지하철·철도로 갈아타는지(바로 이어지거나 도보 하나를 사이에 두고).
 bool _subwayTransferAfter(List<Leg> legs, int legIndex) {
   for (var k = legIndex + 1; k < legs.length && k <= legIndex + 2; k++) {
-    final l = legs[k];
-    if (l.transitLeg) return l.mode == 'SUBWAY' || l.mode == 'RAIL';
-    if (l.mode != 'WALK') return false;
+    final leg = legs[k];
+    if (leg.transitLeg) return leg.mode == 'SUBWAY' || leg.mode == 'RAIL';
+    if (leg.mode != 'WALK') return false;
   }
   return false;
 }

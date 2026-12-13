@@ -26,102 +26,136 @@ final leg = Leg(
   end: '2026-09-18T09:08:00+09:00',
   headsign: '성수',
   stops: const [
-    TransitStop(name: '역1', lat: 37.501, lon: 127.0, offsetSeconds: 120),
-    TransitStop(name: '역2', lat: 37.502, lon: 127.0, offsetSeconds: 240),
-    TransitStop(name: '역3', lat: 37.503, lon: 127.0, offsetSeconds: 360),
+    TransitStop(
+      name: '역1',
+      latitude: 37.501,
+      longitude: 127.0,
+      offsetSeconds: 120,
+    ),
+    TransitStop(
+      name: '역2',
+      latitude: 37.502,
+      longitude: 127.0,
+      offsetSeconds: 240,
+    ),
+    TransitStop(
+      name: '역3',
+      latitude: 37.503,
+      longitude: 127.0,
+      offsetSeconds: 360,
+    ),
   ],
 );
-DateTime at(int sec) => DateTime.parse(start).add(Duration(seconds: sec));
+DateTime at(int seconds) =>
+    DateTime.parse(start).add(Duration(seconds: seconds));
 
 void main() {
   test('StopTracker remaining with accurate position on the line '
       'counts the stops ahead of the position', () {
-    final t = StopTracker(leg, line);
-    expect(t.remaining(37.5, 127.0, 8, at(0)), 4); // 정차 3 + 하차역
-    expect(t.nextStopName(), '역1');
-    expect(t.remaining(37.5015, 127.0, 8, at(60)), 3);
-    expect(t.nextStopName(), '역2');
-    expect(t.remaining(37.5035, 127.0, 8, at(300)), 1);
-    expect(t.nextStopName(), isNull); // 다음이 하차역
+    final tracker = StopTracker(leg, line);
+    expect(tracker.remaining(37.5, 127.0, 8, at(0)), 4); // 정차 3 + 하차역
+    expect(tracker.nextStopName(), '역1');
+    expect(tracker.remaining(37.5015, 127.0, 8, at(60)), 3);
+    expect(tracker.nextStopName(), '역2');
+    expect(tracker.remaining(37.5035, 127.0, 8, at(300)), 1);
+    expect(tracker.nextStopName(), isNull); // 다음이 하차역
   });
 
   test('StopTracker remaining without position or with accuracy over 50m '
       'counts by the timetable', () {
-    final t = StopTracker(leg, line);
-    expect(t.remaining(null, null, 0, at(10)), 4);
-    expect(t.remaining(37.5, 127.0, 51, at(250)), 2); // 역1·역2 통과, 역3 과 하차역만 남음
-    expect(t.nextStopName(), '역3');
+    final tracker = StopTracker(leg, line);
+    expect(tracker.remaining(null, null, 0, at(10)), 4);
+    expect(
+      tracker.remaining(37.5, 127.0, 51, at(250)),
+      2,
+    ); // 역1·역2 통과, 역3 과 하차역만 남음
+    expect(tracker.nextStopName(), '역3');
   });
 
   test('StopTracker remaining with a shift delays the timetable by it', () {
-    final t = StopTracker(leg, line, shift: const Duration(minutes: 4));
-    expect(t.remaining(null, null, 0, at(250)), 4); // 밀지 않았다면 2 였을 시각
-    expect(t.remaining(null, null, 0, at(250 + 240)), 2);
+    final tracker = StopTracker(leg, line, shift: const Duration(minutes: 4));
+    expect(tracker.remaining(null, null, 0, at(250)), 4); // 밀지 않았다면 2 였을 시각
+    expect(tracker.remaining(null, null, 0, at(250 + 240)), 2);
   });
 
   // 계획한 차를 놓치고 늦은 차를 타면, 구간에 들어올 때 한 번 잰 shift 로는 그 지연을 알 수 없다(승강장에 닿기 전에
   // 구간이 넘어가면 shift 는 0 이다). 승강장에서 계획 시각이 지나도록 기다린 것을 위치로 읽어 시간표를 민다.
   test('StopTracker remaining after waiting at the platform past departure '
       'delays the timetable by the wait', () {
-    final t = StopTracker(leg, line);
-    expect(t.remaining(37.5, 127.0, 8, at(0)), 4);
+    final tracker = StopTracker(leg, line);
+    expect(tracker.remaining(37.5, 127.0, 8, at(0)), 4);
     // 계획 출발(0초)이 지나도록 승강장에 그대로 있다 — 열차는 적어도 240초 늦다.
-    expect(t.remaining(37.5, 127.0, 8, at(240)), 4);
+    expect(tracker.remaining(37.5, 127.0, 8, at(240)), 4);
     // 위치가 끊긴 채 계획 하차 시각(480초)이 지나도, 민 시간표로는 아직 역1 도 지나지 않았다.
-    expect(t.remaining(null, null, 0, at(300)), 4);
-    expect(t.remaining(null, null, 0, at(470)), 3);
-    expect(t.nextStopName(), '역2');
-    expect(t.remaining(null, null, 0, at(721)), 1); // 민 시간표로 하차역 직전
-    expect(t.nextStopName(), isNull);
+    expect(tracker.remaining(null, null, 0, at(300)), 4);
+    expect(tracker.remaining(null, null, 0, at(470)), 3);
+    expect(tracker.nextStopName(), '역2');
+    expect(tracker.remaining(null, null, 0, at(721)), 1); // 민 시간표로 하차역 직전
+    expect(tracker.nextStopName(), isNull);
   });
 
   // 정차 사이를 계획대로 달리는 것은 지연이 아니다.
   test('StopTracker remaining with on-schedule position between stops '
       'adds no delay', () {
-    final t = StopTracker(leg, line);
-    expect(t.remaining(37.5005, 127.0, 8, at(60)), 4); // 출발역과 역1 사이 절반, 계획대로
-    expect(t.remaining(null, null, 0, at(121)), 3); // 역1 계획 시각이 지나면 그대로 줄어든다
+    final tracker = StopTracker(leg, line);
+    expect(
+      tracker.remaining(37.5005, 127.0, 8, at(60)),
+      4,
+    ); // 출발역과 역1 사이 절반, 계획대로
+    expect(
+      tracker.remaining(null, null, 0, at(121)),
+      3,
+    ); // 역1 계획 시각이 지나면 그대로 줄어든다
   });
 
   test('StopTracker remaining with a sample jumped back behind a passed stop '
       'adds no delay', () {
-    final t = StopTracker(leg, line);
+    final tracker = StopTracker(leg, line);
     expect(
-      t.remaining(37.5008, 127.0, 8, at(96)),
+      tracker.remaining(37.5008, 127.0, 8, at(96)),
       3,
     ); // 역1 을 20여 m 앞둔 지점 — 통과로 센다
-    expect(t.remaining(37.5, 127.0, 8, at(240)), 3); // 출발점으로 튄 표본
-    expect(t.remaining(null, null, 0, at(361)), 1); // 지연이 잡히지 않아 시간표가 그대로 센다
+    expect(tracker.remaining(37.5, 127.0, 8, at(240)), 3); // 출발점으로 튄 표본
+    expect(
+      tracker.remaining(null, null, 0, at(361)),
+      1,
+    ); // 지연이 잡히지 않아 시간표가 그대로 센다
   });
 
   // 지연은 늦은 쪽으로만 키운다.
   test('StopTracker remaining with a smaller delay observed later '
       'keeps the larger delay', () {
-    final t = StopTracker(leg, line);
-    expect(t.remaining(37.5, 127.0, 8, at(240)), 4); // 승강장에서 240초 기다렸다
+    final tracker = StopTracker(leg, line);
+    expect(tracker.remaining(37.5, 127.0, 8, at(240)), 4); // 승강장에서 240초 기다렸다
     expect(
-      t.remaining(37.5005, 127.0, 8, at(250)),
+      tracker.remaining(37.5005, 127.0, 8, at(250)),
       4,
     ); // 계획(60초)보다 190초 늦은 지점 — 240초를 줄이지 않는다
-    expect(t.remaining(null, null, 0, at(330)), 4);
+    expect(tracker.remaining(null, null, 0, at(330)), 4);
   });
 
   // 남은 정거장 수에는 시간표로 줄어든 값도 섞인다.
   test('StopTracker remaining with position at the platform after a timetable '
       'decrease still measures the wait', () {
-    final t = StopTracker(leg, line);
-    expect(t.remaining(37.5, 127.0, 8, at(0)), 4);
-    expect(t.remaining(null, null, 0, at(121)), 3); // 위치가 끊긴 사이 시간표가 줄인다
-    expect(t.remaining(37.5, 127.0, 8, at(240)), 3); // 실은 아직 출발역이다
-    expect(t.remaining(null, null, 0, at(361)), 3); // 기다린 240초가 반영돼 더 줄지 않는다
+    final tracker = StopTracker(leg, line);
+    expect(tracker.remaining(37.5, 127.0, 8, at(0)), 4);
+    expect(tracker.remaining(null, null, 0, at(121)), 3); // 위치가 끊긴 사이 시간표가 줄인다
+    expect(tracker.remaining(37.5, 127.0, 8, at(240)), 3); // 실은 아직 출발역이다
+    expect(
+      tracker.remaining(null, null, 0, at(361)),
+      3,
+    ); // 기다린 240초가 반영돼 더 줄지 않는다
   });
 
   // offsetSeconds 는 도착 시각이고 출발 시각은 받아오지 않는다. 계획대로 서 있는 시간을 지연으로 세면 안 된다.
   test('StopTracker remaining with position within 30m of a stop '
       'adds no delay', () {
-    final t = StopTracker(leg, line);
-    expect(t.remaining(37.501, 127.0, 8, at(150)), 3); // 역1(계획 도착 120초) 위에 서 있다
-    expect(t.remaining(null, null, 0, at(241)), 2); // 역2 계획 시각까지 그대로 센다
+    final tracker = StopTracker(leg, line);
+    expect(
+      tracker.remaining(37.501, 127.0, 8, at(150)),
+      3,
+    ); // 역1(계획 도착 120초) 위에 서 있다
+    expect(tracker.remaining(null, null, 0, at(241)), 2); // 역2 계획 시각까지 그대로 센다
 
     // 떠난 쪽도 같다.
     final past = StopTracker(leg, line);
@@ -131,9 +165,9 @@ void main() {
 
   test('StopTracker remaining with position jumped backwards '
       'never increases', () {
-    final t = StopTracker(leg, line);
-    expect(t.remaining(37.5035, 127.0, 8, at(300)), 1);
-    expect(t.remaining(37.5, 127.0, 8, at(310)), 1); // 위치가 뒤로 튀어도 그대로
+    final tracker = StopTracker(leg, line);
+    expect(tracker.remaining(37.5035, 127.0, 8, at(300)), 1);
+    expect(tracker.remaining(37.5, 127.0, 8, at(310)), 1); // 위치가 뒤로 튀어도 그대로
   });
 
   test('StopTracker remaining with no intermediate stops returns 1', () {

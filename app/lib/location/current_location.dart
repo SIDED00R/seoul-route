@@ -21,25 +21,28 @@ class LocationException implements Exception {
 Future<Place> currentPlace(ApiClient api, {bool ask = true}) async {
   await _requireLocationAccess(ask: ask);
   try {
-    final p = await Geolocator.getCurrentPosition(
+    final position = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
         timeLimit: Duration(seconds: 15),
       ),
     );
-    final accuracy = '정확도 약 ${p.accuracy.round()}m';
+    final accuracy = '정확도 약 ${position.accuracy.round()}m';
     // 이름 조회는 있으면 좋은 것이다. 서버 미설정(503)·오류·시간 초과면 좌표만 쓴다.
     try {
-      final r = await api.reversePlace(p.latitude, p.longitude);
-      if (r.name.isNotEmpty) {
-        final address = r.address.isEmpty
+      final reversed = await api.reversePlace(
+        position.latitude,
+        position.longitude,
+      );
+      if (reversed.name.isNotEmpty) {
+        final address = reversed.address.isEmpty
             ? accuracy
-            : '${r.address} · $accuracy';
+            : '${reversed.address} · $accuracy';
         return Place(
-          name: '현재 위치 · ${r.name}',
+          name: '현재 위치 · ${reversed.name}',
           address: address,
-          lat: p.latitude,
-          lon: p.longitude,
+          latitude: position.latitude,
+          longitude: position.longitude,
         );
       }
     } catch (_) {
@@ -48,8 +51,8 @@ Future<Place> currentPlace(ApiClient api, {bool ask = true}) async {
     return Place(
       name: '현재 위치',
       address: accuracy,
-      lat: p.latitude,
-      lon: p.longitude,
+      latitude: position.latitude,
+      longitude: position.longitude,
     );
   } on TimeoutException {
     throw const LocationException('15초 안에 위치를 받지 못했습니다. 잠시 뒤 다시 누르세요.');
@@ -61,12 +64,12 @@ Future<void> _requireLocationAccess({required bool ask}) async {
   if (!await Geolocator.isLocationServiceEnabled()) {
     throw const LocationException('기기 위치 서비스가 꺼져 있습니다.');
   }
-  var perm = await Geolocator.checkPermission();
-  if (perm == LocationPermission.denied && ask) {
-    perm = await Geolocator.requestPermission();
+  var permission = await Geolocator.checkPermission();
+  if (permission == LocationPermission.denied && ask) {
+    permission = await Geolocator.requestPermission();
   }
-  if (perm == LocationPermission.denied ||
-      perm == LocationPermission.deniedForever) {
+  if (permission == LocationPermission.denied ||
+      permission == LocationPermission.deniedForever) {
     throw const LocationException('위치 권한이 없습니다. 설정에서 허용한 뒤 다시 누르세요.');
   }
 }

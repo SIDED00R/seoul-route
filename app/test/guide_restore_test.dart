@@ -27,15 +27,15 @@ void main() {
   });
 
   test('GuideSession end removes the saved guide', () async {
-    final s = await startSession(twoLegs);
-    await s.end();
+    final session = await startSession(twoLegs);
+    await session.end();
 
     expect(await store.load(), isNull);
   });
 
   test('GuideSession dispose removes the saved guide', () async {
-    final s = await startSession(twoLegs);
-    s.dispose();
+    final session = await startSession(twoLegs);
+    session.dispose();
     killProcess();
     await pumpEventQueue();
 
@@ -51,12 +51,12 @@ void main() {
     killProcess();
     final resumed = await restoreGuide(api, store: store);
 
-    final s = ActiveGuide.instance.current!;
+    final session = ActiveGuide.instance.current!;
     expect(resumed, isTrue);
     expect(api.startCalls, 1);
-    expect(s.tracker.index, 1);
-    expect(s.tracker.legs.length, 2);
-    expect(s.startedAt, saved!.startedAt);
+    expect(session.tracker.index, 1);
+    expect(session.tracker.legs.length, 2);
+    expect(session.startedAt, saved!.startedAt);
   });
 
   test('GuideSession end on a guide resumed by restoreGuide closes the saved '

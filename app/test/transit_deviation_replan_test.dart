@@ -19,7 +19,8 @@ import 'support/guide_harness.dart';
 import 'support/polyline_encode.dart';
 
 final _base = DateTime.now();
-String _t(int m) => _base.add(Duration(minutes: m)).toIso8601String();
+String _minuteText(int minutes) =>
+    _base.add(Duration(minutes: minutes)).toIso8601String();
 
 Leg _leg(
   String mode,
@@ -49,13 +50,13 @@ Leg _leg(
     LatLng(fromLatitude, fromLongitude),
     LatLng(toLatitude, toLongitude),
   ]),
-  start: _t(start),
-  end: _t(end),
+  start: _minuteText(start),
+  end: _minuteText(end),
 );
 
 Itinerary _itineraryOf(List<Leg> legs, int endMinutes) => Itinerary(
-  start: _t(0),
-  end: _t(endMinutes),
+  start: _minuteText(0),
+  end: _minuteText(endMinutes),
   durationSeconds: endMinutes * 60.0,
   transfers: 0,
   walkDistanceMeters: 0,
@@ -93,16 +94,21 @@ PlanResult _walkFromMidStation() => PlanResult(
           const LatLng(37.5, 127.0214),
           const LatLng(37.502, 127.05),
         ]),
-        'start': _t(6),
-        'end': _t(40),
+        'start': _minuteText(6),
+        'end': _minuteText(40),
       }),
     ], 40),
   ],
 );
 
 const _request = PlanRequest(
-  origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
-  destination: Place(name: '도착지', address: '', lat: 37.502, lon: 127.05),
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.05,
+  ),
 );
 
 void main() {
@@ -149,9 +155,14 @@ void main() {
   }
 
   /// sec 초 뒤 위치를 넣는다.
-  Future<void> at(WidgetTester tester, int sec, double lat, double lon) async {
-    clock = _base.add(Duration(seconds: sec));
-    geo.controller.add(position(lat, lon));
+  Future<void> at(
+    WidgetTester tester,
+    int seconds,
+    double latitude,
+    double longitude,
+  ) async {
+    clock = _base.add(Duration(seconds: seconds));
+    geo.controller.add(position(latitude, longitude));
     await settle(tester);
   }
 
@@ -167,12 +178,12 @@ void main() {
   Future<void> stayAt(
     WidgetTester tester,
     int fromSeconds,
-    double lat,
-    double lon, {
+    double latitude,
+    double longitude, {
     required int count,
   }) async {
     for (var i = 0; i < count; i++) {
-      await at(tester, fromSeconds + i * 6, lat, lon);
+      await at(tester, fromSeconds + i * 6, latitude, longitude);
     }
     await tester.pumpAndSettle();
   }
@@ -193,14 +204,14 @@ void main() {
 
     final sent = api.plans.single;
     expect(sent.originOnBoard, isFalse);
-    expect(sent.origin.lat, 37.5);
+    expect(sent.origin.latitude, 37.5);
     expect(sent.destination.name, '도착지');
-    expect(session.tracker.legs.map((l) => l.mode), ['SUBWAY', 'WALK']);
+    expect(session.tracker.legs.map((leg) => leg.mode), ['SUBWAY', 'WALK']);
     expect(session.tracker.index, 1);
     // 서버가 준 "Origin" 을 안내 요청 지점 이름으로 바꿔 보여 주지 않는다.
     expect(session.tracker.current.fromName, '현재 위치');
     expect(session.tracker.shift, Duration.zero);
-    expect(session.eta, DateTime.parse(_t(40)));
+    expect(session.arrival, DateTime.parse(_minuteText(40)));
 
     await close(tester);
   });
@@ -215,7 +226,10 @@ void main() {
     final saved = jsonDecode(
       (await SharedPreferences.getInstance()).getString('active_guide')!,
     ) as Map;
-    expect(DateTime.parse(saved['eta'] as String), DateTime.parse(_t(40)));
+    expect(
+      DateTime.parse(saved['eta'] as String),
+      DateTime.parse(_minuteText(40)),
+    );
     expect(((saved['legs'] as List).last as Map)['from_name'], '현재 위치');
     expect(saved['leg_index'], 1);
 
@@ -227,9 +241,21 @@ void main() {
     await start(
       tester,
       request: const PlanRequest(
-        origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
-        destination: Place(name: '도착지', address: '', lat: 37.502, lon: 127.05),
-        via: [Place(name: '경유', address: '', lat: 37.5, lon: 127.03)],
+        origin: Place(
+          name: '출발',
+          address: '',
+          latitude: 37.5,
+          longitude: 127.0,
+        ),
+        destination: Place(
+          name: '도착지',
+          address: '',
+          latitude: 37.502,
+          longitude: 127.05,
+        ),
+        via: [
+          Place(name: '경유', address: '', latitude: 37.5, longitude: 127.03),
+        ],
       ),
     );
     await walkAfterAlighting(tester);
@@ -262,7 +288,7 @@ void main() {
     expect(session.tracker.current.route, '5호선');
     expect(session.tracker.legs.length, 2);
     expect(session.tracker.index, 0); // 계획한 지하철 구간부터 갈아 끼운다
-    expect(session.eta, DateTime.parse(_t(17)));
+    expect(session.arrival, DateTime.parse(_minuteText(17)));
 
     await close(tester);
   });
@@ -284,7 +310,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.plans.single.originOnBoard, isTrue);
-    expect(session.tracker.legs.map((l) => l.mode), [
+    expect(session.tracker.legs.map((leg) => leg.mode), [
       'SUBWAY',
       'SUBWAY',
       'WALK',
@@ -355,7 +381,7 @@ void main() {
     session.nextLeg(); // 내려서 걷는 구간으로
     await settle(tester);
     await at(tester, 600, 37.507, 127.05); // 탑승역에서 약 4.4km, 계획 경로에서 약 560m
-    session.prevLeg();
+    session.previousLeg();
     await settle(tester);
     await at(tester, 602, 37.507, 127.05);
     await at(tester, 604, 37.507, 127.05);
@@ -427,9 +453,21 @@ void main() {
     final session = await start(
       tester,
       request: const PlanRequest(
-        origin: Place(name: '출발', address: '', lat: 37.497, lon: 127.0),
-        destination: Place(name: '도착지', address: '', lat: 37.502, lon: 127.05),
-        via: [Place(name: '경유역', address: '', lat: 37.5, lon: 127.0)],
+        origin: Place(
+          name: '출발',
+          address: '',
+          latitude: 37.497,
+          longitude: 127.0,
+        ),
+        destination: Place(
+          name: '도착지',
+          address: '',
+          latitude: 37.502,
+          longitude: 127.05,
+        ),
+        via: [
+          Place(name: '경유역', address: '', latitude: 37.5, longitude: 127.0),
+        ],
         viaStayMinutes: [30],
       ),
       itinerary: _itineraryOf([
@@ -447,8 +485,8 @@ void main() {
             const LatLng(37.497, 127.0),
             const LatLng(37.4995, 127.0),
           ]),
-          'start': _t(0),
-          'end': _t(2),
+          'start': _minuteText(0),
+          'end': _minuteText(2),
           'stay_via': 1,
           'stay_seconds': 1800,
         }),
@@ -498,7 +536,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(session.tracker.index, 1);
-    expect(api.plans.where((r) => r.originOnBoard), isEmpty);
+    expect(api.plans.where((request) => request.originOnBoard), isEmpty);
 
     await close(tester);
   });

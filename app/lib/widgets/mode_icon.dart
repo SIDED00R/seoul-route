@@ -28,8 +28,8 @@ Color legTextColor(Leg leg) => parseHexColor(leg.textColor) ?? Colors.white;
 /// "00A84D" 같은 6자리 16진수를 색으로. 형식이 아니면 null.
 Color? parseHexColor(String hex) {
   if (hex.length != 6) return null;
-  final v = int.tryParse(hex, radix: 16);
-  return v == null ? null : Color(0xFF000000 | v);
+  final value = int.tryParse(hex, radix: 16);
+  return value == null ? null : Color(0xFF000000 | value);
 }
 
 Color defaultModeColor(Leg leg) {

@@ -25,10 +25,10 @@ class FlakyApi extends ApiClient {
 }
 
 /// 09:00:00 에서 sec 초 뒤의 표본.
-TraceSample sampleAt(int sec) => TraceSample(
-  timestamp: DateTime.utc(2026, 9, 13, 9, 0, sec),
-  lat: 37.55,
-  lon: 126.97,
+TraceSample sampleAt(int seconds) => TraceSample(
+  timestamp: DateTime.utc(2026, 9, 13, 9, 0, seconds),
+  latitude: 37.55,
+  longitude: 126.97,
   accuracyMeters: 5,
   mode: 'walk',
 );
@@ -54,7 +54,7 @@ void main() {
       up.add(sampleAt(10));
       await up.flush();
 
-      expect(api.batches.single.map((s) => s.timestamp), [
+      expect(api.batches.single.map((sample) => sample.timestamp), [
         DateTime.utc(2026, 9, 13, 9),
         DateTime.utc(2026, 9, 13, 9, 0, 5),
         DateTime.utc(2026, 9, 13, 9, 0, 10),
@@ -72,7 +72,7 @@ void main() {
     up.add(sampleAt(15)); // 실패분 3 + 새 1 = 4 ≥ 3 → 재전송
     await Future.delayed(const Duration(milliseconds: 50));
 
-    expect(api.batches.single.map((s) => s.timestamp), [
+    expect(api.batches.single.map((sample) => sample.timestamp), [
       DateTime.utc(2026, 9, 13, 9),
       DateTime.utc(2026, 9, 13, 9, 0, 5),
       DateTime.utc(2026, 9, 13, 9, 0, 10),
@@ -115,7 +115,7 @@ void main() {
     addEveryFiveSeconds(up, 1500);
     await up.flush();
 
-    expect(api.batches.map((b) => b.length), [1000, 500]);
+    expect(api.batches.map((batch) => batch.length), [1000, 500]);
     expect(api.batches.first.first.timestamp, DateTime.utc(2026, 9, 13, 9));
     expect(
       api.batches.last.first.timestamp,

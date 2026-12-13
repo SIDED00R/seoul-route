@@ -8,7 +8,7 @@ class GuideCard extends StatelessWidget {
     super.key,
     required this.icon,
     required this.color,
-    required this.eta,
+    required this.arrival,
     required this.remainMinutes,
     required this.now,
     required this.next,
@@ -16,7 +16,7 @@ class GuideCard extends StatelessWidget {
 
   final IconData icon;
   final Color color;
-  final DateTime? eta; // 도착 예정 시각(밀린 시간 반영). 없으면 남은 시간만 보여 준다
+  final DateTime? arrival; // 도착 예정 시각(밀린 시간 반영). 없으면 남은 시간만 보여 준다
   final int remainMinutes;
   final String now;
   final String next;
@@ -24,7 +24,7 @@ class GuideCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final at = eta;
+    final at = arrival;
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Padding(

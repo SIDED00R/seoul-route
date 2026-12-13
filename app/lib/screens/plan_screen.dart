@@ -90,8 +90,8 @@ class _PlanScreenState extends State<PlanScreen> {
   Future<void> _autoLocate(Future<Place> Function(ApiClient api) locate) async {
     _autoLocating = true;
     try {
-      final p = await locate(_api);
-      if (mounted && _origin == null && !_busy) setState(() => _origin = p);
+      final place = await locate(_api);
+      if (mounted && _origin == null && !_busy) setState(() => _origin = place);
     } catch (_) {
       // 버튼으로 다시 받을 수 있다
     } finally {
@@ -127,26 +127,26 @@ class _PlanScreenState extends State<PlanScreen> {
 
   /// 최근 경로에서 고른 검색으로 입력을 채운다. 시각 조건은 지금 출발로 되돌린다(시각은 경로를 고른 뒤에 바꾼다).
   void _applyPreset() {
-    final p = widget.preset;
-    if (p == null) return;
+    final preset = widget.preset;
+    if (preset == null) return;
     setState(() {
-      _origin = p.request.origin;
-      _destination = p.request.destination;
+      _origin = preset.request.origin;
+      _destination = preset.request.destination;
       _via
         ..clear()
-        ..addAll(p.request.via);
+        ..addAll(preset.request.via);
       _viaStay
         ..clear()
         ..addAll([
-          for (var i = 0; i < p.request.via.length; i++)
-            p.request.stayMinutesAt(i),
+          for (var i = 0; i < preset.request.via.length; i++)
+            preset.request.stayMinutesAt(i),
         ]);
       _modes
         ..clear()
         ..addAll(
-          p.request.segmentModes.isEmpty
-              ? List.filled(p.request.via.length + 1, SegmentMode.any)
-              : p.request.segmentModes,
+          preset.request.segmentModes.isEmpty
+              ? List.filled(preset.request.via.length + 1, SegmentMode.any)
+              : preset.request.segmentModes,
         );
       _time = PlanTime.now;
       _error = '';
@@ -155,7 +155,7 @@ class _PlanScreenState extends State<PlanScreen> {
 
   /// 도착 시각은 경유지·구간 수단 고정이 없을 때만 서버가 받는다.
   bool get _arriveAllowed =>
-      _via.isEmpty && _modes.every((m) => m == SegmentMode.any);
+      _via.isEmpty && _modes.every((minutes) => minutes == SegmentMode.any);
 
   /// 도착 시각을 고를 수 없게 되면 같은 시각의 출발 시각으로 바꾼다. setState 안에서 부른다.
   void _fitTime() {
@@ -166,9 +166,9 @@ class _PlanScreenState extends State<PlanScreen> {
 
   /// 출발·도착을 맞바꾼다. 경유지·체류·구간 수단은 순서를 뒤집는다.
   void _swap() => setState(() {
-    final o = _origin;
+    final origin = _origin;
     _origin = _destination;
-    _destination = o;
+    _destination = origin;
     final via = _via.reversed.toList();
     final stay = _viaStay.reversed.toList();
     final modes = _modes.reversed.toList();
@@ -237,9 +237,9 @@ class _PlanScreenState extends State<PlanScreen> {
   );
 
   Future<void> _plan() async {
-    final o = _origin;
-    final d = _destination;
-    if (o == null || d == null) return;
+    final origin = _origin;
+    final destination = _destination;
+    if (origin == null || destination == null) return;
     final at = _time.at;
     if (at != null && !at.isAfter(widget.now())) {
       setState(() => _error = '지난 시각입니다 — 출발·도착 시각을 다시 고르세요');
@@ -249,14 +249,15 @@ class _PlanScreenState extends State<PlanScreen> {
       _busy = true;
       _error = '';
     });
-    final req = _request(o, d);
+    final request = _request(origin, destination);
     try {
-      final res = await _api.plan(req);
+      final result = await _api.plan(request);
       if (!mounted) return;
       await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => ResultsScreen(api: _api, request: req, result: res),
+          builder: (_) =>
+              ResultsScreen(api: _api, request: request, result: result),
         ),
       );
     } on ApiException catch (e) {
@@ -278,8 +279,8 @@ class _PlanScreenState extends State<PlanScreen> {
       _error = '';
     });
     try {
-      final p = await widget.locate(_api);
-      if (mounted) setState(() => _origin = p);
+      final place = await widget.locate(_api);
+      if (mounted) setState(() => _origin = place);
     } on LocationException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -289,8 +290,8 @@ class _PlanScreenState extends State<PlanScreen> {
     }
   }
 
-  void _addVia(Place p) => setState(() {
-    _via.add(p);
+  void _addVia(Place place) => setState(() {
+    _via.add(place);
     _viaStay.add(0);
     _modes.add(SegmentMode.any);
     _fitTime();
@@ -327,7 +328,7 @@ class _PlanScreenState extends State<PlanScreen> {
           PlanTimePicker(
             value: _time,
             arriveEnabled: _arriveAllowed,
-            onChanged: _busy ? null : (t) => setState(() => _time = t),
+            onChanged: _busy ? null : (time) => setState(() => _time = time),
             now: widget.now,
           ),
           const SizedBox(height: 8),
@@ -351,8 +352,8 @@ class _PlanScreenState extends State<PlanScreen> {
         if (_locating || _busy) {
           return; // 현재 위치를 받는 동안·경로 요청 중에는 출발지 검색을 열지 않는다
         }
-        final p = await _pick('출발지');
-        if (p != null) setState(() => _origin = p);
+        final place = await _pick('출발지');
+        if (place != null) setState(() => _origin = place);
       },
       extra: _locating
           ? const Padding(
@@ -390,7 +391,9 @@ class _PlanScreenState extends State<PlanScreen> {
         padding: const EdgeInsets.only(left: 16, right: 12),
         child: ViaStayPicker(
           minutes: _viaStay[i],
-          onChanged: _busy ? null : (m) => setState(() => _viaStay[i] = m),
+          onChanged: _busy
+              ? null
+              : (minutes) => setState(() => _viaStay[i] = minutes),
         ),
       ),
       _segmentMode(i + 1),
@@ -402,8 +405,8 @@ class _PlanScreenState extends State<PlanScreen> {
       onPressed: _busy
           ? null
           : () async {
-              final p = await _pick('경유지 ${_via.length + 1}');
-              if (p != null) _addVia(p);
+              final place = await _pick('경유지 ${_via.length + 1}');
+              if (place != null) _addVia(place);
             },
       icon: const Icon(Icons.add),
       label: const Text('경유지 추가'),
@@ -417,8 +420,8 @@ class _PlanScreenState extends State<PlanScreen> {
       _destination,
       () async {
         if (_busy) return; // 경로 요청 중에는 도착지 검색을 열지 않는다
-        final p = await _pick('도착지');
-        if (p != null) setState(() => _destination = p);
+        final place = await _pick('도착지');
+        if (place != null) setState(() => _destination = place);
       },
       extra: IconButton(
         tooltip: '출발·도착 바꾸기',
@@ -457,14 +460,16 @@ class _PlanScreenState extends State<PlanScreen> {
   Widget _placeTile(
     String label,
     IconData icon,
-    Place? p,
+    Place? place,
     VoidCallback onTap, {
     Widget? extra,
     String? placeholder,
   }) => ListTile(
     leading: Icon(icon),
-    title: Text(p == null ? placeholder ?? '$label지 선택' : '$label: ${p.name}'),
-    subtitle: p == null ? null : Text(p.address),
+    title: Text(
+      place == null ? placeholder ?? '$label지 선택' : '$label: ${place.name}',
+    ),
+    subtitle: place == null ? null : Text(place.address),
     trailing: extra == null
         ? const Icon(Icons.search)
         : Row(
@@ -553,8 +558,8 @@ class _PlanScreenState extends State<PlanScreen> {
             // 경로 요청 중에는 수단을 바꾸지 않는다(null 이면 버튼이 꺼진다).
             onSelectionChanged: _busy
                 ? null
-                : (s) => setState(() {
-                    _modes[i] = s.first;
+                : (selection) => setState(() {
+                    _modes[i] = selection.first;
                     _fitTime();
                   }),
           ),

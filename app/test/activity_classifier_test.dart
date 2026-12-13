@@ -18,99 +18,99 @@ void main() {
   test(
     'ActivityClassifier settle with candidate held 20 seconds confirms it',
     () {
-      final c = ActivityClassifier();
-      c.observe('WALKING', 'HIGH', at(0));
-      expect(c.settle(at(19)), isFalse);
-      expect(c.current, 'unknown');
-      expect(c.settle(at(20)), isTrue);
-      expect(c.current, 'walk');
+      final classifier = ActivityClassifier();
+      classifier.observe('WALKING', 'HIGH', at(0));
+      expect(classifier.settle(at(19)), isFalse);
+      expect(classifier.current, 'unknown');
+      expect(classifier.settle(at(20)), isTrue);
+      expect(classifier.current, 'walk');
     },
   );
 
   test('ActivityClassifier observe with the confirmed activity again '
       'drops the pending candidate', () {
-    final c = confirmed('WALKING');
-    c.observe('IN_VEHICLE', 'HIGH', at(30));
-    c.observe('WALKING', 'MEDIUM', at(40));
-    expect(c.settle(at(60)), isFalse);
-    expect(c.current, 'walk');
+    final classifier = confirmed('WALKING');
+    classifier.observe('IN_VEHICLE', 'HIGH', at(30));
+    classifier.observe('WALKING', 'MEDIUM', at(40));
+    expect(classifier.settle(at(60)), isFalse);
+    expect(classifier.current, 'walk');
   });
 
   test('ActivityClassifier observe with STILL, LOW or UNKNOWN '
       'keeps the candidate and its start time', () {
-    final c = confirmed('WALKING');
-    c.observe('IN_VEHICLE', 'HIGH', at(30));
-    c.observe('STILL', 'HIGH', at(40));
-    c.observe('ON_BICYCLE', 'LOW', at(45));
-    c.observe('UNKNOWN', 'HIGH', at(45));
-    c.observe('IN_VEHICLE', 'HIGH', at(45));
-    expect(c.settle(at(49)), isFalse);
-    expect(c.settle(at(50)), isTrue);
-    expect(c.current, 'vehicle');
+    final classifier = confirmed('WALKING');
+    classifier.observe('IN_VEHICLE', 'HIGH', at(30));
+    classifier.observe('STILL', 'HIGH', at(40));
+    classifier.observe('ON_BICYCLE', 'LOW', at(45));
+    classifier.observe('UNKNOWN', 'HIGH', at(45));
+    classifier.observe('IN_VEHICLE', 'HIGH', at(45));
+    expect(classifier.settle(at(49)), isFalse);
+    expect(classifier.settle(at(50)), isTrue);
+    expect(classifier.current, 'vehicle');
   });
 
   // 열차가 매끄럽게 달리면 폰은 대부분 STILL 을 준다. 그동안 승강장까지 걸어온 '걷기' 가 남아 있으면 안 된다.
   test('ActivityClassifier settle with STILL lasting 2 minutes '
       'resets current to unknown', () {
-    final c = confirmed('WALKING');
-    c.observe('STILL', 'HIGH', at(30));
-    expect(c.settle(at(149)), isFalse);
-    expect(c.current, 'walk');
-    expect(c.settle(at(150)), isTrue);
-    expect(c.current, 'unknown');
+    final classifier = confirmed('WALKING');
+    classifier.observe('STILL', 'HIGH', at(30));
+    expect(classifier.settle(at(149)), isFalse);
+    expect(classifier.current, 'walk');
+    expect(classifier.settle(at(150)), isTrue);
+    expect(classifier.current, 'unknown');
   });
 
   // 열차에서 실제로 오는 순서: 걷기 확정 → IN_VEHICLE 이 잠깐 → 다시 정지가 계속.
   test('ActivityClassifier settle confirming a candidate during STILL '
       'keeps the still clock running', () {
-    final c = confirmed('WALKING');
-    c.observe('IN_VEHICLE', 'HIGH', at(30));
-    c.observe('STILL', 'HIGH', at(40));
-    expect(c.settle(at(50)), isTrue);
-    expect(c.current, 'vehicle');
-    expect(c.settle(at(159)), isFalse);
-    expect(c.settle(at(160)), isTrue);
-    expect(c.current, 'unknown');
+    final classifier = confirmed('WALKING');
+    classifier.observe('IN_VEHICLE', 'HIGH', at(30));
+    classifier.observe('STILL', 'HIGH', at(40));
+    expect(classifier.settle(at(50)), isTrue);
+    expect(classifier.current, 'vehicle');
+    expect(classifier.settle(at(159)), isFalse);
+    expect(classifier.settle(at(160)), isTrue);
+    expect(classifier.current, 'unknown');
   });
 
   test('ActivityClassifier observe with movement during STILL '
       'restarts the still clock', () {
-    final c = confirmed('WALKING');
-    c.observe('STILL', 'HIGH', at(30));
-    c.observe('WALKING', 'HIGH', at(140));
-    c.observe('STILL', 'HIGH', at(150));
-    expect(c.settle(at(269)), isFalse);
-    expect(c.current, 'walk');
+    final classifier = confirmed('WALKING');
+    classifier.observe('STILL', 'HIGH', at(30));
+    classifier.observe('WALKING', 'HIGH', at(140));
+    classifier.observe('STILL', 'HIGH', at(150));
+    expect(classifier.settle(at(269)), isFalse);
+    expect(classifier.current, 'walk');
   });
 
   test('ActivityClassifier ridingView after vehicle decayed to unknown '
       'stays vehicle for 2 minutes', () {
-    final c = confirmed('IN_VEHICLE');
-    c.observe('STILL', 'HIGH', at(30));
-    c.settle(at(150));
-    expect(c.current, 'unknown');
-    expect(c.ridingView(at(269)), 'vehicle');
-    expect(c.ridingView(at(270)), 'unknown');
+    final classifier = confirmed('IN_VEHICLE');
+    classifier.observe('STILL', 'HIGH', at(30));
+    classifier.settle(at(150));
+    expect(classifier.current, 'unknown');
+    expect(classifier.ridingView(at(269)), 'vehicle');
+    expect(classifier.ridingView(at(270)), 'unknown');
   });
 
   test('ActivityClassifier ridingView with walk confirmed after the decay '
       'returns walk', () {
-    final c = confirmed('IN_VEHICLE');
-    c.observe('STILL', 'HIGH', at(30));
-    c.settle(at(150));
-    c.observe('WALKING', 'HIGH', at(155));
-    c.settle(at(175));
-    expect(c.current, 'walk');
-    expect(c.ridingView(at(175)), 'walk');
+    final classifier = confirmed('IN_VEHICLE');
+    classifier.observe('STILL', 'HIGH', at(30));
+    classifier.settle(at(150));
+    classifier.observe('WALKING', 'HIGH', at(155));
+    classifier.settle(at(175));
+    expect(classifier.current, 'walk');
+    expect(classifier.ridingView(at(175)), 'walk');
   });
 
   test('ActivityClassifier ridingView after walk decayed to unknown '
       'returns unknown', () {
-    final c = confirmed('WALKING');
-    c.observe('STILL', 'HIGH', at(30));
-    c.settle(at(150));
-    expect(c.current, 'unknown');
-    expect(c.ridingView(at(150)), 'unknown');
+    final classifier = confirmed('WALKING');
+    classifier.observe('STILL', 'HIGH', at(30));
+    classifier.settle(at(150));
+    expect(classifier.current, 'unknown');
+    expect(classifier.ridingView(at(150)), 'unknown');
   });
 
   test('ActivityClassifier mismatch by leg mode and activity '
@@ -127,8 +127,8 @@ void main() {
   test('TraceSample toJson without activity fields omits their keys', () {
     final sample = TraceSample(
       timestamp: DateTime.utc(2026, 9, 15),
-      lat: 37.5,
-      lon: 127.0,
+      latitude: 37.5,
+      longitude: 127.0,
       accuracyMeters: 5,
       mode: 'walk',
     );
@@ -144,8 +144,8 @@ void main() {
   test('TraceSample toJson with activity fields writes the server keys', () {
     final sample = TraceSample(
       timestamp: DateTime.utc(2026, 9, 15),
-      lat: 37.5,
-      lon: 127.0,
+      latitude: 37.5,
+      longitude: 127.0,
       accuracyMeters: 5,
       mode: 'walk',
       activity: 'vehicle',

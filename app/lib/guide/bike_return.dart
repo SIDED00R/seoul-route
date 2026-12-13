@@ -23,14 +23,14 @@ class BikeReturnDetector {
   static const minDuration = Duration(seconds: 90);
 
   DateTime? _since;
-  double _lat0 = 0, _lon0 = 0;
+  double _originLatitude = 0, _originLongitude = 0;
   int _over = 0;
 
   /// stationMeters 는 계획 반납 대여소까지, routeMeters 는 계획 경로선까지 거리. 조건이 깨지면 창을 지우고, 정확도가 나쁜
   /// 표본은 창을 건드리지 않는다.
   bool update({
-    required double lat,
-    required double lon,
+    required double latitude,
+    required double longitude,
     required double stationMeters,
     required double routeMeters,
     required double speedMps,
@@ -48,12 +48,17 @@ class BikeReturnDetector {
     final since = _since;
     if (since == null) {
       _since = at;
-      _lat0 = lat;
-      _lon0 = lon;
+      _originLatitude = latitude;
+      _originLongitude = longitude;
       return false;
     }
     final elapsed = at.difference(since);
-    final moved = geo.distanceMeters(_lat0, _lon0, lat, lon);
+    final moved = geo.distanceMeters(
+      _originLatitude,
+      _originLongitude,
+      latitude,
+      longitude,
+    );
     if (moved > walkMps * elapsed.inSeconds + jitterMeters) {
       reset();
       return false;

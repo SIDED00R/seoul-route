@@ -32,12 +32,12 @@ class _ResultsScreenState extends State<ResultsScreen> {
   Widget build(BuildContext context) {
     final request = widget.request;
     final result = widget.result;
-    final its = sortItineraries(result.itineraries, _sort);
+    final itineraries = sortItineraries(result.itineraries, _sort);
     return Scaffold(
       appBar: AppBar(
         title: Text('${request.origin.name} → ${request.destination.name}'),
       ),
-      body: its.isEmpty
+      body: itineraries.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -58,7 +58,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
-                Expanded(child: _list(its)),
+                Expanded(child: _list(itineraries)),
               ],
             ),
     );
@@ -74,16 +74,17 @@ class _ResultsScreenState extends State<ResultsScreen> {
       selected: {_sort},
       showSelectedIcon: false,
       style: const ButtonStyle(visualDensity: VisualDensity.compact),
-      onSelectionChanged: (s) => setState(() => _sort = s.first),
+      onSelectionChanged: (selection) =>
+          setState(() => _sort = selection.first),
     ),
   );
 
-  Widget _list(List<Itinerary> its) {
+  Widget _list(List<Itinerary> itineraries) {
     return ListView.separated(
-      itemCount: its.length + 1,
+      itemCount: itineraries.length + 1,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, i) {
-        if (i == its.length) {
+        if (i == itineraries.length) {
           return Padding(
             padding: const EdgeInsets.all(12),
             child: Text(
@@ -92,34 +93,37 @@ class _ResultsScreenState extends State<ResultsScreen> {
             ),
           );
         }
-        return _tile(context, its[i], i + 1);
+        return _tile(context, itineraries[i], i + 1);
       },
     );
   }
 
-  Widget _tile(BuildContext context, Itinerary it, int rank) {
+  Widget _tile(BuildContext context, Itinerary itinerary, int rank) {
     return ListTile(
       leading: CircleAvatar(child: Text('$rank')),
       title: Text(
-        '${it.minutes}분 · 환승 ${it.transfers}회 · '
-        '도보 ${(it.walkDistanceMeters / 1000).toStringAsFixed(1)}km',
+        '${itinerary.minutes}분 · 환승 ${itinerary.transfers}회 · '
+        '도보 ${(itinerary.walkDistanceMeters / 1000).toStringAsFixed(1)}km',
       ),
       subtitle: Wrap(
         spacing: 4,
         runSpacing: 4,
         children: [
           // 출발·도착 시각은 칩 위 한 줄을 다 쓴다.
-          if (it.timeRangeLabel != null)
-            SizedBox(width: double.infinity, child: Text(it.timeRangeLabel!)),
+          if (itinerary.timeRangeLabel != null)
+            SizedBox(
+              width: double.infinity,
+              child: Text(itinerary.timeRangeLabel!),
+            ),
           // 출발 대기·실시간 배지는 수단 칩 앞에 둔다.
           for (final label in [
-            it.departLabel,
-            it.realtimeLabel,
-            it.crossingLabel,
-            it.replannedLabel,
+            itinerary.departLabel,
+            itinerary.realtimeLabel,
+            itinerary.crossingLabel,
+            itinerary.replannedLabel,
           ])
             if (label != null) _badge(label),
-          for (final leg in it.legs) _legChip(leg),
+          for (final leg in itinerary.legs) _legChip(leg),
         ],
       ),
       onTap: () => Navigator.push(
@@ -128,7 +132,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
           builder: (_) => DetailScreen(
             api: widget.api,
             request: widget.request,
-            itinerary: it,
+            itinerary: itinerary,
             index: rank,
           ),
         ),

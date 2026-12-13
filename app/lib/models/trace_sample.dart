@@ -2,8 +2,8 @@
 class TraceSample {
   const TraceSample({
     required this.timestamp,
-    required this.lat,
-    required this.lon,
+    required this.latitude,
+    required this.longitude,
     required this.accuracyMeters,
     required this.mode,
     this.activity,
@@ -12,8 +12,8 @@ class TraceSample {
   });
 
   final DateTime timestamp;
-  final double lat;
-  final double lon;
+  final double latitude;
+  final double longitude;
   final double accuracyMeters;
   final String mode; // walk / bicycle / transit — 샘플 시점의 안내 구간 수단
   final String?
@@ -23,8 +23,8 @@ class TraceSample {
 
   Map<String, dynamic> toJson() => {
     'timestamp': timestamp.toUtc().toIso8601String(),
-    'latitude': lat,
-    'longitude': lon,
+    'latitude': latitude,
+    'longitude': longitude,
     'accuracy_meters': accuracyMeters,
     'mode': mode,
     if (activity != null) 'activity': activity,

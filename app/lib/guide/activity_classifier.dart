@@ -67,9 +67,9 @@ class ActivityClassifier {
   /// 위치 샘플마다, 그리고 위치가 끊긴 지하를 위해 10초 주기 점검에서도 부른다. 후보가 hold 이상 유지됐으면
   /// 확정하고, 그런 후보가 없는데 정지가 stillHold 이상 이어졌으면 미상으로 되돌린다. 확정 활동이 바뀌었으면 true.
   bool settle(DateTime now) {
-    final c = _candidate, s = _since;
-    if (c != null && s != null && now.difference(s) >= hold) {
-      current = c;
+    final candidate = _candidate, since = _since;
+    if (candidate != null && since != null && now.difference(since) >= hold) {
+      current = candidate;
       _vehicleDecayedAt = null;
       _candidate = null;
       _since = null;

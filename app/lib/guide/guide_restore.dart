@@ -17,16 +17,16 @@ Future<bool> restoreGuide(
   if (ActiveGuide.instance.current != null) return false;
   final snap = await store.load();
   if (snap == null) return false;
-  final perm = await Geolocator.checkPermission();
-  if (perm == LocationPermission.denied ||
-      perm == LocationPermission.deniedForever) {
+  final permission = await Geolocator.checkPermission();
+  if (permission == LocationPermission.denied ||
+      permission == LocationPermission.deniedForever) {
     return false;
   }
   if (!await Geolocator.isLocationServiceEnabled()) return false;
   // 위 두 호출은 플랫폼을 다녀오므로 그동안 이벤트 루프가 돈다. 그 사이 새 안내가 걸렸으면 덮어쓰지 않는다.
   if (ActiveGuide.instance.current != null) return false;
-  final s = GuideSession.resume(snap, api: api, store: store);
-  ActiveGuide.instance.set(s);
-  await s.start();
+  final session = GuideSession.resume(snap, api: api, store: store);
+  ActiveGuide.instance.set(session);
+  await session.start();
   return true;
 }

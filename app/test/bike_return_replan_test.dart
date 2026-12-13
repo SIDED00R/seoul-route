@@ -15,7 +15,8 @@ import 'support/guide_harness.dart';
 import 'support/polyline_encode.dart';
 
 final _base = DateTime.now();
-String _t(int m) => _base.add(Duration(minutes: m)).toIso8601String();
+String _minuteText(int minutes) =>
+    _base.add(Duration(minutes: minutes)).toIso8601String();
 
 Leg _leg(
   String mode,
@@ -44,14 +45,14 @@ Leg _leg(
     LatLng(fromLatitude, 127.0),
     LatLng(toLatitude, 127.0),
   ]),
-  start: _t(start),
-  end: _t(end),
+  start: _minuteText(start),
+  end: _minuteText(end),
 );
 
 // 도보(37.5→37.501) → 따릉이(→37.505 대여소) → 도보(→37.506 정류장) → 버스(→37.52 도착지). 위도 0.001도 ≈ 111m.
 final _itinerary = Itinerary(
-  start: _t(0),
-  end: _t(30),
+  start: _minuteText(0),
+  end: _minuteText(30),
   durationSeconds: 1800,
   transfers: 0,
   walkDistanceMeters: 222,
@@ -71,8 +72,8 @@ final _fresh = encodePolyline([
 final _freshReply = PlanResult(
   itineraries: [
     Itinerary(
-      start: _t(5),
-      end: _t(12),
+      start: _minuteText(5),
+      end: _minuteText(12),
       durationSeconds: 420,
       transfers: 0,
       walkDistanceMeters: 500,
@@ -91,8 +92,8 @@ final _freshReply = PlanResult(
           rentedBike: false,
           transitLeg: false,
           polyline: _fresh,
-          start: _t(5),
-          end: _t(12),
+          start: _minuteText(5),
+          end: _minuteText(12),
         ),
       ],
     ),
@@ -100,8 +101,13 @@ final _freshReply = PlanResult(
 );
 
 const _request = PlanRequest(
-  origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
-  destination: Place(name: '도착지', address: '', lat: 37.52, lon: 127.0),
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.52,
+    longitude: 127.0,
+  ),
 );
 
 late DateTime clock;
@@ -128,9 +134,9 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  Future<void> push(WidgetTester tester, Position p) async {
+  Future<void> push(WidgetTester tester, Position position) async {
     clock = clock.add(const Duration(seconds: 2));
-    geo.controller.add(p);
+    geo.controller.add(position);
     await settle(tester);
   }
 
@@ -163,12 +169,15 @@ void main() {
   /// 넣는다.
   Future<void> walkAway(
     WidgetTester tester,
-    int n, {
-    double lon = 127.002,
-    double lat0 = 37.502,
+    int count, {
+    double longitude = 127.002,
+    double originLatitude = 37.502,
   }) async {
-    for (var i = 0; i < n; i++) {
-      await push(tester, position(lat0 + i * 2.4 / 111195, lon, speed: 1.2));
+    for (var i = 0; i < count; i++) {
+      await push(
+        tester,
+        position(originLatitude + i * 2.4 / 111195, longitude, speed: 1.2),
+      );
     }
   }
 
@@ -181,13 +190,17 @@ void main() {
     await tester.pumpAndSettle();
 
     final sent = api.plans.single;
-    expect(sent.origin.lat, 37.502);
-    expect(sent.origin.lon, 127.002);
+    expect(sent.origin.latitude, 37.502);
+    expect(sent.origin.longitude, 127.002);
     expect(sent.destination.name, '정류장');
-    expect(sent.destination.lat, 37.506);
-    expect(sent.destination.lon, 127.0);
+    expect(sent.destination.latitude, 37.506);
+    expect(sent.destination.longitude, 127.0);
     expect(sent.segmentModes, [SegmentMode.walk]);
-    expect(session.tracker.legs.map((l) => l.mode), ['WALK', 'WALK', 'BUS']);
+    expect(session.tracker.legs.map((leg) => leg.mode), [
+      'WALK',
+      'WALK',
+      'BUS',
+    ]);
     expect(session.tracker.index, 1);
     expect(session.tracker.current.polyline, _fresh);
 
@@ -204,7 +217,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.plans.single.destination.name, '정류장');
-    expect(session.tracker.legs.map((l) => l.mode), ['WALK', 'WALK', 'BUS']);
+    expect(session.tracker.legs.map((leg) => leg.mode), [
+      'WALK',
+      'WALK',
+      'BUS',
+    ]);
 
     await leave(tester);
   });
@@ -214,7 +231,7 @@ void main() {
       'line does not replace the legs', (tester) async {
     api.reply = _freshReply;
     await pumpOnBike(tester);
-    await walkAway(tester, 60, lon: 127.0);
+    await walkAway(tester, 60, longitude: 127.0);
     await tester.pumpAndSettle();
 
     expect(api.plans, isEmpty);
@@ -227,7 +244,7 @@ void main() {
       'return station does not replace the legs', (tester) async {
     api.reply = _freshReply;
     await pumpOnBike(tester);
-    await walkAway(tester, 60, lon: 127.001, lat0: 37.5045);
+    await walkAway(tester, 60, longitude: 127.001, originLatitude: 37.5045);
     await tester.pumpAndSettle();
 
     expect(api.plans, isEmpty);

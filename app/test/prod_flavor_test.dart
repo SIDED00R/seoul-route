@@ -14,9 +14,10 @@ void main() {
       SharedPreferences.setMockInitialValues(<String, Object>{
         'base_url': 'http://10.0.2.2:8082',
       });
-      final s = await SettingsStore(tokenStorage: MemoryTokenStorage()).load();
+      final settings = await SettingsStore(tokenStorage: MemoryTokenStorage())
+          .load();
 
-      expect(s.baseUrl, 'http://prod.example:8081');
+      expect(settings.baseUrl, 'http://prod.example:8081');
     },
     skip: !Env.isProd,
   );

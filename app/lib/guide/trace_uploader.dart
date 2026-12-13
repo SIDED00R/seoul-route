@@ -37,11 +37,11 @@ class TraceUploader {
 
   DateTime? _lastTimestamp;
 
-  void add(TraceSample s) {
+  void add(TraceSample sample) {
     final last = _lastTimestamp;
-    if (last != null && s.timestamp.difference(last) < minGap) return;
-    _lastTimestamp = s.timestamp;
-    _pending.add(s);
+    if (last != null && sample.timestamp.difference(last) < minGap) return;
+    _lastTimestamp = sample.timestamp;
+    _pending.add(sample);
     if (_pending.length >= batchSize) _send();
   }
 
@@ -52,9 +52,11 @@ class TraceUploader {
     if (_sending || _pending.isEmpty) return;
     _sending = true;
     // 전송 중 들어온 샘플은 _pending 뒤에 남는다. 보낼 묶음(앞에서 최대 maxPerRequest)만 떼어 두고 실패하면 앞에 되돌린다.
-    final n = _pending.length < maxPerRequest ? _pending.length : maxPerRequest;
-    final batch = _pending.sublist(0, n);
-    _pending.removeRange(0, n);
+    final count = _pending.length < maxPerRequest
+        ? _pending.length
+        : maxPerRequest;
+    final batch = _pending.sublist(0, count);
+    _pending.removeRange(0, count);
     try {
       await api.uploadTraces(tripId, batch);
       uploaded += batch.length;

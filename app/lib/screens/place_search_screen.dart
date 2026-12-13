@@ -19,7 +19,7 @@ class PlaceSearchScreen extends StatefulWidget {
 
   final ApiClient api;
   final String title;
-  final Future<({double lat, double lon})?> Function() locate;
+  final Future<({double latitude, double longitude})?> Function() locate;
 
   @override
   State<PlaceSearchScreen> createState() => _PlaceSearchScreenState();
@@ -32,25 +32,25 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
   String _error = '';
   bool _busy = false;
   int _gen = 0; // 검색 세대. 늦게 도착한 이전 요청의 응답은 버린다.
-  ({double lat, double lon})? _near;
+  ({double latitude, double longitude})? _near;
 
   @override
   void initState() {
     super.initState();
-    widget.locate().then((p) => _near = p);
+    widget.locate().then((near) => _near = near);
   }
 
-  void _onChanged(String q) {
+  void _onChanged(String query) {
     _debounce?.cancel();
     _debounce = Timer(
       const Duration(milliseconds: 400),
-      () => _search(q.trim()),
+      () => _search(query.trim()),
     );
   }
 
-  Future<void> _search(String q) async {
-    final g = ++_gen;
-    if (q.isEmpty) {
+  Future<void> _search(String query) async {
+    final generation = ++_gen;
+    if (query.isEmpty) {
       setState(() {
         _results = const [];
         _busy = false; // 진행 중이던 요청은 세대가 바뀌어 스피너를 끄지 못하므로 여기서 끈다
@@ -62,14 +62,14 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
       _error = '';
     });
     try {
-      final r = await widget.api.searchPlaces(q, near: _near);
-      if (!mounted || g != _gen) return;
-      setState(() => _results = r);
+      final places = await widget.api.searchPlaces(query, near: _near);
+      if (!mounted || generation != _gen) return;
+      setState(() => _results = places);
     } catch (e) {
-      if (!mounted || g != _gen) return;
+      if (!mounted || generation != _gen) return;
       setState(() => _error = '검색 실패: $e');
     } finally {
-      if (mounted && g == _gen) setState(() => _busy = false);
+      if (mounted && generation == _gen) setState(() => _busy = false);
     }
   }
 
@@ -106,7 +106,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
       controller: _ctl,
       autofocus: true,
       onChanged: _onChanged,
-      onSubmitted: (q) => _search(q.trim()),
+      onSubmitted: (query) => _search(query.trim()),
       decoration: InputDecoration(
         hintText: '장소·주소 (서울)',
         prefixIcon: const Icon(Icons.search),

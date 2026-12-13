@@ -104,14 +104,14 @@ class DetailScreen extends StatelessWidget {
   List<Marker> _markers() {
     return [
       _marker(
-        LatLng(request.origin.lat, request.origin.lon),
+        LatLng(request.origin.latitude, request.origin.longitude),
         Icons.trip_origin,
         Colors.green,
       ),
       for (final v in request.via)
-        _marker(LatLng(v.lat, v.lon), Icons.flag, Colors.orange),
+        _marker(LatLng(v.latitude, v.longitude), Icons.flag, Colors.orange),
       _marker(
-        LatLng(request.destination.lat, request.destination.lon),
+        LatLng(request.destination.latitude, request.destination.longitude),
         Icons.place,
         Colors.red,
       ),
@@ -136,8 +136,8 @@ class DetailScreen extends StatelessWidget {
     final all = legPoints.expand((points) => points).toList();
     if (all.isEmpty) {
       all.addAll([
-        LatLng(request.origin.lat, request.origin.lon),
-        LatLng(request.destination.lat, request.destination.lon),
+        LatLng(request.origin.latitude, request.origin.longitude),
+        LatLng(request.destination.latitude, request.destination.longitude),
       ]);
     }
     final polylines = [
@@ -229,11 +229,11 @@ class DetailScreen extends StatelessWidget {
     ];
   }
 
-  String _name(String n, double lat, double lon) =>
-      legEndpointName(request, n, lat, lon);
+  String _name(String name, double latitude, double longitude) =>
+      legEndpointName(request, name, latitude, longitude);
 
-  Marker _marker(LatLng p, IconData icon, Color color) => Marker(
-    point: p,
+  Marker _marker(LatLng point, IconData icon, Color color) => Marker(
+    point: point,
     width: 32,
     height: 32,
     child: Icon(icon, color: color, size: 28),

@@ -75,15 +75,22 @@ final _itinerary = Itinerary.fromJson({
 });
 
 const _request = PlanRequest(
-  origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
-  destination: Place(name: '도착지', address: '', lat: 37.502, lon: 127.0),
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
 );
 
 // 종료가 실패해 이어지는 안내의 주기 업로드.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const statusChannel = MethodChannel('seoul_route/guide_status');
-  const permChannel = MethodChannel('seoul_route/notification_permission');
+  const permissionChannel = MethodChannel(
+    'seoul_route/notification_permission',
+  );
   late FakeGeolocator geo;
   late _Api api;
 
@@ -93,7 +100,7 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(statusChannel, (_) async => null);
-    messenger.setMockMethodCallHandler(permChannel, (_) async => true);
+    messenger.setMockMethodCallHandler(permissionChannel, (_) async => true);
     geo = FakeGeolocator();
     GeolocatorPlatform.instance = geo;
     api = _Api();
@@ -104,19 +111,19 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(statusChannel, null);
-    messenger.setMockMethodCallHandler(permChannel, null);
+    messenger.setMockMethodCallHandler(permissionChannel, null);
   });
 
   GuideSession newSession() {
-    final s = GuideSession(
+    final session = GuideSession(
       api: api,
       request: _request,
       itinerary: _itinerary,
       speak: (_) async {},
       store: const GuideStore(),
     );
-    ActiveGuide.instance.set(s);
-    return s;
+    ActiveGuide.instance.set(session);
+    return session;
   }
 
   Future<void> settle(WidgetTester tester) async {
@@ -127,10 +134,10 @@ void main() {
 
   /// 안내를 시작하고, 사용자가 누른 종료가 실패한 뒤 위치 표본 하나를 받은 상태로 만든다.
   Future<void> failEndThenSample(WidgetTester tester) async {
-    final s = newSession();
-    unawaited(s.start());
+    final session = newSession();
+    unawaited(session.start());
     await settle(tester);
-    unawaited(s.end());
+    unawaited(session.end());
     await settle(tester);
     geo.controller.add(position(37.5003, 127.0));
     await settle(tester);
@@ -165,13 +172,13 @@ void main() {
 
   testWidgets('GuideSession end when the sample upload fails uploads the kept '
       'sample on the periodic upload', (tester) async {
-    final s = newSession();
-    unawaited(s.start());
+    final session = newSession();
+    unawaited(session.start());
     await settle(tester);
     api.uploadFails = true;
     geo.controller.add(position(37.5003, 127.0));
     await settle(tester);
-    unawaited(s.end());
+    unawaited(session.end());
     await settle(tester);
     api.uploadFails = false;
     await tester.pump(const Duration(seconds: 31));

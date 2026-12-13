@@ -50,8 +50,8 @@ class ReplanApi extends ApiClient {
   Future<Map<String, dynamic>> endTrip(String tripId) async => const {};
 
   @override
-  Future<PlanResult> plan(PlanRequest req) async {
-    plans.add(req);
+  Future<PlanResult> plan(PlanRequest request) async {
+    plans.add(request);
     if (fail) throw ApiException(502, '서버 없음');
     final pending = held;
     return pending == null ? reply : pending.future;
@@ -59,14 +59,14 @@ class ReplanApi extends ApiClient {
 }
 
 Position position(
-  double lat,
-  double lon, {
+  double latitude,
+  double longitude, {
   double accuracy = 8,
   double speed = 0,
   DateTime? timestamp,
 }) => Position(
-  latitude: lat,
-  longitude: lon,
+  latitude: latitude,
+  longitude: longitude,
   timestamp: timestamp ?? DateTime.now(),
   accuracy: accuracy,
   altitude: 0,

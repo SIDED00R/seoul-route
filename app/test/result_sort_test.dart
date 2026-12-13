@@ -4,7 +4,7 @@ import 'package:seoul_route/models/itinerary.dart';
 import 'package:seoul_route/models/result_sort.dart';
 
 /// 서버 응답 형식의 여정. 버스 한 구간의 노선 이름([route])으로 구분한다.
-Map<String, dynamic> _it(
+Map<String, dynamic> _itineraryJson(
   String route, {
   required double durationSeconds,
   double departInSeconds = 0,
@@ -31,24 +31,31 @@ Map<String, dynamic> _it(
   ],
 };
 
-List<String> _routes(List<Itinerary> its) => [
-  for (final it in its) it.legs.first.route,
+List<String> _routes(List<Itinerary> itineraries) => [
+  for (final it in itineraries) it.legs.first.route,
 ];
 
 /// r0~r39. 소요 시간은 번호를 3으로 나눈 나머지에 따라 60·61·62분이다.
 List<Itinerary> _fortyWithTies() => [
   for (var i = 0; i < 40; i++)
-    Itinerary.fromJson(_it('r$i', durationSeconds: (60 + i % 3) * 60.0)),
+    Itinerary.fromJson(
+      _itineraryJson('r$i', durationSeconds: (60 + i % 3) * 60.0),
+    ),
 ];
 
 void main() {
   // 서버 순서(추천순): a 66분, b 62분, c 대기 포함 60분, d 대기 포함 62분(b 와 동률).
   final serverOrder = PlanResult.fromJson({
     'itineraries': [
-      _it('a', durationSeconds: 66 * 60, transfers: 1),
-      _it('b', durationSeconds: 62 * 60, transfers: 2),
-      _it('c', durationSeconds: 59 * 60, departInSeconds: 60, transfers: 3),
-      _it(
+      _itineraryJson('a', durationSeconds: 66 * 60, transfers: 1),
+      _itineraryJson('b', durationSeconds: 62 * 60, transfers: 2),
+      _itineraryJson(
+        'c',
+        durationSeconds: 59 * 60,
+        departInSeconds: 60,
+        transfers: 3,
+      ),
+      _itineraryJson(
         'd',
         durationSeconds: 54 * 60 + 10,
         departInSeconds: 8 * 60,

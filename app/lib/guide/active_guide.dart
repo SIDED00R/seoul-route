@@ -18,9 +18,9 @@ class ActiveGuide {
 
   /// 새 안내를 건다. 앞선 안내가 남아 있으면 놓고(서버 trip 은 닫지 않는다) 바꾼다 —
   /// 화면이 안내를 시작하기 전에 진행 중인 안내가 있는지 먼저 보므로 정상 흐름에서는 일어나지 않는다.
-  void set(GuideSession s) {
+  void set(GuideSession next) {
     final old = session.value;
-    session.value = s;
+    session.value = next;
     old?.dispose();
   }
 

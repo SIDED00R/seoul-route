@@ -15,7 +15,7 @@ class StopTracker {
       _legStart = DateTime.tryParse(leg.start)?.add(shift),
       _alongStop = [
         for (final s in leg.stops)
-          projectOnPolyline(s.lat, s.lon, points).alongMeters,
+          projectOnPolyline(s.latitude, s.longitude, points).alongMeters,
       ],
       _points = points;
 
@@ -39,18 +39,23 @@ class StopTracker {
   int _passedSeen = 0;
 
   /// 남은 정거장 수(하차역 포함). 위치가 없으면 시간표로 센다.
-  int remaining(double? lat, double? lon, double accuracyMeters, DateTime now) {
-    final alongMeters = _alongHere(lat, lon, accuracyMeters);
-    int? n;
+  int remaining(
+    double? latitude,
+    double? longitude,
+    double accuracyMeters,
+    DateTime now,
+  ) {
+    final alongMeters = _alongHere(latitude, longitude, accuracyMeters);
+    int? remaining;
     if (alongMeters == null) {
-      n = _bySchedule(now);
+      remaining = _bySchedule(now);
     } else {
-      n = _countAfter(alongMeters);
-      final passed = stops.length - n + 1;
+      remaining = _countAfter(alongMeters);
+      final passed = stops.length - remaining + 1;
       if (passed > _passedSeen) _passedSeen = passed;
       _observeDelay(alongMeters, now);
     }
-    final value = n ?? stops.length + 1;
+    final value = remaining ?? stops.length + 1;
     if (_remaining < 0 || value < _remaining) _remaining = value;
     return _remaining;
   }
@@ -83,20 +88,21 @@ class StopTracker {
     for (final along in _alongStop) {
       if ((along - alongMeters).abs() <= passedMeters) return null;
     }
-    var prevAlong = 0.0, previousSeconds = 0;
+    var previousAlong = 0.0, previousSeconds = 0;
     for (var i = 0; i < stops.length; i++) {
-      final sec = stops[i].offsetSeconds;
-      if (sec <= 0) continue; // 시각을 모르는 정차는 보간에서 건너뛴다(그 정차 30m 안은 위에서 이미 걸렀다)
+      final seconds = stops[i].offsetSeconds;
+      // 시각을 모르는 정차는 보간에서 건너뛴다(그 정차 30m 안은 위에서 이미 걸렀다)
+      if (seconds <= 0) continue;
       final along = _alongStop[i];
       if (alongMeters < along) {
-        final span = along - prevAlong;
+        final span = along - previousAlong;
         if (span <= 0) return previousSeconds;
         return previousSeconds +
-            ((sec - previousSeconds) * (alongMeters - prevAlong) / span)
+            ((seconds - previousSeconds) * (alongMeters - previousAlong) / span)
                 .round();
       }
-      prevAlong = along;
-      previousSeconds = sec;
+      previousAlong = along;
+      previousSeconds = seconds;
     }
     return null;
   }
@@ -109,14 +115,18 @@ class StopTracker {
   }
 
   /// 쓸 만한 위치면 경로선 위의 진행 거리, 아니면 null.
-  double? _alongHere(double? lat, double? lon, double accuracyMeters) {
-    if (lat == null ||
-        lon == null ||
+  double? _alongHere(
+    double? latitude,
+    double? longitude,
+    double accuracyMeters,
+  ) {
+    if (latitude == null ||
+        longitude == null ||
         accuracyMeters > maxAccuracyMeters ||
         _points.length < 2) {
       return null;
     }
-    final here = projectOnPolyline(lat, lon, _points);
+    final here = projectOnPolyline(latitude, longitude, _points);
     return here.distanceMeters > onRouteMeters ? null : here.alongMeters;
   }
 

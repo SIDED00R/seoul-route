@@ -3,13 +3,24 @@ import 'dart:math';
 import 'package:latlong2/latlong.dart';
 
 /// 두 좌표 사이 거리(m, 하버사인).
-double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
-  const r = 6371000.0;
-  final p1 = lat1 * pi / 180, p2 = lat2 * pi / 180;
-  final dp = (lat2 - lat1) * pi / 180, dl = (lon2 - lon1) * pi / 180;
-  final a =
-      sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2);
-  return 2 * r * asin(sqrt(a));
+double distanceMeters(
+  double latitude1,
+  double longitude1,
+  double latitude2,
+  double longitude2,
+) {
+  const earthRadiusMeters = 6371000.0;
+  final latitude1Radians = latitude1 * pi / 180,
+      latitude2Radians = latitude2 * pi / 180;
+  final deltaLatitudeRadians = (latitude2 - latitude1) * pi / 180,
+      deltaLongitudeRadians = (longitude2 - longitude1) * pi / 180;
+  final haversine =
+      sin(deltaLatitudeRadians / 2) * sin(deltaLatitudeRadians / 2) +
+      cos(latitude1Radians) *
+          cos(latitude2Radians) *
+          sin(deltaLongitudeRadians / 2) *
+          sin(deltaLongitudeRadians / 2);
+  return 2 * earthRadiusMeters * asin(sqrt(haversine));
 }
 
 /// 점을 경로선(폴리라인)에 내린 결과. distanceMeters 는 경로선까지 거리, alongMeters 는 경로선 시작부터 그 지점까지의
@@ -23,37 +34,49 @@ class Projection {
 
 /// 점을 경로선의 각 선분에 투영해 가장 가까운 지점을 찾는다. 서울 범위(위도 37도대)에서만 쓰므로 위경도를
 /// 미터 평면으로 근사한다(위도 1도 = 111,195m, 경도는 cos(위도) 배).
-Projection projectOnPolyline(double lat, double lon, List<LatLng> points) {
+Projection projectOnPolyline(
+  double latitude,
+  double longitude,
+  List<LatLng> points,
+) {
   if (points.isEmpty) {
     return const Projection(distanceMeters: double.infinity, alongMeters: 0);
   }
   const mPerDeg = 111195.0;
-  final kx = mPerDeg * cos(lat * pi / 180), ky = mPerDeg;
-  double x(LatLng p) => p.longitude * kx;
-  double y(LatLng p) => p.latitude * ky;
-  final px = lon * kx, py = lat * ky;
+  final metersPerLongitudeDegree = mPerDeg * cos(latitude * pi / 180),
+      metersPerLatitudeDegree = mPerDeg;
+  double x(LatLng point) => point.longitude * metersPerLongitudeDegree;
+  double y(LatLng point) => point.latitude * metersPerLatitudeDegree;
+  final pointX = longitude * metersPerLongitudeDegree,
+      pointY = latitude * metersPerLatitudeDegree;
   if (points.length == 1) {
-    final dx = px - x(points[0]), dy = py - y(points[0]);
-    return Projection(distanceMeters: sqrt(dx * dx + dy * dy), alongMeters: 0);
+    final deltaX = pointX - x(points[0]), deltaY = pointY - y(points[0]);
+    return Projection(
+      distanceMeters: sqrt(deltaX * deltaX + deltaY * deltaY),
+      alongMeters: 0,
+    );
   }
   var best = double.infinity, bestAlong = 0.0, along = 0.0;
   for (var i = 0; i + 1 < points.length; i++) {
-    final ax = x(points[i]), ay = y(points[i]);
-    final bx = x(points[i + 1]), by = y(points[i + 1]);
-    final vx = bx - ax, vy = by - ay;
-    final segLen = sqrt(vx * vx + vy * vy);
-    var t = 0.0;
-    if (segLen > 0) {
-      t = ((px - ax) * vx + (py - ay) * vy) / (segLen * segLen);
-      t = t.clamp(0.0, 1.0);
+    final firstX = x(points[i]), firstY = y(points[i]);
+    final secondX = x(points[i + 1]), by = y(points[i + 1]);
+    final vectorX = secondX - firstX, vectorY = by - firstY;
+    final segmentLength = sqrt(vectorX * vectorX + vectorY * vectorY);
+    var fraction = 0.0;
+    if (segmentLength > 0) {
+      fraction =
+          ((pointX - firstX) * vectorX + (pointY - firstY) * vectorY) /
+          (segmentLength * segmentLength);
+      fraction = fraction.clamp(0.0, 1.0);
     }
-    final dx = px - (ax + vx * t), dy = py - (ay + vy * t);
-    final d = sqrt(dx * dx + dy * dy);
-    if (d < best) {
-      best = d;
-      bestAlong = along + segLen * t;
+    final deltaX = pointX - (firstX + vectorX * fraction),
+        deltaY = pointY - (firstY + vectorY * fraction);
+    final meters = sqrt(deltaX * deltaX + deltaY * deltaY);
+    if (meters < best) {
+      best = meters;
+      bestAlong = along + segmentLength * fraction;
     }
-    along += segLen;
+    along += segmentLength;
   }
   return Projection(distanceMeters: best, alongMeters: bestAlong);
 }

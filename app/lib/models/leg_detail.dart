@@ -5,8 +5,8 @@ class WalkStep {
     required this.direction,
     this.street = '',
     required this.distanceMeters,
-    required this.lat,
-    required this.lon,
+    required this.latitude,
+    required this.longitude,
     this.exit = '',
     this.entrance = '',
   });
@@ -15,8 +15,8 @@ class WalkStep {
     direction: j['direction'] as String? ?? '',
     street: j['street'] as String? ?? '',
     distanceMeters: (j['distance_meters'] as num?)?.toDouble() ?? 0,
-    lat: (j['latitude'] as num?)?.toDouble() ?? 0,
-    lon: (j['longitude'] as num?)?.toDouble() ?? 0,
+    latitude: (j['latitude'] as num?)?.toDouble() ?? 0,
+    longitude: (j['longitude'] as num?)?.toDouble() ?? 0,
     exit: j['exit'] as String? ?? '',
     entrance: j['entrance'] as String? ?? '',
   );
@@ -24,8 +24,8 @@ class WalkStep {
   final String direction;
   final String street;
   final double distanceMeters;
-  final double lat;
-  final double lon;
+  final double latitude;
+  final double longitude;
   final String exit;
   final String entrance;
 }
@@ -34,20 +34,20 @@ class WalkStep {
 class TransitStop {
   const TransitStop({
     required this.name,
-    required this.lat,
-    required this.lon,
+    required this.latitude,
+    required this.longitude,
     this.offsetSeconds = 0,
   });
 
   factory TransitStop.fromJson(Map<String, dynamic> j) => TransitStop(
     name: j['name'] as String? ?? '',
-    lat: (j['latitude'] as num?)?.toDouble() ?? 0,
-    lon: (j['longitude'] as num?)?.toDouble() ?? 0,
+    latitude: (j['latitude'] as num?)?.toDouble() ?? 0,
+    longitude: (j['longitude'] as num?)?.toDouble() ?? 0,
     offsetSeconds: (j['offset_seconds'] as num?)?.toInt() ?? 0,
   );
 
   final String name;
-  final double lat;
-  final double lon;
+  final double latitude;
+  final double longitude;
   final int offsetSeconds;
 }

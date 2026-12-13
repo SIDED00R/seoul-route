@@ -78,7 +78,7 @@ class _SummaryState extends State<_Summary> {
   Widget build(BuildContext context) {
     final session = widget.session;
     final leg = session.tracker.current;
-    final eta = session.eta;
+    final arrival = session.arrival;
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -90,7 +90,7 @@ class _SummaryState extends State<_Summary> {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             subtitle: Text(
-              '${eta == null ? '' : '도착 예정 ${hhmm(eta.toLocal())} · '}남은 ${session.remainMinutes}분\n'
+              '${arrival == null ? '' : '도착 예정 ${hhmm(arrival.toLocal())} · '}남은 ${session.remainMinutes}분\n'
               '다음: ${session.instr.next}',
             ),
             isThreeLine: true,

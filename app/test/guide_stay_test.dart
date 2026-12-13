@@ -16,7 +16,7 @@ void main() {
 
   group('경유지 체류(이슈 #130)', () {
     // 09:00~09:05 경유지(코엑스, 37.501)까지 도보 → 체류 30분 → 09:35~09:40 도착지(37.502)까지 도보.
-    DateTime at(int m) => DateTime(2026, 9, 20, 9, m);
+    DateTime at(int minute) => DateTime(2026, 9, 20, 9, minute);
     Map<String, dynamic> walk(
       String to,
       double fromLatitude,
@@ -53,16 +53,23 @@ void main() {
       walk('도착지', 37.501, 37.502, 35, 40),
     ], 40);
     const viaRequest = PlanRequest(
-      origin: Place(name: '출발', address: '', lat: 37.5, lon: 127.0),
-      destination: Place(name: '도착지', address: '', lat: 37.502, lon: 127.0),
-      via: [Place(name: '코엑스', address: '', lat: 37.501, lon: 127.0)],
+      origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+      destination: Place(
+        name: '도착지',
+        address: '',
+        latitude: 37.502,
+        longitude: 127.0,
+      ),
+      via: [
+        Place(name: '코엑스', address: '', latitude: 37.501, longitude: 127.0),
+      ],
       viaStayMinutes: [30],
     );
     late DateTime clock;
 
     Future<GuideSession> startAt(int minute, {Itinerary? route}) async {
       clock = at(minute);
-      final s = GuideSession(
+      final session = GuideSession(
         api: api,
         request: viaRequest,
         itinerary: route ?? itinerary,
@@ -70,16 +77,16 @@ void main() {
         store: store,
         clock: () => clock,
       );
-      ActiveGuide.instance.set(s);
-      await s.start();
-      return s;
+      ActiveGuide.instance.set(session);
+      await session.start();
+      return session;
     }
 
     /// 계획(09:05)보다 5분 늦은 09:10 에 경유지에 닿는다.
     Future<GuideSession> stayAtVia({Itinerary? route}) async {
-      final s = await startAt(10, route: route);
+      final session = await startAt(10, route: route);
       await push(position(37.501, 127.0));
-      return s;
+      return session;
     }
 
     /// 09:11 부터 1분마다 도보 경로선에서 약 170m 떨어진(도착지 반경 밖) 자리 표본을 여섯 개 넣는다.
@@ -92,27 +99,27 @@ void main() {
 
     test('GuideSession on reaching a stay via starts the stay and shifts the '
         'arrival by the delay', () async {
-      final s = await stayAtVia();
+      final session = await stayAtVia();
 
-      expect(s.staying, isTrue);
-      expect(s.tracker.index, 1);
-      expect(s.stayUntil, DateTime(2026, 9, 20, 9, 40));
+      expect(session.staying, isTrue);
+      expect(session.tracker.index, 1);
+      expect(session.stayUntil, DateTime(2026, 9, 20, 9, 40));
       // 계획 09:40 도착 + 경유지를 5분 늦게 떠남
-      expect(s.eta, DateTime(2026, 9, 20, 9, 45));
+      expect(session.arrival, DateTime(2026, 9, 20, 9, 45));
     });
 
     test('GuideSession while staying off the walking route does not '
         'replan', () async {
-      final s = await stayAtVia();
+      final session = await stayAtVia();
       await lookAround();
 
       expect(api.planCalls, 0);
-      expect(s.staying, isTrue);
+      expect(session.staying, isTrue);
     });
 
     test('GuideSession while staying at the end of the next leg does not '
         'advance the leg', () async {
-      final s = await stayAtVia(
+      final session = await stayAtVia(
         route: viaItinerary([
           walk('코엑스', 37.5, 37.501, 0, 5, stay: true),
           walk('중간', 37.501, 37.502, 35, 40),
@@ -121,27 +128,27 @@ void main() {
       );
       await push(position(37.502, 127.0));
 
-      expect(s.staying, isTrue);
-      expect(s.tracker.index, 1);
+      expect(session.staying, isTrue);
+      expect(session.tracker.index, 1);
     });
 
     test('GuideSession at the stay end time ends the stay', () async {
-      final s = await stayAtVia();
+      final session = await stayAtVia();
       clock = at(40);
       await push(position(37.501, 127.0));
 
-      expect(s.staying, isFalse);
+      expect(session.staying, isFalse);
     });
 
     // 09:20 출발은 계획(09:35)보다 이르므로 밀린 시간이 없다.
     test('GuideSession endStay ends the stay and measures the arrival from '
         'the departure now', () async {
-      final s = await stayAtVia();
+      final session = await stayAtVia();
       clock = at(20);
-      s.endStay();
+      session.endStay();
 
-      expect(s.staying, isFalse);
-      expect(s.eta, DateTime(2026, 9, 20, 9, 40));
+      expect(session.staying, isFalse);
+      expect(session.arrival, DateTime(2026, 9, 20, 9, 40));
     });
 
     test('GuideSession resumed from a guide saved during a stay keeps '
@@ -164,7 +171,7 @@ void main() {
     test('GuideSession replanning on the way to a stay via still starts the '
         'stay at the new leg end and saves the stay mark', () async {
       api.planGate = Completer<PlanResult>();
-      final s = await startAt(3);
+      final session = await startAt(3);
       await push(position(37.5005, 127.0015), count: 5); // 첫 도보 경로선에서 약 130m
       api.planGate!.complete(
         PlanResult(
@@ -178,13 +185,13 @@ void main() {
       await push(position(37.501, 127.0));
 
       expect(api.planCalls, 1);
-      expect(s.staying, isTrue);
+      expect(session.staying, isTrue);
       expect((await store.load(now: at(10)))!.legs.first.stayVia, 1);
     });
 
     test('GuideSession while staying near the destination does not end the '
         'trip', () async {
-      final s = await stayAtVia(
+      final session = await stayAtVia(
         route: viaItinerary([
           walk('코엑스', 37.5, 37.501, 0, 5, stay: true),
           walk('도착지', 37.501, 37.5012, 35, 36),
@@ -192,7 +199,7 @@ void main() {
       );
       await push(position(37.5012, 127.0), count: 3); // 경유지에서 약 22m 인 도착지
 
-      expect(s.staying, isTrue);
+      expect(session.staying, isTrue);
       expect(api.ended, isEmpty);
     });
 
@@ -223,11 +230,11 @@ void main() {
     });
 
     test('GuideSession prevLeg while staying ends the stay', () async {
-      final s = await stayAtVia();
-      s.prevLeg();
+      final session = await stayAtVia();
+      session.previousLeg();
 
-      expect(s.staying, isFalse);
-      expect(s.tracker.index, 0);
+      expect(session.staying, isFalse);
+      expect(session.tracker.index, 0);
     });
   });
 }

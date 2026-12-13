@@ -47,8 +47,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     // 안내 중 미니 지도 손잡이로 바꾼 값은 저장소에만 있고 initial(앱 시작 때 읽은 값)에는 없다.
-    SettingsStore.loadOverlayOpacity().then((v) {
-      if (mounted) setState(() => _overlayOpacity = v);
+    SettingsStore.loadOverlayOpacity().then((value) {
+      if (mounted) setState(() => _overlayOpacity = value);
     });
   }
 
@@ -78,11 +78,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<String> _serverSummary(ApiClient api) async {
-    final h = await api.health();
+    final health = await api.health();
     final me = await api.me();
-    final sp = await api.mySpeed();
-    return '서버 OK (db ${h['db']}, otp ${h['otp']}, 버전 ${h['version'] ?? '?'}) · 사용자 ${me['user_id']}\n'
-        '내 속도 — 걷기 ${sp['walk']?.label} · 자전거 ${sp['bicycle']?.label}';
+    final speeds = await api.mySpeed();
+    return '서버 OK (db ${health['db']}, otp ${health['otp']}, 버전 ${health['version'] ?? '?'}) · 사용자 ${me['user_id']}\n'
+        '내 속도 — 걷기 ${speeds['walk']?.label} · 자전거 ${speeds['bicycle']?.label}';
   }
 
   Future<void> _check() async {
@@ -90,9 +90,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _busy = true;
       _status = '확인 중…';
     });
-    final s = _current;
-    final api = ApiClient(baseUrl: s.baseUrl, token: s.token);
-    if (s.baseUrl.isEmpty) {
+    final settings = _current;
+    final api = ApiClient(baseUrl: settings.baseUrl, token: settings.token);
+    if (settings.baseUrl.isEmpty) {
       setState(() {
         _busy = false;
         _status = '서버 주소를 먼저 입력하세요';
@@ -117,7 +117,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       setState(
         () => _status =
-            '서버에 닿지 않음: ${s.baseUrl} — 주소·PC 서버·Tailscale 상태를 확인하세요 ($e)',
+            '서버에 닿지 않음: ${settings.baseUrl} — 주소·PC 서버·Tailscale 상태를 확인하세요 ($e)',
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -131,15 +131,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _status = 'Google 로그인 중…';
     });
     try {
-      final res = await widget.login(
+      final result = await widget.login(
         ApiClient(baseUrl: normalizeBaseUrl(_url.text), token: ''),
       );
       if (!mounted) return;
-      if (res == null) {
+      if (result == null) {
         setState(() => _status = '로그인 취소');
         return;
       }
-      _token.text = res.token;
+      _token.text = result.token;
       await widget.settingsStore.save(_current);
       if (!mounted) return;
       Navigator.pop(context, _current);
@@ -247,7 +247,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('음성 안내'),
         subtitle: const Text('안내 중 구간 전환·방향 전환·하차를 소리로 읽어 줍니다'),
         value: _voiceGuide,
-        onChanged: _busy ? null : (v) => setState(() => _voiceGuide = v),
+        onChanged: _busy
+            ? null
+            : (value) => setState(() => _voiceGuide = value),
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -275,11 +277,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         label: '${Settings.overlayPercentOf(_overlayOpacity)}%',
         onChanged: _busy || !_overlayGuide
             ? null
-            : (v) =>
-                  setState(() => _overlayOpacity = Settings.overlayAlphaOf(v)),
+            : (value) => setState(
+                () => _overlayOpacity = Settings.overlayAlphaOf(value),
+              ),
         // 안내 중이면 떠 있는 창에 바로 반영된다(저장은 "저장" 버튼).
-        onChangeEnd: (v) =>
-            GuideOverlayPlatform.setOpacity(Settings.overlayAlphaOf(v)),
+        onChangeEnd: (value) =>
+            GuideOverlayPlatform.setOpacity(Settings.overlayAlphaOf(value)),
       ),
     );
   }
@@ -301,7 +304,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         showSelectedIcon: false,
         onSelectionChanged: _busy
             ? null
-            : (s) => setState(() => _bikeLimitMinutes = s.first),
+            : (selection) =>
+                  setState(() => _bikeLimitMinutes = selection.first),
       ),
     ];
   }

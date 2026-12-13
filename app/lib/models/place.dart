@@ -3,8 +3,8 @@ class Place {
   const Place({
     required this.name,
     required this.address,
-    required this.lat,
-    required this.lon,
+    required this.latitude,
+    required this.longitude,
     this.category = '',
     this.distanceMeters,
   });
@@ -12,8 +12,8 @@ class Place {
   final String name;
   final String address;
   final String category;
-  final double lat;
-  final double lon;
+  final double latitude;
+  final double longitude;
 
   /// 검색 요청에 보낸 위치에서 직선거리(m). 위치 없이 검색했으면 null.
   final int? distanceMeters;
@@ -22,8 +22,8 @@ class Place {
     name: j['name'] as String,
     address: (j['address'] as String?) ?? '',
     category: (j['category'] as String?) ?? '',
-    lat: (j['latitude'] as num).toDouble(),
-    lon: (j['longitude'] as num).toDouble(),
+    latitude: (j['latitude'] as num).toDouble(),
+    longitude: (j['longitude'] as num).toDouble(),
     distanceMeters: (j['distance_meters'] as num?)?.toInt(),
   );
 }

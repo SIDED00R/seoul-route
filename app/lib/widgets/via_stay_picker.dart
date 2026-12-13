@@ -37,11 +37,11 @@ class ViaStayPicker extends StatelessWidget {
           ],
           onChanged: change == null
               ? null
-              : (v) async {
-                  if (v == null) return;
-                  if (v != _custom) return change(v);
-                  final m = await askStayMinutes(context, minutes);
-                  if (m != null) change(m);
+              : (value) async {
+                  if (value == null) return;
+                  if (value != _custom) return change(value);
+                  final customMinutes = await askStayMinutes(context, minutes);
+                  if (customMinutes != null) change(customMinutes);
                 },
         ),
       ],
@@ -56,8 +56,9 @@ Future<int?> askStayMinutes(BuildContext context, int initial) {
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) {
-        final v = int.tryParse(text.text);
-        final valid = v != null && v >= 1 && v <= ViaStayPicker.maxMinutes;
+        final value = int.tryParse(text.text);
+        final valid =
+            value != null && value >= 1 && value <= ViaStayPicker.maxMinutes;
         return AlertDialog(
           title: const Text('머무는 시간'),
           content: TextField(
@@ -80,7 +81,7 @@ Future<int?> askStayMinutes(BuildContext context, int initial) {
               child: const Text('취소'),
             ),
             FilledButton(
-              onPressed: valid ? () => Navigator.pop(context, v) : null,
+              onPressed: valid ? () => Navigator.pop(context, value) : null,
               child: const Text('확인'),
             ),
           ],
