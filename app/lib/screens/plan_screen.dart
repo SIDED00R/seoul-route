@@ -302,12 +302,6 @@ class _PlanScreenState extends State<PlanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final ready =
-        widget.settings.ready &&
-        _origin != null &&
-        _destination != null &&
-        !_busy &&
-        !_locating;
     // 홈이 앱바·탭을 들고 있으므로 여기서는 본문만 낸다. Scaffold 는 ListTile 이 필요로 하는 Material 바탕을 준다.
     return Scaffold(
       body: ListView(
@@ -322,88 +316,11 @@ class _PlanScreenState extends State<PlanScreen> {
                 onTap: widget.onOpenSettings,
               ),
             ),
-          _placeTile(
-            '출발',
-            Icons.trip_origin,
-            _origin,
-            () async {
-              if (_locating || _busy) {
-                return; // 현재 위치를 받는 동안·경로 요청 중에는 출발지 검색을 열지 않는다
-              }
-              final p = await _pick('출발지');
-              if (p != null) setState(() => _origin = p);
-            },
-            extra: _locating
-                ? const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  )
-                : IconButton(
-                    tooltip: '현재 위치',
-                    icon: const Icon(Icons.my_location),
-                    onPressed: _busy
-                        ? null
-                        : _useCurrentLocation, // 탐색 요청 중에는 출발지를 바꾸지 않는다
-                  ),
-            placeholder: _autoLocating ? '현재 위치 찾는 중…' : null,
-          ),
+          _buildOriginTile(),
           _segmentMode(0),
-          for (var i = 0; i < _via.length; i++) ...[
-            ListTile(
-              leading: const Icon(Icons.flag),
-              title: Text('경유 ${i + 1}: ${_via[i].name}'),
-              subtitle: Text(_via[i].address),
-              trailing: IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: _busy ? null : () => _removeVia(i),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(left: 16, right: 12),
-              child: ViaStayPicker(
-                minutes: _viaStay[i],
-                onChanged: _busy
-                    ? null
-                    : (m) => setState(() => _viaStay[i] = m),
-              ),
-            ),
-            _segmentMode(i + 1),
-          ],
-          if (_via.length < maxVia)
-            TextButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () async {
-                      final p = await _pick('경유지 ${_via.length + 1}');
-                      if (p != null) _addVia(p);
-                    },
-              icon: const Icon(Icons.add),
-              label: const Text('경유지 추가'),
-            ),
-          _placeTile(
-            '도착',
-            Icons.place,
-            _destination,
-            () async {
-              if (_busy) return; // 경로 요청 중에는 도착지 검색을 열지 않는다
-              final p = await _pick('도착지');
-              if (p != null) setState(() => _destination = p);
-            },
-            extra: IconButton(
-              tooltip: '출발·도착 바꾸기',
-              icon: const Icon(Icons.swap_vert),
-              onPressed:
-                  _busy ||
-                      _locating ||
-                      (_origin == null && _destination == null)
-                  ? null
-                  : _swap,
-            ),
-          ),
+          for (var i = 0; i < _via.length; i++) ..._buildVia(i),
+          if (_via.length < maxVia) _buildAddVia(),
+          _buildDestinationTile(),
           if (widget.settings.ready) _favoriteDestinations(),
           PlanTimePicker(
             value: _time,
@@ -412,27 +329,124 @@ class _PlanScreenState extends State<PlanScreen> {
             now: widget.now,
           ),
           const SizedBox(height: 8),
-          FilledButton.icon(
-            onPressed: ready ? _plan : null,
-            icon: _busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.directions),
-            label: Text(
-              _busy
-                  ? '탐색 중 (경유지가 있으면 30초 이상)'
-                  : '${_time.label(widget.now())} 경로 찾기',
-            ),
-          ),
+          _buildPlanButton(),
           if (_error.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Text(_error),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildOriginTile() {
+    return _placeTile(
+      '출발',
+      Icons.trip_origin,
+      _origin,
+      () async {
+        if (_locating || _busy) {
+          return; // 현재 위치를 받는 동안·경로 요청 중에는 출발지 검색을 열지 않는다
+        }
+        final p = await _pick('출발지');
+        if (p != null) setState(() => _origin = p);
+      },
+      extra: _locating
+          ? const Padding(
+              padding: EdgeInsets.all(12),
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          : IconButton(
+              tooltip: '현재 위치',
+              icon: const Icon(Icons.my_location),
+              onPressed: _busy
+                  ? null
+                  : _useCurrentLocation, // 탐색 요청 중에는 출발지를 바꾸지 않는다
+            ),
+      placeholder: _autoLocating ? '현재 위치 찾는 중…' : null,
+    );
+  }
+
+  /// 경유지 한 곳: 이름 줄, 체류 시간, 다음 구간의 수단.
+  List<Widget> _buildVia(int i) {
+    return [
+      ListTile(
+        leading: const Icon(Icons.flag),
+        title: Text('경유 ${i + 1}: ${_via[i].name}'),
+        subtitle: Text(_via[i].address),
+        trailing: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: _busy ? null : () => _removeVia(i),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(left: 16, right: 12),
+        child: ViaStayPicker(
+          minutes: _viaStay[i],
+          onChanged: _busy ? null : (m) => setState(() => _viaStay[i] = m),
+        ),
+      ),
+      _segmentMode(i + 1),
+    ];
+  }
+
+  Widget _buildAddVia() {
+    return TextButton.icon(
+      onPressed: _busy
+          ? null
+          : () async {
+              final p = await _pick('경유지 ${_via.length + 1}');
+              if (p != null) _addVia(p);
+            },
+      icon: const Icon(Icons.add),
+      label: const Text('경유지 추가'),
+    );
+  }
+
+  Widget _buildDestinationTile() {
+    return _placeTile(
+      '도착',
+      Icons.place,
+      _destination,
+      () async {
+        if (_busy) return; // 경로 요청 중에는 도착지 검색을 열지 않는다
+        final p = await _pick('도착지');
+        if (p != null) setState(() => _destination = p);
+      },
+      extra: IconButton(
+        tooltip: '출발·도착 바꾸기',
+        icon: const Icon(Icons.swap_vert),
+        onPressed:
+            _busy || _locating || (_origin == null && _destination == null)
+            ? null
+            : _swap,
+      ),
+    );
+  }
+
+  Widget _buildPlanButton() {
+    final ready =
+        widget.settings.ready &&
+        _origin != null &&
+        _destination != null &&
+        !_busy &&
+        !_locating;
+    return FilledButton.icon(
+      onPressed: ready ? _plan : null,
+      icon: _busy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.directions),
+      label: Text(
+        _busy ? '탐색 중 (경유지가 있으면 30초 이상)' : '${_time.label(widget.now())} 경로 찾기',
       ),
     );
   }

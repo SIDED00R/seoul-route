@@ -185,21 +185,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          TextField(
-            controller: _url,
-            readOnly: Env.isProd,
-            decoration: InputDecoration(
-              labelText: '서버 주소',
-              helperText: Env.isProd
-                  ? '운영 빌드에 고정된 주소라 바꿀 수 없습니다'
-                  : '개발 스택 — 폰: http://<PC>.<tailnet>.ts.net:8082 · 에뮬레이터: http://10.0.2.2:8082 · '
-                        'USB(adb reverse): http://127.0.0.1:8082',
-              errorText: Env.isProd && _url.text.isEmpty
-                  ? '빌드에 서버 주소가 없습니다(env.prod.json 의 API_BASE_URL)'
-                  : null,
-            ),
-            keyboardType: TextInputType.url,
-          ),
+          _buildServerField(),
           const SizedBox(height: 12),
           FilledButton.tonalIcon(
             onPressed: _busy ? null : _loginGoogle,
@@ -209,89 +195,125 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           // 개발용 토큰 붙여넣기는 dev 에만. prod 는 Google 로그인이 채운 토큰만 보이지 않게 들고 있다
           // (첫 실행 때 이전 앱이 남긴 토큰은 SettingsStore.load 가 버린다).
-          if (!Env.isProd)
-            TextField(
-              controller: _token,
-              decoration: const InputDecoration(
-                labelText: '토큰(JWT)',
-                helperText: 'Google 로그인이 채운다. 개발용: PC 에서 go run ./cmd/devtoken <이름> 으로 발급해 붙여 넣기',
-              ),
-              maxLines: 3,
-            ),
+          if (!Env.isProd) _buildTokenField(),
           const SizedBox(height: 8),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('음성 안내'),
-            subtitle: const Text('안내 중 구간 전환·방향 전환·하차를 소리로 읽어 줍니다'),
-            value: _voiceGuide,
-            onChanged: _busy ? null : (v) => setState(() => _voiceGuide = v),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('다른 앱 위 미니 지도'),
-            subtitle: const Text(
-              '안내 중 다른 앱으로 이동하면 반투명 지도와 다음 행동을 표시합니다. 터치는 아래 앱으로 전달됩니다.',
-            ),
-            value: _overlayGuide,
-            onChanged: _busy ? null : _setOverlayGuide,
-          ),
-          // 미니 지도 진하기. 화면은 5~100%, 내부 알파는 Settings.overlayAlphaOf 로 0.04~0.8(100% = Android 터치 차단 상한).
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              '미니 지도 진하기 ${Settings.overlayPercentOf(_overlayOpacity)}%',
-            ),
-            subtitle: Slider(
-              value: Settings.overlayPercentOf(_overlayOpacity).toDouble(),
-              min: Settings.minOverlayPercent.toDouble(),
-              max: 100,
-              divisions: 19,
-              label: '${Settings.overlayPercentOf(_overlayOpacity)}%',
-              onChanged: _busy || !_overlayGuide
-                  ? null
-                  : (v) => setState(
-                      () => _overlayOpacity = Settings.overlayAlphaOf(v),
-                    ),
-              // 안내 중이면 떠 있는 창에 바로 반영된다(저장은 "저장" 버튼).
-              onChangeEnd: (v) =>
-                  GuideOverlayPlatform.setOpacity(Settings.overlayAlphaOf(v)),
-            ),
-          ),
-          // 따릉이 이용권. 대여 1회가 이 시간을 넘을 경로는 서버가 중간 대여소에서 반납 후 다시 빌리게 짠다.
-          const ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text('따릉이 이용권'),
-            subtitle: Text('대여 1회가 이용권 시간을 넘으면 중간 대여소에서 반납하고 다시 빌리는 경로로 찾습니다'),
-          ),
-          SegmentedButton<int>(
-            segments: [
-              for (final m in Settings.bikeLimitChoices)
-                ButtonSegment(value: m, label: Text('${m ~/ 60}시간권')),
-            ],
-            selected: {_bikeLimitMinutes},
-            showSelectedIcon: false,
-            onSelectionChanged: _busy
-                ? null
-                : (s) => setState(() => _bikeLimitMinutes = s.first),
-          ),
+          ..._buildGuideOptions(),
+          ..._buildBikePass(),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              OutlinedButton(
-                onPressed: _busy ? null : _check,
-                child: const Text('연결 확인'),
-              ),
-              const SizedBox(width: 12),
-              FilledButton(
-                onPressed: _busy ? null : _save,
-                child: const Text('저장'),
-              ),
-            ],
-          ),
+          _buildButtons(),
           const SizedBox(height: 12),
           Text(_status),
         ],
       ),
+    );
+  }
+
+  Widget _buildServerField() {
+    return TextField(
+      controller: _url,
+      readOnly: Env.isProd,
+      decoration: InputDecoration(
+        labelText: '서버 주소',
+        helperText: Env.isProd
+            ? '운영 빌드에 고정된 주소라 바꿀 수 없습니다'
+            : '개발 스택 — 폰: http://<PC>.<tailnet>.ts.net:8082 · 에뮬레이터: http://10.0.2.2:8082 · '
+                  'USB(adb reverse): http://127.0.0.1:8082',
+        errorText: Env.isProd && _url.text.isEmpty
+            ? '빌드에 서버 주소가 없습니다(env.prod.json 의 API_BASE_URL)'
+            : null,
+      ),
+      keyboardType: TextInputType.url,
+    );
+  }
+
+  Widget _buildTokenField() {
+    return TextField(
+      controller: _token,
+      decoration: const InputDecoration(
+        labelText: '토큰(JWT)',
+        helperText: 'Google 로그인이 채운다. 개발용: PC 에서 go run ./cmd/devtoken <이름> 으로 발급해 붙여 넣기',
+      ),
+      maxLines: 3,
+    );
+  }
+
+  /// 음성 안내와 미니 지도 스위치, 미니 지도 진하기.
+  List<Widget> _buildGuideOptions() {
+    return [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('음성 안내'),
+        subtitle: const Text('안내 중 구간 전환·방향 전환·하차를 소리로 읽어 줍니다'),
+        value: _voiceGuide,
+        onChanged: _busy ? null : (v) => setState(() => _voiceGuide = v),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('다른 앱 위 미니 지도'),
+        subtitle: const Text(
+          '안내 중 다른 앱으로 이동하면 반투명 지도와 다음 행동을 표시합니다. 터치는 아래 앱으로 전달됩니다.',
+        ),
+        value: _overlayGuide,
+        onChanged: _busy ? null : _setOverlayGuide,
+      ),
+      _buildOpacitySlider(),
+    ];
+  }
+
+  // 미니 지도 진하기. 화면은 5~100%, 내부 알파는 Settings.overlayAlphaOf 로 0.04~0.8(100% = Android 터치 차단 상한).
+  Widget _buildOpacitySlider() {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text('미니 지도 진하기 ${Settings.overlayPercentOf(_overlayOpacity)}%'),
+      subtitle: Slider(
+        value: Settings.overlayPercentOf(_overlayOpacity).toDouble(),
+        min: Settings.minOverlayPercent.toDouble(),
+        max: 100,
+        divisions: 19,
+        label: '${Settings.overlayPercentOf(_overlayOpacity)}%',
+        onChanged: _busy || !_overlayGuide
+            ? null
+            : (v) =>
+                  setState(() => _overlayOpacity = Settings.overlayAlphaOf(v)),
+        // 안내 중이면 떠 있는 창에 바로 반영된다(저장은 "저장" 버튼).
+        onChangeEnd: (v) =>
+            GuideOverlayPlatform.setOpacity(Settings.overlayAlphaOf(v)),
+      ),
+    );
+  }
+
+  // 따릉이 이용권. 대여 1회가 이 시간을 넘을 경로는 서버가 중간 대여소에서 반납 후 다시 빌리게 짠다.
+  List<Widget> _buildBikePass() {
+    return [
+      const ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text('따릉이 이용권'),
+        subtitle: Text('대여 1회가 이용권 시간을 넘으면 중간 대여소에서 반납하고 다시 빌리는 경로로 찾습니다'),
+      ),
+      SegmentedButton<int>(
+        segments: [
+          for (final m in Settings.bikeLimitChoices)
+            ButtonSegment(value: m, label: Text('${m ~/ 60}시간권')),
+        ],
+        selected: {_bikeLimitMinutes},
+        showSelectedIcon: false,
+        onSelectionChanged: _busy
+            ? null
+            : (s) => setState(() => _bikeLimitMinutes = s.first),
+      ),
+    ];
+  }
+
+  Widget _buildButtons() {
+    return Row(
+      children: [
+        OutlinedButton(
+          onPressed: _busy ? null : _check,
+          child: const Text('연결 확인'),
+        ),
+        const SizedBox(width: 12),
+        FilledButton(onPressed: _busy ? null : _save, child: const Text('저장')),
+      ],
     );
   }
 }

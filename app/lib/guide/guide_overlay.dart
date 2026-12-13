@@ -215,122 +215,113 @@ class _GuideOverlayViewState extends State<GuideOverlayView> {
       color: const Color(0xE6FFFFFF),
       child: Column(
         children: [
-          SizedBox(
-            height: 170,
-            child: FlutterMap(
-              mapController: _map,
-              options: MapOptions(
-                initialCenter: center,
-                initialZoom: 17,
-                interactionOptions: const InteractionOptions(
-                  flags: InteractiveFlag.none,
-                ),
-                onMapReady: () => _mapReady = true,
-              ),
-              children: [
-                if (snapshot.baseUrl.isNotEmpty)
-                  TileLayer(
-                    urlTemplate: '${snapshot.baseUrl}/tiles/{z}/{x}/{y}.png',
-                    tileProvider: NetworkTileProvider(
-                      headers: {'Authorization': 'Bearer ${snapshot.token}'},
-                    ),
-                    userAgentPackageName: 'kr.seoulroute.seoul_route',
-                    retinaMode: true,
-                  ),
-                if (snapshot.points.length > 1)
-                  PolylineLayer(
-                    polylines: [
-                      Polyline(
-                        points: snapshot.points,
-                        color: Color(snapshot.color),
-                        strokeWidth: 7,
-                      ),
-                    ],
-                  ),
-                MarkerLayer(
-                  markers: [
-                    if (snapshot.turn != null)
-                      Marker(
-                        point: snapshot.turn!,
-                        width: 28,
-                        height: 28,
-                        child: const Icon(
-                          Icons.turn_right,
-                          color: Colors.orange,
-                          size: 26,
-                        ),
-                      ),
-                    if (snapshot.here != null)
-                      Marker(
-                        point: snapshot.here!,
-                        width: 28,
-                        height: 28,
-                        child: const Icon(
-                          Icons.my_location,
-                          color: Colors.blue,
-                          size: 25,
-                        ),
-                      ),
-                  ],
-                ),
-                const RichAttributionWidget(
-                  attributions: [TextSourceAttribution('© VWorld · OSM · 서울시')],
-                ),
-              ],
+          SizedBox(height: 170, child: _buildMap(snapshot, center)),
+          Expanded(child: _buildInstruction(snapshot)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMap(GuideOverlaySnapshot snapshot, LatLng center) {
+    return FlutterMap(
+      mapController: _map,
+      options: MapOptions(
+        initialCenter: center,
+        initialZoom: 17,
+        interactionOptions: const InteractionOptions(
+          flags: InteractiveFlag.none,
+        ),
+        onMapReady: () => _mapReady = true,
+      ),
+      children: [
+        if (snapshot.baseUrl.isNotEmpty)
+          TileLayer(
+            urlTemplate: '${snapshot.baseUrl}/tiles/{z}/{x}/{y}.png',
+            tileProvider: NetworkTileProvider(
+              headers: {'Authorization': 'Bearer ${snapshot.token}'},
             ),
+            userAgentPackageName: 'kr.seoulroute.seoul_route',
+            retinaMode: true,
           ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.navigation,
-                    color: Color(snapshot.color),
-                    size: 26,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          snapshot.now,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textScaler: TextScaler.noScaling,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Text(
-                          '다음: ${snapshot.next}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textScaler: TextScaler.noScaling,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${snapshot.remainMinutes}분\n${snapshot.eta}',
-                    textAlign: TextAlign.right,
-                    textScaler: TextScaler.noScaling,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+        if (snapshot.points.length > 1)
+          PolylineLayer(
+            polylines: [
+              Polyline(
+                points: snapshot.points,
+                color: Color(snapshot.color),
+                strokeWidth: 7,
               ),
-            ),
+            ],
+          ),
+        MarkerLayer(markers: _markers(snapshot)),
+        const RichAttributionWidget(
+          attributions: [TextSourceAttribution('© VWorld · OSM · 서울시')],
+        ),
+      ],
+    );
+  }
+
+  /// 다음 회전점과 내 위치. 아는 것만 찍는다.
+  List<Marker> _markers(GuideOverlaySnapshot snapshot) {
+    return [
+      if (snapshot.turn != null)
+        Marker(
+          point: snapshot.turn!,
+          width: 28,
+          height: 28,
+          child: const Icon(Icons.turn_right, color: Colors.orange, size: 26),
+        ),
+      if (snapshot.here != null)
+        Marker(
+          point: snapshot.here!,
+          width: 28,
+          height: 28,
+          child: const Icon(Icons.my_location, color: Colors.blue, size: 25),
+        ),
+    ];
+  }
+
+  /// 지금·다음 안내 문구와 남은 시간·도착 시각.
+  Widget _buildInstruction(GuideOverlaySnapshot snapshot) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        children: [
+          Icon(Icons.navigation, color: Color(snapshot.color), size: 26),
+          const SizedBox(width: 10),
+          Expanded(child: _buildCues(snapshot)),
+          const SizedBox(width: 8),
+          Text(
+            '${snapshot.remainMinutes}분\n${snapshot.eta}',
+            textAlign: TextAlign.right,
+            textScaler: TextScaler.noScaling,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildCues(GuideOverlaySnapshot snapshot) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          snapshot.now,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textScaler: TextScaler.noScaling,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+        ),
+        Text(
+          '다음: ${snapshot.next}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textScaler: TextScaler.noScaling,
+          style: const TextStyle(fontSize: 12),
+        ),
+      ],
     );
   }
 }

@@ -62,28 +62,47 @@ class DetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final polylines = <Polyline>[];
-    final all = <LatLng>[];
-    for (final leg in itinerary.legs) {
-      final pts = leg.polyline.isEmpty
-          ? [
-              LatLng(leg.fromLatitude, leg.fromLongitude),
-              LatLng(leg.toLatitude, leg.toLongitude),
-            ]
-          : decodePolyline(leg.polyline);
-      all.addAll(pts);
-      polylines.add(
-        Polyline(
-          points: pts,
-          color: modeColor(leg),
-          strokeWidth: leg.mode == 'WALK' ? 4 : 6,
-          pattern: leg.mode == 'WALK'
-              ? const StrokePattern.dotted()
-              : const StrokePattern.solid(),
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          '후보 $index · ${itinerary.minutes}분'
+          '${itinerary.realtimeLabel == null ? '' : ' · ${itinerary.realtimeLabel}'}',
         ),
-      );
-    }
-    final markers = <Marker>[
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _startGuide(context),
+        icon: const Icon(Icons.navigation),
+        label: const Text('안내 시작'),
+      ),
+      body: Column(
+        children: [
+          Expanded(flex: 3, child: _buildMap()),
+          Expanded(flex: 2, child: _buildLegList()),
+        ],
+      ),
+    );
+  }
+
+  /// 구간의 경로선. 서버가 선을 주지 않은 구간은 양 끝을 잇는다.
+  List<LatLng> _points(Leg leg) => leg.polyline.isEmpty
+      ? [
+          LatLng(leg.fromLatitude, leg.fromLongitude),
+          LatLng(leg.toLatitude, leg.toLongitude),
+        ]
+      : decodePolyline(leg.polyline);
+
+  Polyline _polyline(Leg leg, List<LatLng> points) => Polyline(
+    points: points,
+    color: modeColor(leg),
+    strokeWidth: leg.mode == 'WALK' ? 4 : 6,
+    pattern: leg.mode == 'WALK'
+        ? const StrokePattern.dotted()
+        : const StrokePattern.solid(),
+  );
+
+  /// 출발지·경유지·도착지와 따릉이 대여·반납 대여소.
+  List<Marker> _markers() {
+    return [
       _marker(
         LatLng(request.origin.lat, request.origin.lon),
         Icons.trip_origin,
@@ -110,118 +129,104 @@ class DetailScreen extends StatelessWidget {
           ),
         ],
     ];
+  }
+
+  Widget _buildMap() {
+    final legPoints = [for (final leg in itinerary.legs) _points(leg)];
+    final all = legPoints.expand((points) => points).toList();
     if (all.isEmpty) {
       all.addAll([
         LatLng(request.origin.lat, request.origin.lon),
         LatLng(request.destination.lat, request.destination.lon),
       ]);
     }
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          '후보 $index · ${itinerary.minutes}분'
-          '${itinerary.realtimeLabel == null ? '' : ' · ${itinerary.realtimeLabel}'}',
+    final polylines = [
+      for (var i = 0; i < legPoints.length; i++)
+        _polyline(itinerary.legs[i], legPoints[i]),
+    ];
+    return FlutterMap(
+      options: MapOptions(
+        initialCameraFit: CameraFit.bounds(
+          bounds: LatLngBounds.fromPoints(all),
+          padding: const EdgeInsets.all(32),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _startGuide(context),
-        icon: const Icon(Icons.navigation),
-        label: const Text('안내 시작'),
+      children: [
+        TileLayer(
+          urlTemplate: api.tileUrlTemplate,
+          tileProvider: NetworkTileProvider(headers: api.tileHeaders),
+          userAgentPackageName: 'kr.seoulroute.seoul_route',
+          // VWorld 는 256px 래스터라 560dpi 화면에서 흐리다. 템플릿에 {r} 이 없으면 flutter_map 이
+          // 한 단계 높은 줌 타일을 받아 절반 크기로 그리는 시뮬레이션 모드로 동작한다(글자는 작아진다).
+          retinaMode: true,
+        ),
+        PolylineLayer(polylines: polylines),
+        MarkerLayer(markers: _markers()),
+        const RichAttributionWidget(
+          attributions: [
+            TextSourceAttribution('© VWorld(국토교통부) · OSM · 서울시 따릉이'),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLegList() {
+    return ListView.builder(
+      // 마지막 구간 줄이 "안내 시작" 버튼에 가리지 않게
+      padding: const EdgeInsets.only(bottom: 88),
+      itemCount: itinerary.legs.length,
+      itemBuilder: (context, i) => _buildLegTile(itinerary.legs[i]),
+    );
+  }
+
+  Widget _buildLegTile(Leg leg) {
+    final notes = _legNotes(leg);
+    return ListTile(
+      dense: true,
+      leading: Icon(modeIcon(leg), color: modeColor(leg)),
+      title: Text(
+        '${leg.label} · ${(leg.durationSeconds / 60).round()}분'
+        '${leg.selfPowered ? ' · ${(leg.distanceMeters / 1000).toStringAsFixed(1)}km' : ''}',
       ),
-      body: Column(
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            flex: 3,
-            child: FlutterMap(
-              options: MapOptions(
-                initialCameraFit: CameraFit.bounds(
-                  bounds: LatLngBounds.fromPoints(all),
-                  padding: const EdgeInsets.all(32),
-                ),
-              ),
-              children: [
-                TileLayer(
-                  urlTemplate: api.tileUrlTemplate,
-                  tileProvider: NetworkTileProvider(headers: api.tileHeaders),
-                  userAgentPackageName: 'kr.seoulroute.seoul_route',
-                  // VWorld 는 256px 래스터라 560dpi 화면에서 흐리다. 템플릿에 {r} 이 없으면 flutter_map 이
-                  // 한 단계 높은 줌 타일을 받아 절반 크기로 그리는 시뮬레이션 모드로 동작한다(글자는 작아진다).
-                  retinaMode: true,
-                ),
-                PolylineLayer(polylines: polylines),
-                MarkerLayer(markers: markers),
-                const RichAttributionWidget(
-                  attributions: [
-                    TextSourceAttribution('© VWorld(국토교통부) · OSM · 서울시 따릉이'),
-                  ],
-                ),
-              ],
-            ),
+          Text(
+            '${_name(leg.fromName, leg.fromLatitude, leg.fromLongitude)} ${leg.startClock} → '
+            '${_name(leg.toName, leg.toLatitude, leg.toLongitude)} ${leg.endClock}',
           ),
-          Expanded(
-            flex: 2,
-            child: ListView.builder(
-              padding: const EdgeInsets.only(
-                bottom: 88,
-              ), // 마지막 구간 줄이 "안내 시작" 버튼에 가리지 않게
-              itemCount: itinerary.legs.length,
-              itemBuilder: (context, i) {
-                final leg = itinerary.legs[i];
-                return ListTile(
-                  dense: true,
-                  leading: Icon(modeIcon(leg), color: modeColor(leg)),
-                  title: Text(
-                    '${leg.label} · ${(leg.durationSeconds / 60).round()}분'
-                    '${leg.selfPowered ? ' · ${(leg.distanceMeters / 1000).toStringAsFixed(1)}km' : ''}',
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${_name(leg.fromName, leg.fromLatitude, leg.fromLongitude)} ${leg.startClock} → '
-                        '${_name(leg.toName, leg.toLatitude, leg.toLongitude)} ${leg.endClock}',
-                      ),
-                      // 대중교통: 방면·정거장 수
-                      if (leg.rideLabel != null) Text(leg.rideLabel!),
-                      // 따릉이: 빌릴 대여소에 남아 있는 자전거
-                      if (leg.bikesLabel != null)
-                        Text(
-                          leg.bikesLabel!,
-                          style: TextStyle(color: Colors.green.shade800),
-                        ),
-                      // 앞뒤 차·배차: 실시간 다음 차 / 시간표 앞·뒤 열차 / 배차간격
-                      if (leg.scheduleLabel != null)
-                        Text(
-                          leg.scheduleLabel!,
-                          style: TextStyle(color: Colors.teal.shade700),
-                        ),
-                      // 지하철: 하차역에서 계단·에스컬레이터·엘리베이터가 있는 칸-문
-                      if (leg.fastExitLabel != null)
-                        Text(
-                          leg.fastExitLabel!,
-                          style: TextStyle(color: Colors.indigo.shade700),
-                        ),
-                      // 도보·따릉이: 지나는 신호 횡단보도와 그 대기(소요에 포함)
-                      if (leg.crossingLabel != null)
-                        Text(
-                          leg.crossingLabel!,
-                          style: TextStyle(color: Colors.orange.shade800),
-                        ),
-                    ],
-                  ),
-                  isThreeLine:
-                      leg.rideLabel != null ||
-                      leg.scheduleLabel != null ||
-                      leg.crossingLabel != null ||
-                      leg.bikesLabel != null ||
-                      leg.fastExitLabel != null,
-                );
-              },
-            ),
-          ),
+          ...notes,
         ],
       ),
+      isThreeLine: notes.isNotEmpty,
     );
+  }
+
+  /// 구간 아래에 덧붙는 줄. 해당하는 정보가 있는 것만 나온다.
+  List<Widget> _legNotes(Leg leg) {
+    return [
+      // 대중교통: 방면·정거장 수
+      if (leg.rideLabel != null) Text(leg.rideLabel!),
+      // 따릉이: 빌릴 대여소에 남아 있는 자전거
+      if (leg.bikesLabel != null)
+        Text(leg.bikesLabel!, style: TextStyle(color: Colors.green.shade800)),
+      // 앞뒤 차·배차: 실시간 다음 차 / 시간표 앞·뒤 열차 / 배차간격
+      if (leg.scheduleLabel != null)
+        Text(leg.scheduleLabel!, style: TextStyle(color: Colors.teal.shade700)),
+      // 지하철: 하차역에서 계단·에스컬레이터·엘리베이터가 있는 칸-문
+      if (leg.fastExitLabel != null)
+        Text(
+          leg.fastExitLabel!,
+          style: TextStyle(color: Colors.indigo.shade700),
+        ),
+      // 도보·따릉이: 지나는 신호 횡단보도와 그 대기(소요에 포함)
+      if (leg.crossingLabel != null)
+        Text(
+          leg.crossingLabel!,
+          style: TextStyle(color: Colors.orange.shade800),
+        ),
+    ];
   }
 
   String _name(String n, double lat, double lon) =>
