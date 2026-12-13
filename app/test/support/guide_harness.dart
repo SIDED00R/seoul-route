@@ -1,0 +1,85 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/models/itinerary.dart';
+import 'package:seoul_route/models/plan_request.dart';
+
+/// 위치 스트림에 테스트가 표본을 밀어 넣는 가짜 위치 제공자.
+class FakeGeolocator extends GeolocatorPlatform {
+  final controller = StreamController<Position>.broadcast();
+  LocationPermission permission = LocationPermission.whileInUse;
+  bool serviceEnabled = true;
+
+  /// 권한을 확인하는 동안(플랫폼 왕복) 할 일. 복원 중 새 안내가 끼어드는 상황을 흉내 낸다.
+  void Function()? onCheckPermission;
+
+  @override
+  Future<LocationPermission> checkPermission() async {
+    onCheckPermission?.call();
+    return permission;
+  }
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => serviceEnabled;
+
+  @override
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
+      controller.stream;
+}
+
+/// 재탐색 요청을 적어 두고 정해 둔 응답을 주는 서버.
+class ReplanApi extends ApiClient {
+  ReplanApi() : super(baseUrl: 'http://x', token: 't');
+
+  final List<PlanRequest> plans = [];
+  PlanResult reply = const PlanResult(itineraries: []);
+
+  /// 응답을 붙잡아 두고 테스트가 순서를 정한다.
+  Completer<PlanResult>? held;
+  bool fail = false;
+
+  @override
+  Future<String> startTrip() async => 'T1';
+
+  @override
+  Future<void> uploadTraces(String tripId, List samples) async {}
+
+  @override
+  Future<Map<String, dynamic>> endTrip(String tripId) async => const {};
+
+  @override
+  Future<PlanResult> plan(PlanRequest req) async {
+    plans.add(req);
+    if (fail) throw ApiException(502, '서버 없음');
+    final pending = held;
+    return pending == null ? reply : pending.future;
+  }
+}
+
+Position position(
+  double lat,
+  double lon, {
+  double accuracy = 8,
+  double speed = 0,
+  DateTime? timestamp,
+}) => Position(
+  latitude: lat,
+  longitude: lon,
+  timestamp: timestamp ?? DateTime.now(),
+  accuracy: accuracy,
+  altitude: 0,
+  altitudeAccuracy: 0,
+  heading: 0,
+  headingAccuracy: 0,
+  speed: speed,
+  speedAccuracy: 0,
+);
+
+/// 위치 표본 하나가 세션과 화면에 반영될 만큼 프레임을 돌린다.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump();
+  }
+}

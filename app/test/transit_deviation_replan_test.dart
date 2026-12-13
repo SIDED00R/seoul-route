@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/guide/guide_store.dart';
@@ -16,57 +15,8 @@ import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/screens/guide_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/guide_harness.dart';
 import 'support/polyline_encode.dart';
-
-class _Geo extends GeolocatorPlatform {
-  final controller = StreamController<Position>.broadcast();
-
-  @override
-  Future<LocationPermission> checkPermission() async =>
-      LocationPermission.whileInUse;
-
-  @override
-  Future<bool> isLocationServiceEnabled() async => true;
-
-  @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
-      controller.stream;
-}
-
-class _Api extends ApiClient {
-  _Api() : super(baseUrl: 'http://x', token: 't');
-
-  final List<PlanRequest> plans = [];
-  PlanResult reply = const PlanResult(itineraries: []);
-
-  @override
-  Future<String> startTrip() async => 'T1';
-
-  @override
-  Future<void> uploadTraces(String tripId, List samples) async {}
-
-  @override
-  Future<Map<String, dynamic>> endTrip(String tripId) async => const {};
-
-  @override
-  Future<PlanResult> plan(PlanRequest req) async {
-    plans.add(req);
-    return reply;
-  }
-}
-
-Position _pos(double lat, double lon) => Position(
-  latitude: lat,
-  longitude: lon,
-  timestamp: DateTime.now(),
-  accuracy: 8,
-  altitude: 0,
-  altitudeAccuracy: 0,
-  heading: 0,
-  headingAccuracy: 0,
-  speed: 0,
-  speedAccuracy: 0,
-);
 
 final _base = DateTime.now();
 String _t(int m) => _base.add(Duration(minutes: m)).toIso8601String();
@@ -155,16 +105,10 @@ const _request = PlanRequest(
   destination: Place(name: '도착지', address: '', lat: 37.502, lon: 127.05),
 );
 
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 10; i++) {
-    await tester.pump();
-  }
-}
-
 void main() {
   const channel = MethodChannel('seoul_route/notification_permission');
-  late _Geo geo;
-  late _Api api;
+  late FakeGeolocator geo;
+  late ReplanApi api;
   late DateTime clock;
 
   setUp(() {
@@ -172,9 +116,9 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async => true);
-    geo = _Geo();
+    geo = FakeGeolocator();
     GeolocatorPlatform.instance = geo;
-    api = _Api();
+    api = ReplanApi();
     clock = _base;
   });
 
@@ -200,15 +144,15 @@ void main() {
         ),
       ),
     );
-    await _settle(tester);
+    await settle(tester);
     return ActiveGuide.instance.current!;
   }
 
   /// sec 초 뒤 위치를 넣는다.
   Future<void> at(WidgetTester tester, int sec, double lat, double lon) async {
     clock = _base.add(Duration(seconds: sec));
-    geo.controller.add(_pos(lat, lon));
-    await _settle(tester);
+    geo.controller.add(position(lat, lon));
+    await settle(tester);
   }
 
   /// 중간 역(탑승역에서 약 1.8km)에서 내려 20초마다 동쪽으로 25m 씩 걷는다(지하철 바로 위 길).
@@ -370,7 +314,7 @@ void main() {
     ActiveGuide.instance.set(session);
     unawaited(session.start());
     await tester.pumpWidget(MaterialApp(home: GuideScreen.resume(session)));
-    await _settle(tester);
+    await settle(tester);
     // 계획 경로(지하철 경로선·도보 구간)에서 북쪽으로 약 560m 떨어진 곳
     await stayAt(tester, 0, 37.507, 127.05, count: 6);
 
@@ -392,7 +336,7 @@ void main() {
     );
     await at(tester, 10, 37.49, 127.0); // 역에서 약 1.1km, 첫 도보 구간 시작점
     session.nextLeg();
-    await _settle(tester);
+    await settle(tester);
     await at(tester, 12, 37.49, 127.0);
     await at(tester, 14, 37.49, 127.0);
     await tester.pumpAndSettle();
@@ -409,10 +353,10 @@ void main() {
   ) async {
     final session = await start(tester);
     session.nextLeg(); // 내려서 걷는 구간으로
-    await _settle(tester);
+    await settle(tester);
     await at(tester, 600, 37.507, 127.05); // 탑승역에서 약 4.4km, 계획 경로에서 약 560m
     session.prevLeg();
-    await _settle(tester);
+    await settle(tester);
     await at(tester, 602, 37.507, 127.05);
     await at(tester, 604, 37.507, 127.05);
     await tester.pumpAndSettle();
@@ -437,7 +381,7 @@ void main() {
     final session = await start(tester, itinerary: _walkToBoard('SUBWAY'));
     await at(tester, 10, 37.49, 127.0); // 승강장에서 약 1.1km
     session.nextLeg();
-    await _settle(tester);
+    await settle(tester);
     await at(tester, 12, 37.49, 127.0);
     await at(tester, 14, 37.49, 127.0);
     await at(tester, 200, 37.49, 126.98); // 3분 뒤 서쪽 1.8km(계획 지하철 경로선에서 2km)

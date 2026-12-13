@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/models/itinerary.dart';
@@ -14,63 +13,8 @@ import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/screens/guide_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/guide_harness.dart';
 import 'support/polyline_encode.dart';
-
-class _Geo extends GeolocatorPlatform {
-  final controller = StreamController<Position>.broadcast();
-
-  @override
-  Future<LocationPermission> checkPermission() async =>
-      LocationPermission.whileInUse;
-
-  @override
-  Future<bool> isLocationServiceEnabled() async => true;
-
-  @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
-      controller.stream;
-}
-
-class _Api extends ApiClient {
-  _Api() : super(baseUrl: 'http://x', token: 't');
-
-  final List<PlanRequest> plans = [];
-  PlanResult reply = const PlanResult(itineraries: []);
-
-  /// 응답을 붙잡아 두고 테스트가 순서를 정한다.
-  Completer<PlanResult>? held;
-  bool fail = false;
-
-  @override
-  Future<String> startTrip() async => 'T1';
-
-  @override
-  Future<void> uploadTraces(String tripId, List samples) async {}
-
-  @override
-  Future<Map<String, dynamic>> endTrip(String tripId) async => const {};
-
-  @override
-  Future<PlanResult> plan(PlanRequest req) async {
-    plans.add(req);
-    if (fail) throw ApiException(502, '서버 없음');
-    final h = held;
-    return h == null ? reply : h.future;
-  }
-}
-
-Position _pos(double lat, double lon, {double acc = 8}) => Position(
-  latitude: lat,
-  longitude: lon,
-  timestamp: DateTime.now(),
-  accuracy: acc,
-  altitude: 0,
-  altitudeAccuracy: 0,
-  heading: 0,
-  headingAccuracy: 0,
-  speed: 0,
-  speedAccuracy: 0,
-);
 
 final _base = DateTime.now();
 String _t(int m) => _base.add(Duration(minutes: m)).toIso8601String();
@@ -147,21 +91,15 @@ const _request = PlanRequest(
 );
 
 // 첫 구간 경로선에서 동쪽으로 약 176m 떨어진 자리. 연속 5회면 이탈로 본다.
-Position _offFirstLeg() => _pos(37.501, 127.002);
+Position _offFirstLeg() => position(37.501, 127.002);
 
 // 둘째 구간 경로선에서 동쪽으로 약 176m 떨어진 자리.
-Position _offSecondLeg() => _pos(37.503, 127.002);
-
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 10; i++) {
-    await tester.pump();
-  }
-}
+Position _offSecondLeg() => position(37.503, 127.002);
 
 void main() {
   const channel = MethodChannel('seoul_route/notification_permission');
-  late _Geo geo;
-  late _Api api;
+  late FakeGeolocator geo;
+  late ReplanApi api;
   late DateTime clock;
 
   setUp(() {
@@ -169,9 +107,9 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async => true);
-    geo = _Geo();
+    geo = FakeGeolocator();
     GeolocatorPlatform.instance = geo;
-    api = _Api();
+    api = ReplanApi();
     clock = _base;
   });
 
@@ -185,7 +123,7 @@ void main() {
   Future<void> push(WidgetTester tester, Position p, {int count = 1}) async {
     for (var i = 0; i < count; i++) {
       geo.controller.add(p);
-      await _settle(tester);
+      await settle(tester);
     }
   }
 
@@ -202,8 +140,8 @@ void main() {
         ),
       ),
     );
-    await _settle(tester);
-    await push(tester, _pos(37.5, 127.0));
+    await settle(tester);
+    await push(tester, position(37.5, 127.0));
     return ActiveGuide.instance.current!;
   }
 
@@ -222,7 +160,7 @@ void main() {
     final session = await start(tester, _twoWalks());
     await push(tester, _offFirstLeg(), count: 5);
     session.nextLeg();
-    await _settle(tester);
+    await settle(tester);
     hold.complete(_detour('중간'));
     await tester.pumpAndSettle();
     api.held = null;
@@ -251,7 +189,7 @@ void main() {
   testWidgets('GuideSession on a walk leg with 51 m accuracy samples off the '
       'route does not replan', (tester) async {
     await start(tester, _oneWalk());
-    await push(tester, _pos(37.501, 127.002, acc: 51), count: 8);
+    await push(tester, position(37.501, 127.002, accuracy: 51), count: 8);
     await tester.pumpAndSettle();
 
     expect(api.plans, isEmpty);
@@ -339,7 +277,7 @@ void main() {
     await push(tester, _offFirstLeg(), count: 5);
     await tester.pumpAndSettle();
     clock = _base.add(const Duration(seconds: 59));
-    await push(tester, _pos(37.501, 127.0), count: 5); // 다시 찾은 경로에서도 벗어난다
+    await push(tester, position(37.501, 127.0), count: 5); // 다시 찾은 경로에서도 벗어난다
     await tester.pumpAndSettle();
 
     expect(api.plans.length, 1);
@@ -354,10 +292,10 @@ void main() {
     await start(tester, _oneWalk());
     await push(tester, _offFirstLeg(), count: 5);
     await tester.pumpAndSettle();
-    await push(tester, _pos(37.501, 127.0), count: 5);
+    await push(tester, position(37.501, 127.0), count: 5);
     await tester.pumpAndSettle();
     clock = _base.add(const Duration(minutes: 1));
-    await push(tester, _pos(37.501, 127.0), count: 5);
+    await push(tester, position(37.501, 127.0), count: 5);
     await tester.pumpAndSettle();
 
     expect(api.plans.length, 2);
@@ -369,7 +307,7 @@ void main() {
       'restarts the off-route count', (tester) async {
     final session = await start(tester, _twoWalks());
     await push(tester, _offFirstLeg(), count: 4);
-    await push(tester, _pos(37.502, 127.0)); // 첫 구간 끝 → 자동 인계
+    await push(tester, position(37.502, 127.0)); // 첫 구간 끝 → 자동 인계
     await push(tester, _offSecondLeg(), count: 4);
     await tester.pumpAndSettle();
 
@@ -383,10 +321,10 @@ void main() {
       'off-route count', (tester) async {
     final session = await start(tester, _twoWalks());
     session.nextLeg();
-    await _settle(tester);
+    await settle(tester);
     await push(tester, _offSecondLeg(), count: 4);
     session.prevLeg();
-    await _settle(tester);
+    await settle(tester);
     await push(tester, _offFirstLeg(), count: 4);
     await tester.pumpAndSettle();
 

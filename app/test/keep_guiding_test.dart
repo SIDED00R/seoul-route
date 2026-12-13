@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -14,21 +13,7 @@ import 'package:seoul_route/screens/detail_screen.dart';
 import 'package:seoul_route/screens/guide_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 위치 스트림에 표본을 밀어 넣는 가짜 위치 제공자.
-class _Geo extends GeolocatorPlatform {
-  final controller = StreamController<Position>.broadcast();
-
-  @override
-  Future<LocationPermission> checkPermission() async =>
-      LocationPermission.whileInUse;
-
-  @override
-  Future<bool> isLocationServiceEnabled() async => true;
-
-  @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
-      controller.stream;
-}
+import 'support/guide_harness.dart';
 
 /// 샘플 업로드가 늘 실패하는 서버 — 종료가 못 보낸 샘플을 남기고 실패한다.
 class _UploadFailingApi extends ApiClient {
@@ -47,19 +32,6 @@ class _UploadFailingApi extends ApiClient {
     throw ApiException(503, '서버 없음');
   }
 }
-
-Position _pos(double lat, double lon) => Position(
-  latitude: lat,
-  longitude: lon,
-  timestamp: DateTime.now(),
-  accuracy: 8,
-  altitude: 0,
-  altitudeAccuracy: 0,
-  heading: 0,
-  headingAccuracy: 0,
-  speed: 0,
-  speedAccuracy: 0,
-);
 
 final _base = DateTime.now();
 String _t(int m) => _base.add(Duration(minutes: m)).toIso8601String();
@@ -145,7 +117,7 @@ void main() {
       'the discard prompt is cancelled keeps the running guide', (
     tester,
   ) async {
-    final geo = _Geo();
+    final geo = FakeGeolocator();
     GeolocatorPlatform.instance = geo;
     final api = _UploadFailingApi();
     await tester.pumpWidget(
@@ -162,7 +134,7 @@ void main() {
     );
     await _settle(tester);
     final running = ActiveGuide.instance.current;
-    geo.controller.add(_pos(37.5005, 127.0)); // 올리지 못할 샘플 하나
+    geo.controller.add(position(37.5005, 127.0)); // 올리지 못할 샘플 하나
     await _settle(tester);
     await tester.pumpWidget(
       MaterialApp(

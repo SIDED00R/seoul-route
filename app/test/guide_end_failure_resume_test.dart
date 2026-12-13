@@ -13,20 +13,7 @@ import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/models/trace_sample.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _Geo extends GeolocatorPlatform {
-  final controller = StreamController<Position>.broadcast();
-
-  @override
-  Future<LocationPermission> checkPermission() async =>
-      LocationPermission.whileInUse;
-
-  @override
-  Future<bool> isLocationServiceEnabled() async => true;
-
-  @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
-      controller.stream;
-}
+import 'support/guide_harness.dart';
 
 class _Api extends ApiClient {
   _Api() : super(baseUrl: 'http://x', token: 't');
@@ -55,19 +42,6 @@ class _Api extends ApiClient {
     return const {};
   }
 }
-
-Position _pos(double lat, double lon) => Position(
-  latitude: lat,
-  longitude: lon,
-  timestamp: DateTime.now(),
-  accuracy: 8,
-  altitude: 0,
-  altitudeAccuracy: 0,
-  heading: 0,
-  headingAccuracy: 0,
-  speed: 0,
-  speedAccuracy: 0,
-);
 
 // 출발(37.5) → 중간(37.501) → 도착지(37.502). 0.001도 ≈ 111m.
 Map<String, dynamic> _legJson({
@@ -110,7 +84,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const statusChannel = MethodChannel('seoul_route/guide_status');
   const permChannel = MethodChannel('seoul_route/notification_permission');
-  late _Geo geo;
+  late FakeGeolocator geo;
   late _Api api;
 
   setUp(() {
@@ -120,7 +94,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(statusChannel, (_) async => null);
     messenger.setMockMethodCallHandler(permChannel, (_) async => true);
-    geo = _Geo();
+    geo = FakeGeolocator();
     GeolocatorPlatform.instance = geo;
     api = _Api();
   });
@@ -158,7 +132,7 @@ void main() {
     await settle(tester);
     unawaited(s.end());
     await settle(tester);
-    geo.controller.add(_pos(37.5003, 127.0));
+    geo.controller.add(position(37.5003, 127.0));
     await settle(tester);
   }
 
@@ -195,7 +169,7 @@ void main() {
     unawaited(s.start());
     await settle(tester);
     api.uploadFails = true;
-    geo.controller.add(_pos(37.5003, 127.0));
+    geo.controller.add(position(37.5003, 127.0));
     await settle(tester);
     unawaited(s.end());
     await settle(tester);

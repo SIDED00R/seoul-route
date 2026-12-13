@@ -15,27 +15,7 @@ import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/models/trace_sample.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _Geo extends GeolocatorPlatform {
-  final controller = StreamController<Position>.broadcast();
-  LocationPermission permission = LocationPermission.whileInUse;
-  bool serviceEnabled = true;
-
-  /// 권한을 확인하는 동안(플랫폼 왕복) 할 일. 복원 중 새 안내가 끼어드는 상황을 흉내 낸다.
-  void Function()? onCheckPermission;
-
-  @override
-  Future<LocationPermission> checkPermission() async {
-    onCheckPermission?.call();
-    return permission;
-  }
-
-  @override
-  Future<bool> isLocationServiceEnabled() async => serviceEnabled;
-
-  @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
-      controller.stream;
-}
+import 'support/guide_harness.dart';
 
 class _Api extends ApiClient {
   _Api() : super(baseUrl: 'http://x', token: 't');
@@ -82,20 +62,6 @@ class _Api extends ApiClient {
     throw ApiException(503, '서버 없음');
   }
 }
-
-Position _pos(double lat, double lon, {double acc = 8, DateTime? ts}) =>
-    Position(
-      latitude: lat,
-      longitude: lon,
-      timestamp: ts ?? DateTime.now(),
-      accuracy: acc,
-      altitude: 0,
-      altitudeAccuracy: 0,
-      heading: 0,
-      headingAccuracy: 0,
-      speed: 0,
-      speedAccuracy: 0,
-    );
 
 // 도착지는 (37.502, 127.0). 0.001도 ≈ 111m 라 37.50195 는 약 6m 안이다.
 Map<String, dynamic> _legJson({
@@ -149,17 +115,17 @@ const _request = PlanRequest(
 );
 
 // 도착지에서 약 6m.
-Position _atDestination() => _pos(37.50195, 127.0);
+Position _atDestination() => position(37.50195, 127.0);
 
 // 도착지 옆이지만 경로선에서 약 130m 떨어진 자리. 다섯 번이면 도보 이탈 재탐색을 요청한다.
-Position _offRoute() => _pos(37.50195, 127.0015);
+Position _offRoute() => position(37.50195, 127.0015);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const store = GuideStore();
   const statusChannel = MethodChannel('seoul_route/guide_status');
   const permChannel = MethodChannel('seoul_route/notification_permission');
-  late _Geo geo;
+  late FakeGeolocator geo;
   late _Api api;
 
   setUp(() {
@@ -169,7 +135,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(statusChannel, (_) async => null);
     messenger.setMockMethodCallHandler(permChannel, (_) async => true);
-    geo = _Geo();
+    geo = FakeGeolocator();
     GeolocatorPlatform.instance = geo;
     api = _Api();
   });
@@ -210,7 +176,8 @@ void main() {
   /// 09:04:00 부터 5초 간격 시각을 단 도착지 표본을 count 개 넣는다.
   Future<void> pushStampedAtDestination(int count) async {
     for (var i = 0; i < count; i++) {
-      await push(_pos(37.50195, 127.0, ts: DateTime(2026, 9, 20, 9, 4, 5 * i)));
+      final stamp = DateTime(2026, 9, 20, 9, 4, 5 * i);
+      await push(position(37.50195, 127.0, timestamp: stamp));
     }
   }
 
@@ -254,7 +221,7 @@ void main() {
   test('GuideSession after moving legs by hand restarts the arrival '
       'count', () async {
     final s = await startSession(_twoLegs);
-    await push(_pos(37.50095, 127.0)); // 마지막 구간으로
+    await push(position(37.50095, 127.0)); // 마지막 구간으로
     await push(_atDestination(), count: 2);
     s.prevLeg();
     s.nextLeg();
@@ -462,7 +429,7 @@ void main() {
     var now = DateTime(2026, 9, 20, 9, 5);
     api.endFails = true;
     final s = await startTicking(tester, _twoLegs, () => now);
-    geo.controller.add(_pos(37.50095, 127.0)); // 마지막 구간으로
+    geo.controller.add(position(37.50095, 127.0)); // 마지막 구간으로
     await settle(tester);
     await arrive(tester);
     s.prevLeg();
@@ -516,7 +483,7 @@ void main() {
         ],
       },
     ]);
-    await push(_pos(37.5209, 127.0, acc: 100)); // 첫 모퉁이(LEFT) 위
+    await push(position(37.5209, 127.0, accuracy: 100)); // 첫 모퉁이(LEFT) 위
 
     expect(s.instr.cueKey, 'L0:T1');
   });
@@ -531,7 +498,7 @@ void main() {
 
   test('GuideSession on a leg advance saves the new leg index', () async {
     await startSession(_twoLegs);
-    await push(_pos(37.50095, 127.0));
+    await push(position(37.50095, 127.0));
 
     expect((await store.load())?.legIndex, 1);
   });
@@ -556,7 +523,7 @@ void main() {
   test('restoreGuide with a saved guide resumes at the saved leg without '
       'starting a new trip', () async {
     await startSession(_twoLegs);
-    await push(_pos(37.50095, 127.0)); // 둘째 구간으로
+    await push(position(37.50095, 127.0)); // 둘째 구간으로
     final saved = await store.load();
     killProcess();
     final resumed = await restoreGuide(api, store: store);
@@ -686,7 +653,7 @@ void main() {
     /// 계획(09:05)보다 5분 늦은 09:10 에 경유지에 닿는다.
     Future<GuideSession> stayAtVia({Itinerary? route}) async {
       final s = await startAt(10, route: route);
-      await push(_pos(37.501, 127.0));
+      await push(position(37.501, 127.0));
       return s;
     }
 
@@ -694,7 +661,7 @@ void main() {
     Future<void> lookAround() async {
       for (var i = 0; i < 6; i++) {
         clock = at(11 + i);
-        await push(_pos(37.5035, 127.0));
+        await push(position(37.5035, 127.0));
       }
     }
 
@@ -727,7 +694,7 @@ void main() {
           walk('도착지', 37.502, 37.503, 40, 45),
         ], 45),
       );
-      await push(_pos(37.502, 127.0));
+      await push(position(37.502, 127.0));
 
       expect(s.staying, isTrue);
       expect(s.tracker.index, 1);
@@ -736,7 +703,7 @@ void main() {
     test('GuideSession at the stay end time ends the stay', () async {
       final s = await stayAtVia();
       clock = at(40);
-      await push(_pos(37.501, 127.0));
+      await push(position(37.501, 127.0));
 
       expect(s.staying, isFalse);
     });
@@ -773,7 +740,7 @@ void main() {
         'stay at the new leg end and saves the stay mark', () async {
       api.planGate = Completer<PlanResult>();
       final s = await startAt(3);
-      await push(_pos(37.5005, 127.0015), count: 5); // 첫 도보 경로선에서 약 130m
+      await push(position(37.5005, 127.0015), count: 5); // 첫 도보 경로선에서 약 130m
       api.planGate!.complete(
         PlanResult(
           itineraries: [
@@ -783,7 +750,7 @@ void main() {
       );
       await pumpEventQueue();
       clock = at(10);
-      await push(_pos(37.501, 127.0));
+      await push(position(37.501, 127.0));
 
       expect(api.planCalls, 1);
       expect(s.staying, isTrue);
@@ -798,7 +765,7 @@ void main() {
           walk('도착지', 37.501, 37.5012, 35, 36),
         ], 36),
       );
-      await push(_pos(37.5012, 127.0), count: 3); // 경유지에서 약 22m 인 도착지
+      await push(position(37.5012, 127.0), count: 3); // 경유지에서 약 22m 인 도착지
 
       expect(s.staying, isTrue);
       expect(api.ended, isEmpty);
@@ -886,11 +853,11 @@ void main() {
     Future<GuideSession> rideUntilDecayed() async {
       final emit = mockActivity();
       final s = await startSession(_subwayThenWalk, clock: () => clock);
-      await push(_pos(37.5005, 127.0));
+      await push(position(37.5005, 127.0));
       emit('STILL');
       await pumpEventQueue();
       clock = t0.add(const Duration(minutes: 3));
-      await push(_pos(37.5005, 127.0));
+      await push(position(37.5005, 127.0));
       return s;
     }
 
@@ -917,7 +884,7 @@ void main() {
         'advance at the subway end by position', () async {
       final s = await rideUntilDecayed();
       clock = t0.add(const Duration(minutes: 4));
-      await push(_pos(37.50095, 127.0)); // 지하철 끝점에서 약 6m
+      await push(position(37.50095, 127.0)); // 지하철 끝점에서 약 6m
 
       expect(s.activity, 'unknown');
       expect(s.tracker.index, 0);
@@ -927,7 +894,7 @@ void main() {
         'advances at the subway end by position', () async {
       final s = await rideUntilDecayed();
       clock = t0.add(const Duration(minutes: 5, seconds: 10));
-      await push(_pos(37.50095, 127.0));
+      await push(position(37.50095, 127.0));
 
       expect(s.tracker.index, 1);
     });
@@ -983,7 +950,7 @@ void main() {
     test('GuideSession in a vehicle at the subway end does not advance to '
         'the walk leg', () async {
       final s = await ride(_subwayThenWalk);
-      await push(_pos(37.50095, 127.0)); // 지하철 끝점에서 약 6m
+      await push(position(37.50095, 127.0)); // 지하철 끝점에서 약 6m
 
       expect(s.activity, 'vehicle');
       expect(s.tracker.index, 0);
@@ -1004,9 +971,9 @@ void main() {
       ]);
       s.nextLeg(); // 열차 안에서 손으로 도보 구간으로 넘겼다
       // 따릉이 경로선 위로 튄 위치(도보 경로선에서 약 400m)
-      await push(_pos(37.525, 127.0, acc: 49), count: 5);
+      await push(position(37.525, 127.0, accuracy: 49), count: 5);
       // 지하철 선 위(도보 경로선에서 약 560m)
-      await push(_pos(37.515, 127.0, acc: 30), count: 5);
+      await push(position(37.515, 127.0, accuracy: 30), count: 5);
 
       expect(s.activity, 'vehicle');
       expect(s.tracker.index, 1);
@@ -1053,7 +1020,7 @@ void main() {
         },
       ]);
       s.nextLeg();
-      await push(_pos(37.5209, 127.0)); // 첫 모퉁이(LEFT) 위
+      await push(position(37.5209, 127.0)); // 첫 모퉁이(LEFT) 위
 
       expect(s.activity, 'vehicle');
       expect(s.instr.cueKey, 'L1:T1');

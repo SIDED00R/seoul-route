@@ -1,11 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/models/itinerary.dart';
@@ -14,58 +11,8 @@ import 'package:seoul_route/models/plan_request.dart';
 import 'package:seoul_route/screens/guide_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/guide_harness.dart';
 import 'support/polyline_encode.dart';
-
-class _Geo extends GeolocatorPlatform {
-  final controller = StreamController<Position>.broadcast();
-
-  @override
-  Future<LocationPermission> checkPermission() async =>
-      LocationPermission.whileInUse;
-
-  @override
-  Future<bool> isLocationServiceEnabled() async => true;
-
-  @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
-      controller.stream;
-}
-
-class _Api extends ApiClient {
-  _Api() : super(baseUrl: 'http://x', token: 't');
-
-  final List<PlanRequest> plans = [];
-  PlanResult reply = const PlanResult(itineraries: []);
-
-  @override
-  Future<String> startTrip() async => 'T1';
-
-  @override
-  Future<void> uploadTraces(String tripId, List samples) async {}
-
-  @override
-  Future<Map<String, dynamic>> endTrip(String tripId) async => const {};
-
-  @override
-  Future<PlanResult> plan(PlanRequest req) async {
-    plans.add(req);
-    return reply;
-  }
-}
-
-Position _pos(double lat, double lon, {double speed = 0, double acc = 8}) =>
-    Position(
-      latitude: lat,
-      longitude: lon,
-      timestamp: DateTime.now(),
-      accuracy: acc,
-      altitude: 0,
-      altitudeAccuracy: 0,
-      heading: 0,
-      headingAccuracy: 0,
-      speed: speed,
-      speedAccuracy: 0,
-    );
 
 final _base = DateTime.now();
 String _t(int m) => _base.add(Duration(minutes: m)).toIso8601String();
@@ -157,27 +104,21 @@ const _request = PlanRequest(
   destination: Place(name: '도착지', address: '', lat: 37.52, lon: 127.0),
 );
 
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 10; i++) {
-    await tester.pump();
-  }
-}
-
 late DateTime clock;
 
 void main() {
   const channel = MethodChannel('seoul_route/notification_permission');
-  late _Geo geo;
-  late _Api api;
+  late FakeGeolocator geo;
+  late ReplanApi api;
 
   setUp(() {
     ActiveGuide.instance.clear();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async => true);
-    geo = _Geo();
+    geo = FakeGeolocator();
     GeolocatorPlatform.instance = geo;
-    api = _Api();
+    api = ReplanApi();
     clock = _base;
   });
 
@@ -190,7 +131,7 @@ void main() {
   Future<void> push(WidgetTester tester, Position p) async {
     clock = clock.add(const Duration(seconds: 2));
     geo.controller.add(p);
-    await _settle(tester);
+    await settle(tester);
   }
 
   /// 안내를 띄우고 따릉이 구간(index 1)까지 간다.
@@ -206,9 +147,9 @@ void main() {
         ),
       ),
     );
-    await _settle(tester);
-    await push(tester, _pos(37.5, 127.0));
-    await push(tester, _pos(37.501, 127.0));
+    await settle(tester);
+    await push(tester, position(37.5, 127.0));
+    await push(tester, position(37.501, 127.0));
     return ActiveGuide.instance.current!;
   }
 
@@ -227,7 +168,7 @@ void main() {
     double lat0 = 37.502,
   }) async {
     for (var i = 0; i < n; i++) {
-      await push(tester, _pos(lat0 + i * 2.4 / 111195, lon, speed: 1.2));
+      await push(tester, position(lat0 + i * 2.4 / 111195, lon, speed: 1.2));
     }
   }
 
@@ -235,7 +176,7 @@ void main() {
       'bike leg and the walk after it with a walk from here', (tester) async {
     api.reply = _freshReply;
     final session = await pumpOnBike(tester);
-    await push(tester, _pos(37.502, 127.002));
+    await push(tester, position(37.502, 127.002));
     await session.returnBikeElsewhere();
     await tester.pumpAndSettle();
 
