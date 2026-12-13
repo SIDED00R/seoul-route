@@ -92,11 +92,12 @@ func isBikeOnly(request otp.Request) bool {
 // 경로 없음이다. 따릉이로 다시 찾으면 대여소 S2 까지 45분, S2 부터 요청 시각에 25분 대여다.
 func splitOTP(rideMinutes int) *fakeOTP {
 	start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
+	atS2 := otp.Coord{Lat: stationS2.Lat, Lon: stationS2.Lon}
 	return &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
 		switch {
-		case isBikeOnly(request) && request.Destination == coord(Point{Lat: stationS2.Lat, Lon: stationS2.Lon}):
+		case isBikeOnly(request) && request.Destination == atS2:
 			return []otp.Itinerary{bikeTrip(start, 45, "")}, nil
-		case isBikeOnly(request) && request.Origin == coord(Point{Lat: stationS2.Lat, Lon: stationS2.Lon}):
+		case isBikeOnly(request) && request.Origin == atS2:
 			return []otp.Itinerary{bikeTrip(*request.Depart, 25, "")}, nil
 		case request.Modes.TransitOnly:
 			return nil, otp.ErrNoRoute

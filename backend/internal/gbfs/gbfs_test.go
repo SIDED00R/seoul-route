@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -39,13 +38,43 @@ func fakeUpstream(t *testing.T, fail *bool) *httptest.Server {
 	}))
 }
 
-// polledPoller 는 fakeUpstream 을 한 번 수집한 Poller 다. 시각은 *now 를 따른다.
-func polledPoller(t *testing.T, up *httptest.Server, now *time.Time) *Poller {
-	t.Helper()
-	p := NewPoller("testkey", slog.New(slog.NewTextHandler(os.Stderr, nil)))
+// pollLog 는 Poller 가 수집 한 번을 끝낼 때마다 남기는 로그(성공·실패 한 줄)를 신호로 바꾸는 로그 핸들러다.
+type pollLog chan struct{}
+
+func (l pollLog) Enabled(context.Context, slog.Level) bool { return true }
+
+func (l pollLog) Handle(context.Context, slog.Record) error {
+	l <- struct{}{}
+	return nil
+}
+
+func (l pollLog) WithAttrs([]slog.Attr) slog.Handler { return l }
+
+func (l pollLog) WithGroup(string) slog.Handler { return l }
+
+// newTestPoller 는 up 을 보는 Poller 와, Run 을 띄워 수집을 한 번 끝내고 멈추는 함수다. 시각은 *now 를 따른다.
+func newTestPoller(up *httptest.Server, now *time.Time) (*Poller, func()) {
+	polled := make(pollLog)
+	p := NewPoller("testkey", slog.New(polled))
 	p.BaseURL = up.URL
 	p.now = func() time.Time { return *now }
-	p.pollOnce(context.Background())
+	return p, func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		stopped := make(chan struct{})
+		go func() {
+			defer close(stopped)
+			p.Run(ctx)
+		}()
+		<-polled
+		cancel()
+		<-stopped
+	}
+}
+
+// polledPoller 는 fakeUpstream 을 한 번 수집한 Poller 다. 시각은 *now 를 따른다.
+func polledPoller(up *httptest.Server, now *time.Time) *Poller {
+	p, poll := newTestPoller(up, now)
+	poll()
 	return p
 }
 
@@ -78,7 +107,7 @@ func TestPoller(t *testing.T) {
 		up := fakeUpstream(t, &fail)
 		defer up.Close()
 		now := time.Now()
-		snap, stale := polledPoller(t, up, &now).Current()
+		snap, stale := polledPoller(up, &now).Current()
 		if snap == nil || stale || len(snap.Stations) != 1003 {
 			t.Fatalf("snap=%v stale=%v, want 1003 fresh stations", snap, stale)
 		}
@@ -104,7 +133,7 @@ func TestPoller(t *testing.T) {
 		defer up.Close()
 		now := time.Now()
 		// INFO-200 을 오류로 보면 수집분 전량이 버려진다.
-		if snap, _ := polledPoller(t, up, &now).Current(); snap == nil || len(snap.Stations) != 2000 {
+		if snap, _ := polledPoller(up, &now).Current(); snap == nil || len(snap.Stations) != 2000 {
 			t.Fatalf("snap=%v, want 2000 stations", snap)
 		}
 	})
@@ -114,9 +143,10 @@ func TestPoller(t *testing.T) {
 		up := fakeUpstream(t, &fail)
 		defer up.Close()
 		now := time.Now()
-		p := polledPoller(t, up, &now)
+		p, poll := newTestPoller(up, &now)
+		poll()
 		fail = true
-		p.pollOnce(context.Background())
+		poll()
 		if snap, stale := p.Current(); snap == nil || stale {
 			t.Fatalf("snap=%v stale=%v, want last snapshot not stale", snap, stale)
 		}
@@ -127,7 +157,7 @@ func TestPoller(t *testing.T) {
 		up := fakeUpstream(t, &fail)
 		defer up.Close()
 		now := time.Now()
-		p := polledPoller(t, up, &now)
+		p := polledPoller(up, &now)
 		now = now.Add(MaxAge + time.Second)
 		if _, stale := p.Current(); !stale {
 			t.Fatal("stale=false, want true")
@@ -143,7 +173,7 @@ func TestHandler(t *testing.T) {
 	// ST-1: 1대 → docks 9. ST-11: 11대 → docks 0(10-11 → 음수는 0)
 	t.Run("station_status_maps_bikes_and_clamps_docks", func(t *testing.T) {
 		now := time.Now()
-		rr, stations := stationStatuses(t, &Handler{Poller: polledPoller(t, up, &now), BaseURL: "http://api/gbfs"})
+		rr, stations := stationStatuses(t, &Handler{Poller: polledPoller(up, &now), BaseURL: "http://api/gbfs"})
 		if rr.Code != 200 || len(stations) != 1003 {
 			t.Fatalf("status=%d stations=%d, want 200 and 1003", rr.Code, len(stations))
 		}
@@ -157,7 +187,7 @@ func TestHandler(t *testing.T) {
 
 	t.Run("gbfs_json_lists_station_status_feed_url", func(t *testing.T) {
 		now := time.Now()
-		h := &Handler{Poller: polledPoller(t, up, &now), BaseURL: "http://api/gbfs"}
+		h := &Handler{Poller: polledPoller(up, &now), BaseURL: "http://api/gbfs"}
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, httptest.NewRequest("GET", "/gbfs/gbfs.json", nil))
 		if !strings.Contains(rr.Body.String(), `"http://api/gbfs/station_status.json"`) {
@@ -167,7 +197,7 @@ func TestHandler(t *testing.T) {
 
 	t.Run("stale_snapshot_stops_renting", func(t *testing.T) {
 		now := time.Now()
-		h := &Handler{Poller: polledPoller(t, up, &now), BaseURL: "http://api/gbfs"}
+		h := &Handler{Poller: polledPoller(up, &now), BaseURL: "http://api/gbfs"}
 		now = now.Add(MaxAge + time.Second)
 		rr, stations := stationStatuses(t, h)
 		if rr.Header().Get("X-GBFS-Stale") != "true" || stations[0].Rent {
