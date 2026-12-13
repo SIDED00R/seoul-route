@@ -57,12 +57,12 @@ void main() {
     expect(t.index, 2);
   });
 
-  test('StepTracker remainM farther than the step length '
+  test('StepTracker remainMeters farther than the step length '
       'returns the step length', () {
     final t = tracker();
-    expect(t.remainM(37.5, 127.0), closeTo(222, 2)); // 출발점에서 모퉁이까지
-    expect(t.remainM(37.49, 127.0), 222); // 훨씬 뒤에 있어도 단계 길이로 자른다
-    expect(t.remainM(37.5018, 127.0), closeTo(22, 2));
+    expect(t.remainMeters(37.5, 127.0), closeTo(222, 2)); // 출발점에서 모퉁이까지
+    expect(t.remainMeters(37.49, 127.0), 222); // 훨씬 뒤에 있어도 단계 길이로 자른다
+    expect(t.remainMeters(37.5018, 127.0), closeTo(22, 2));
   });
 
   test('StepTracker update with accuracy over 50m keeps the step', () {
@@ -82,8 +82,8 @@ void main() {
     expect(empty.update(37.5, 127.0), isFalse);
   });
 
-  test('StepTracker remainM with no steps returns 0', () {
+  test('StepTracker remainMeters with no steps returns 0', () {
     final empty = StepTracker(const [], endLat: 37.5, endLon: 127.0);
-    expect(empty.remainM(37.5, 127.0), 0);
+    expect(empty.remainMeters(37.5, 127.0), 0);
   });
 }

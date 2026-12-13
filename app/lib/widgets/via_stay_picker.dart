@@ -15,7 +15,7 @@ class ViaStayPicker extends StatelessWidget {
   final ValueChanged<int>? onChanged; // null 이면 바꿀 수 없다(경로 요청 중)
 
   static const presets = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
-  static const maxMinutes = 180; // 서버 route.MaxStayMin 과 같다
+  static const maxMinutes = 180; // 서버 route.MaxStayMinutes 와 같다
   static const _custom = -1;
 
   @override

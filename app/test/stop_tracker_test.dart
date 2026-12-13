@@ -116,7 +116,7 @@ void main() {
     expect(t.remaining(null, null, 0, at(361)), 3); // 기다린 240초가 반영돼 더 줄지 않는다
   });
 
-  // offsetSeconds 은 도착 시각이고 출발 시각은 받아오지 않는다. 계획대로 서 있는 시간을 지연으로 세면 안 된다.
+  // offsetSeconds 는 도착 시각이고 출발 시각은 받아오지 않는다. 계획대로 서 있는 시간을 지연으로 세면 안 된다.
   test('StopTracker remaining with position within 30m of a stop '
       'adds no delay', () {
     final t = StopTracker(leg, line);

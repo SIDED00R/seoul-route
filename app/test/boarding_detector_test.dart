@@ -12,44 +12,48 @@ final _t0 = DateTime(2026, 11, 28, 12);
 class _Feed {
   final detector = BoardingDetector();
 
-  /// sec 초에 탑승역에서 경로선을 따라 alongM, 경로선 옆으로 lineM 떨어진 표본.
-  bool at(int sec, double alongM, {double lineM = 0, double acc = 15}) =>
-      detector.update(
-        lat: _lat + lineM / 111195,
-        lon: _boardLon + alongM / _mPerLon,
-        accuracyMeters: acc,
-        at: _t0.add(Duration(seconds: sec)),
-        lineM: lineM,
-        alongM: alongM,
-      );
+  /// sec 초에 탑승역에서 경로선을 따라 alongMeters, 경로선 옆으로 lineMeters 떨어진 표본.
+  bool at(
+    int sec,
+    double alongMeters, {
+    double lineMeters = 0,
+    double acc = 15,
+  }) => detector.update(
+    lat: _lat + lineMeters / 111195,
+    lon: _boardLon + alongMeters / _mPerLon,
+    accuracyMeters: acc,
+    at: _t0.add(Duration(seconds: sec)),
+    lineMeters: lineMeters,
+    alongMeters: alongMeters,
+  );
 }
 
 void main() {
   test('BoardingDetector update with train-speed samples past the boarding '
       'station returns true on the second', () {
     final f = _Feed();
-    expect(f.at(0, 30, lineM: 40), isFalse); // 승강장 — 탑승역을 지나지 않았다
-    expect(f.at(120, 30, lineM: 40), isFalse);
-    expect(f.at(230, 1400, lineM: 20), isFalse);
-    expect(f.at(232, 1400, lineM: 20), isTrue);
+    expect(f.at(0, 30, lineMeters: 40), isFalse); // 승강장 — 탑승역을 지나지 않았다
+    expect(f.at(120, 30, lineMeters: 40), isFalse);
+    expect(f.at(230, 1400, lineMeters: 20), isFalse);
+    expect(f.at(232, 1400, lineMeters: 20), isTrue);
   });
 
   test('BoardingDetector update with walking-speed samples past the boarding '
       'station returns false', () {
     final f = _Feed();
     // 경로선 바로 위 길을 1.4m/s 로 걸어 탑승역 400m 를 지난다.
-    expect(f.at(0, 390, lineM: 10, acc: 5), isFalse);
-    expect(f.at(10, 404, lineM: 10, acc: 5), isFalse);
-    expect(f.at(300, 810, lineM: 10, acc: 5), isFalse);
-    expect(f.at(302, 812.8, lineM: 10, acc: 5), isFalse);
+    expect(f.at(0, 390, lineMeters: 10, acc: 5), isFalse);
+    expect(f.at(10, 404, lineMeters: 10, acc: 5), isFalse);
+    expect(f.at(300, 810, lineMeters: 10, acc: 5), isFalse);
+    expect(f.at(302, 812.8, lineMeters: 10, acc: 5), isFalse);
   });
 
   test('BoardingDetector update with samples over 100m from the line '
       'returns false', () {
     final f = _Feed();
     expect(f.at(0, 0), isFalse);
-    expect(f.at(120, 1400, lineM: 101), isFalse);
-    expect(f.at(122, 1400, lineM: 101), isFalse);
+    expect(f.at(120, 1400, lineMeters: 101), isFalse);
+    expect(f.at(122, 1400, lineMeters: 101), isFalse);
   });
 
   test('BoardingDetector update with accuracy over 50m '

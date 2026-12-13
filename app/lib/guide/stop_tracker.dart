@@ -15,7 +15,7 @@ class StopTracker {
       _legStart = DateTime.tryParse(leg.start)?.add(shift),
       _alongStop = [
         for (final s in leg.stops)
-          projectOnPolyline(s.lat, s.lon, points).alongM,
+          projectOnPolyline(s.lat, s.lon, points).alongMeters,
       ],
       _points = points;
 
@@ -25,10 +25,10 @@ class StopTracker {
   final List<LatLng> _points;
 
   // 경로선에서 이만큼 안쪽일 때만 위치로 진행을 센다(지하철은 지상 구간에서만 잡힌다).
-  static const onRouteM = 80.0;
-  static const maxAccuracyM = 50.0;
+  static const onRouteMeters = 80.0;
+  static const maxAccuracyMeters = 50.0;
   // 정차를 지났다고 보는 여유(m). 정차 바로 옆에서 앞뒤로 흔들려도 한 번만 줄어든다.
-  static const passedM = 30.0;
+  static const passedMeters = 30.0;
 
   int _remaining = -1;
 
@@ -40,15 +40,15 @@ class StopTracker {
 
   /// 남은 정거장 수(하차역 포함). 위치가 없으면 시간표로 센다.
   int remaining(double? lat, double? lon, double accuracyMeters, DateTime now) {
-    final alongM = _alongHere(lat, lon, accuracyMeters);
+    final alongMeters = _alongHere(lat, lon, accuracyMeters);
     int? n;
-    if (alongM == null) {
+    if (alongMeters == null) {
       n = _bySchedule(now);
     } else {
-      n = _countAfter(alongM);
+      n = _countAfter(alongMeters);
       final passed = stops.length - n + 1;
       if (passed > _passedSeen) _passedSeen = passed;
-      _observeDelay(alongM, now);
+      _observeDelay(alongMeters, now);
     }
     final value = n ?? stops.length + 1;
     if (_remaining < 0 || value < _remaining) _remaining = value;
@@ -58,42 +58,45 @@ class StopTracker {
   /// 지금 위치를 계획 시간표 위의 한 점으로 바꿔 계획 시각과 견준다. 승강장에 서 있으면 진행이 0 이라 기다린 시간이
   /// 그대로 지연으로 잡히고, 정차 사이를 계획대로 달리는 동안에는 0 이다. 늦은 쪽으로만 고친다 — 계획보다 이른
   /// 열차는 위치 판정이 알아서 센다.
-  void _observeDelay(double alongM, DateTime now) {
+  void _observeDelay(double alongMeters, DateTime now) {
     final start = _legStart;
     if (start == null) return;
     // 위치로 이미 지난 정차보다 앞으로는 되돌리지 않는다. 바닥은 정차 단위로만 움직이므로 앞으로 튄 표본은 정거장
     // 간격만큼 튀어야 기준을 옮길 수 있다.
-    final floorM = _passedSeen > 0 && _passedSeen <= stops.length
+    final floorMeters = _passedSeen > 0 && _passedSeen <= stops.length
         ? _alongStop[_passedSeen - 1]
         : 0.0;
-    final plannedSec = _plannedSec(alongM > floorM ? alongM : floorM);
-    if (plannedSec == null) return;
-    final late = now.difference(start.add(Duration(seconds: plannedSec)));
+    final plannedSeconds = _plannedSeconds(
+      alongMeters > floorMeters ? alongMeters : floorMeters,
+    );
+    if (plannedSeconds == null) return;
+    final late = now.difference(start.add(Duration(seconds: plannedSeconds)));
     if (late > _delay) _delay = late;
   }
 
-  /// 경로선 진행 alongM 에 해당하는 계획 경과초. 정차 사이는 거리로 비례 배분한다. 마지막 정차를 지났으면 남은
+  /// 경로선 진행 alongMeters 에 해당하는 계획 경과초. 정차 사이는 거리로 비례 배분한다. 마지막 정차를 지났으면 남은
   /// 계획을 알 수 없어 null(그 뒤로는 셀 정차도 없다).
-  int? _plannedSec(double alongM) {
-    // 중간 정차 앞뒤 passedM 안에서는 재지 않는다. offsetSeconds 은 도착 시각이고 출발 시각은 받아오지 않아, 계획대로
+  int? _plannedSeconds(double alongMeters) {
+    // 중간 정차 앞뒤 passedMeters 안에서는 재지 않는다. offsetSeconds 는 도착 시각이고 출발 시각은 받아오지 않아, 계획대로
     // 서 있는 시간(1~9호선 시각표 기준 20~30초)이 그대로 지연으로 잡힌다. 구간 출발역은 _alongStop 에 없어 예외다 —
     // 출발 시각을 알기 때문에 승강장에서 기다린 시간은 그대로 재야 한다.
     for (final along in _alongStop) {
-      if ((along - alongM).abs() <= passedM) return null;
+      if ((along - alongMeters).abs() <= passedMeters) return null;
     }
-    var prevAlong = 0.0, prevSec = 0;
+    var prevAlong = 0.0, previousSeconds = 0;
     for (var i = 0; i < stops.length; i++) {
       final sec = stops[i].offsetSeconds;
       if (sec <= 0) continue; // 시각을 모르는 정차는 보간에서 건너뛴다(그 정차 30m 안은 위에서 이미 걸렀다)
       final along = _alongStop[i];
-      if (alongM < along) {
+      if (alongMeters < along) {
         final span = along - prevAlong;
-        if (span <= 0) return prevSec;
-        return prevSec +
-            ((sec - prevSec) * (alongM - prevAlong) / span).round();
+        if (span <= 0) return previousSeconds;
+        return previousSeconds +
+            ((sec - previousSeconds) * (alongMeters - prevAlong) / span)
+                .round();
       }
       prevAlong = along;
-      prevSec = sec;
+      previousSeconds = sec;
     }
     return null;
   }
@@ -109,18 +112,18 @@ class StopTracker {
   double? _alongHere(double? lat, double? lon, double accuracyMeters) {
     if (lat == null ||
         lon == null ||
-        accuracyMeters > maxAccuracyM ||
+        accuracyMeters > maxAccuracyMeters ||
         _points.length < 2) {
       return null;
     }
     final here = projectOnPolyline(lat, lon, _points);
-    return here.distM > onRouteM ? null : here.alongM;
+    return here.distanceMeters > onRouteMeters ? null : here.alongMeters;
   }
 
-  int _countAfter(double alongM) {
+  int _countAfter(double alongMeters) {
     var left = 1; // 하차역
     for (final along in _alongStop) {
-      if (along > alongM + passedM) left++;
+      if (along > alongMeters + passedMeters) left++;
     }
     return left;
   }

@@ -35,12 +35,12 @@ class TraceUploader {
     _timer ??= Timer.periodic(interval, (_) => _send());
   }
 
-  DateTime? _lastTs;
+  DateTime? _lastTimestamp;
 
   void add(TraceSample s) {
-    final last = _lastTs;
+    final last = _lastTimestamp;
     if (last != null && s.timestamp.difference(last) < minGap) return;
-    _lastTs = s.timestamp;
+    _lastTimestamp = s.timestamp;
     _pending.add(s);
     if (_pending.length >= batchSize) _send();
   }

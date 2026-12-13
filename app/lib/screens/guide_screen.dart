@@ -182,7 +182,7 @@ class _GuideScreenState extends State<GuideScreen> {
     final here = s.here;
     final leg = tracker.current;
     // 끝까지 남은 거리는 걷거나 타고 가는 구간에서만 쓸모가 있다.
-    final remainM = here == null || !leg.selfPowered
+    final remainMeters = here == null || !leg.selfPowered
         ? null
         : distanceMeters(
             here.latitude,
@@ -318,7 +318,7 @@ class _GuideScreenState extends State<GuideScreen> {
                     subtitle: Text(
                       '${legEndpointName(widget.request, leg.fromName, leg.fromLatitude, leg.fromLongitude)} → '
                       '${legEndpointName(widget.request, leg.toName, leg.toLatitude, leg.toLongitude)}'
-                      '${remainM == null ? '' : ' · 끝까지 ${remainM.round()}m'}'
+                      '${remainMeters == null ? '' : ' · 끝까지 ${remainMeters.round()}m'}'
                       '${leg.bikesLabel == null ? '' : '\n${leg.bikesLabel}'}'
                       '${leg.fastExitLabel == null ? '' : '\n${leg.fastExitLabel}'}',
                     ),

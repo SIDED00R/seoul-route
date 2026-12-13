@@ -103,10 +103,10 @@ Leg _leg(
   end: _t(end),
 );
 
-Itinerary _itineraryOf(List<Leg> legs, int endMin) => Itinerary(
+Itinerary _itineraryOf(List<Leg> legs, int endMinutes) => Itinerary(
   start: _t(0),
-  end: _t(endMin),
-  durationSeconds: endMin * 60.0,
+  end: _t(endMinutes),
+  durationSeconds: endMinutes * 60.0,
   transfers: 0,
   walkDistanceMeters: 0,
   legs: legs,
@@ -222,13 +222,13 @@ void main() {
   /// 같은 자리 표본을 6초마다 count 번 넣는다.
   Future<void> stayAt(
     WidgetTester tester,
-    int fromSec,
+    int fromSeconds,
     double lat,
     double lon, {
     required int count,
   }) async {
     for (var i = 0; i < count; i++) {
-      await at(tester, fromSec + i * 6, lat, lon);
+      await at(tester, fromSeconds + i * 6, lat, lon);
     }
     await tester.pumpAndSettle();
   }

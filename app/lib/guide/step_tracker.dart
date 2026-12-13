@@ -14,16 +14,16 @@ class StepTracker {
   int index = 0;
 
   // 모퉁이에 닿거나 다음 선분으로 이동하면 안내 단계를 넘긴다.
-  static const cornerM = 15.0;
-  static const onSegmentM = 20.0;
-  static const offSegmentM = 40.0;
-  static const maxAccuracyM = 50.0;
+  static const cornerMeters = 15.0;
+  static const onSegmentMeters = 20.0;
+  static const offSegmentMeters = 40.0;
+  static const maxAccuracyMeters = 50.0;
 
   bool get isEmpty => steps.isEmpty;
 
   /// 위치를 넣고 단계가 바뀌었으면 true. 오차가 큰 표본은 무시한다.
   bool update(double lat, double lon, {double accuracyMeters = 0}) {
-    if (steps.length < 2 || accuracyMeters > maxAccuracyM) return false;
+    if (steps.length < 2 || accuracyMeters > maxAccuracyMeters) return false;
     final before = index;
     var moved = true;
     while (moved) {
@@ -35,14 +35,14 @@ class StepTracker {
                 steps[index + 1].lat,
                 steps[index + 1].lon,
               ) <=
-              cornerM) {
+              cornerMeters) {
         index++;
         moved = true;
       }
       // 모퉁이를 못 잡고 지나쳤을 때: 현재 단계 선분에서 벗어났고 뒤 단계 선분 위면 그 단계로 건너뛴다.
-      if (!moved && _segmentDist(lat, lon, index) >= offSegmentM) {
+      if (!moved && _segmentDist(lat, lon, index) >= offSegmentMeters) {
         for (var j = index + 1; j < steps.length; j++) {
-          if (_segmentDist(lat, lon, j) <= onSegmentM) {
+          if (_segmentDist(lat, lon, j) <= onSegmentMeters) {
             index = j;
             moved = true;
             break;
@@ -54,7 +54,7 @@ class StepTracker {
   }
 
   /// 현재 단계가 끝나는 지점(다음 모퉁이, 마지막이면 구간 끝)까지 남은 거리. 단계 길이를 넘지 않게 자른다.
-  double remainM(double lat, double lon) {
+  double remainMeters(double lat, double lon) {
     if (steps.isEmpty) return 0;
     final end = _segmentEnd(index);
     final d = distanceMeters(lat, lon, end.latitude, end.longitude);
@@ -71,6 +71,6 @@ class StepTracker {
     return projectOnPolyline(lat, lon, [
       LatLng(steps[i].lat, steps[i].lon),
       end,
-    ]).distM;
+    ]).distanceMeters;
   }
 }

@@ -19,11 +19,11 @@ Instruction stayInstruction({
       i >= 0 && i < request.via.length && request.via[i].name.isNotEmpty;
   final name = known ? request.via[i].name : '경유지 $stayVia';
   final left = until.difference(now).inSeconds;
-  final leftMin = left <= 0 ? 0 : (left / 60).ceil();
+  final leftMinutes = left <= 0 ? 0 : (left / 60).ceil();
   final at = until.toLocal();
   final spokenAt = at.minute == 0 ? '${at.hour}시' : '${at.hour}시 ${at.minute}분';
   return Instruction(
-    now: '$name에서 머무는 중 · ${hhmm(at)} 출발 · $leftMin분 남음',
+    now: '$name에서 머무는 중 · ${hhmm(at)} 출발 · $leftMinutes분 남음',
     next: after.now,
     utterance:
         '$name에 도착했습니다. ${stayLabel((staySeconds / 60).round())} 머무른 뒤 $spokenAt에 출발합니다',

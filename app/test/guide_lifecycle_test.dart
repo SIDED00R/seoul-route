@@ -630,11 +630,11 @@ void main() {
       if (stay) 'stay_via': 1,
       if (stay) 'stay_seconds': 1800,
     };
-    Itinerary viaItinerary(List<Map<String, dynamic>> legs, int endMin) =>
+    Itinerary viaItinerary(List<Map<String, dynamic>> legs, int endMinutes) =>
         Itinerary.fromJson({
           'start': at(0).toIso8601String(),
-          'end': at(endMin).toIso8601String(),
-          'duration_seconds': endMin * 60,
+          'end': at(endMinutes).toIso8601String(),
+          'duration_seconds': endMinutes * 60,
           'transfers': 0,
           'walk_distance_meters': 222,
           'legs': legs,

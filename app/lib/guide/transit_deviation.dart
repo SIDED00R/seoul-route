@@ -13,42 +13,42 @@ enum TransitDeviation { none, walkedAway, otherTrain }
 /// 정확도 20m 안팎으로 1~2km 뒤의 지난 역 자리가 다시 찍히기도 했다. 고가 구간(신대방)에서는 움직이는 열차도
 /// 정확도 4~12m 로 잡혔다.
 ///
-/// walkedAway — 지상 GNSS 로 보이는 표본(gnssAccuracyM 이하)으로 창을 연다(지하 와이파이 흔들림은 창에 들지 않는다).
-/// 아래를 만족한 채 walkDuration·walkMovedM·walkFixes 를 넘기면 판정한다. [BikeReturnDetector] 와 같은 창 방식이다.
-/// - 정확도 stepAccuracyM 이하 표본끼리 위치 오차를 빼고도 stepMps 넘게 움직이지 않았다(넘으면 창을 지운다 — 고가
+/// walkedAway — 지상 GNSS 로 보이는 표본(gnssAccuracyMeters 이하)으로 창을 연다(지하 와이파이 흔들림은 창에 들지 않는다).
+/// 아래를 만족한 채 walkDuration·walkMovedMeters·walkFixes 를 넘기면 판정한다. [BikeReturnDetector] 와 같은 창 방식이다.
+/// - 정확도 stepAccuracyMeters 이하 표본끼리 위치 오차를 빼고도 stepMps 넘게 움직이지 않았다(넘으면 창을 지운다 — 고가
 ///   구간에서 출발하는 열차). 걸음 검사 기준 표본과 stepGap 안의 표본은 walkedAway 에서 건너뛴다
-/// - 탑승역·계획 하차역 둘 다에서 stopClearM 밖(그 안은 출입구↔승강장 도보라 기존 구간 넘김이 맡는다. 출입구는 승강장
+/// - 탑승역·계획 하차역 둘 다에서 stopClearMeters 밖(그 안은 출입구↔승강장 도보라 기존 구간 넘김이 맡는다. 출입구는 승강장
 ///   350m 안의 것만 잇는다 — gtfs pathways)
-/// - 창 시작점에서 걷는 속도(walkMps × 경과 + 위치 튐 여유 jitterM)를 넘게 오지 않았다. 판정 때는 여유 없이 걷는
+/// - 창 시작점에서 걷는 속도(walkMps × 경과 + 위치 튐 여유 jitterMeters)를 넘게 오지 않았다. 판정 때는 여유 없이 걷는
 ///   속도 이하여야 한다
 /// - 탈것 안(riding)이 아니다
 ///
-/// otherTrain — 믿을 만한 표본(trainAccuracyM 이하) 중 계획 경로(지하철·철도·역 안 구간들과 지금 구간)에서 offLineM 넘게
+/// otherTrain — 믿을 만한 표본(trainAccuracyMeters 이하) 중 계획 경로(지하철·철도·역 안 구간들과 지금 구간)에서 offLineMeters 넘게
 /// 떨어졌고 기준점에서 그 자리까지 위치 오차(두 표본 정확도 합, 탑승역은 0)를 빼고도 평균 trainMps 넘게 온 표본이
 /// trainHits 개 연속이면 판정한다. 기준점은 계획 경로
-/// offLineM 안에 마지막으로 잡힌 표본이고, 아직 없으면 구간에 들어온 때의 탑승역이다(탑승역 없이 시작했으면 첫 믿을 만한
+/// offLineMeters 안에 마지막으로 잡힌 표본이고, 아직 없으면 구간에 들어온 때의 탑승역이다(탑승역 없이 시작했으면 첫 믿을 만한
 /// 표본). 걸어서는 그 속도로 경로에서 멀어질 수 없다. 지난 역 자리가 다시 찍히는 튐과 구간이 늦게 따라와 뒤 계획 구간 위에
 /// 찍히는 표본은 계획 경로 위라 셈을 지운다.
 ///
 /// 임계값은 초기값(2026-11-04, 위 궤적 2건과 그 정차·고가 구간을 늘린 합성 궤적)이다. 궤적이 모이면 재보정한다.
 class TransitDeviationDetector {
-  static const gnssAccuracyM = 8.0;
-  static const stepAccuracyM = 30.0;
+  static const gnssAccuracyMeters = 8.0;
+  static const stepAccuracyMeters = 30.0;
   static const stepMps = 3.0;
 
   /// 걸음 검사 표본 간격 하한. 위치 오차 여유가 간격과 무관하게 고정이라 위치 요청 간격(2초)으로 재면 문턱이 정확도
   /// 8m 기준 11m/s 까지 올라 출발하는 열차를 놓친다. 임계값을 잡은 저장 궤적과 같은 간격(TraceUploader 5초 솎음, 간격
   /// 중앙값 6초 — 2026-11-04)으로 맞춘다. 궤적이 모이면 재보정한다.
   static const stepGap = Duration(seconds: 5);
-  static const stopClearM = 400.0;
+  static const stopClearMeters = 400.0;
   static const walkMps = 1.8;
-  static const jitterM = 30.0;
-  static const walkMovedM = 100.0;
+  static const jitterMeters = 30.0;
+  static const walkMovedMeters = 100.0;
   static const walkDuration = Duration(seconds: 60);
   static const walkFixes = 5;
 
-  static const trainAccuracyM = 50.0;
-  static const offLineM = 400.0;
+  static const trainAccuracyMeters = 50.0;
+  static const offLineMeters = 400.0;
   static const trainMps = 3.0;
   static const trainHits = 2;
 
@@ -79,25 +79,33 @@ class TransitDeviationDetector {
     _refAt = at;
   }
 
-  /// 표본 하나를 넣는다. pathM 은 계획 경로까지, boardM·alightM 은 지금 구간의 탑승역·계획 하차역까지 거리.
+  /// 표본 하나를 넣는다. pathMeters 는 계획 경로까지, boardMeters·alightMeters 는 지금 구간의 탑승역·계획 하차역까지 거리.
   /// watchWalk 가 거짓이면(내려서 걷는 구간) walkedAway 는 보지 않는다. 판정이 막 나면 그 종류를 주고 셈을 지운다.
   TransitDeviation update({
     required double lat,
     required double lon,
     required double accuracyMeters,
     required DateTime at,
-    required double pathM,
-    required double boardM,
-    required double alightM,
+    required double pathMeters,
+    required double boardMeters,
+    required double alightMeters,
     required bool riding,
     required bool watchWalk,
   }) {
     if (watchWalk &&
-        _walkedAway(lat, lon, accuracyMeters, at, boardM, alightM, riding)) {
+        _walkedAway(
+          lat,
+          lon,
+          accuracyMeters,
+          at,
+          boardMeters,
+          alightMeters,
+          riding,
+        )) {
       _clear(lat, lon, accuracyMeters, at);
       return TransitDeviation.walkedAway;
     }
-    if (_otherTrain(lat, lon, accuracyMeters, at, pathM)) {
+    if (_otherTrain(lat, lon, accuracyMeters, at, pathMeters)) {
       _clear(lat, lon, accuracyMeters, at);
       return TransitDeviation.otherTrain;
     }
@@ -109,11 +117,11 @@ class TransitDeviationDetector {
     double lon,
     double accuracyMeters,
     DateTime at,
-    double boardM,
-    double alightM,
+    double boardMeters,
+    double alightMeters,
     bool riding,
   ) {
-    if (accuracyMeters > stepAccuracyM) return false;
+    if (accuracyMeters > stepAccuracyMeters) return false;
     final stepAt = _stepAt;
     if (stepAt != null &&
         at.isAfter(stepAt) &&
@@ -134,8 +142,10 @@ class TransitDeviationDetector {
       _since = null;
       return false;
     }
-    if (accuracyMeters > gnssAccuracyM) return false;
-    if (riding || boardM < stopClearM || alightM < stopClearM) {
+    if (accuracyMeters > gnssAccuracyMeters) return false;
+    if (riding ||
+        boardMeters < stopClearMeters ||
+        alightMeters < stopClearMeters) {
       _since = null;
       return false;
     }
@@ -146,7 +156,7 @@ class TransitDeviationDetector {
     final moved = since == null
         ? 0
         : geo.distanceMeters(_lat0, _lon0, lat, lon);
-    if (since == null || moved > walkMps * seconds + jitterM) {
+    if (since == null || moved > walkMps * seconds + jitterMeters) {
       _since = at;
       _lat0 = lat;
       _lon0 = lon;
@@ -155,7 +165,7 @@ class TransitDeviationDetector {
     }
     _fixes++;
     return seconds >= walkDuration.inSeconds &&
-        moved >= walkMovedM &&
+        moved >= walkMovedMeters &&
         moved <= walkMps * seconds &&
         _fixes >= walkFixes;
   }
@@ -165,11 +175,11 @@ class TransitDeviationDetector {
     double lon,
     double accuracyMeters,
     DateTime at,
-    double pathM,
+    double pathMeters,
   ) {
-    if (accuracyMeters > trainAccuracyM) return false;
+    if (accuracyMeters > trainAccuracyMeters) return false;
     final refAt = _refAt;
-    if (pathM <= offLineM || refAt == null) {
+    if (pathMeters <= offLineMeters || refAt == null) {
       _refLat = lat;
       _refLon = lon;
       _refAcc = accuracyMeters;

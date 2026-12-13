@@ -13,12 +13,12 @@ Leg leg(
   String mode,
   double fromLatitude,
   double toLatitude,
-  int startMin,
-  int endMin, {
+  int startMinutes,
+  int endMinutes, {
   bool rented = false,
 }) => Leg(
   mode: mode,
-  durationSeconds: (endMin - startMin) * 60.0,
+  durationSeconds: (endMinutes - startMinutes) * 60.0,
   distanceMeters: 100,
   fromName: 'a',
   toName: 'b',
@@ -33,8 +33,8 @@ Leg leg(
     LatLng(fromLatitude, 127.0),
     LatLng(toLatitude, 127.0),
   ]),
-  start: at(startMin).toIso8601String(),
-  end: at(endMin).toIso8601String(),
+  start: at(startMinutes).toIso8601String(),
+  end: at(endMinutes).toIso8601String(),
 );
 
 List<Leg> subwayThenBike() => [

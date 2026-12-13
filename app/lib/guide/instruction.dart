@@ -60,9 +60,9 @@ String turnPhrase(String direction, {String entrance = '', String exit = ''}) {
 /// 거리 문구. 10m 단위로 끊고, 그보다 짧으면 "잠시".
 String _distText(double m) => m < 10 ? '잠시' : '${(m / 10).round() * 10}m';
 
-String _go(double distM, {required bool bike}) {
+String _go(double distanceMeters, {required bool bike}) {
   final verb = bike ? '주행' : '직진';
-  return '${_distText(distM)} $verb';
+  return '${_distText(distanceMeters)} $verb';
 }
 
 /// 현재 단계부터 이어지는 CONTINUE 를 건너뛴 다음 실제 행동 단계. 없으면 -1이다.
@@ -74,7 +74,7 @@ int nextTurnStepIndex(List<WalkStep> steps, int stepIndex) {
   return j < steps.length ? j : -1;
 }
 
-/// 안내 카드 문구를 만든다. stepRemainM 은 현재 단계의 남은 거리(도보·자전거), remainingStops 는 하차까지
+/// 안내 카드 문구를 만든다. stepRemainMeters 는 현재 단계의 남은 거리(도보·자전거), remainingStops 는 하차까지
 /// 남은 정거장 수(하차역 포함, 대중교통).
 Instruction buildInstruction({
   required PlanRequest request,
@@ -84,7 +84,7 @@ Instruction buildInstruction({
   /// 경로 이탈 재탐색으로 갈아 낀 구간 목록. 없으면 itinerary.legs.
   List<Leg>? legs,
   int stepIndex = 0,
-  double? stepRemainM,
+  double? stepRemainMeters,
   int remainingStops = 0,
   String? nextStopName,
   String landmark = '',
@@ -157,7 +157,7 @@ Instruction buildInstruction({
     ahead += s.distanceMeters;
     j++;
   }
-  final live = (stepRemainM ?? step.distanceMeters) + ahead;
+  final live = (stepRemainMeters ?? step.distanceMeters) + ahead;
   final fixed = step.distanceMeters + ahead;
   final lead = _actionLead(step);
   if (j >= leg.steps.length) {

@@ -12,19 +12,20 @@ double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
   return 2 * r * asin(sqrt(a));
 }
 
-/// 점을 경로선(폴리라인)에 내린 결과. distM 은 경로선까지 거리, alongM 은 경로선 시작부터 그 지점까지의 길이.
+/// 점을 경로선(폴리라인)에 내린 결과. distanceMeters 는 경로선까지 거리, alongMeters 는 경로선 시작부터 그 지점까지의
+/// 길이.
 class Projection {
-  const Projection({required this.distM, required this.alongM});
+  const Projection({required this.distanceMeters, required this.alongMeters});
 
-  final double distM;
-  final double alongM;
+  final double distanceMeters;
+  final double alongMeters;
 }
 
 /// 점을 경로선의 각 선분에 투영해 가장 가까운 지점을 찾는다. 서울 범위(위도 37도대)에서만 쓰므로 위경도를
 /// 미터 평면으로 근사한다(위도 1도 = 111,195m, 경도는 cos(위도) 배).
 Projection projectOnPolyline(double lat, double lon, List<LatLng> points) {
   if (points.isEmpty) {
-    return const Projection(distM: double.infinity, alongM: 0);
+    return const Projection(distanceMeters: double.infinity, alongMeters: 0);
   }
   const mPerDeg = 111195.0;
   final kx = mPerDeg * cos(lat * pi / 180), ky = mPerDeg;
@@ -33,7 +34,7 @@ Projection projectOnPolyline(double lat, double lon, List<LatLng> points) {
   final px = lon * kx, py = lat * ky;
   if (points.length == 1) {
     final dx = px - x(points[0]), dy = py - y(points[0]);
-    return Projection(distM: sqrt(dx * dx + dy * dy), alongM: 0);
+    return Projection(distanceMeters: sqrt(dx * dx + dy * dy), alongMeters: 0);
   }
   var best = double.infinity, bestAlong = 0.0, along = 0.0;
   for (var i = 0; i + 1 < points.length; i++) {
@@ -54,5 +55,5 @@ Projection projectOnPolyline(double lat, double lon, List<LatLng> points) {
     }
     along += segLen;
   }
-  return Projection(distM: best, alongM: bestAlong);
+  return Projection(distanceMeters: best, alongMeters: bestAlong);
 }

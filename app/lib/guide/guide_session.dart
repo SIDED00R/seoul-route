@@ -468,7 +468,7 @@ class GuideSession extends ChangeNotifier {
     }
     final away = geo
         .projectOnPolyline(p.latitude, p.longitude, tracker.currentPoints)
-        .distM;
+        .distanceMeters;
     if (!_offRoute.update(away, p.accuracy)) return;
     final last = _lastReroute;
     if (last != null && at.difference(last) < rerouteMinGap) {
@@ -505,14 +505,14 @@ class GuideSession extends ChangeNotifier {
       lon: p.longitude,
       accuracyMeters: p.accuracy,
       at: at,
-      pathM: _railPathM(p.latitude, p.longitude),
-      boardM: geo.distanceMeters(
+      pathMeters: _railPathMeters(p.latitude, p.longitude),
+      boardMeters: geo.distanceMeters(
         p.latitude,
         p.longitude,
         leg.fromLatitude,
         leg.fromLongitude,
       ),
-      alightM: geo.distanceMeters(
+      alightMeters: geo.distanceMeters(
         p.latitude,
         p.longitude,
         leg.toLatitude,
@@ -536,19 +536,21 @@ class GuideSession extends ChangeNotifier {
 
   /// 계획 경로까지 거리 — 지금 구간과 여정의 모든 지하철·철도·역 안 구간 경로선 중 가장 가까운 것. 지난 구간을 넣어야
   /// 지난 역 자리가 다시 찍히는 튐을, 뒤 구간을 넣어야 구간이 늦게 따라온 표본을 계획 밖으로 보지 않는다.
-  double _railPathM(double lat, double lon) {
+  double _railPathMeters(double lat, double lon) {
     var best = double.infinity;
     for (var k = 0; k < tracker.legs.length; k++) {
       final l = tracker.legs[k];
       if (k != tracker.index && !l.ridesRail && !l.inStation) continue;
-      final d = geo.projectOnPolyline(lat, lon, tracker.points[k]).distM;
+      final d = geo
+          .projectOnPolyline(lat, lon, tracker.points[k])
+          .distanceMeters;
       if (d < best) best = d;
     }
     return best;
   }
 
   /// 구간에 들어올 때 열차 이탈 판정의 기준을 다시 잡는다. 위치·시간표로 넘어왔거나 다시 찾았으면(trustBoard) 이 구간
-  /// 탑승역·지금이 기준점이다. 안내를 시작·이어받았거나 손으로 구간을 옮겼으면 마지막 위치가 탑승역 offLineM 안일 때만
+  /// 탑승역·지금이 기준점이다. 안내를 시작·이어받았거나 손으로 구간을 옮겼으면 마지막 위치가 탑승역 offLineMeters 안일 때만
   /// 그렇고, 아니면 첫 믿을 만한 표본이 기준점이다 — 역에서 먼 곳의 첫 표본들을 탑승역에서 열차 속도로 온 것으로 보지 않게.
   void _startTransitDeviation({bool trustBoard = true}) {
     final leg = tracker.current;
@@ -562,7 +564,7 @@ class GuideSession extends ChangeNotifier {
                   leg.fromLatitude,
                   leg.fromLongitude,
                 ) <=
-                TransitDeviationDetector.offLineM);
+                TransitDeviationDetector.offLineMeters);
     _transitDeviation.start(
       at: now(),
       boardLat: atBoard ? leg.fromLatitude : null,
@@ -636,15 +638,15 @@ class GuideSession extends ChangeNotifier {
     if (!_bikeReturn.update(
       lat: p.latitude,
       lon: p.longitude,
-      stationM: geo.distanceMeters(
+      stationMeters: geo.distanceMeters(
         p.latitude,
         p.longitude,
         leg.toLatitude,
         leg.toLongitude,
       ),
-      routeM: geo
+      routeMeters: geo
           .projectOnPolyline(p.latitude, p.longitude, tracker.currentPoints)
-          .distM,
+          .distanceMeters,
       speedMps: p.speed,
       accuracyMeters: p.accuracy,
       at: at,
@@ -1028,9 +1030,9 @@ class GuideSession extends ChangeNotifier {
       legIndex: tracker.index,
       legs: tracker.legs,
       stepIndex: _steps.index,
-      stepRemainM: at == null || _steps.isEmpty
+      stepRemainMeters: at == null || _steps.isEmpty
           ? null
-          : _steps.remainM(at.latitude, at.longitude),
+          : _steps.remainMeters(at.latitude, at.longitude),
       remainingStops: _remainingStops,
       nextStopName: _stops.nextStopName(),
       landmark: landmark,

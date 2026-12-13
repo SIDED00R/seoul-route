@@ -18,13 +18,13 @@ class _Feed {
 
   final detector = TransitDeviationDetector();
 
-  /// pathM 을 주지 않으면 계획 경로 위(0m)로 본다.
+  /// pathMeters 를 주지 않으면 계획 경로 위(0m)로 본다.
   TransitDeviation at(
     int sec,
     double lat,
     double lon, {
     double acc = 5,
-    double pathM = 0,
+    double pathMeters = 0,
     bool riding = false,
     bool watchWalk = true,
   }) => detector.update(
@@ -32,9 +32,9 @@ class _Feed {
     lon: lon,
     accuracyMeters: acc,
     at: _t0.add(Duration(seconds: sec)),
-    pathM: pathM,
-    boardM: geo.distanceMeters(lat, lon, _boardLat, _boardLon),
-    alightM: geo.distanceMeters(lat, lon, _alightLat, _alightLon),
+    pathMeters: pathMeters,
+    boardMeters: geo.distanceMeters(lat, lon, _boardLat, _boardLon),
+    alightMeters: geo.distanceMeters(lat, lon, _alightLat, _alightLon),
     riding: riding,
     watchWalk: watchWalk,
   );
@@ -59,15 +59,20 @@ class _Feed {
       ),
   ];
 
-  /// 0초부터 gapSec 초마다 같은 자리(경도 127.02)에 서 있는 표본을 untilSec 초까지.
-  List<TransitDeviation> stand(int untilSec, int gapSec, {double acc = 5}) => [
-    for (var s = 0; s <= untilSec; s += gapSec) at(s, 37.5, 127.02, acc: acc),
+  /// 0초부터 gapSeconds 초마다 같은 자리(경도 127.02)에 서 있는 표본을 untilSeconds 초까지.
+  List<TransitDeviation> stand(
+    int untilSeconds,
+    int gapSeconds, {
+    double acc = 5,
+  }) => [
+    for (var s = 0; s <= untilSeconds; s += gapSeconds)
+      at(s, 37.5, 127.02, acc: acc),
   ];
 
-  /// start 초 뒤부터 6초마다, 서 있던 자리에서 동쪽으로 movedM 만큼 간 표본.
-  List<TransitDeviation> depart(int start, List<double> movedM) => [
-    for (var j = 0; j < movedM.length; j++)
-      at(start + (j + 1) * 6, 37.5, 127.02 + movedM[j] / _mPerLon),
+  /// start 초 뒤부터 6초마다, 서 있던 자리에서 동쪽으로 movedMeters 만큼 간 표본.
+  List<TransitDeviation> depart(int start, List<double> movedMeters) => [
+    for (var j = 0; j < movedMeters.length; j++)
+      at(start + (j + 1) * 6, 37.5, 127.02 + movedMeters[j] / _mPerLon),
   ];
 
   /// start 초 뒤부터 2초마다 40초 동안, 서 있던 자리에서 0.5m/s² 로 출발하는 표본.
@@ -84,7 +89,13 @@ class _Feed {
   /// 6초마다 북쪽으로 약 7.8m(1.3m/s) 걸어 계획 경로에서 멀어지는 표본 n 개.
   List<TransitDeviation> walkAwayNorth(int n) => [
     for (var i = 1; i <= n; i++)
-      at(i * 6, 37.5 + i * 0.00007, 127.02, pathM: i * 7.8, watchWalk: false),
+      at(
+        i * 6,
+        37.5 + i * 0.00007,
+        127.02,
+        pathMeters: i * 7.8,
+        watchWalk: false,
+      ),
   ];
 }
 
@@ -162,11 +173,11 @@ void main() {
       expect(f.at(60, 37.5, 127.01, acc: 15), TransitDeviation.none); // 계획 경로 위
       // 2분 뒤 북동쪽 1.2km 역, 경로에서 600m. 같은 역에서 6초 뒤 한 번 더 찍히면 판정한다.
       expect(
-        f.at(180, 37.507, 127.02, acc: 15, pathM: 600),
+        f.at(180, 37.507, 127.02, acc: 15, pathMeters: 600),
         TransitDeviation.none,
       );
       expect(
-        f.at(186, 37.507, 127.02, acc: 15, pathM: 600),
+        f.at(186, 37.507, 127.02, acc: 15, pathMeters: 600),
         TransitDeviation.otherTrain,
       );
     });
@@ -182,13 +193,13 @@ void main() {
       final f = _Feed();
       expect(f.at(60, 37.5, 127.01, acc: 15), TransitDeviation.none);
       expect(
-        f.at(180, 37.507, 127.02, acc: 15, pathM: 600),
+        f.at(180, 37.507, 127.02, acc: 15, pathMeters: 600),
         TransitDeviation.none,
       );
       // 지난 역 자리가 다시 찍히는 튐
       expect(f.at(186, 37.5, 127.01, acc: 20), TransitDeviation.none);
       expect(
-        f.at(300, 37.507, 127.03, acc: 15, pathM: 600),
+        f.at(300, 37.507, 127.03, acc: 15, pathMeters: 600),
         TransitDeviation.none,
       );
     });
@@ -201,9 +212,9 @@ void main() {
         lon: lon,
         accuracyMeters: acc,
         at: _t0.add(Duration(seconds: sec)),
-        pathM: 600,
-        boardM: 1950,
-        alightM: 2700,
+        pathMeters: 600,
+        boardMeters: 1950,
+        alightMeters: 2700,
         riding: false,
         watchWalk: false,
       );
@@ -227,9 +238,9 @@ void main() {
         lon: lon,
         accuracyMeters: 20,
         at: _t0.add(Duration(seconds: sec)),
-        pathM: 600,
-        boardM: 1950,
-        alightM: 2700,
+        pathMeters: 600,
+        boardMeters: 1950,
+        alightMeters: 2700,
         riding: false,
         watchWalk: false,
       );
@@ -244,11 +255,11 @@ void main() {
       final f = _Feed();
       // 들어온 지 3분 뒤 탑승역에서 1.9km — 열차 속도
       expect(
-        f.at(180, 37.507, 127.02, acc: 20, pathM: 600),
+        f.at(180, 37.507, 127.02, acc: 20, pathMeters: 600),
         TransitDeviation.none,
       );
       expect(
-        f.at(186, 37.507, 127.02, acc: 20, pathM: 600),
+        f.at(186, 37.507, 127.02, acc: 20, pathMeters: 600),
         TransitDeviation.otherTrain,
       );
     });

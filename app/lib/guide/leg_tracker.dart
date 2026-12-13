@@ -40,12 +40,12 @@ class LegTracker {
   int index = 0;
 
   // 구간 끝점 도달 반경.
-  static const arriveRadiusM = 40.0;
+  static const arriveRadiusMeters = 40.0;
   // 뒤 구간 경로를 연속해서 따라갈 때 현재 구간을 넘긴다.
-  static const onRouteM = 25.0;
-  static const handoffAlongM = 40.0;
-  static const offRouteM = 60.0;
-  static const maxAccuracyM = 50.0;
+  static const onRouteMeters = 25.0;
+  static const handoffAlongMeters = 40.0;
+  static const offRouteMeters = 60.0;
+  static const maxAccuracyMeters = 50.0;
   static const handoffHits = 2;
   // 위치가 끊긴 지하 구간은 시간표로 넘긴다.
   static const blindAfter = Duration(seconds: 20);
@@ -91,19 +91,19 @@ class LegTracker {
   }) {
     final t = now ?? DateTime.now();
     if (isLast) return false;
-    final good = accuracyMeters <= maxAccuracyM;
+    final good = accuracyMeters <= maxAccuracyMeters;
     if (good) _lastGoodFix = t;
     if (good &&
         geo.distanceMeters(lat, lon, current.toLatitude, current.toLongitude) <=
-            arriveRadiusM) {
+            arriveRadiusMeters) {
       if (_holdRiding(index + 1, activity)) return false;
       _goto(index + 1, t);
       return true;
     }
-    final boardedAlongM = _boardedAlongM(lat, lon, accuracyMeters, t);
-    if (boardedAlongM != null) {
+    final boardedAlongMeters = _boardedAlongMeters(lat, lon, accuracyMeters, t);
+    if (boardedAlongMeters != null) {
       _goto(index + 1, t);
-      shift = _boardedShift(t, boardedAlongM);
+      shift = _boardedShift(t, boardedAlongMeters);
       _boarded = true;
       return true;
     }
@@ -165,7 +165,7 @@ class LegTracker {
 
   /// 지하철·철도를 타러 가는 도보 구간에서 다음 구간 열차를 이미 타고 가는 것으로 판정됐으면 판정 자리의 그 경로선 위
   /// 진행 거리, 아니면 null.
-  double? _boardedAlongM(
+  double? _boardedAlongMeters(
     double lat,
     double lon,
     double accuracyMeters,
@@ -178,21 +178,21 @@ class LegTracker {
       lon: lon,
       accuracyMeters: accuracyMeters,
       at: t,
-      lineM: p.distM,
-      alongM: p.alongM,
+      lineMeters: p.distanceMeters,
+      alongMeters: p.alongMeters,
     );
-    return boarded ? p.alongM : null;
+    return boarded ? p.alongMeters : null;
   }
 
-  /// 이미 타고 가는 것으로 판정한 지금 구간의 밀린 시간. 판정 자리(alongM)까지 계획상 걸리는 시간(경로선 길이 비율 ×
+  /// 이미 타고 가는 것으로 판정한 지금 구간의 밀린 시간. 판정 자리(alongMeters)까지 계획상 걸리는 시간(경로선 길이 비율 ×
   /// 계획 출발~도착)만큼 앞을 그 차의 출발로 보고, 계획 출발과 다음 차 중 이미 떠난 차에서 그 시각에 가장 가까운 차를
   /// 고른다. 계획보다 이른 차면 0 이다(서버가 첫 탑승 출발을 실시간으로 늦추면 다음 차 목록이 계획 출발보다 이를 수 있다).
-  Duration _boardedShift(DateTime now, double alongM) {
+  Duration _boardedShift(DateTime now, double alongMeters) {
     final start = DateTime.tryParse(current.start);
     final end = DateTime.tryParse(current.end);
     if (start == null || end == null) return Duration.zero;
-    final total = _lengthM(currentPoints);
-    final ratio = total > 0 ? (alongM / total).clamp(0.0, 1.0) : 0.0;
+    final total = _lengthMeters(currentPoints);
+    final ratio = total > 0 ? (alongMeters / total).clamp(0.0, 1.0) : 0.0;
     final departed = now.subtract(end.difference(start) * ratio);
     var board = start;
     for (final d in current.nextDepartures) {
@@ -206,7 +206,7 @@ class LegTracker {
     return late.isNegative ? Duration.zero : late;
   }
 
-  static double _lengthM(List<LatLng> pts) {
+  static double _lengthMeters(List<LatLng> pts) {
     var m = 0.0;
     for (var i = 0; i + 1 < pts.length; i++) {
       m += geo.distanceMeters(
@@ -225,13 +225,17 @@ class LegTracker {
   int _legOnRoute(double lat, double lon) {
     final offCurrent =
         current.transitLeg ||
-        geo.projectOnPolyline(lat, lon, currentPoints).distM >= offRouteM;
+        geo.projectOnPolyline(lat, lon, currentPoints).distanceMeters >=
+            offRouteMeters;
     if (!offCurrent) return -1;
     final mayLag = current.transitLeg || current.inStation;
     for (var k = index + 1; k < legs.length; k++) {
       if (k > index + 1 && (!mayLag || legs[k].transitLeg)) continue;
       final p = geo.projectOnPolyline(lat, lon, points[k]);
-      if (p.distM <= onRouteM && p.alongM >= handoffAlongM) return k;
+      if (p.distanceMeters <= onRouteMeters &&
+          p.alongMeters >= handoffAlongMeters) {
+        return k;
+      }
     }
     return -1;
   }

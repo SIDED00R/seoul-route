@@ -106,7 +106,7 @@ void main() {
       itinerary: walk,
       legIndex: 0,
       stepIndex: 0,
-      stepRemainM: 56,
+      stepRemainMeters: 56,
     );
 
     expect(instruction.now, '80m 직진 후 좌회전');
