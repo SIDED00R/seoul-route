@@ -894,7 +894,7 @@ class GuideSession extends ChangeNotifier {
     return until;
   }
 
-  /// 현재 구간을 t 에 출발한다고 보고 밀린 시간을 다시 잰다(계획보다 이르면 0).
+  /// 현재 구간을 time 에 출발한다고 보고 밀린 시간을 다시 잰다(계획보다 이르면 0).
   void _shiftFrom(DateTime time) {
     final start = DateTime.tryParse(tracker.current.start);
     if (start == null) return;

@@ -165,7 +165,7 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   }
 
-  /// 경로선에서 동쪽으로 176m, 대여소B 에서 330m 넘게 떨어진 자리에서 북쪽으로 초속 1.2m 로 걷는 표본을 n 개(2초 간격)
+  /// 경로선에서 동쪽으로 176m, 대여소B 에서 330m 넘게 떨어진 자리에서 북쪽으로 초속 1.2m 로 걷는 표본을 count 개(2초 간격)
   /// 넣는다.
   Future<void> walkAway(
     WidgetTester tester,

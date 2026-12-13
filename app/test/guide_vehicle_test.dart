@@ -11,7 +11,7 @@ void main() {
   useGuideFixture();
 
   group('대중교통에서 내리기 전 탈것 안(이슈 #133)', () {
-    // 관측 시각은 기기 시계, 확정·감쇠 시각은 세션 시계다. 세션 시계를 기기 시계(t0)보다 앞으로 옮겨 가며 잰다.
+    // 관측 시각은 기기 시계, 확정·감쇠 시각은 세션 시계다. 세션 시계를 기기 시계(start)보다 앞으로 옮겨 가며 잰다.
     late DateTime start;
     late DateTime clock;
 

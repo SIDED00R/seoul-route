@@ -65,7 +65,7 @@ class TransitDeviationDetector {
   DateTime? _referenceAt;
   int _offHits = 0;
 
-  /// 구간에 들어왔을 때 부른다. 탑승역(boardLat·boardLon)을 들어온 시각(at)의 다른 열차 판정 기준점으로 둔다. 탑승역을
+  /// 구간에 들어왔을 때 부른다. 탑승역(boardLatitude·boardLongitude)을 들어온 시각(at)의 다른 열차 판정 기준점으로 둔다. 탑승역을
   /// 주지 않으면 첫 믿을 만한 표본이 기준점이 된다.
   void start({
     required DateTime at,

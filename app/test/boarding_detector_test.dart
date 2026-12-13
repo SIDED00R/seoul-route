@@ -12,7 +12,7 @@ final _start = DateTime(2026, 11, 28, 12);
 class _Feed {
   final detector = BoardingDetector();
 
-  /// sec 초에 탑승역에서 경로선을 따라 alongMeters, 경로선 옆으로 lineMeters 떨어진 표본.
+  /// seconds 초에 탑승역에서 경로선을 따라 alongMeters, 경로선 옆으로 lineMeters 떨어진 표본.
   bool at(
     int seconds,
     double alongMeters, {

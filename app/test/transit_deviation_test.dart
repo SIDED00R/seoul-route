@@ -53,7 +53,7 @@ class _Feed {
     watchWalk: watchWalk,
   );
 
-  /// start 초부터 6초마다 동쪽으로 걷는 표본 n 개. 각 결과를 돌려준다.
+  /// start 초부터 6초마다 동쪽으로 걷는 표본 count 개. 각 결과를 돌려준다.
   List<TransitDeviation> walk(
     int start,
     int count, {
@@ -110,7 +110,7 @@ class _Feed {
       at(i * 2, 37.5, 127.02 + i * 2.5 / _metersPerLongitude),
   ];
 
-  /// 6초마다 북쪽으로 약 7.8m(1.3m/s) 걸어 계획 경로에서 멀어지는 표본 n 개.
+  /// 6초마다 북쪽으로 약 7.8m(1.3m/s) 걸어 계획 경로에서 멀어지는 표본 count 개.
   List<TransitDeviation> walkAwayNorth(int count) => [
     for (var i = 1; i <= count; i++)
       at(

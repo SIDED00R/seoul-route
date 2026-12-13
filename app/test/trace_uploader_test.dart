@@ -24,7 +24,7 @@ class FlakyApi extends ApiClient {
   }
 }
 
-/// 09:00:00 에서 sec 초 뒤의 표본.
+/// 09:00:00 에서 seconds 초 뒤의 표본.
 TraceSample sampleAt(int seconds) => TraceSample(
   timestamp: DateTime.utc(2026, 9, 13, 9, 0, seconds),
   latitude: 37.55,
