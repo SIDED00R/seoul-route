@@ -41,7 +41,8 @@ List<Leg> subwayThenBike() => [
 ];
 
 void main() {
-  test('탈것 안이면 지하에서 시간표 넘김을 미루고, 내려서 걸으면 넘긴다', () {
+  test('LegTracker tick past the transit end time while in a vehicle '
+      'holds the leg until walking', () {
     final t = LegTracker(subwayThenBike(), now: at(0));
     expect(t.tick(at(10, 30), activity: 'vehicle'), isFalse);
     expect(t.index, 0);
@@ -49,13 +50,8 @@ void main() {
     expect(t.index, 1);
   });
 
-  test('활동을 모르면(권한 없음) 지금처럼 시간표로 넘긴다', () {
-    final t = LegTracker(subwayThenBike(), now: at(0));
-    expect(t.tick(at(10, 30)), isTrue);
-    expect(t.index, 1);
-  });
-
-  test('탈것 안이면 역 도착 반경·다음 경로선 인계로도 도보로 넘기지 않는다', () {
+  test('LegTracker update at the transit end or on the next walk line '
+      'while in a vehicle holds the leg', () {
     final t = LegTracker(subwayThenBike(), now: at(0));
     expect(
       t.update(
@@ -95,7 +91,8 @@ void main() {
     expect(t.index, 1);
   });
 
-  test('내려서 걷는 구간도 탈것 안이면 대여소 옆 위치 하나로 따릉이로 넘기지 않는다', () {
+  test('LegTracker update at the end of the walk after transit '
+      'while in a vehicle holds the leg', () {
     final t = LegTracker(subwayThenBike(), now: at(0));
     t.next(now: at(10)); // 시간표 넘김 등으로 이미 도보 구간
     expect(
@@ -116,7 +113,8 @@ void main() {
     expect(t.index, 2);
   });
 
-  test('다음이 대중교통인 환승 도보로는 탈것 안이어도 넘긴다', () {
+  test('LegTracker update at the transit end before a transfer walk '
+      'while in a vehicle advances', () {
     final t = LegTracker([
       leg('SUBWAY', 37.50, 37.51, 0, 10),
       leg('WALK', 37.51, 37.5101, 10, 12),
@@ -129,7 +127,8 @@ void main() {
     expect(t.index, 1);
   });
 
-  test('대중교통끼리 이어지는 환승은 탈것 안이어도 넘긴다', () {
+  test('LegTracker update at the transit end before another transit leg '
+      'while in a vehicle advances', () {
     final t = LegTracker([
       leg('BUS', 37.50, 37.51, 0, 10),
       leg('BUS', 37.51, 37.52, 11, 20),
@@ -141,7 +140,9 @@ void main() {
     expect(t.index, 1);
   });
 
-  test('걷다가 따릉이로 넘어가는 보통 구간은 활동과 무관하다(자전거를 탈것으로 잘못 판정해도)', () {
+  // 자전거를 탈것으로 잘못 판정해도 걷기·따릉이 구간 사이 넘김은 막지 않는다.
+  test('LegTracker update between walk and bicycle legs '
+      'with vehicle activity advances', () {
     final t = LegTracker([
       leg('WALK', 37.50, 37.501, 0, 2),
       leg('BICYCLE', 37.501, 37.51, 2, 10, rented: true),

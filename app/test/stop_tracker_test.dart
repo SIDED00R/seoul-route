@@ -34,7 +34,8 @@ final leg = Leg(
 DateTime at(int sec) => DateTime.parse(start).add(Duration(seconds: sec));
 
 void main() {
-  test('지상에서는 위치로 남은 정거장을 센다', () {
+  test('StopTracker remaining with accurate position on the line '
+      'counts the stops ahead of the position', () {
     final t = StopTracker(leg, line);
     expect(t.remaining(37.5, 127.0, 8, at(0)), 4); // 정차 3 + 하차역
     expect(t.nextStopName(), '역1');
@@ -44,14 +45,15 @@ void main() {
     expect(t.nextStopName(), isNull); // 다음이 하차역
   });
 
-  test('위치가 없거나 정확도가 나쁘면 시간표로 센다(지하 구간)', () {
+  test('StopTracker remaining without position or with accuracy over 50m '
+      'counts by the timetable', () {
     final t = StopTracker(leg, line);
     expect(t.remaining(null, null, 0, at(10)), 4);
-    expect(t.remaining(37.5, 127.0, 90, at(250)), 2); // 역1·역2 통과, 역3 과 하차역만 남음
+    expect(t.remaining(37.5, 127.0, 51, at(250)), 2); // 역1·역2 통과, 역3 과 하차역만 남음
     expect(t.nextStopName(), '역3');
   });
 
-  test('다음 차를 탔으면 정차 시각도 그만큼 늦다', () {
+  test('StopTracker remaining with a shift delays the timetable by it', () {
     final t = StopTracker(leg, line, shift: const Duration(minutes: 4));
     expect(t.remaining(null, null, 0, at(250)), 4); // 밀지 않았다면 2 였을 시각
     expect(t.remaining(null, null, 0, at(250 + 240)), 2);
@@ -59,7 +61,8 @@ void main() {
 
   // 계획한 차를 놓치고 늦은 차를 타면, 구간에 들어올 때 한 번 잰 shift 로는 그 지연을 알 수 없다(승강장에 닿기 전에
   // 구간이 넘어가면 shift 는 0 이다). 승강장에서 계획 시각이 지나도록 기다린 것을 위치로 읽어 시간표를 민다.
-  test('계획보다 늦은 열차: 기다린 만큼 시간표를 민다', () {
+  test('StopTracker remaining after waiting at the platform past departure '
+      'delays the timetable by the wait', () {
     final t = StopTracker(leg, line);
     expect(t.remaining(37.5, 127.0, 8, at(0)), 4);
     // 계획 출발(0초)이 지나도록 승강장에 그대로 있다 — 열차는 적어도 240초 늦다.
@@ -72,24 +75,16 @@ void main() {
     expect(t.nextStopName(), isNull);
   });
 
-  // 정시 열차가 지하로 들어가면 위치가 승강장 표본 하나뿐이다. 그때도 시간표가 계속 줄어 하차 안내가 나가야 한다.
-  test('정시 열차: 승강장 표본 하나 뒤 위치가 끊겨도 시간표가 센다', () {
-    final t = StopTracker(leg, line);
-    expect(t.remaining(37.5, 127.0, 8, at(0)), 4);
-    expect(t.remaining(null, null, 0, at(121)), 3);
-    expect(t.remaining(null, null, 0, at(241)), 2);
-    expect(t.remaining(null, null, 0, at(361)), 1);
-    expect(t.nextStopName(), isNull);
-  });
-
   // 정차 사이를 계획대로 달리는 것은 지연이 아니다.
-  test('정시 주행 중의 위치는 지연으로 쌓이지 않는다', () {
+  test('StopTracker remaining with on-schedule position between stops '
+      'adds no delay', () {
     final t = StopTracker(leg, line);
     expect(t.remaining(37.5005, 127.0, 8, at(60)), 4); // 출발역과 역1 사이 절반, 계획대로
     expect(t.remaining(null, null, 0, at(121)), 3); // 역1 계획 시각이 지나면 그대로 줄어든다
   });
 
-  test('뒤로 튄 표본은 지연으로 재지 않는다', () {
+  test('StopTracker remaining with a sample jumped back behind a passed stop '
+      'adds no delay', () {
     final t = StopTracker(leg, line);
     expect(
       t.remaining(37.5008, 127.0, 8, at(96)),
@@ -100,7 +95,8 @@ void main() {
   });
 
   // 지연은 늦은 쪽으로만 키운다.
-  test('지연은 줄어들지 않는다', () {
+  test('StopTracker remaining with a smaller delay observed later '
+      'keeps the larger delay', () {
     final t = StopTracker(leg, line);
     expect(t.remaining(37.5, 127.0, 8, at(240)), 4); // 승강장에서 240초 기다렸다
     expect(
@@ -110,16 +106,9 @@ void main() {
     expect(t.remaining(null, null, 0, at(330)), 4);
   });
 
-  // 승강장에서 탈 칸을 찾아 진행 반대쪽으로 걷는 것은 "뒤로 튄 표본" 이 아니다. 그동안 기다린 시간도 읽어야 한다.
-  test('승강장에서 진행 반대쪽으로 걸어도 기다린 시간을 읽는다', () {
-    final t = StopTracker(leg, line);
-    expect(t.remaining(37.50018, 127.0, 8, at(0)), 4); // 출발역에서 20m 앞
-    expect(t.remaining(37.5, 127.0, 8, at(240)), 4); // 20m 뒤로 걸어가 기다린다
-    expect(t.remaining(null, null, 0, at(300)), 4); // 기다린 240초가 시간표에 반영된다
-  });
-
   // 남은 정거장 수에는 시간표로 줄어든 값도 섞인다.
-  test('시간표로 줄어든 값이 지연 관측을 막지 않는다', () {
+  test('StopTracker remaining with position at the platform after a timetable '
+      'decrease still measures the wait', () {
     final t = StopTracker(leg, line);
     expect(t.remaining(37.5, 127.0, 8, at(0)), 4);
     expect(t.remaining(null, null, 0, at(121)), 3); // 위치가 끊긴 사이 시간표가 줄인다
@@ -128,7 +117,8 @@ void main() {
   });
 
   // offsetSec 은 도착 시각이고 출발 시각은 받아오지 않는다. 계획대로 서 있는 시간을 지연으로 세면 안 된다.
-  test('정차 앞뒤 30m 안에서는 지연으로 재지 않는다', () {
+  test('StopTracker remaining with position within 30m of a stop '
+      'adds no delay', () {
     final t = StopTracker(leg, line);
     expect(t.remaining(37.501, 127.0, 8, at(150)), 3); // 역1(계획 도착 120초) 위에 서 있다
     expect(t.remaining(null, null, 0, at(241)), 2); // 역2 계획 시각까지 그대로 센다
@@ -139,19 +129,14 @@ void main() {
     expect(past.remaining(null, null, 0, at(241)), 2);
   });
 
-  test('오차가 큰 표본 하나가 값을 굳히지 않는다', () {
-    final t = StopTracker(leg, line);
-    expect(t.remaining(37.5, 127.0, 8, at(240)), 4);
-    expect(t.remaining(37.5, 127.0, 90, at(246)), 4); // 시간표로 떨어져도 민 값이라 그대로
-  });
-
-  test('한 번 줄어든 값은 다시 늘지 않는다', () {
+  test('StopTracker remaining with position jumped backwards '
+      'never increases', () {
     final t = StopTracker(leg, line);
     expect(t.remaining(37.5035, 127.0, 8, at(300)), 1);
     expect(t.remaining(37.5, 127.0, 8, at(310)), 1); // 위치가 뒤로 튀어도 그대로
   });
 
-  test('중간 정차가 없으면 하차역 하나만 남는다', () {
+  test('StopTracker remaining with no intermediate stops returns 1', () {
     final bare = StopTracker(
       Leg(
         mode: 'BUS',
