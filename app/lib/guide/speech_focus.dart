@@ -3,7 +3,11 @@ import 'dart:async';
 /// 아직 끝나지 않은 발화 수를 세어 오디오 포커스를 잡고 놓는다: 0 에서 1 이 되면 duck, 0 이 되면 release. 발화 끝을
 /// 알리는 콜백이 오지 않아도 마지막 소식 뒤 [maxQuiet] 가 지나면 놓는다.
 class SpeechFocus {
-  SpeechFocus({required this.duck, required this.release, this.maxQuiet = const Duration(seconds: 20)});
+  SpeechFocus({
+    required this.duck,
+    required this.release,
+    this.maxQuiet = const Duration(seconds: 20),
+  });
 
   final Future<void> Function() duck;
   final Future<void> Function() release;

@@ -1,0 +1,232 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/guide/active_guide.dart';
+import 'package:seoul_route/guide/guide_session.dart';
+import 'package:seoul_route/guide/guide_store.dart';
+import 'package:seoul_route/models/itinerary.dart';
+import 'package:seoul_route/models/place.dart';
+import 'package:seoul_route/models/plan_request.dart';
+import 'package:seoul_route/models/trace_sample.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'guide_harness.dart';
+
+class LifecycleApi extends ApiClient {
+  LifecycleApi() : super(baseUrl: 'http://x', token: 't');
+
+  int startCalls = 0;
+  final List<String> ended = [];
+  bool endFails = false;
+  int planCalls = 0;
+  final List<TraceSample> uploaded = [];
+
+  /// 종료 요청을 받는 순간에 부른다.
+  void Function()? onEnd;
+
+  /// 있으면 종료 응답을 이것이 끝날 때까지 붙잡아 둔다.
+  Completer<void>? endGate;
+
+  /// 있으면 재탐색 응답으로 이것의 결과를 준다(없으면 실패).
+  Completer<PlanResult>? planGate;
+
+  @override
+  Future<String> startTrip() async {
+    startCalls++;
+    return 'T$startCalls';
+  }
+
+  @override
+  Future<void> uploadTraces(String tripId, List samples) async =>
+      uploaded.addAll(samples.cast<TraceSample>());
+
+  @override
+  Future<Map<String, dynamic>> endTrip(String tripId) async {
+    ended.add(tripId);
+    onEnd?.call();
+    await endGate?.future;
+    if (endFails) throw ApiException(503, '서버 없음');
+    return const {'samples': 3};
+  }
+
+  @override
+  Future<PlanResult> plan(PlanRequest request) async {
+    planCalls++;
+    final gate = planGate;
+    if (gate != null) return gate.future;
+    throw ApiException(503, '서버 없음');
+  }
+}
+
+// 도착지는 (37.502, 127.0). 0.001도 ≈ 111m 라 37.50195 는 약 6m 안이다.
+Map<String, dynamic> legJson({
+  required String to,
+  required double toLatitude,
+}) => {
+  'mode': 'WALK',
+  'duration_seconds': 300,
+  'distance_meters': 222,
+  'from_name': '출발',
+  'to_name': to,
+  'from_latitude': 37.5,
+  'from_longitude': 127.0,
+  'to_latitude': toLatitude,
+  'to_longitude': 127.0,
+  'start': '2026-09-20T09:00:00+09:00',
+  'end': '2026-09-20T09:05:00+09:00',
+};
+
+Map<String, dynamic> subwayJson(double toLatitude) => {
+  ...legJson(to: '역', toLatitude: toLatitude),
+  'mode': 'SUBWAY',
+  'transit_leg': true,
+  'route': '2호선',
+};
+
+Map<String, dynamic> itineraryJson(List<Map<String, dynamic>> legs) => {
+  'start': '2026-09-20T09:00:00+09:00',
+  'end': '2026-09-20T09:05:00+09:00',
+  'duration_seconds': 300,
+  'transfers': 0,
+  'walk_distance_meters': 222,
+  'legs': legs,
+};
+
+final oneLeg = [legJson(to: '도착지', toLatitude: 37.502)];
+final twoLegs = [
+  legJson(to: '중간', toLatitude: 37.501),
+  {...legJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
+];
+
+// 지하철(37.5 → 37.501) 뒤에 도착지까지 걷는다.
+final subwayThenWalk = [
+  subwayJson(37.501),
+  {...legJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
+];
+
+const guideRequest = PlanRequest(
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
+);
+
+// 도착지에서 약 6m.
+Position atDestination() => position(37.50195, 127.0);
+
+// 도착지 옆이지만 경로선에서 약 130m 떨어진 자리. 다섯 번이면 도보 이탈 재탐색을 요청한다.
+Position offRoute() => position(37.50195, 127.0015);
+
+const store = GuideStore();
+const _statusChannel = MethodChannel('seoul_route/guide_status');
+const _permissionChannel = MethodChannel('seoul_route/notification_permission');
+late FakeGeolocator geo;
+late LifecycleApi api;
+
+/// 테스트마다 안내·저장소·채널·위치 제공자·서버 대역을 새로 깐다. main 첫머리에서 한 번 부른다.
+void useGuideFixture() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    ActiveGuide.instance.clear();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_statusChannel, (_) async => null);
+    messenger.setMockMethodCallHandler(_permissionChannel, (_) async => true);
+    geo = FakeGeolocator();
+    GeolocatorPlatform.instance = geo;
+    api = LifecycleApi();
+  });
+
+  tearDown(() {
+    ActiveGuide.instance.clear();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_statusChannel, null);
+    messenger.setMockMethodCallHandler(_permissionChannel, null);
+  });
+}
+
+GuideSession _session(
+  List<Map<String, dynamic>> legs,
+  DateTime Function()? clock,
+) {
+  final session = GuideSession(
+    api: api,
+    request: guideRequest,
+    itinerary: Itinerary.fromJson(itineraryJson(legs)),
+    speak: (_) async {},
+    store: store,
+    clock: clock,
+  );
+  ActiveGuide.instance.set(session);
+  return session;
+}
+
+Future<GuideSession> startSession(
+  List<Map<String, dynamic>> legs, {
+  DateTime Function()? clock,
+}) async {
+  final session = _session(legs, clock);
+  await session.start();
+  await pumpEventQueue();
+  return session;
+}
+
+Future<void> push(Position position, {int count = 1}) async {
+  for (var i = 0; i < count; i++) {
+    geo.controller.add(position);
+    await pumpEventQueue();
+  }
+}
+
+/// 09:04:00 부터 5초 간격 시각을 단 도착지 표본을 count 개 넣는다.
+Future<void> pushStampedAtDestination(int count) async {
+  for (var i = 0; i < count; i++) {
+    final stamp = DateTime(2026, 9, 20, 9, 4, 5 * i);
+    await push(position(37.50195, 127.0, timestamp: stamp));
+  }
+}
+
+/// 프로세스가 죽은 셈: 세션만 버리고 디스크 값은 그대로 둔다.
+void killProcess() => ActiveGuide.instance.session.value = null;
+
+// 10초 점검은 세션을 만든 영역의 타이머라 testWidgets 의 가짜 시계로 흘린다.
+Future<GuideSession> startTicking(
+  WidgetTester tester,
+  List<Map<String, dynamic>> legs,
+  DateTime Function() clock,
+) async {
+  final session = _session(legs, clock);
+  unawaited(session.start());
+  await settle(tester);
+  return session;
+}
+
+Future<void> arrive(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    geo.controller.add(atDestination());
+    await settle(tester);
+  }
+}
+
+// 스트림 구독 해제(cancel)의 Future 는 루트 zone 이라 가짜 시계 pump 로는 흐르지 않는다 — runAsync 로 한 번 흘린다.
+Future<void> tick(WidgetTester tester) async {
+  await tester.pump(GuideSession.tickInterval);
+  await settle(tester);
+  await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+  await settle(tester);
+}
+
+/// 세션의 10초 점검 타이머를 끈다.
+Future<void> stopTicking(WidgetTester tester) async {
+  ActiveGuide.instance.clear();
+  await tester.pump(GuideSession.tickInterval);
+}

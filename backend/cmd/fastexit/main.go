@@ -26,49 +26,49 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load()
+	config, err := config.Load()
 	if err != nil {
 		return err
 	}
-	key := cfg.BusArrivalKey
+	key := config.BusArrivalKey
 	if key == "" {
 		return fmt.Errorf("DATA_GO_KR_KEY 가 없다")
 	}
-	if d, err := url.QueryUnescape(key); err == nil { // 포털이 주는 키는 URL 인코딩된 형태
-		key = d
+	if decoded, err := url.QueryUnescape(key); err == nil { // 포털이 주는 키는 URL 인코딩된 형태
+		key = decoded
 	}
 	rows, err := fastexit.Fetch(&http.Client{Timeout: 60 * time.Second}, fastexit.APIURL, key)
 	if err != nil {
 		return err
 	}
-	if err := writeJSON(cfg.FastExitJSON, rows); err != nil {
+	if err := writeJSON(config.FastExitJSON, rows); err != nil {
 		return err
 	}
-	fmt.Printf("빠른하차 %d행 → %s\n", len(rows), cfg.FastExitJSON)
-	if cfg.SeoulOpenAPIKey == "" {
+	fmt.Printf("빠른하차 %d행 → %s\n", len(rows), config.FastExitJSON)
+	if config.SeoulOpenAPIKey == "" {
 		fmt.Println("경고: SEOUL_OPENAPI_KEY 없음 — 에스컬레이터 운행방향은 받지 못했다(계단만 표시된다)")
 		return nil
 	}
-	esc, err := fastexit.FetchEscalators(&http.Client{Timeout: 60 * time.Second},
-		fastexit.EscalatorAPIURL, cfg.SeoulOpenAPIKey)
+	escalators, err := fastexit.FetchEscalators(&http.Client{Timeout: 60 * time.Second},
+		fastexit.EscalatorAPIURL, config.SeoulOpenAPIKey)
 	if err != nil {
 		return err
 	}
 	// 정적 설비 대장이라 0행은 정상 결과가 아니다.
-	if len(esc) == 0 {
-		return fmt.Errorf("에스컬레이터 0행 — 기존 %s 를 그대로 둔다", cfg.EscalatorJSON)
+	if len(escalators) == 0 {
+		return fmt.Errorf("에스컬레이터 0행 — 기존 %s 를 그대로 둔다", config.EscalatorJSON)
 	}
-	if err := writeJSON(cfg.EscalatorJSON, esc); err != nil {
+	if err := writeJSON(config.EscalatorJSON, escalators); err != nil {
 		return err
 	}
-	fmt.Printf("에스컬레이터 %d행 → %s\n", len(esc), cfg.EscalatorJSON)
+	fmt.Printf("에스컬레이터 %d행 → %s\n", len(escalators), config.EscalatorJSON)
 	return nil
 }
 
 func writeJSON(path string, rows []json.RawMessage) error {
-	b, err := json.Marshal(rows)
+	data, err := json.Marshal(rows)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o644)
+	return os.WriteFile(path, data, 0o644)
 }

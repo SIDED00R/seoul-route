@@ -4,29 +4,29 @@ import 'package:latlong2/latlong.dart';
 List<LatLng> decodePolyline(String encoded) {
   final points = <LatLng>[];
   var index = 0;
-  var lat = 0;
-  var lon = 0;
+  var latitudeE5 = 0;
+  var longitudeE5 = 0;
   while (index < encoded.length) {
     int shift = 0;
     int result = 0;
-    int b;
+    int chunk;
     do {
-      b = encoded.codeUnitAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
+      chunk = encoded.codeUnitAt(index++) - 63;
+      result |= (chunk & 0x1f) << shift;
       shift += 5;
-    } while (b >= 0x20);
-    lat += (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+    } while (chunk >= 0x20);
+    latitudeE5 += (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
 
     shift = 0;
     result = 0;
     do {
-      b = encoded.codeUnitAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
+      chunk = encoded.codeUnitAt(index++) - 63;
+      result |= (chunk & 0x1f) << shift;
       shift += 5;
-    } while (b >= 0x20);
-    lon += (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+    } while (chunk >= 0x20);
+    longitudeE5 += (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
 
-    points.add(LatLng(lat / 1e5, lon / 1e5));
+    points.add(LatLng(latitudeE5 / 1e5, longitudeE5 / 1e5));
   }
   return points;
 }

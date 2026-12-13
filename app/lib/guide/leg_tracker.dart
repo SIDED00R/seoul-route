@@ -24,10 +24,13 @@ class LegTracker {
       index = index < 0 ? 0 : (index >= legs.length ? legs.length - 1 : index);
 
   static List<List<LatLng>> _decode(List<Leg> legs) => [
-    for (final l in legs)
-      l.polyline.isEmpty
-          ? [LatLng(l.fromLat, l.fromLon), LatLng(l.toLat, l.toLon)]
-          : decodePolyline(l.polyline),
+    for (final leg in legs)
+      leg.polyline.isEmpty
+          ? [
+              LatLng(leg.fromLatitude, leg.fromLongitude),
+              LatLng(leg.toLatitude, leg.toLongitude),
+            ]
+          : decodePolyline(leg.polyline),
   ];
 
   final List<Leg> legs;
@@ -37,12 +40,12 @@ class LegTracker {
   int index = 0;
 
   // 구간 끝점 도달 반경.
-  static const arriveRadiusM = 40.0;
+  static const arriveRadiusMeters = 40.0;
   // 뒤 구간 경로를 연속해서 따라갈 때 현재 구간을 넘긴다.
-  static const onRouteM = 25.0;
-  static const handoffAlongM = 40.0;
-  static const offRouteM = 60.0;
-  static const maxAccuracyM = 50.0;
+  static const onRouteMeters = 25.0;
+  static const handoffAlongMeters = 40.0;
+  static const offRouteMeters = 60.0;
+  static const maxAccuracyMeters = 50.0;
   static const handoffHits = 2;
   // 위치가 끊긴 지하 구간은 시간표로 넘긴다.
   static const blindAfter = Duration(seconds: 20);
@@ -79,29 +82,45 @@ class LegTracker {
 
   /// 위치를 넣고 구간이 바뀌었으면 true. 마지막 구간 끝에 닿아도 index 는 마지막에 머문다.
   /// activity 는 폰 활동 인식의 보류용 활동(ActivityClassifier.ridingView)이다.
-  bool update(double lat, double lon, {double accuracyM = 0, DateTime? now, String activity = 'unknown'}) {
-    final t = now ?? DateTime.now();
+  bool update(
+    double latitude,
+    double longitude, {
+    double accuracyMeters = 0,
+    DateTime? now,
+    String activity = 'unknown',
+  }) {
+    final time = now ?? DateTime.now();
     if (isLast) return false;
-    final good = accuracyM <= maxAccuracyM;
-    if (good) _lastGoodFix = t;
+    final good = accuracyMeters <= maxAccuracyMeters;
+    if (good) _lastGoodFix = time;
     if (good &&
-        geo.distanceM(lat, lon, current.toLat, current.toLon) <=
-            arriveRadiusM) {
+        geo.distanceMeters(
+              latitude,
+              longitude,
+              current.toLatitude,
+              current.toLongitude,
+            ) <=
+            arriveRadiusMeters) {
       if (_holdRiding(index + 1, activity)) return false;
-      _goto(index + 1, t);
+      _goto(index + 1, time);
       return true;
     }
-    final boardedAlongM = _boardedAlongM(lat, lon, accuracyM, t);
-    if (boardedAlongM != null) {
-      _goto(index + 1, t);
-      shift = _boardedShift(t, boardedAlongM);
+    final boardedAlongMeters = _boardedAlongMeters(
+      latitude,
+      longitude,
+      accuracyMeters,
+      time,
+    );
+    if (boardedAlongMeters != null) {
+      _goto(index + 1, time);
+      shift = _boardedShift(time, boardedAlongMeters);
       _boarded = true;
       return true;
     }
-    final target = good ? _legOnRoute(lat, lon) : -1;
+    final target = good ? _legOnRoute(latitude, longitude) : -1;
     if (target < 0) {
       _hits = 0;
-      return tick(t, activity: activity);
+      return tick(time, activity: activity);
     }
     if (_holdRiding(target, activity)) {
       _hits = 0;
@@ -109,8 +128,8 @@ class LegTracker {
     }
     _hits = target == _hitLeg ? _hits + 1 : 1;
     _hitLeg = target;
-    if (_hits < handoffHits) return tick(t);
-    _goto(target, t);
+    if (_hits < handoffHits) return tick(time);
+    _goto(target, time);
     return true;
   }
 
@@ -129,7 +148,8 @@ class LegTracker {
 
   /// 아직 탈것 안(activity == 'vehicle')이고 지금이 대중교통 구간이나 그 바로 뒤 구간(내려서 걷는 구간)이다.
   bool riding(String activity) =>
-      activity == 'vehicle' && (current.transitLeg || (index > 0 && legs[index - 1].transitLeg));
+      activity == 'vehicle' &&
+      (current.transitLeg || (index > 0 && legs[index - 1].transitLeg));
 
   /// riding 인데 대중교통이 아닌 구간으로 넘기려 하면 true. 대중교통으로, 또는 다음이 대중교통인 도보(환승 도보)로
   /// 넘기는 것은 막지 않는다.
@@ -137,68 +157,101 @@ class LegTracker {
       riding(activity) &&
       target < legs.length &&
       !legs[target].transitLeg &&
-      !(legs[target].mode == 'WALK' && target + 1 < legs.length && legs[target + 1].transitLeg);
+      !(legs[target].mode == 'WALK' &&
+          target + 1 < legs.length &&
+          legs[target + 1].transitLeg);
 
   /// 지하철·철도를 타러 가는 도보 구간이다 — 다음 구간이 지하철·철도이고 바로 앞 구간이 버스·자전거가 아니다(버스·
   /// 자전거에서 내리기 전에 구간이 먼저 넘어오면 그 탈것이 열차처럼 움직인다).
   bool get walksToBoardRail {
-    if (current.mode != 'WALK' || isLast || !legs[index + 1].ridesRail) return false;
+    if (current.mode != 'WALK' || isLast || !legs[index + 1].ridesRail) {
+      return false;
+    }
     if (index == 0) return true;
     final before = legs[index - 1];
-    return before.mode != 'BICYCLE' && !(before.transitLeg && !before.ridesRail);
+    return before.mode != 'BICYCLE' &&
+        !(before.transitLeg && !before.ridesRail);
   }
 
   /// 지하철·철도를 타러 가는 도보 구간에서 다음 구간 열차를 이미 타고 가는 것으로 판정됐으면 판정 자리의 그 경로선 위
   /// 진행 거리, 아니면 null.
-  double? _boardedAlongM(double lat, double lon, double accuracyM, DateTime t) {
+  double? _boardedAlongMeters(
+    double latitude,
+    double longitude,
+    double accuracyMeters,
+    DateTime time,
+  ) {
     if (!walksToBoardRail) return null;
-    final p = geo.projectOnPolyline(lat, lon, points[index + 1]);
-    final boarded =
-        _boarding.update(lat: lat, lon: lon, accuracyM: accuracyM, at: t, lineM: p.distM, alongM: p.alongM);
-    return boarded ? p.alongM : null;
+    final projection = geo.projectOnPolyline(
+      latitude,
+      longitude,
+      points[index + 1],
+    );
+    final boarded = _boarding.update(
+      latitude: latitude,
+      longitude: longitude,
+      accuracyMeters: accuracyMeters,
+      at: time,
+      lineMeters: projection.distanceMeters,
+      alongMeters: projection.alongMeters,
+    );
+    return boarded ? projection.alongMeters : null;
   }
 
-  /// 이미 타고 가는 것으로 판정한 지금 구간의 밀린 시간. 판정 자리(alongM)까지 계획상 걸리는 시간(경로선 길이 비율 ×
+  /// 이미 타고 가는 것으로 판정한 지금 구간의 밀린 시간. 판정 자리(alongMeters)까지 계획상 걸리는 시간(경로선 길이 비율 ×
   /// 계획 출발~도착)만큼 앞을 그 차의 출발로 보고, 계획 출발과 다음 차 중 이미 떠난 차에서 그 시각에 가장 가까운 차를
   /// 고른다. 계획보다 이른 차면 0 이다(서버가 첫 탑승 출발을 실시간으로 늦추면 다음 차 목록이 계획 출발보다 이를 수 있다).
-  Duration _boardedShift(DateTime now, double alongM) {
+  Duration _boardedShift(DateTime now, double alongMeters) {
     final start = DateTime.tryParse(current.start);
     final end = DateTime.tryParse(current.end);
     if (start == null || end == null) return Duration.zero;
-    final total = _lengthM(currentPoints);
-    final ratio = total > 0 ? (alongM / total).clamp(0.0, 1.0) : 0.0;
+    final total = _lengthMeters(currentPoints);
+    final ratio = total > 0 ? (alongMeters / total).clamp(0.0, 1.0) : 0.0;
     final departed = now.subtract(end.difference(start) * ratio);
     var board = start;
     for (final d in current.nextDepartures) {
-      final t = DateTime.tryParse(d);
-      if (t == null || t.isAfter(now)) continue;
-      if (t.difference(departed).abs() < board.difference(departed).abs()) board = t;
+      final time = DateTime.tryParse(d);
+      if (time == null || time.isAfter(now)) continue;
+      if (time.difference(departed).abs() < board.difference(departed).abs()) {
+        board = time;
+      }
     }
     final late = board.difference(start);
     return late.isNegative ? Duration.zero : late;
   }
 
-  static double _lengthM(List<LatLng> pts) {
-    var m = 0.0;
-    for (var i = 0; i + 1 < pts.length; i++) {
-      m += geo.distanceM(pts[i].latitude, pts[i].longitude, pts[i + 1].latitude, pts[i + 1].longitude);
+  static double _lengthMeters(List<LatLng> points) {
+    var meters = 0.0;
+    for (var i = 0; i + 1 < points.length; i++) {
+      meters += geo.distanceMeters(
+        points[i].latitude,
+        points[i].longitude,
+        points[i + 1].latitude,
+        points[i + 1].longitude,
+      );
     }
-    return m;
+    return meters;
   }
 
   /// 위치가 뒤 구간 경로선 위에 있으면 그 구간 번호, 아니면 -1. 바로 다음 구간은 수단을 가리지 않는다. 그보다 뒤는
   /// 현재 구간이 지하일 수 있는 구간(대중교통·역 안 환승 통로)일 때만, 지상 구간(도보·자전거)에 한해 본다 —
   /// 지하에서 구간이 밀려 있다가 지상으로 나왔을 때 한 번에 따라잡는다.
-  int _legOnRoute(double lat, double lon) {
+  int _legOnRoute(double latitude, double longitude) {
     final offCurrent =
         current.transitLeg ||
-        geo.projectOnPolyline(lat, lon, currentPoints).distM >= offRouteM;
+        geo
+                .projectOnPolyline(latitude, longitude, currentPoints)
+                .distanceMeters >=
+            offRouteMeters;
     if (!offCurrent) return -1;
     final mayLag = current.transitLeg || current.inStation;
     for (var k = index + 1; k < legs.length; k++) {
       if (k > index + 1 && (!mayLag || legs[k].transitLeg)) continue;
-      final p = geo.projectOnPolyline(lat, lon, points[k]);
-      if (p.distM <= onRouteM && p.alongM >= handoffAlongM) return k;
+      final projection = geo.projectOnPolyline(latitude, longitude, points[k]);
+      if (projection.distanceMeters <= onRouteMeters &&
+          projection.alongMeters >= handoffAlongMeters) {
+        return k;
+      }
     }
     return -1;
   }
@@ -225,14 +278,15 @@ class LegTracker {
     if (!current.transitLeg) return;
     DateTime? board = riding ? start : null;
     for (final d in current.nextDepartures) {
-      final t = DateTime.tryParse(d);
-      if (t == null) continue;
+      final time = DateTime.tryParse(d);
+      if (time == null) continue;
       if (riding) {
-        if (!t.isAfter(now) && t.isAfter(board!)) {
-          board = t; // 이미 떠난 차 중 가장 늦은 것
+        if (!time.isAfter(now) && time.isAfter(board!)) {
+          board = time; // 이미 떠난 차 중 가장 늦은 것
         }
-      } else if (!t.isBefore(now) && (board == null || t.isBefore(board))) {
-        board = t; // 아직 안 떠난 차 중 가장 이른 것
+      } else if (!time.isBefore(now) &&
+          (board == null || time.isBefore(board))) {
+        board = time; // 아직 안 떠난 차 중 가장 이른 것
       }
     }
     if (board == null) return;
@@ -250,7 +304,7 @@ class LegTracker {
     if (!isLast) _goto(index + 1, now ?? DateTime.now(), manual: true);
   }
 
-  void prev({DateTime? now}) {
+  void previous({DateTime? now}) {
     if (index > 0) _goto(index - 1, now ?? DateTime.now(), manual: true);
   }
 
@@ -267,11 +321,13 @@ class LegTracker {
     _boarded = false;
     _lastGoodFix = now;
     if (plannedEnd == null) return;
-    var sec = 0.0;
-    for (final l in fresh) {
-      sec += l.durationSec;
+    var seconds = 0.0;
+    for (final leg in fresh) {
+      seconds += leg.durationSeconds;
     }
-    final late = now.add(Duration(seconds: sec.round())).difference(plannedEnd);
+    final late = now
+        .add(Duration(seconds: seconds.round()))
+        .difference(plannedEnd);
     if (late > shift) shift = late;
   }
 

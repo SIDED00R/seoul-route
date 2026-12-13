@@ -39,19 +39,19 @@ func New(key, cacheDir string) *Client {
 // AllRoutes 는 숫자별 노선 검색 결과를 합쳐 전체 노선을 만든다.
 func (c *Client) AllRoutes() ([]Route, error) {
 	seen := map[string]Route{}
-	for _, d := range "0123456789" {
-		var resp routeListResp
-		q := url.Values{"strSrch": {string(d)}}
-		if err := c.get("getBusRouteList", q, "routes_"+string(d)+".json", &resp); err != nil {
+	for _, digit := range "0123456789" {
+		var response routeListResponse
+		query := url.Values{"strSrch": {string(digit)}}
+		if err := c.get("getBusRouteList", query, "routes_"+string(digit)+".json", &response); err != nil {
 			return nil, err
 		}
-		for _, r := range resp.MsgBody.ItemList {
-			seen[r.ID] = r
+		for _, route := range response.MessageBody.ItemList {
+			seen[route.ID] = route
 		}
 	}
 	out := make([]Route, 0, len(seen))
-	for _, r := range seen {
-		out = append(out, r)
+	for _, route := range seen {
+		out = append(out, route)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
@@ -59,12 +59,13 @@ func (c *Client) AllRoutes() ([]Route, error) {
 
 // StopsByRoute 는 노선의 경유 정류장을 순서대로 돌려준다.
 func (c *Client) StopsByRoute(routeID string) ([]Stop, error) {
-	var resp stopListResp
-	if err := c.get("getStaionByRoute", url.Values{"busRouteId": {routeID}}, "stops_"+routeID+".json", &resp); err != nil {
+	var response stopListResponse
+	query := url.Values{"busRouteId": {routeID}}
+	if err := c.get("getStaionByRoute", query, "stops_"+routeID+".json", &response); err != nil {
 		return nil, err
 	}
-	stops := resp.MsgBody.ItemList
-	sort.SliceStable(stops, func(i, j int) bool { return atoi(stops[i].Seq) < atoi(stops[j].Seq) })
+	stops := response.MessageBody.ItemList
+	sort.SliceStable(stops, func(i, j int) bool { return parseDigits(stops[i].Seq) < parseDigits(stops[j].Seq) })
 	return stops, nil
 }
 
@@ -76,63 +77,40 @@ func (c *Client) Cached(name string) bool {
 
 // CachedAt 은 캐시 파일을 마지막으로 받은 시각이다. 없으면 false.
 func (c *Client) CachedAt(name string) (time.Time, bool) {
-	st, err := os.Stat(filepath.Join(c.CacheDir, name))
+	info, err := os.Stat(filepath.Join(c.CacheDir, name))
 	if err != nil {
 		return time.Time{}, false
 	}
-	return st.ModTime(), true
+	return info.ModTime(), true
 }
 
-func (c *Client) get(op string, q url.Values, cacheName string, out any) error {
+func (c *Client) get(op string, query url.Values, cacheName string, out any) error {
 	path := filepath.Join(c.CacheDir, cacheName)
-	if b, err := os.ReadFile(path); err == nil && !c.Refetch {
-		return json.Unmarshal(b, out)
+	if data, err := os.ReadFile(path); err == nil && !c.Refetch {
+		return json.Unmarshal(data, out)
 	}
 	if wait := c.MinGap - time.Since(c.last); wait > 0 {
 		time.Sleep(wait)
 	}
-	q.Set("serviceKey", c.Key)
-	q.Set("resultType", "json")
-	resp, err := c.HTTP.Get(baseURL + "/" + op + "?" + q.Encode())
+	query.Set("serviceKey", c.Key)
+	query.Set("resultType", "json")
+	response, err := c.HTTP.Get(baseURL + "/" + op + "?" + query.Encode())
 	c.last = time.Now()
 	if err != nil {
 		// *url.Error 의 Error() 는 키가 든 요청 URL 전체를 포함한다 → 원인(e.Err)만 래핑한다.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
 		}
 		return fmt.Errorf("%s: %w", op, err)
 	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
 	if err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
-	// 2xx 가 아니면 상태와 본문 첫 줄을 오류로 낸다(본문에 키는 없다). 2026-11-29 실측: 정류장·경로 조회를 그날 각각
-	// 1,000건(포털의 상세기능별 일일 트래픽) 넘게 부른 뒤, 같은 키로 getBusRouteList·getRouteInfo 는 200 인데 두 조회는
-	// 모든 노선이 HTTP 401 {"error":"Unauthorized","message":"유효하지 않은 서비스키입니다: 등록되지 않은 서비스키"}였다.
-	// msgHeader 가 없어 전에는 "headerCd=" 로만 보였다. 노선 오류로 내고 받기 전체를 멈추지는 않는다 — fetch -budget 이
-	// 한도 안에서만 부른다.
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("%s: HTTP %d %s", op, resp.StatusCode, firstLine(body))
-	}
-	// 게이트웨이 오류는 XML(OpenAPI_ServiceResponse) 로 온다. 키는 URL 에만 있으므로 본문 출력은 안전하다.
-	if strings.Contains(string(body), "OpenAPI_ServiceResponse") {
-		if strings.Contains(string(body), "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR") ||
-			strings.Contains(string(body), "SERVICE_KEY_IS_NOT_REGISTERED_ERROR") ||
-			strings.Contains(string(body), "SERVICE ACCESS DENIED") {
-			return fmt.Errorf("%w: %s", ErrQuota, firstLine(body))
-		}
-		return fmt.Errorf("%s: 게이트웨이 오류: %s", op, firstLine(body))
-	}
-	var hdr struct {
-		MsgHeader msgHeader `json:"msgHeader"`
-	}
-	if err := json.Unmarshal(body, &hdr); err != nil {
-		return fmt.Errorf("%s: JSON 아님: %.120s", op, body)
-	}
-	if hdr.MsgHeader.HeaderCd != "0" && hdr.MsgHeader.HeaderCd != "4" { // 4 = 결과 없음
-		return fmt.Errorf("%s: headerCd=%s %s", op, hdr.MsgHeader.HeaderCd, hdr.MsgHeader.HeaderMsg)
+	if err := checkResponse(op, response.StatusCode, body); err != nil {
+		return err
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -143,24 +121,53 @@ func (c *Client) get(op string, q url.Values, cacheName string, out any) error {
 	return writeAtomic(path, body)
 }
 
-func firstLine(b []byte) string {
-	s := strings.TrimSpace(string(b))
-	if i := strings.IndexByte(s, '\n'); i > 0 {
-		s = s[:i]
+// checkResponse 는 HTTP 상태, 게이트웨이 오류 XML, msgHeader 의 headerCd 순으로 응답이 정상인지 본다.
+func checkResponse(op string, statusCode int, body []byte) error {
+	// 2xx 가 아니면 상태와 본문 첫 줄을 오류로 낸다(본문에 키는 없다). 실측: 상세기능별 일일 트래픽(1,000건)을 넘긴
+	// 조회는 msgHeader 없이 HTTP 401 "유효하지 않은 서비스키입니다: 등록되지 않은 서비스키" 로 답한다. 노선 오류로 내고
+	// 받기 전체를 멈추지는 않는다 — fetch -budget 이 한도 안에서만 부른다.
+	if statusCode < 200 || statusCode > 299 {
+		return fmt.Errorf("%s: HTTP %d %s", op, statusCode, firstLine(body))
 	}
-	if len(s) > 160 {
-		s = s[:160]
+	// 게이트웨이 오류는 XML(OpenAPI_ServiceResponse) 로 온다. 키는 URL 에만 있으므로 본문 출력은 안전하다.
+	if strings.Contains(string(body), "OpenAPI_ServiceResponse") {
+		if strings.Contains(string(body), "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR") ||
+			strings.Contains(string(body), "SERVICE_KEY_IS_NOT_REGISTERED_ERROR") ||
+			strings.Contains(string(body), "SERVICE ACCESS DENIED") {
+			return fmt.Errorf("%w: %s", ErrQuota, firstLine(body))
+		}
+		return fmt.Errorf("%s: 게이트웨이 오류: %s", op, firstLine(body))
 	}
-	return s
+	var header struct {
+		MessageHeader messageHeader `json:"msgHeader"`
+	}
+	if err := json.Unmarshal(body, &header); err != nil {
+		return fmt.Errorf("%s: JSON 아님: %.120s", op, body)
+	}
+	if header.MessageHeader.HeaderCode != "0" && header.MessageHeader.HeaderCode != "4" { // 4 = 결과 없음
+		return fmt.Errorf("%s: headerCd=%s %s", op, header.MessageHeader.HeaderCode, header.MessageHeader.HeaderMessage)
+	}
+	return nil
 }
 
-func atoi(s string) int {
-	n := 0
-	for _, ch := range strings.TrimSpace(s) {
-		if ch < '0' || ch > '9' {
+func firstLine(data []byte) string {
+	text := strings.TrimSpace(string(data))
+	if i := strings.IndexByte(text, '\n'); i > 0 {
+		text = text[:i]
+	}
+	if len(text) > 160 {
+		text = text[:160]
+	}
+	return text
+}
+
+func parseDigits(text string) int {
+	number := 0
+	for _, character := range strings.TrimSpace(text) {
+		if character < '0' || character > '9' {
 			break
 		}
-		n = n*10 + int(ch-'0')
+		number = number*10 + int(character-'0')
 	}
-	return n
+	return number
 }

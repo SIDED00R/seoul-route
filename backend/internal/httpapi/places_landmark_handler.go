@@ -14,18 +14,18 @@ import (
 )
 
 const (
-	landmarkRadiusM    = 30
-	landmarkCacheLimit = 2048
+	landmarkRadiusMeters = 30
+	landmarkCacheLimit   = 2048
 )
 
 var landmarkCategories = []string{"SW8", "SC4", "BK9", "PO3", "HP8", "MT1"}
 
 type landmark struct {
-	Name      string  `json:"name"`
-	Category  string  `json:"category"`
-	Lat       float64 `json:"lat"`
-	Lon       float64 `json:"lon"`
-	DistanceM int     `json:"distance_m"`
+	Name           string  `json:"name"`
+	Category       string  `json:"category"`
+	Latitude       float64 `json:"latitude"`
+	Longitude      float64 `json:"longitude"`
+	DistanceMeters int     `json:"distance_meters"`
 }
 
 type cachedLandmark struct {
@@ -51,49 +51,21 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "장소 검색 미설정")
 		return
 	}
-	lat, errLat := strconv.ParseFloat(r.URL.Query().Get("lat"), 64)
-	lon, errLon := strconv.ParseFloat(r.URL.Query().Get("lon"), 64)
-	if errLat != nil || errLon != nil || math.IsNaN(lat) || math.IsNaN(lon) || math.IsInf(lat, 0) || math.IsInf(lon, 0) ||
-		lat < route.MinLat || lat > route.MaxLat || lon < route.MinLon || lon > route.MaxLon {
-		writeError(w, http.StatusBadRequest, "서울 범위의 lat·lon 이 필요하다")
+	latitude, errLatitude := strconv.ParseFloat(r.URL.Query().Get("latitude"), 64)
+	longitude, errLongitude := strconv.ParseFloat(r.URL.Query().Get("longitude"), 64)
+	if errLatitude != nil || errLongitude != nil || math.IsNaN(latitude) || math.IsNaN(longitude) ||
+		math.IsInf(latitude, 0) || math.IsInf(longitude, 0) ||
+		latitude < route.MinLatitude || latitude > route.MaxLatitude ||
+		longitude < route.MinLongitude || longitude > route.MaxLongitude {
+		writeError(w, http.StatusBadRequest, "서울 범위의 latitude·longitude 가 필요하다")
 		return
 	}
-	key := fmt.Sprintf("%.4f,%.4f", lat, lon)
-	s.landmarkMu.Lock()
-	if c, ok := s.landmarks[key]; ok && time.Now().Before(c.expires) {
-		s.landmarkMu.Unlock()
-		if c.failed {
-			writeError(w, http.StatusBadGateway, "랜드마크 조회 실패")
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"landmark": c.value})
+	key := fmt.Sprintf("%.4f,%.4f", latitude, longitude)
+	if s.writeCachedLandmark(w, key) {
 		return
 	}
-	s.landmarkMu.Unlock()
 
-	results := make(chan landmarkResult, len(landmarkCategories))
-	var wg sync.WaitGroup
-	for _, category := range landmarkCategories {
-		wg.Add(1)
-		go func(category string) {
-			defer wg.Done()
-			results <- s.fetchLandmarkCategory(r.Context(), category, lat, lon)
-		}(category)
-	}
-	wg.Wait()
-	close(results)
-	var best *landmark
-	succeeded, partial := false, false
-	for result := range results {
-		if !result.ok {
-			partial = true
-			continue
-		}
-		succeeded = true
-		if result.value != nil && (best == nil || result.value.DistanceM < best.DistanceM) {
-			best = result.value
-		}
-	}
+	best, succeeded, partial := s.nearestLandmark(r.Context(), latitude, longitude)
 	if !succeeded {
 		// 전부 실패한 결과는 landmarkPartialTTL 동안 502 로 캐시한다. 요청이 취소돼 실패한 것은 캐시하지 않는다.
 		if r.Context().Err() == nil {
@@ -112,6 +84,58 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 	}
 	s.cacheLandmark(key, best, ttl)
 	writeJSON(w, http.StatusOK, map[string]any{"landmark": best})
+}
+
+// writeCachedLandmark 는 만료되지 않은 캐시 결과가 있으면 그것으로 응답하고 true 를 돌려준다.
+func (s *Server) writeCachedLandmark(w http.ResponseWriter, key string) bool {
+	cached, ok := s.freshLandmark(key)
+	if !ok {
+		return false
+	}
+	if cached.failed {
+		writeError(w, http.StatusBadGateway, "랜드마크 조회 실패")
+		return true
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"landmark": cached.value})
+	return true
+}
+
+// freshLandmark 는 캐시에 있고 아직 만료되지 않은 결과다.
+func (s *Server) freshLandmark(key string) (cachedLandmark, bool) {
+	s.landmarkMu.Lock()
+	defer s.landmarkMu.Unlock()
+	cached, ok := s.landmarks[key]
+	return cached, ok && time.Now().Before(cached.expires)
+}
+
+// nearestLandmark 는 카테고리를 한꺼번에 조회해 가장 가까운 시설을 고른다. succeeded 는 한 카테고리라도 답했는지,
+// partial 은 실패한 카테고리가 있는지다.
+func (s *Server) nearestLandmark(
+	ctx context.Context,
+	latitude, longitude float64,
+) (best *landmark, succeeded, partial bool) {
+	results := make(chan landmarkResult, len(landmarkCategories))
+	var group sync.WaitGroup
+	for _, category := range landmarkCategories {
+		group.Add(1)
+		go func(category string) {
+			defer group.Done()
+			results <- s.fetchLandmarkCategory(ctx, category, latitude, longitude)
+		}(category)
+	}
+	group.Wait()
+	close(results)
+	for result := range results {
+		if !result.ok {
+			partial = true
+			continue
+		}
+		succeeded = true
+		if result.value != nil && (best == nil || result.value.DistanceMeters < best.DistanceMeters) {
+			best = result.value
+		}
+	}
+	return best, succeeded, partial
 }
 
 func (s *Server) cacheLandmark(key string, value *landmark, ttl time.Duration) {
@@ -149,12 +173,16 @@ func (s *Server) storeLandmark(key string, entry cachedLandmark, ttl time.Durati
 	s.landmarks[key] = entry
 }
 
-func (s *Server) fetchLandmarkCategory(ctx context.Context, category string, lat, lon float64) landmarkResult {
+func (s *Server) fetchLandmarkCategory(
+	ctx context.Context,
+	category string,
+	latitude, longitude float64,
+) landmarkResult {
 	params := url.Values{
 		"category_group_code": {category},
-		"x":                   {strconv.FormatFloat(lon, 'f', 7, 64)},
-		"y":                   {strconv.FormatFloat(lat, 'f', 7, 64)},
-		"radius":              {strconv.Itoa(landmarkRadiusM)},
+		"x":                   {strconv.FormatFloat(longitude, 'f', 7, 64)},
+		"y":                   {strconv.FormatFloat(latitude, 'f', 7, 64)},
+		"radius":              {strconv.Itoa(landmarkRadiusMeters)},
 		"sort":                {"distance"},
 		"size":                {"1"},
 	}
@@ -173,12 +201,15 @@ func (s *Server) fetchLandmarkCategory(ctx context.Context, category string, lat
 	if len(out.Documents) == 0 {
 		return landmarkResult{ok: true}
 	}
-	d := out.Documents[0]
-	x, errX := strconv.ParseFloat(d.X, 64)
-	y, errY := strconv.ParseFloat(d.Y, 64)
-	distance, errD := strconv.Atoi(d.Distance)
-	if d.Name == "" || errX != nil || errY != nil || errD != nil || distance > landmarkRadiusM {
+	doc := out.Documents[0]
+	x, errX := strconv.ParseFloat(doc.X, 64)
+	y, errY := strconv.ParseFloat(doc.Y, 64)
+	distance, errD := strconv.Atoi(doc.Distance)
+	if doc.Name == "" || errX != nil || errY != nil || errD != nil || distance > landmarkRadiusMeters {
 		return landmarkResult{ok: true}
 	}
-	return landmarkResult{ok: true, value: &landmark{Name: d.Name, Category: d.Category, Lat: y, Lon: x, DistanceM: distance}}
+	return landmarkResult{
+		ok:    true,
+		value: &landmark{Name: doc.Name, Category: doc.Category, Latitude: y, Longitude: x, DistanceMeters: distance},
+	}
 }

@@ -10,7 +10,7 @@ enum FavoriteKind {
   final String label;
 
   static FavoriteKind fromValue(String value) => FavoriteKind.values.firstWhere(
-    (v) => v.value == value,
+    (kind) => kind.value == value,
     orElse: () => FavoriteKind.custom,
   );
 }
@@ -42,8 +42,8 @@ class FavoritePlace {
       'name': place.name,
       'address': place.address,
       'category': place.category,
-      'lat': place.lat,
-      'lon': place.lon,
+      'latitude': place.latitude,
+      'longitude': place.longitude,
     },
   };
 }

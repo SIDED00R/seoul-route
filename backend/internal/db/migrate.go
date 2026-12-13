@@ -35,25 +35,10 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	applied := map[string]bool{}
-	rows, err := pool.Query(ctx, `SELECT name FROM schema_migrations`)
+	applied, err := appliedMigrations(ctx, pool)
 	if err != nil {
-		return nil, fmt.Errorf("migrate: %w", err)
+		return nil, err
 	}
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		applied[n] = true
-	}
-	rows.Close()
-	// Next 는 오류로 끊겨도 false 를 돌려주므로 Err 를 봐야 한다.
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("migrate: %w", err)
-	}
-
 	names, err := fs.Glob(migrationFS, "migrations/*.sql")
 	if err != nil {
 		return nil, err
@@ -64,26 +49,53 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 		if applied[name] {
 			continue
 		}
-		sqlText, err := migrationFS.ReadFile(name)
-		if err != nil {
-			return nil, err
-		}
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := tx.Exec(ctx, string(sqlText)); err != nil {
-			tx.Rollback(ctx)
-			return nil, fmt.Errorf("migrate %s: %w", name, err)
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations(name) VALUES ($1)`, name); err != nil {
-			tx.Rollback(ctx)
-			return nil, err
-		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := applyMigration(ctx, pool, name); err != nil {
 			return nil, err
 		}
 		done = append(done, name)
 	}
 	return done, nil
+}
+
+func appliedMigrations(ctx context.Context, pool *pgxpool.Pool) (map[string]bool, error) {
+	applied := map[string]bool{}
+	rows, err := pool.Query(ctx, `SELECT name FROM schema_migrations`)
+	if err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		applied[name] = true
+	}
+	rows.Close()
+	// Next 는 오류로 끊겨도 false 를 돌려주므로 Err 를 봐야 한다.
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	return applied, nil
+}
+
+// applyMigration 은 마이그레이션 파일 하나와 그 적용 기록을 한 트랜잭션으로 넣는다.
+func applyMigration(ctx context.Context, pool *pgxpool.Pool, name string) error {
+	sqlText, err := migrationFS.ReadFile(name)
+	if err != nil {
+		return err
+	}
+	transaction, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := transaction.Exec(ctx, string(sqlText)); err != nil {
+		transaction.Rollback(ctx)
+		return fmt.Errorf("migrate %s: %w", name, err)
+	}
+	if _, err := transaction.Exec(ctx, `INSERT INTO schema_migrations(name) VALUES ($1)`, name); err != nil {
+		transaction.Rollback(ctx)
+		return err
+	}
+	return transaction.Commit(ctx)
 }

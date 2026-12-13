@@ -4,7 +4,8 @@ plugins {
 }
 
 android {
-    namespace = "kr.seoulroute.seoul_route"
+    // 패키지(namespace)만 Kotlin 규칙대로 붙여 쓴다. applicationId 는 설치된 앱의 식별자라 그대로 둔다.
+    namespace = "kr.seoulroute.seoulroute"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -56,9 +57,4 @@ kotlin {
 
 flutter {
     source = "../.."
-}
-
-dependencies {
-    // 안드로이드 의존 없는 Kotlin 로직(미니 지도 손잡이 손짓·위치) 단위 테스트: gradlew testDevDebugUnitTest
-    testImplementation("junit:junit:4.13.2")
 }

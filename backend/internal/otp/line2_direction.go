@@ -3,8 +3,8 @@ package otp
 import "strings"
 
 // line2Loop 은 2호선 본선 43역을 내선순환(시계 방향) 순서로 둔 것이다. 이름은 괄호 앞("종합운동장(잠실)" → "종합운동장").
-// 출처: 생성 GTFS 의 M_2 본선 trip 정차 순서(2026-09-29). 서울 실시간 도착 API 의 updnLine 으로 내선이 시청→을지로입구,
-// 왕십리→한양대 방향임을 확인했다(2026-09-29).
+// 출처: 생성 GTFS 의 M_2 본선 trip 정차 순서. 서울 실시간 도착 API 의 updnLine 으로 내선이 시청→을지로입구,
+// 왕십리→한양대 방향임을 확인했다(실측).
 var line2Loop = []string{
 	"시청", "을지로입구", "을지로3가", "을지로4가", "동대문역사문화공원", "신당", "상왕십리", "왕십리", "한양대", "뚝섬",
 	"성수", "건대입구", "구의", "강변", "잠실나루", "잠실", "잠실새내", "종합운동장", "삼성", "선릉", "역삼", "강남", "교대",
@@ -28,27 +28,27 @@ func line2Headsign(route, from, next, headsign string) string {
 	if i < 0 || j < 0 {
 		return headsign
 	}
-	n := len(line2Loop)
+	count := len(line2Loop)
 	var step int
-	var dir string
+	var direction string
 	switch j {
-	case (i + 1) % n:
-		step, dir = 1, "내선순환"
-	case (i - 1 + n) % n:
-		step, dir = n-1, "외선순환"
+	case (i + 1) % count:
+		step, direction = 1, "내선순환"
+	case (i - 1 + count) % count:
+		step, direction = count-1, "외선순환"
 	default:
 		return headsign
 	}
 	if headsign != "성수" {
-		return dir + " " + headsign
+		return direction + " " + headsign
 	}
 	var majors []string
-	for k := 1; k < n && len(majors) < 2; k++ {
-		if s := line2Loop[(i+k*step)%n]; line2Majors[s] {
-			majors = append(majors, s)
+	for k := 1; k < count && len(majors) < 2; k++ {
+		if station := line2Loop[(i+k*step)%count]; line2Majors[station] {
+			majors = append(majors, station)
 		}
 	}
-	return dir + " " + strings.Join(majors, "·")
+	return direction + " " + strings.Join(majors, "·")
 }
 
 // line2Index 는 역 이름("왕십리(2호선)")의 본선 순서다. 본선 역이 아니면 -1.
@@ -57,8 +57,8 @@ func line2Index(name string) int {
 		name = name[:i]
 	}
 	name = strings.TrimSpace(name)
-	for k, s := range line2Loop {
-		if s == name {
+	for k, station := range line2Loop {
+		if station == name {
 			return k
 		}
 	}

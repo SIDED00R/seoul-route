@@ -64,8 +64,9 @@ def probe_bikelist(key):
     # 전체 건수는 1,000행씩 넘기며 짧은 페이지가 나올 때까지 세야 한다.
     total_rows, ids = 0, set()
     for p in range(1, 10):
-        d2 = get_json(f"http://openapi.seoul.go.kr:8088/{key}/json/bikeList/{(p - 1) * 1000 + 1}/{p * 1000}/",
-                      f"bikeList_p{p}")
+        d2 = get_json(
+            f"http://openapi.seoul.go.kr:8088/{key}/json/bikeList/{(p - 1) * 1000 + 1}/{p * 1000}/", f"bikeList_p{p}"
+        )
         if not d2:
             break
         rows = (d2.get("rentBikeStatus") or d2).get("row", [])
@@ -94,16 +95,20 @@ def probe_bus(key):
     d = get_json(f"http://ws.bus.go.kr/api/rest/busRouteInfo/getRouteInfo?{q}", "bus_getRouteInfo")
     if d:
         it = (d.get("msgBody", {}).get("itemList") or [{}])[0]
-        print(f"  getRouteInfo: 첫차={it.get('firstBusTm')} 막차={it.get('lastBusTm')} 배차={it.get('term')}분 "
-              f"저상첫차={it.get('firstLowTm')} 노선길이={it.get('length')}km")
+        print(
+            f"  getRouteInfo: 첫차={it.get('firstBusTm')} 막차={it.get('lastBusTm')} 배차={it.get('term')}분 "
+            f"저상첫차={it.get('firstLowTm')} 노선길이={it.get('length')}km"
+        )
     d = get_json(f"http://ws.bus.go.kr/api/rest/busRouteInfo/getStaionByRoute?{q}", "bus_getStaionByRoute")
     if d:
         stops = d.get("msgBody", {}).get("itemList") or []
         print(f"  getStaionByRoute: 정류장 {len(stops)}개  필드: {sorted(stops[0].keys()) if stops else '-'}")
         if stops:
             s = stops[0]
-            print(f"  예시: seq={s.get('seq')} {s.get('stationNm')} gps=({s.get('gpsY')},{s.get('gpsX')}) "
-                  f"sectSpd={s.get('sectSpd')} fullSectDist={s.get('fullSectDist')} trnstnid={s.get('trnstnid')}")
+            print(
+                f"  예시: seq={s.get('seq')} {s.get('stationNm')} gps=({s.get('gpsY')},{s.get('gpsX')}) "
+                f"sectSpd={s.get('sectSpd')} fullSectDist={s.get('fullSectDist')} trnstnid={s.get('trnstnid')}"
+            )
     q = urllib.parse.urlencode({"serviceKey": key, "busRouteId": rid, "resultType": "json"})
     d = get_json(f"http://ws.bus.go.kr/api/rest/busRouteInfo/getRoutePath?{q}", "bus_getRoutePath")
     if d:
@@ -116,8 +121,9 @@ def probe_subway(key):
     # 2022-09 TAGO 개편 후 경로는 /1613000/SubwayInfo, 오퍼레이션명은 대문자 Get… 이다.
     # 구 경로(SubwayInfoService/getKwrd…)는 NO_OPENAPI_SERVICE_ERROR(12) 를 낸다(실측 2026-09-12).
     base = "https://apis.data.go.kr/1613000/SubwayInfo"
-    q = urllib.parse.urlencode({"serviceKey": key, "subwayStationName": "서울", "_type": "json",
-                                "numOfRows": 20, "pageNo": 1})
+    q = urllib.parse.urlencode(
+        {"serviceKey": key, "subwayStationName": "서울", "_type": "json", "numOfRows": 20, "pageNo": 1}
+    )
     d = get_json(f"{base}/GetKwrdFndSubwaySttnList?{q}", "subway_GetKwrdFndSubwaySttnList")
     if not d:
         return
@@ -126,16 +132,27 @@ def probe_subway(key):
     items = resp.get("body", {}).get("items", {}).get("item") or []
     if isinstance(items, dict):
         items = [items]
-    print(f"  역 검색(서울): resultCode={hdr.get('resultCode')} {hdr.get('resultMsg')}  "
-          f"totalCount={resp.get('body', {}).get('totalCount')} 건수={len(items)}")
+    print(
+        f"  역 검색(서울): resultCode={hdr.get('resultCode')} {hdr.get('resultMsg')}  "
+        f"totalCount={resp.get('body', {}).get('totalCount')} 건수={len(items)}"
+    )
     if not items:
         return
     print(f"  필드: {sorted(items[0].keys())}  ← 좌표 없음: 역 좌표는 별도 소스 필요")
     for it in items[:5]:
         print(f"   - {it}")
     sid = items[0]["subwayStationId"]
-    q = urllib.parse.urlencode({"serviceKey": key, "subwayStationId": sid, "dailyTypeCode": "01",
-                                "upDownTypeCode": "U", "_type": "json", "numOfRows": 500, "pageNo": 1})
+    q = urllib.parse.urlencode(
+        {
+            "serviceKey": key,
+            "subwayStationId": sid,
+            "dailyTypeCode": "01",
+            "upDownTypeCode": "U",
+            "_type": "json",
+            "numOfRows": 500,
+            "pageNo": 1,
+        }
+    )
     d = get_json(f"{base}/GetSubwaySttnAcctoSchdulList?{q}", "subway_GetSubwaySttnAcctoSchdulList")
     if d:
         resp = d.get("response", {})

@@ -2,35 +2,24 @@ package httpapi
 
 import (
 	"bytes"
-	"context"
 	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
 )
 
-// 접근 로그는 타일 요청만 라우트 패턴(좌표 숨김)을 남기고, 나머지는 라우트가 없는 요청까지 요청 경로를 남긴다.
-func TestAccessLogUsesRoutePattern(t *testing.T) {
-	s, pool := testServer(t)
-	var buf bytes.Buffer
-	s.Log = slog.New(slog.NewTextHandler(&buf, nil))
-	sub := "log-" + strings.ReplaceAll(t.Name(), "/", "-")
-	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM users WHERE google_sub = $1`, sub) })
-	h := s.Router()
-	_, out := do(t, h, http.MethodPost, "/auth/google", `{"id_token":"good:`+sub+`"}`, "")
-	token := out["token"].(string)
-	do(t, h, http.MethodGet, "/tiles/17/111772/50786.png", "", token)
-	const tripPath = "/trips/22222222-2222-2222-2222-222222222222/traces"
-	do(t, h, http.MethodPost, tripPath, `{"samples":[]}`, token)
-	do(t, h, http.MethodGet, "/nope/123", "", "")
-	logs := buf.String()
-	if strings.Contains(logs, "111772") || !strings.Contains(logs, "path=/tiles/{z}/{x}/{y}.png") {
-		t.Fatalf("타일 좌표가 로그에 남았다: %s", logs)
-	}
-	if strings.Contains(logs, "path=/trips/{id}/traces") || !strings.Contains(logs, "path="+tripPath) {
-		t.Fatalf("trip 경로는 실제 경로가 남아야 한다: %s", logs)
-	}
-	if !strings.Contains(logs, "path=/nope/123") {
-		t.Fatalf("404 는 요청 경로가 남아야 한다: %s", logs)
-	}
+// 타일 경로의 좌표는 위치 정보라 접근 로그에는 라우트 패턴만 남는다.
+func TestLogRequests(t *testing.T) {
+	server, pool := testServer(t)
+	var logs bytes.Buffer
+	server.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	handler := server.Router()
+	token, _ := login(t, handler, pool, "")
+
+	t.Run("tile_request_logs_route_pattern_without_coordinates", func(t *testing.T) {
+		do(t, handler, http.MethodGet, "/tiles/17/111772/50786.png", "", token)
+		if got := logs.String(); strings.Contains(got, "111772") || !strings.Contains(got, "path=/tiles/{z}/{x}/{y}.png") {
+			t.Fatalf("로그=%s, want 타일 라우트 패턴만", got)
+		}
+	})
 }

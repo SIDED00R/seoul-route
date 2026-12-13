@@ -29,8 +29,8 @@ func RefreshOrder(ids []string, cachedAt func(id string) (time.Time, bool)) []st
 		return old[i].id < old[j].id
 	})
 	out := missing
-	for _, c := range old {
-		out = append(out, c.id)
+	for _, entry := range old {
+		out = append(out, entry.id)
 	}
 	return out
 }

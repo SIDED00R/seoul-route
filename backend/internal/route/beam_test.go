@@ -1,50 +1,62 @@
 package route
 
 import (
+	"context"
 	"testing"
-	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-func at(min int) time.Time {
-	return time.Date(2026, 9, 14, 14, min, 0, 0, time.FixedZone("KST", 9*3600))
-}
+func TestPrune(t *testing.T) {
+	// 구간 수단을 고정한 단일 구간 요청은 구간별 탐색(빔)을 거친다.
+	walkLocked := PlanRequest{Origin: seoul, Destination: gangnam, Modes: []SegmentMode{ModeWalk}}
 
-// OTP 는 같은 노선을 출발시각만 다르게 여러 개 돌려준다. 빔 안에서 서명이 같은 후보는 하나로 묶인다.
-func TestPruneCollapsesSameSignature(t *testing.T) {
-	bus := func(min int) partial {
-		return partial{legs: []otp.Leg{{Mode: "BUS", Route: "402", FromName: "A", ToName: "B"}}, end: at(min)}
-	}
-	other := partial{legs: []otp.Leg{{Mode: "BUS", Route: "150", FromName: "A", ToName: "B"}}, end: at(40)}
-	out := prune([]partial{bus(31), bus(30), bus(32), other})
-	if len(out) != 2 {
-		t.Fatalf("복제가 묶이지 않음: %d개", len(out))
-	}
-	if !out[0].end.Equal(at(30)) || out[0].legs[0].Route != "402" || out[1].legs[0].Route != "150" {
-		t.Fatalf("가장 이른 402 + 150 이어야: %+v", out)
-	}
-}
+	t.Run("same_signature_keeps_earliest_end", func(t *testing.T) {
+		// 늦게 출발해 먼저 도착하는 402 를 남겨야 한다. 마지막 중복 정리는 먼저 출발하는 쪽을 남기므로 결과가 갈린다.
+		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+			return []otp.Itinerary{
+				itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:40:00+09:00",
+					otp.Leg{Mode: "BUS", Route: "402", FromName: "A", ToName: "B"}),
+				itineraryBetween("2026-09-14T14:01:00+09:00", "2026-09-14T14:35:00+09:00",
+					otp.Leg{Mode: "BUS", Route: "402", FromName: "A", ToName: "B"}),
+				itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:50:00+09:00",
+					otp.Leg{Mode: "BUS", Route: "150", FromName: "A", ToName: "B"}),
+			}, nil
+		}}
+		itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(), walkLocked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(itineraries) != 2 || itineraries[0].Start != "2026-09-14T14:01:00+09:00" ||
+			itineraries[0].End != "2026-09-14T14:35:00+09:00" || itineraries[1].Legs[0].Route != "150" {
+			t.Errorf("itineraries = %+v, want 402 14:01~14:35 then 150", itineraries)
+		}
+	})
 
-// "늦지만 환승이 적은" 후보가 살아남는다.
-func TestPruneKeepsNonDominated(t *testing.T) {
-	mk := func(route string, min, transfers int, walk float64) partial {
-		return partial{legs: []otp.Leg{{Mode: "BUS", Route: route, FromName: "A", ToName: "B"}},
-			end: at(min), transfers: transfers, walk: walk}
-	}
-	cands := []partial{
-		mk("r1", 30, 2, 500), mk("r2", 31, 2, 500), mk("r3", 32, 2, 500), mk("r4", 33, 2, 500),
-		mk("r5", 45, 0, 500), // 15분 늦지만 환승 0 → 비지배
-	}
-	out := prune(cands)
-	if len(out) != BeamWidth {
-		t.Fatalf("빔 폭 %d 여야: %d", BeamWidth, len(out))
-	}
-	routes := map[string]bool{}
-	for _, c := range out {
-		routes[c.legs[0].Route] = true
-	}
-	if !routes["r1"] || !routes["r5"] {
-		t.Fatalf("r1(최단)과 r5(환승 0)가 있어야: %v", routes)
-	}
+	t.Run("later_candidate_with_fewer_transfers_kept_in_beam", func(t *testing.T) {
+		withTransfers := func(route, end string, transfers int) otp.Itinerary {
+			itinerary := itineraryBetween("2026-09-14T14:00:00+09:00", end,
+				otp.Leg{Mode: "BUS", Route: route, FromName: "A", ToName: "B"})
+			itinerary.Transfers, itinerary.WalkDistanceMeters = transfers, 500
+			return itinerary
+		}
+		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+			return []otp.Itinerary{
+				withTransfers("r1", "2026-09-14T14:30:00+09:00", 2),
+				withTransfers("r2", "2026-09-14T14:31:00+09:00", 2),
+				withTransfers("r3", "2026-09-14T14:32:00+09:00", 2),
+				withTransfers("r4", "2026-09-14T14:33:00+09:00", 2),
+				withTransfers("r5", "2026-09-14T14:45:00+09:00", 0),
+			}, nil
+		}}
+		itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(), walkLocked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// 빔 폭 3: 최단 r1, 환승이 적은 r5, 남은 자리에 다음으로 빠른 r2. 결과는 점수순이다.
+		if len(itineraries) != 3 || itineraries[0].Legs[0].Route != "r1" || itineraries[1].Legs[0].Route != "r2" ||
+			itineraries[2].Legs[0].Route != "r5" {
+			t.Errorf("itineraries = %+v, want routes r1, r2, r5", itineraries)
+		}
+	})
 }

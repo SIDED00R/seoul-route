@@ -3,13 +3,14 @@ package ktdb
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
-// 파일럿 형식의 소형 데이터셋으로 Load 배선을 탄다. routes.txt 에는 BOM 을 붙여 실제 파일과 같게 한다.
+// 파일럿 형식의 소형 데이터셋. routes.txt 에는 BOM 을 붙여 실제 파일과 같게 한다.
 func writeFixture(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
+	directory := t.TempDir()
 	files := map[string]string{
 		"routes.txt": "\xef\xbb\xbfroute_id,agency_id,route_short_name,route_long_name,route_type\n" +
 			"RR_1,A1,1호선,-,1\nBR_9,A1,9,-,0\nRR_KTX,A1,KTX,-,6\n",
@@ -27,29 +28,59 @@ func writeFixture(t *testing.T) string {
 			"RS_A,RS_B,2,120\nRS_A,RS_FAR,2,120\n",
 	}
 	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return dir
+	return directory
 }
 
-func TestLoadKeepsOnlySubwayTripsThroughBBox(t *testing.T) {
-	dir := writeFixture(t)
-	s, err := Load(dir, BBox{MinLon: 126.70, MinLat: 37.38, MaxLon: 127.25, MaxLat: 37.75})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(s.Trips) != 1 || s.Trips[0]["trip_id"] != "RR_1_Ord001" {
-		t.Fatalf("trips=%v", s.Trips)
-	}
-	if len(s.Routes) != 1 || s.Routes[0]["route_id"] != "RR_1" {
-		t.Fatalf("routes=%v (BOM 헤더가 route_id 로 읽혀야 한다)", s.Routes)
-	}
-	if len(s.StopTimes) != 2 || len(s.Stops) != 2 {
-		t.Fatalf("stop_times=%d stops=%d", len(s.StopTimes), len(s.Stops))
-	}
-	if len(s.Transfers) != 1 || s.Transfers[0]["to_stop_id"] != "RS_B" {
-		t.Fatalf("transfers=%v (양끝이 남은 역인 것만)", s.Transfers)
-	}
+func TestLoad(t *testing.T) {
+	bbox := BBox{MinLongitude: 126.70, MinLatitude: 37.38, MaxLongitude: 127.25, MaxLatitude: 37.75}
+	// BOM 이 붙은 헤더도 route_id 로 읽혀야 한다.
+	t.Run("bus_and_high_speed_routes_dropped", func(t *testing.T) {
+		subway, err := Load(writeFixture(t), bbox)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Row{{"route_id": "RR_1", "agency_id": "A1", "route_short_name": "1호선", "route_long_name": "-",
+			"route_type": "1"}}
+		if !reflect.DeepEqual(subway.Routes, want) {
+			t.Errorf("Routes = %v, want %v", subway.Routes, want)
+		}
+	})
+	t.Run("trip_only_outside_bbox_dropped", func(t *testing.T) {
+		subway, err := Load(writeFixture(t), bbox)
+		if err != nil {
+			t.Fatal(err)
+		}
+		trips := []Row{{"route_id": "RR_1", "service_id": "B1", "trip_id": "RR_1_Ord001"}}
+		stopTimes := []Row{
+			{"trip_id": "RR_1_Ord001", "arrival_time": "05:00:00", "departure_time": "05:00:00", "stop_id": "RS_A",
+				"stop_sequence": "1", "pickup_type": "0", "drop_off_type": "0", "timepoint": "1"},
+			{"trip_id": "RR_1_Ord001", "arrival_time": "05:03:00", "departure_time": "05:03:00", "stop_id": "RS_B",
+				"stop_sequence": "2", "pickup_type": "0", "drop_off_type": "0", "timepoint": "1"},
+		}
+		if !reflect.DeepEqual(subway.Trips, trips) || !reflect.DeepEqual(subway.StopTimes, stopTimes) ||
+			len(subway.Stops) != 2 {
+			t.Errorf(
+				"Trips = %v, StopTimes = %v, Stops = %v, want %v, %v, 2 stops",
+				subway.Trips,
+				subway.StopTimes,
+				subway.Stops,
+				trips,
+				stopTimes,
+			)
+		}
+	})
+	t.Run("transfer_to_dropped_stop_removed", func(t *testing.T) {
+		subway, err := Load(writeFixture(t), bbox)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Row{{"from_stop_id": "RS_A", "to_stop_id": "RS_B", "transfer_type": "2", "min_transfer_time": "120"}}
+		if !reflect.DeepEqual(subway.Transfers, want) {
+			t.Errorf("Transfers = %v, want %v", subway.Transfers, want)
+		}
+	})
 }

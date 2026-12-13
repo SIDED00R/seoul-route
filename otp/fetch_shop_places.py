@@ -31,8 +31,15 @@ def download(path: str) -> None:
     m = re.search(r"fn_fileDataDown\('15083033',\s*'(uddi:[0-9a-f-]+)'", page)
     if not m:
         raise SystemExit(f"데이터 페이지에서 파일 정보를 찾지 못함: {PAGE}")
-    form = urllib.parse.urlencode({"publicDataPk": "15083033", "publicDataDetailPk": m.group(1), "atchFileId": "",
-                                   "fileDetailSn": "1", "publicDataTyCode": "PR0051"}).encode()
+    form = urllib.parse.urlencode(
+        {
+            "publicDataPk": "15083033",
+            "publicDataDetailPk": m.group(1),
+            "atchFileId": "",
+            "fileDetailSn": "1",
+            "publicDataTyCode": "PR0051",
+        }
+    ).encode()
     req = urllib.request.Request(META_URL, data=form, headers={**UA, "X-Requested-With": "XMLHttpRequest"})
     with urllib.request.urlopen(req, timeout=60) as r:
         meta = r.read().decode("utf-8")
@@ -56,6 +63,35 @@ def zip_name(info: zipfile.ZipInfo) -> str:
         return info.filename
 
 
+def write_seoul_rows(rows, writer) -> tuple[int, int]:
+    """좌표와 이름이 있는 서울 상가 행만 쓰고 (쓴 행 수, 건너뛴 행 수)를 돌려준다."""
+    kept = skipped = 0
+    writer.writerow(["id", "name", "branch", "category", "address", "lon", "lat"])
+    for row in rows:
+        try:
+            lon, lat = float(row[COLS["lon"]]), float(row[COLS["lat"]])
+        except (ValueError, IndexError):
+            skipped += 1
+            continue
+        if row[COLS["sido"]] != "서울특별시" or not row[COLS["name"]].strip():
+            skipped += 1
+            continue
+        address = row[COLS["road"]].strip() or row[COLS["jibun"]].strip()
+        writer.writerow(
+            [
+                row[COLS["id"]],
+                row[COLS["name"]].strip(),
+                row[COLS["branch"]].strip(),
+                row[COLS["category"]].strip(),
+                address,
+                f"{lon:.7f}",
+                f"{lat:.7f}",
+            ]
+        )
+        kept += 1
+    return kept, skipped
+
+
 def convert(src: str) -> None:
     """zip 의 서울 CSV 를 DST.part 에 끝까지 쓴 뒤 DST 로 바꿔 넣는다. 도중에 실패하면 기존 DST 는 그대로다."""
     part = DST + ".part"
@@ -65,27 +101,12 @@ def convert(src: str) -> None:
             if len(seoul) != 1:
                 raise SystemExit(f"zip 안에 서울 CSV 가 하나가 아님: {[zip_name(i) for i in seoul]}")
             name = zip_name(seoul[0])
-            kept = skipped = 0
             with z.open(seoul[0]) as f, open(part, "w", encoding="utf-8", newline="") as out:
                 rows = csv.reader(io.TextIOWrapper(f, encoding="utf-8-sig"))
                 head = next(rows)
                 if head[COLS["name"]] != "상호명" or head[COLS["lat"]] != "위도":
                     raise SystemExit(f"열 구성이 바뀜: {head}")
-                w = csv.writer(out)
-                w.writerow(["id", "name", "branch", "category", "address", "lon", "lat"])
-                for row in rows:
-                    try:
-                        lon, lat = float(row[COLS["lon"]]), float(row[COLS["lat"]])
-                    except (ValueError, IndexError):
-                        skipped += 1
-                        continue
-                    if row[COLS["sido"]] != "서울특별시" or not row[COLS["name"]].strip():
-                        skipped += 1
-                        continue
-                    address = row[COLS["road"]].strip() or row[COLS["jibun"]].strip()
-                    w.writerow([row[COLS["id"]], row[COLS["name"]].strip(), row[COLS["branch"]].strip(),
-                                row[COLS["category"]].strip(), address, f"{lon:.7f}", f"{lat:.7f}"])
-                    kept += 1
+                kept, skipped = write_seoul_rows(rows, csv.writer(out))
         if kept == 0:
             raise SystemExit(f"{name}: 서울 상가가 0곳(열 구성이 바뀌었을 수 있음)")
         # 쓰기 파일을 닫은 뒤에 바꾼다. Windows 는 열린 파일을 바꿔 넣지 못한다.

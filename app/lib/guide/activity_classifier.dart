@@ -20,7 +20,7 @@ class ActivityClassifier {
   final Duration stillHold;
 
   /// vehicle 이 정지 감쇠로 미상이 된 뒤 ridingView 가 vehicle 을 이어 주는 시간.
-  /// 초기값(2026-09-28, 운영 안내 궤적 09-21·09-28 두 건 기준). 궤적이 더 모이면 재보정한다.
+  /// 운영 안내 궤적으로 정한 초기값. 궤적이 더 모이면 재보정한다.
   final Duration ridingGrace;
 
   String current = 'unknown';
@@ -35,7 +35,11 @@ class ActivityClassifier {
   /// vehicle, 그 밖에는 current 와 같다. 걷기·자전거가 확정되면 바로 current 를 따른다.
   String ridingView(DateTime now) {
     final at = _vehicleDecayedAt;
-    if (current == 'unknown' && at != null && now.difference(at) < ridingGrace) return 'vehicle';
+    if (current == 'unknown' &&
+        at != null &&
+        now.difference(at) < ridingGrace) {
+      return 'vehicle';
+    }
     return current;
   }
 
@@ -63,9 +67,9 @@ class ActivityClassifier {
   /// 위치 샘플마다, 그리고 위치가 끊긴 지하를 위해 10초 주기 점검에서도 부른다. 후보가 hold 이상 유지됐으면
   /// 확정하고, 그런 후보가 없는데 정지가 stillHold 이상 이어졌으면 미상으로 되돌린다. 확정 활동이 바뀌었으면 true.
   bool settle(DateTime now) {
-    final c = _candidate, s = _since;
-    if (c != null && s != null && now.difference(s) >= hold) {
-      current = c;
+    final candidate = _candidate, since = _since;
+    if (candidate != null && since != null && now.difference(since) >= hold) {
+      current = candidate;
       _vehicleDecayedAt = null;
       _candidate = null;
       _since = null;
@@ -73,7 +77,11 @@ class ActivityClassifier {
       return true;
     }
     final still = _stillSince;
-    if (still == null || current == 'unknown' || now.difference(still) < stillHold) return false;
+    if (still == null ||
+        current == 'unknown' ||
+        now.difference(still) < stillHold) {
+      return false;
+    }
     if (current == 'vehicle') _vehicleDecayedAt = now;
     current = 'unknown';
     return true;

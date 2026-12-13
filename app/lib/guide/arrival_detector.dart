@@ -1,20 +1,24 @@
 /// 정확한 위치가 목적지 반경 안에 연속해서 들어오면 도착으로 판정한다.
 class ArrivalDetector {
-  ArrivalDetector({this.nearM = 40, this.hits = 3, this.maxAccuracyM = 50});
+  ArrivalDetector({
+    this.nearMeters = 40,
+    this.hits = 3,
+    this.maxAccuracyMeters = 50,
+  });
 
-  final double nearM;
+  final double nearMeters;
   final int hits;
-  final double maxAccuracyM;
+  final double maxAccuracyMeters;
 
   int _near = 0;
 
-  /// 목적지까지 거리가 distM 인 표본을 넣는다. 도착이 막 확정되면 true.
+  /// 목적지까지 거리가 distanceMeters 인 표본을 넣는다. 도착이 막 확정되면 true.
   /// 한 번 true 를 준 뒤에는 다시 주지 않는다.
   bool _fired = false;
 
-  bool update(double distM, double accuracyM) {
-    if (_fired || accuracyM > maxAccuracyM) return false;
-    if (distM > nearM) {
+  bool update(double distanceMeters, double accuracyMeters) {
+    if (_fired || accuracyMeters > maxAccuracyMeters) return false;
+    if (distanceMeters > nearMeters) {
       _near = 0;
       return false;
     }

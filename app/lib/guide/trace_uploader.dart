@@ -3,7 +3,7 @@ import 'dart:async';
 import '../api/client.dart';
 import '../models/trace_sample.dart';
 
-/// 위치 샘플을 모아 배치로 올린다. 실패한 배치는 버리지 않고 다음 배치와 합쳐 다시 보낸다(서버가 (trip, ts) 중복을 무시하므로
+/// 위치 샘플을 모아 배치로 올린다. 실패한 배치는 버리지 않고 다음 배치와 합쳐 다시 보낸다(서버가 (trip, timestamp) 중복을 무시하므로
 /// 같은 샘플이 두 번 가도 된다). flush() 는 남은 것을 전부 보내고 끝난다(종료 직전에 부른다).
 class TraceUploader {
   TraceUploader({
@@ -35,13 +35,13 @@ class TraceUploader {
     _timer ??= Timer.periodic(interval, (_) => _send());
   }
 
-  DateTime? _lastTs;
+  DateTime? _lastTimestamp;
 
-  void add(TraceSample s) {
-    final last = _lastTs;
-    if (last != null && s.ts.difference(last) < minGap) return;
-    _lastTs = s.ts;
-    _pending.add(s);
+  void add(TraceSample sample) {
+    final last = _lastTimestamp;
+    if (last != null && sample.timestamp.difference(last) < minGap) return;
+    _lastTimestamp = sample.timestamp;
+    _pending.add(sample);
     if (_pending.length >= batchSize) _send();
   }
 
@@ -52,9 +52,11 @@ class TraceUploader {
     if (_sending || _pending.isEmpty) return;
     _sending = true;
     // 전송 중 들어온 샘플은 _pending 뒤에 남는다. 보낼 묶음(앞에서 최대 maxPerRequest)만 떼어 두고 실패하면 앞에 되돌린다.
-    final n = _pending.length < maxPerRequest ? _pending.length : maxPerRequest;
-    final batch = _pending.sublist(0, n);
-    _pending.removeRange(0, n);
+    final count = _pending.length < maxPerRequest
+        ? _pending.length
+        : maxPerRequest;
+    final batch = _pending.sublist(0, count);
+    _pending.removeRange(0, count);
     try {
       await api.uploadTraces(tripId, batch);
       uploaded += batch.length;

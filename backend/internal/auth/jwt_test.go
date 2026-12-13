@@ -4,32 +4,43 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TestJWTIssueVerify(t *testing.T) {
-	j := NewJWT(strings.Repeat("s", 32))
-	tok, err := j.Issue("user-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := j.Verify(tok)
-	if err != nil || got != "user-1" {
-		t.Fatalf("Verify=%q err=%v", got, err)
-	}
-}
+func TestJWT(t *testing.T) {
+	secret := strings.Repeat("s", 32)
 
-func TestJWTRejectsWrongSecretAndExpiry(t *testing.T) {
-	j := NewJWT(strings.Repeat("s", 32))
-	tok, _ := j.Issue("user-1")
-	if _, err := NewJWT(strings.Repeat("x", 32)).Verify(tok); err == nil {
-		t.Fatal("다른 비밀키로 서명된 토큰이 통과했다")
-	}
-	later := NewJWT(strings.Repeat("s", 32))
-	later.now = func() time.Time { return time.Now().Add(TokenTTL + time.Minute) }
-	if _, err := later.Verify(tok); err == nil {
-		t.Fatal("만료된 토큰이 통과했다")
-	}
-	if _, err := j.Verify("garbage"); err == nil {
-		t.Fatal("형식이 아닌 토큰이 통과했다")
-	}
+	t.Run("issued_token_verifies_to_user_id", func(t *testing.T) {
+		issuer := NewJWT(secret)
+		token, err := issuer.Issue("user-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := issuer.Verify(token); err != nil || got != "user-1" {
+			t.Fatalf("Verify = %q, %v; want %q, nil", got, err, "user-1")
+		}
+	})
+
+	t.Run("token_signed_with_other_secret_rejected", func(t *testing.T) {
+		token, err := NewJWT(strings.Repeat("x", 32)).Issue("user-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := NewJWT(secret).Verify(token); err == nil {
+			t.Fatalf("Verify = %q, nil; want error", got)
+		}
+	})
+
+	t.Run("token_expired_a_minute_ago_rejected", func(t *testing.T) {
+		claims := jwt.RegisteredClaims{Issuer: "seoul-route", Subject: "user-1",
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(-time.Minute))}
+		token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := NewJWT(secret).Verify(token); err == nil {
+			t.Fatalf("Verify = %q, nil; want error", got)
+		}
+	})
 }

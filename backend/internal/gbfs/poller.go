@@ -27,11 +27,11 @@ const (
 )
 
 type Station struct {
-	ID       string
-	Name     string
-	Lat, Lon float64
-	Capacity int
-	Bikes    int
+	ID                  string
+	Name                string
+	Latitude, Longitude float64
+	Capacity            int
+	Bikes               int
 }
 
 type Snapshot struct {
@@ -45,7 +45,7 @@ type Poller struct {
 	http    *http.Client
 	log     *slog.Logger
 	now     func() time.Time
-	mu      sync.RWMutex
+	mutex   sync.RWMutex
 	snap    *Snapshot
 	fails   int
 }
@@ -58,13 +58,13 @@ func NewPoller(key string, log *slog.Logger) *Poller {
 // Run 은 즉시 1회 수집한 뒤 PollInterval 마다 반복한다. ctx 취소로 끝난다.
 func (p *Poller) Run(ctx context.Context) {
 	p.pollOnce(ctx)
-	t := time.NewTicker(PollInterval)
-	defer t.Stop()
+	ticker := time.NewTicker(PollInterval)
+	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-ticker.C:
 			p.pollOnce(ctx)
 		}
 	}
@@ -73,24 +73,24 @@ func (p *Poller) Run(ctx context.Context) {
 func (p *Poller) pollOnce(ctx context.Context) {
 	stations, err := p.fetchAll(ctx)
 	if err != nil {
-		p.mu.Lock()
+		p.mutex.Lock()
 		p.fails++
 		fails := p.fails
-		p.mu.Unlock()
+		p.mutex.Unlock()
 		p.log.Warn("gbfs poll failed", "err", err.Error(), "consecutive", fails)
 		return
 	}
-	p.mu.Lock()
+	p.mutex.Lock()
 	p.snap = &Snapshot{Stations: stations, FetchedAt: p.now()}
 	p.fails = 0
-	p.mu.Unlock()
+	p.mutex.Unlock()
 	p.log.Info("gbfs poll ok", "stations", len(stations))
 }
 
 // Current 는 마지막 정상 스냅샷과 stale 여부(MaxAge 초과 또는 스냅샷 없음)를 돌려준다.
 func (p *Poller) Current() (*Snapshot, bool) {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
+	p.mutex.RLock()
+	defer p.mutex.RUnlock()
 	if p.snap == nil {
 		return nil, true
 	}
@@ -106,13 +106,13 @@ func (p *Poller) fetchAll(ctx context.Context) ([]Station, error) {
 		if err != nil {
 			return nil, fmt.Errorf("page %d: %w", page, err)
 		}
-		for _, r := range rows {
-			s, err := r.station()
-			if err != nil || seen[s.ID] {
+		for _, row := range rows {
+			station, err := row.station()
+			if err != nil || seen[station.ID] {
 				continue
 			}
-			seen[s.ID] = true
-			all = append(all, s)
+			seen[station.ID] = true
+			all = append(all, station)
 		}
 		if len(rows) < PageSize {
 			break
@@ -127,59 +127,68 @@ func (p *Poller) fetchAll(ctx context.Context) ([]Station, error) {
 type row struct {
 	StationID string `json:"stationId"`
 	Name      string `json:"stationName"`
-	Lat       string `json:"stationLatitude"`
-	Lon       string `json:"stationLongitude"`
+	Latitude  string `json:"stationLatitude"`
+	Longitude string `json:"stationLongitude"`
 	Rack      string `json:"rackTotCnt"`
 	Bikes     string `json:"parkingBikeTotCnt"`
 }
 
 func (r row) station() (Station, error) {
-	lat, e1 := strconv.ParseFloat(strings.TrimSpace(r.Lat), 64)
-	lon, e2 := strconv.ParseFloat(strings.TrimSpace(r.Lon), 64)
-	rack, e3 := strconv.Atoi(strings.TrimSpace(r.Rack))
-	bikes, e4 := strconv.Atoi(strings.TrimSpace(r.Bikes))
-	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || r.StationID == "" || lat == 0 || lon == 0 {
+	latitude, err1 := strconv.ParseFloat(strings.TrimSpace(r.Latitude), 64)
+	longitude, err2 := strconv.ParseFloat(strings.TrimSpace(r.Longitude), 64)
+	rack, err3 := strconv.Atoi(strings.TrimSpace(r.Rack))
+	bikes, err4 := strconv.Atoi(strings.TrimSpace(r.Bikes))
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || r.StationID == "" || latitude == 0 || longitude == 0 {
 		return Station{}, errors.New("행 파싱 실패")
 	}
-	return Station{ID: r.StationID, Name: r.Name, Lat: lat, Lon: lon, Capacity: rack, Bikes: bikes}, nil
+	return Station{
+		ID:        r.StationID,
+		Name:      r.Name,
+		Latitude:  latitude,
+		Longitude: longitude,
+		Capacity:  rack,
+		Bikes:     bikes,
+	}, nil
 }
 
-func (p *Poller) fetchPage(ctx context.Context, start, end int) ([]row, error) {
-	url := fmt.Sprintf("%s/%s/json/bikeList/%d/%d/", p.BaseURL, p.key, start, end)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, errors.New("요청 생성 실패")
-	}
-	resp, err := p.http.Do(req)
-	if err != nil {
-		// *url.Error 는 키가 든 URL 을 포함하므로 원인만 남긴다.
-		var ue interface{ Unwrap() error }
-		if errors.As(err, &ue) {
-			err = ue.Unwrap()
-		}
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	var body struct {
-		Status struct {
-			Result struct {
-				Code    string `json:"CODE"`
-				Message string `json:"MESSAGE"`
-			} `json:"RESULT"`
-			Row []row `json:"row"`
-		} `json:"rentBikeStatus"`
+type bikeListResponse struct {
+	Status struct {
 		Result struct {
 			Code    string `json:"CODE"`
 			Message string `json:"MESSAGE"`
 		} `json:"RESULT"`
-		// 범위 밖 요청의 INFO-200 응답은 빈 페이지로 처리한다.
+		Row []row `json:"row"`
+	} `json:"rentBikeStatus"`
+	Result struct {
 		Code    string `json:"CODE"`
 		Message string `json:"MESSAGE"`
+	} `json:"RESULT"`
+	// 범위 밖 요청의 INFO-200 응답은 빈 페이지로 처리한다.
+	Code    string `json:"CODE"`
+	Message string `json:"MESSAGE"`
+}
+
+func (p *Poller) fetchPage(ctx context.Context, start, end int) ([]row, error) {
+	url := fmt.Sprintf("%s/%s/json/bikeList/%d/%d/", p.BaseURL, p.key, start, end)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, errors.New("요청 생성 실패")
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&body); err != nil {
+	response, err := p.http.Do(request)
+	if err != nil {
+		// *url.Error 는 키가 든 URL 을 포함하므로 원인만 남긴다.
+		var urlErr interface{ Unwrap() error }
+		if errors.As(err, &urlErr) {
+			err = urlErr.Unwrap()
+		}
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d", response.StatusCode)
+	}
+	var body bikeListResponse
+	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&body); err != nil {
 		return nil, errors.New("JSON 아님")
 	}
 	if body.Code == "INFO-200" {

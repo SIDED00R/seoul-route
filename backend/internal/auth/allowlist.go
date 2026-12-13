@@ -7,15 +7,15 @@ import "strings"
 type EmailAllowlist struct{ emails map[string]struct{} }
 
 // ParseEmailAllowlist 는 쉼표로 구분한 이메일 목록을 읽는다. 앞뒤 공백을 지우고 대소문자를 구분하지 않는다.
-func ParseEmailAllowlist(s string) EmailAllowlist {
-	a := EmailAllowlist{emails: map[string]struct{}{}}
-	for _, e := range strings.Split(s, ",") {
-		e = strings.ToLower(strings.TrimSpace(e))
-		if e != "" {
-			a.emails[e] = struct{}{}
+func ParseEmailAllowlist(list string) EmailAllowlist {
+	allowlist := EmailAllowlist{emails: map[string]struct{}{}}
+	for _, email := range strings.Split(list, ",") {
+		email = strings.ToLower(strings.TrimSpace(email))
+		if email != "" {
+			allowlist.emails[email] = struct{}{}
 		}
 	}
-	return a
+	return allowlist
 }
 
 // Empty 는 목록이 비어 모든 계정을 허용하는 상태인지 알려준다.

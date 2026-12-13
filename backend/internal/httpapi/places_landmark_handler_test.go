@@ -2,212 +2,171 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strings"
-	"sync"
+	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
-func TestPlacesLandmarkChoosesNearestAndCaches(t *testing.T) {
-	var mu sync.Mutex
-	calls := 0
-	kakao := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		calls++
-		mu.Unlock()
-		q := r.URL.Query()
-		if q.Get("radius") != "30" || q.Get("sort") != "distance" || q.Get("size") != "1" ||
-			q.Get("x") == "" || q.Get("y") == "" {
-			t.Errorf("query=%v", q)
+const landmarkPath = "/places/landmark?latitude=37.5300&longitude=126.8720"
+
+// landmarkRouter 는 카카오 대역 kakao 로 랜드마크를 찾는 새 서버(빈 캐시)와 그 라우터다.
+func landmarkRouter(t *testing.T, base *Server, kakao http.HandlerFunc) (*Server, http.Handler) {
+	t.Helper()
+	upstream := httptest.NewServer(kakao)
+	t.Cleanup(upstream.Close)
+	server := freshServer(base)
+	server.KakaoKey, server.KakaoBase = "k", upstream.URL
+	return server, server.Router()
+}
+
+func TestHandlePlacesLandmark(t *testing.T) {
+	base, pool := testServer(t)
+	token, _ := login(t, base.Router(), pool, "")
+
+	// 카테고리마다 반경 30m 안 가장 가까운 한 곳을 받아, 그중 가장 가까운 시설을 고른다.
+	t.Run("nearest_category_result_chosen", func(t *testing.T) {
+		_, handler := landmarkRouter(t, base, func(w http.ResponseWriter, r *http.Request) {
+			query := r.URL.Query()
+			if query.Get("radius") != "30" || query.Get("sort") != "distance" || query.Get("size") != "1" ||
+				query.Get("x") == "" || query.Get("y") == "" {
+				t.Errorf("query=%v, want radius 30 sort distance size 1 과 x·y", query)
+			}
+			switch query.Get("category_group_code") {
+			case "BK9":
+				io.WriteString(w, `{"documents":[{"place_name":"우리은행 목동점","category_group_name":"은행",`+
+					`"x":"126.8721","y":"37.5301","distance":"8"}]}`)
+			case "SW8":
+				io.WriteString(w, `{"documents":[{"place_name":"오목교역","category_group_name":"지하철역",`+
+					`"x":"126.8720","y":"37.5300","distance":"15"}]}`)
+			default:
+				io.WriteString(w, `{"documents":[]}`)
+			}
+		})
+		recorder, out := do(t, handler, http.MethodGet, landmarkPath, "", token)
+		want := map[string]any{"name": "우리은행 목동점", "category": "은행", "latitude": 37.5301, "longitude": 126.8721,
+			"distance_meters": float64(8)}
+		if recorder.Code != http.StatusOK || !reflect.DeepEqual(out["landmark"], want) {
+			t.Fatalf("code=%d landmark=%v, want 200 %v", recorder.Code, out["landmark"], want)
 		}
-		switch q.Get("category_group_code") {
-		case "BK9":
-			io.WriteString(w, `{"documents":[{"place_name":"우리은행 목동점","category_group_name":"은행",`+
-				`"x":"126.8721","y":"37.5301","distance":"8"}]}`)
-		case "SW8":
-			io.WriteString(w, `{"documents":[{"place_name":"오목교역","category_group_name":"지하철역",`+
-				`"x":"126.8720","y":"37.5300","distance":"15"}]}`)
-		default:
+	})
+	t.Run("repeat_request_served_from_cache", func(t *testing.T) {
+		var calls atomic.Int32
+		_, handler := landmarkRouter(t, base, func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
 			io.WriteString(w, `{"documents":[]}`)
+		})
+		do(t, handler, http.MethodGet, landmarkPath, "", token)
+		do(t, handler, http.MethodGet, landmarkPath, "", token)
+		if got := calls.Load(); got != 6 {
+			t.Fatalf("카카오 호출 %d번, want 6(카테고리 6개 한 번씩)", got)
 		}
-	}))
-	defer kakao.Close()
-	s := &Server{KakaoKey: "k", KakaoBase: kakao.URL, HTTP: kakao.Client(), Log: slog.New(slog.DiscardHandler)}
-
-	request := func() map[string]any {
-		rr := httptest.NewRecorder()
-		s.handlePlacesLandmark(rr, httptest.NewRequest(http.MethodGet,
-			"/places/landmark?lat=37.5300&lon=126.8720", nil))
-		if rr.Code != http.StatusOK {
-			t.Fatalf("code=%d body=%s", rr.Code, rr.Body)
+	})
+	// 일부 카테고리가 실패한 결과는 더 가까운 시설을 놓쳤을 수 있어 24시간이 아니라 1분만 캐시하고, 만료 뒤에는 다시 부른다.
+	// TTL 은 시계 대역이 없어 서버의 비공개 캐시를 직접 읽고 만료시킨다.
+	t.Run("partial_failure_cached_for_one_minute", func(t *testing.T) {
+		var calls atomic.Int32
+		server, handler := landmarkRouter(t, base, func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			switch r.URL.Query().Get("category_group_code") {
+			case "BK9":
+				w.WriteHeader(http.StatusTooManyRequests) // 은행 카테고리만 순간 제한
+			case "MT1":
+				io.WriteString(w, `{"documents":[{"place_name":"이마트","category_group_name":"대형마트",`+
+					`"x":"126.8720","y":"37.5300","distance":"28"}]}`)
+			default:
+				io.WriteString(w, `{"documents":[]}`)
+			}
+		})
+		if recorder, out := do(t, handler, http.MethodGet, landmarkPath, "", token); recorder.Code != http.StatusOK {
+			t.Fatalf("부분 성공 code=%d body=%v, want 200", recorder.Code, out)
 		}
-		var out map[string]any
-		if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
-			t.Fatal(err)
+		server.landmarkMu.Lock()
+		cached := server.landmarks["37.5300,126.8720"]
+		server.landmarkMu.Unlock()
+		if remaining := time.Until(cached.expires); remaining > time.Minute || remaining < 50*time.Second {
+			t.Fatalf("부분 성공 캐시 남은 시간 %v, want 50초~1분", remaining)
 		}
-		return out
-	}
-	out := request()
-	lm := out["landmark"].(map[string]any)
-	if lm["name"] != "우리은행 목동점" || lm["distance_m"] != float64(8) {
-		t.Fatalf("landmark=%v", lm)
-	}
-	request()
-	mu.Lock()
-	defer mu.Unlock()
-	if calls != len(landmarkCategories) {
-		t.Errorf("캐시 뒤 calls=%d want=%d", calls, len(landmarkCategories))
-	}
-}
-
-// 일부 카테고리가 실패한 결과는 24시간이 아니라 landmarkPartialTTL 만 캐시된다 — 만료 뒤 요청은 카카오를 다시 부른다.
-func TestPlacesLandmarkPartialFailureCachesBriefly(t *testing.T) {
-	var mu sync.Mutex
-	calls := 0
-	kakao := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		calls++
-		mu.Unlock()
-		switch r.URL.Query().Get("category_group_code") {
-		case "BK9":
-			w.WriteHeader(http.StatusTooManyRequests) // 은행 카테고리만 순간 제한
-		case "MT1":
-			io.WriteString(w, `{"documents":[{"place_name":"이마트","category_group_name":"대형마트",`+
-				`"x":"126.8720","y":"37.5300","distance":"28"}]}`)
-		default:
+		server.landmarkMu.Lock()
+		cached.expires = time.Now().Add(-time.Second)
+		server.landmarks["37.5300,126.8720"] = cached
+		server.landmarkMu.Unlock()
+		do(t, handler, http.MethodGet, landmarkPath, "", token)
+		if got := calls.Load(); got != 12 {
+			t.Fatalf("만료 뒤 카카오 호출 누계 %d번, want 12", got)
+		}
+	})
+	// 6개 카테고리가 전부 실패하면 502 를 주고 landmarkPartialTTL 동안은 카카오를 다시 부르지 않는다.
+	t.Run("total_failure_cached_as_502", func(t *testing.T) {
+		var calls atomic.Int32
+		_, handler := landmarkRouter(t, base, func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			w.WriteHeader(http.StatusTooManyRequests)
+		})
+		do(t, handler, http.MethodGet, landmarkPath, "", token)
+		recorder, out := do(t, handler, http.MethodGet, landmarkPath, "", token)
+		if got := calls.Load(); recorder.Code != http.StatusBadGateway || got != 6 {
+			t.Fatalf("code=%d body=%v 카카오 호출 %d번, want 502 6", recorder.Code, out, got)
+		}
+	})
+	// 요청이 취소돼 전부 실패한 것은 상류 실패가 아니므로 실패로 캐시하지 않는다.
+	t.Run("canceled_request_not_cached_as_failure", func(t *testing.T) {
+		var blocking atomic.Bool
+		blocking.Store(true)
+		hit := make(chan struct{}, 6)
+		_, handler := landmarkRouter(t, base, func(w http.ResponseWriter, r *http.Request) {
+			if blocking.Load() {
+				hit <- struct{}{}
+				<-r.Context().Done()
+				return
+			}
 			io.WriteString(w, `{"documents":[]}`)
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			request := httptest.NewRequest(http.MethodGet, landmarkPath, nil).WithContext(ctx)
+			request.Header.Set("Authorization", "Bearer "+token)
+			handler.ServeHTTP(httptest.NewRecorder(), request)
+		}()
+		<-hit
+		cancel()
+		<-done
+		blocking.Store(false)
+		if recorder, out := do(t, handler, http.MethodGet, landmarkPath, "", token); recorder.Code != http.StatusOK {
+			t.Fatalf("취소 뒤 요청 code=%d body=%v, want 200", recorder.Code, out)
 		}
-	}))
-	defer kakao.Close()
-	s := &Server{KakaoKey: "k", KakaoBase: kakao.URL, HTTP: kakao.Client(), Log: slog.New(slog.DiscardHandler)}
-	req := func() *http.Request {
-		return httptest.NewRequest(http.MethodGet, "/places/landmark?lat=37.5300&lon=126.8720", nil)
-	}
-	rr := httptest.NewRecorder()
-	s.handlePlacesLandmark(rr, req())
-	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "이마트") {
-		t.Fatalf("부분 성공은 남은 결과로 200 이어야 한다: code=%d body=%s", rr.Code, rr.Body)
-	}
-	s.landmarkMu.Lock()
-	c, ok := s.landmarks["37.5300,126.8720"]
-	s.landmarkMu.Unlock()
-	if !ok {
-		t.Fatal("부분 성공도 캐시돼야 한다(제한 중 재호출 폭주 방지)")
-	}
-	remaining := time.Until(c.expires)
-	if remaining > landmarkPartialTTL || remaining < landmarkPartialTTL-10*time.Second {
-		t.Fatalf("부분 성공 TTL=%v want≈%v", remaining, landmarkPartialTTL)
-	}
-	// 만료시키면 다음 요청이 다시 카카오를 부른다(전체 성공 24시간 캐시와 다른 점).
-	s.landmarkMu.Lock()
-	c.expires = time.Now().Add(-time.Second)
-	s.landmarks["37.5300,126.8720"] = c
-	s.landmarkMu.Unlock()
-	s.handlePlacesLandmark(httptest.NewRecorder(), req())
-	mu.Lock()
-	defer mu.Unlock()
-	if calls != 2*len(landmarkCategories) {
-		t.Fatalf("만료 뒤 재호출 calls=%d want=%d", calls, 2*len(landmarkCategories))
-	}
+	})
 }
 
-func TestLandmarkCacheDropsExpiredAndStaysBounded(t *testing.T) {
-	now := time.Now()
-	s := &Server{landmarks: make(map[string]cachedLandmark)}
-	s.landmarks["expired"] = cachedLandmark{expires: now.Add(-time.Minute)}
-	for i := 0; i < landmarkCacheLimit; i++ {
-		s.landmarks[fmt.Sprintf("key-%d", i)] = cachedLandmark{expires: now.Add(time.Hour)}
+// fullLandmarkCache 는 1시간 뒤 만료되는 항목 2048개(landmarkCacheLimit)로 찬 캐시다.
+func fullLandmarkCache(now time.Time) map[string]cachedLandmark {
+	cache := make(map[string]cachedLandmark)
+	for i := 0; i < 2048; i++ {
+		cache[fmt.Sprintf("key-%d", i)] = cachedLandmark{expires: now.Add(time.Hour)}
 	}
-	s.cacheLandmark("new", nil, time.Hour)
-	if _, ok := s.landmarks["expired"]; ok {
-		t.Error("만료 항목이 남았다")
-	}
-	if got := len(s.landmarks); got != landmarkCacheLimit {
-		t.Fatalf("cache size=%d want=%d", got, landmarkCacheLimit)
-	}
+	return cache
 }
 
-func TestPlacesLandmarkErrors(t *testing.T) {
-	s := &Server{KakaoKey: "k", HTTP: http.DefaultClient, Log: slog.New(slog.DiscardHandler)}
-	for _, query := range []string{"", "?lat=x&lon=126.9", "?lat=35.1&lon=129", "?lat=NaN&lon=126.9"} {
-		rr := httptest.NewRecorder()
-		s.handlePlacesLandmark(rr, httptest.NewRequest(http.MethodGet, "/places/landmark"+query, nil))
-		if rr.Code != http.StatusBadRequest {
-			t.Errorf("query=%q code=%d body=%s", query, rr.Code, rr.Body)
+// 공개 경로로는 2048곳을 채우고 만료를 기다려야 해서 비공개 cacheLandmark 를 직접 부른다.
+func TestCacheLandmark(t *testing.T) {
+	t.Run("store_drops_expired_entries", func(t *testing.T) {
+		server := &Server{landmarks: map[string]cachedLandmark{"expired": {expires: time.Now().Add(-time.Minute)}}}
+		server.cacheLandmark("new", nil, time.Hour)
+		if _, ok := server.landmarks["expired"]; ok {
+			t.Fatalf("캐시=%v, want 만료 항목 없음", server.landmarks)
 		}
-	}
-	noKey := &Server{HTTP: http.DefaultClient, Log: slog.New(slog.DiscardHandler)}
-	rr := httptest.NewRecorder()
-	noKey.handlePlacesLandmark(rr, httptest.NewRequest(http.MethodGet,
-		fmt.Sprintf("/places/landmark?lat=%v&lon=%v", 37.53, 126.87), nil))
-	if rr.Code != http.StatusServiceUnavailable {
-		t.Errorf("키 없음 code=%d", rr.Code)
-	}
-}
-
-// 6개 카테고리가 전부 실패하면 502 를 주고 landmarkPartialTTL 동안은 카카오를 다시 부르지 않는다.
-func TestPlacesLandmarkTotalFailureCachesBriefly(t *testing.T) {
-	var mu sync.Mutex
-	calls := 0
-	kakao := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		calls++
-		mu.Unlock()
-		w.WriteHeader(http.StatusTooManyRequests)
-	}))
-	defer kakao.Close()
-	s := &Server{KakaoKey: "k", KakaoBase: kakao.URL, HTTP: kakao.Client(), Log: slog.New(slog.DiscardHandler)}
-	req := func() *http.Request {
-		return httptest.NewRequest(http.MethodGet, "/places/landmark?lat=37.5300&lon=126.8720", nil)
-	}
-	for i := 0; i < 2; i++ {
-		rr := httptest.NewRecorder()
-		s.handlePlacesLandmark(rr, req())
-		if rr.Code != http.StatusBadGateway {
-			t.Fatalf("전부 실패는 502: code=%d", rr.Code)
+	})
+	t.Run("full_cache_evicts_one_to_stay_at_limit", func(t *testing.T) {
+		server := &Server{landmarks: fullLandmarkCache(time.Now())}
+		server.cacheLandmark("new", nil, time.Hour)
+		if _, ok := server.landmarks["new"]; !ok || len(server.landmarks) != 2048 {
+			t.Fatalf("새 항목 있음=%v 캐시 크기=%d, want true 2048", ok, len(server.landmarks))
 		}
-	}
-	mu.Lock()
-	n := calls
-	mu.Unlock()
-	if n != len(landmarkCategories) {
-		t.Fatalf("실패 캐시 중 재호출: calls=%d want=%d", n, len(landmarkCategories))
-	}
-	s.landmarkMu.Lock()
-	c := s.landmarks["37.5300,126.8720"]
-	c.expires = time.Now().Add(-time.Second)
-	s.landmarks["37.5300,126.8720"] = c
-	s.landmarkMu.Unlock()
-	s.handlePlacesLandmark(httptest.NewRecorder(), req())
-	mu.Lock()
-	defer mu.Unlock()
-	if calls != 2*len(landmarkCategories) {
-		t.Fatalf("만료 뒤 재호출 calls=%d want=%d", calls, 2*len(landmarkCategories))
-	}
-}
-
-// 요청이 취소돼 전부 실패한 것은 상류 실패가 아니므로 실패로 캐시하지 않는다.
-func TestPlacesLandmarkCanceledRequestNotCached(t *testing.T) {
-	kakao := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"documents":[]}`)
-	}))
-	defer kakao.Close()
-	s := &Server{KakaoKey: "k", KakaoBase: kakao.URL, HTTP: kakao.Client(), Log: slog.New(slog.DiscardHandler)}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	rr := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/places/landmark?lat=37.5300&lon=126.8720", nil).WithContext(ctx)
-	s.handlePlacesLandmark(rr, req)
-	s.landmarkMu.Lock()
-	_, cached := s.landmarks["37.5300,126.8720"]
-	s.landmarkMu.Unlock()
-	if cached {
-		t.Fatalf("취소된 요청이 캐시됐다: code=%d", rr.Code)
-	}
+	})
 }

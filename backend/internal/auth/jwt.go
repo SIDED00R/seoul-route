@@ -38,9 +38,9 @@ func (j *JWT) Issue(userID string) (string, error) {
 // Verify 는 서명·만료·발급자를 검사하고 user id 를 돌려준다.
 func (j *JWT) Verify(token string) (string, error) {
 	var claims jwt.RegisteredClaims
-	_, err := jwt.ParseWithClaims(token, &claims, func(t *jwt.Token) (any, error) {
-		if t.Method != jwt.SigningMethodHS256 {
-			return nil, fmt.Errorf("서명 방식 %v 거부", t.Header["alg"])
+	_, err := jwt.ParseWithClaims(token, &claims, func(parsed *jwt.Token) (any, error) {
+		if parsed.Method != jwt.SigningMethodHS256 {
+			return nil, fmt.Errorf("서명 방식 %v 거부", parsed.Header["alg"])
 		}
 		return j.secret, nil
 	}, jwt.WithIssuer(issuer), jwt.WithTimeFunc(j.now), jwt.WithExpirationRequired())

@@ -16,7 +16,7 @@ class GuideSnapshot {
     required this.shift,
     required this.startedAt,
     this.stayUntil,
-    this.eta,
+    this.arrival,
   });
 
   final String tripId;
@@ -34,33 +34,34 @@ class GuideSnapshot {
 
   /// 밀린 시간을 더하기 전의 도착 예정 시각. 남은 여정을 통째로 다시 찾았으면 그 여정의 도착이고, 아니면(또는 이 값이 없던
   /// 저장본이면) null 이라 itinerary.end 를 쓴다.
-  final DateTime? eta;
+  final DateTime? arrival;
 
   Map<String, dynamic> toJson() => {
-        'trip_id': tripId,
-        'request': request.toJson(),
-        'itinerary': itinerary.raw,
-        'legs': [for (final l in legs) l.raw],
-        'leg_index': legIndex,
-        'shift_sec': shift.inSeconds,
-        'started_at': startedAt.toIso8601String(),
-        if (stayUntil != null) 'stay_until': stayUntil!.toIso8601String(),
-        if (eta != null) 'eta': eta!.toIso8601String(),
-      };
+    'trip_id': tripId,
+    'request': request.toJson(),
+    'itinerary': itinerary.raw,
+    'legs': [for (final l in legs) l.raw],
+    'leg_index': legIndex,
+    'shift_seconds': shift.inSeconds,
+    'started_at': startedAt.toIso8601String(),
+    if (stayUntil != null) 'stay_until': stayUntil!.toIso8601String(),
+    if (arrival != null) 'eta': arrival!.toIso8601String(),
+  };
 
   factory GuideSnapshot.fromJson(Map<String, dynamic> j) => GuideSnapshot(
-        tripId: j['trip_id'] as String,
-        request: PlanRequest.fromJson(j['request'] as Map<String, dynamic>),
-        itinerary: Itinerary.fromJson(j['itinerary'] as Map<String, dynamic>),
-        legs: [
-          for (final l in (j['legs'] as List<dynamic>)) Leg.fromJson(l as Map<String, dynamic>)
-        ],
-        legIndex: (j['leg_index'] as num).toInt(),
-        shift: Duration(seconds: (j['shift_sec'] as num).toInt()),
-        startedAt: DateTime.parse(j['started_at'] as String),
-        stayUntil: DateTime.tryParse((j['stay_until'] as String?) ?? ''),
-        eta: DateTime.tryParse((j['eta'] as String?) ?? ''),
-      );
+    tripId: j['trip_id'] as String,
+    request: PlanRequest.fromJson(j['request'] as Map<String, dynamic>),
+    itinerary: Itinerary.fromJson(j['itinerary'] as Map<String, dynamic>),
+    legs: [
+      for (final l in (j['legs'] as List<dynamic>))
+        Leg.fromJson(l as Map<String, dynamic>),
+    ],
+    legIndex: (j['leg_index'] as num).toInt(),
+    shift: Duration(seconds: (j['shift_seconds'] as num).toInt()),
+    startedAt: DateTime.parse(j['started_at'] as String),
+    stayUntil: DateTime.tryParse((j['stay_until'] as String?) ?? ''),
+    arrival: DateTime.tryParse((j['eta'] as String?) ?? ''),
+  );
 }
 
 /// 진행 중인 안내를 디스크에 둔다. 앱이 죽어도(시스템 정리·강제 종료) 다시 켤 때 같은 안내를 이어받는다.
@@ -76,10 +77,10 @@ class GuideStore {
   /// 대신 6시간 넘게 이어진 안내는 되살리지 않는다.
   static const maxAge = Duration(hours: 6);
 
-  Future<void> save(GuideSnapshot s) async {
+  Future<void> save(GuideSnapshot snapshot) async {
     try {
-      final p = await SharedPreferences.getInstance();
-      await p.setString(_key, jsonEncode(s.toJson()));
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(_key, jsonEncode(snapshot.toJson()));
     } catch (_) {
       // 저장에 실패해도 안내는 이어간다(앱이 죽었을 때 이어받지 못할 뿐이다)
     }
@@ -87,26 +88,28 @@ class GuideStore {
 
   /// 남아 있는 안내. 없거나 너무 오래됐거나 읽을 수 없으면 null 이고 그 값은 지운다.
   Future<GuideSnapshot?> load({DateTime? now}) async {
-    final SharedPreferences p;
+    final SharedPreferences preferences;
     try {
-      p = await SharedPreferences.getInstance();
+      preferences = await SharedPreferences.getInstance();
     } catch (_) {
       return null; // 플러그인 없음(테스트·다른 플랫폼)
     }
-    final raw = p.getString(_key);
+    final raw = preferences.getString(_key);
     if (raw == null) return null;
-    GuideSnapshot s;
+    GuideSnapshot snapshot;
     try {
-      s = GuideSnapshot.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      snapshot = GuideSnapshot.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
     } catch (_) {
-      await p.remove(_key); // 형식이 바뀌었거나 깨진 값
+      await preferences.remove(_key); // 형식이 바뀌었거나 깨진 값
       return null;
     }
-    if ((now ?? DateTime.now()).difference(s.startedAt) > maxAge) {
-      await p.remove(_key);
+    if ((now ?? DateTime.now()).difference(snapshot.startedAt) > maxAge) {
+      await preferences.remove(_key);
       return null;
     }
-    return s;
+    return snapshot;
   }
 
   Future<void> clear() async {

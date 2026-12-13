@@ -60,29 +60,35 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 최근 경로에서 고른 요청. 길찾기 탭이 이 값으로 입력을 채운다.
   PlanScreenPreset? _preset;
 
-  ApiClient get _api => ApiClient(baseUrl: _settings.baseUrl, token: _settings.token);
+  ApiClient get _api =>
+      ApiClient(baseUrl: _settings.baseUrl, token: _settings.token);
 
   Future<void> _openSettings() async {
-    final s = await Navigator.push<Settings>(
+    final settings = await Navigator.push<Settings>(
       context,
-      MaterialPageRoute(builder: (_) => SettingsScreen(initial: _settings, settingsStore: widget.settingsStore)),
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(
+          initial: _settings,
+          settingsStore: widget.settingsStore,
+        ),
+      ),
     );
-    if (s != null) setState(() => _settings = s);
+    if (settings != null) setState(() => _settings = settings);
   }
 
   /// 최근 경로 탭에 들어온 횟수. 들어올 때마다 목록을 새로 받게 하는 신호다.
   int _recentVisits = 0;
 
   /// 최근 경로를 골랐을 때: 길찾기 탭에 그 출발·도착을 채우고 바로 탐색한다.
-  void _useRecent(PlanScreenPreset p) => setState(() {
-        _preset = p;
-        _tab = 2;
-      });
+  void _useRecent(PlanScreenPreset preset) => setState(() {
+    _preset = preset;
+    _tab = 2;
+  });
 
   void _selectTab(int i) => setState(() {
-        _tab = i;
-        if (i == 0) _recentVisits++;
-      });
+    _tab = i;
+    if (i == 0) _recentVisits++;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -105,13 +111,23 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('서울 길찾기'),
-        actions: [IconButton(onPressed: _openSettings, icon: const Icon(Icons.settings))],
+        actions: [
+          IconButton(
+            onPressed: _openSettings,
+            icon: const Icon(Icons.settings),
+          ),
+        ],
       ),
       // 탭을 바꿔도 길찾기 탭에 고른 출발·도착이 남아 있어야 하므로 화면을 버리지 않고 쌓아 둔다.
       body: IndexedStack(
         index: _tab,
         children: [
-          RecentRoutesTab(api: api, ready: _settings.ready, onPick: _useRecent, refreshKey: _recentVisits),
+          RecentRoutesTab(
+            api: api,
+            ready: _settings.ready,
+            onPick: _useRecent,
+            refreshKey: _recentVisits,
+          ),
           CurrentGuideTab(onEnded: () => setState(() {})),
           PlanScreen(
             settings: _settings,
@@ -123,22 +139,27 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: ValueListenableBuilder(
-        valueListenable: ActiveGuide.instance.session,
-        builder: (context, session, _) => NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: _selectTab,
-          destinations: [
-            const NavigationDestination(icon: Icon(Icons.history), label: '최근 경로'),
-            NavigationDestination(
-              // 안내 중이면 탭에 점을 찍어 다른 탭에 있어도 진행 중임을 알린다.
-              icon: Badge(isLabelVisible: session != null && !session.ended, child: const Icon(Icons.navigation)),
-              label: '현재 경로',
-            ),
-            const NavigationDestination(icon: Icon(Icons.directions), label: '길찾기'),
-          ],
-        ),
-      ),
+      bottomNavigationBar: _navigationBar(),
     );
   }
+
+  Widget _navigationBar() => ValueListenableBuilder(
+    valueListenable: ActiveGuide.instance.session,
+    builder: (context, session, _) => NavigationBar(
+      selectedIndex: _tab,
+      onDestinationSelected: _selectTab,
+      destinations: [
+        const NavigationDestination(icon: Icon(Icons.history), label: '최근 경로'),
+        NavigationDestination(
+          // 안내 중이면 탭에 점을 찍어 다른 탭에 있어도 진행 중임을 알린다.
+          icon: Badge(
+            isLabelVisible: session != null && !session.ended,
+            child: const Icon(Icons.navigation),
+          ),
+          label: '현재 경로',
+        ),
+        const NavigationDestination(icon: Icon(Icons.directions), label: '길찾기'),
+      ],
+    ),
+  );
 }

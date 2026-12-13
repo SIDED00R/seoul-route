@@ -21,7 +21,7 @@ red² / (2 × cycle) = 100² / 260 ≈ 38초
 
 역 안 환승 통로는 횡단보도를 세지 않습니다. 대기 때문에 다음 탑승을 놓치면 해당 정류장에서 뒤 구간을 한 번 다시 탐색합니다.
 
-응답은 leg의 `crossings`, `crossing_wait_sec`와 itinerary의 합계 `crossing_wait_sec`, 재탐색 여부 `replanned`를 포함합니다.
+응답은 leg의 `crossings`, `crossing_wait_seconds`와 itinerary의 합계 `crossing_wait_seconds`, 재탐색 여부 `replanned`를 포함합니다.
 
 ## 재보정
 

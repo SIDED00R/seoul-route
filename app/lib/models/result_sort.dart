@@ -11,12 +11,14 @@ enum ResultSort {
 }
 
 /// [sort] 기준으로 정렬한 새 목록. 최소시간순에서 표시 분이 같으면 추천순(서버 순서)을 유지한다.
-List<Itinerary> sortItineraries(List<Itinerary> its, ResultSort sort) {
-  if (sort == ResultSort.recommended) return its;
-  final indexed = [for (var i = 0; i < its.length; i++) (i, its[i])];
-  indexed.sort((a, b) {
-    final byMinutes = a.$2.minutes.compareTo(b.$2.minutes);
-    return byMinutes != 0 ? byMinutes : a.$1.compareTo(b.$1);
+List<Itinerary> sortItineraries(List<Itinerary> itineraries, ResultSort sort) {
+  if (sort == ResultSort.recommended) return itineraries;
+  final indexed = [
+    for (var i = 0; i < itineraries.length; i++) (i, itineraries[i]),
+  ];
+  indexed.sort((first, second) {
+    final byMinutes = first.$2.minutes.compareTo(second.$2.minutes);
+    return byMinutes != 0 ? byMinutes : first.$1.compareTo(second.$1);
   });
-  return [for (final (_, it) in indexed) it];
+  return [for (final (_, itinerary) in indexed) itinerary];
 }

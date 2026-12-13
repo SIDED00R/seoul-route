@@ -23,7 +23,10 @@ class CurrentGuideTab extends StatelessWidget {
           return const Center(
             child: Padding(
               padding: EdgeInsets.all(24),
-              child: Text('안내 중인 경로가 없습니다.\n길찾기 탭에서 경로를 찾아 안내를 시작하세요.', textAlign: TextAlign.center),
+              child: Text(
+                '안내 중인 경로가 없습니다.\n길찾기 탭에서 경로를 찾아 안내를 시작하세요.',
+                textAlign: TextAlign.center,
+              ),
             ),
           );
         }
@@ -73,40 +76,62 @@ class _SummaryState extends State<_Summary> {
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.session;
-    final leg = s.tracker.current;
-    final at = s.eta;
+    final session = widget.session;
+    final leg = session.tracker.current;
+    final arrival = session.arrival;
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
         Card(
           child: ListTile(
             leading: Icon(modeIcon(leg), color: modeColor(leg)),
-            title: Text(s.instr.now, style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('${at == null ? '' : '도착 예정 ${hhmm(at.toLocal())} · '}남은 ${s.remainMin}분\n'
-                '다음: ${s.instr.next}'),
+            title: Text(
+              session.instr.now,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(
+              '${arrival == null ? '' : '도착 예정 ${hhmm(arrival.toLocal())} · '}남은 ${session.remainMinutes}분\n'
+              '다음: ${session.instr.next}',
+            ),
             isThreeLine: true,
           ),
         ),
-        ListTile(
-          leading: const Icon(Icons.route),
-          title: Text('${legEndpointName(s.request, s.itinerary.legs.first.fromName,
-              s.itinerary.legs.first.fromLat, s.itinerary.legs.first.fromLon)} → '
-              '${legEndpointName(s.request, s.itinerary.legs.last.toName,
-              s.itinerary.legs.last.toLat, s.itinerary.legs.last.toLon)}'),
-          subtitle: Text('구간 ${s.tracker.index + 1}/${s.tracker.legs.length} · '
-              '${hhmm(s.startedAt.toLocal())} 시작 · ${s.status}'),
-        ),
+        _buildRouteTile(session),
         const SizedBox(height: 8),
         FilledButton.icon(
           onPressed: () => Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => GuideScreen.resume(s)),
+            MaterialPageRoute(builder: (_) => GuideScreen.resume(session)),
           ),
           icon: const Icon(Icons.navigation),
           label: const Text('안내 화면으로'),
         ),
       ],
+    );
+  }
+
+  Widget _buildRouteTile(GuideSession session) {
+    final first = session.itinerary.legs.first;
+    final last = session.itinerary.legs.last;
+    final origin = legEndpointName(
+      session.request,
+      first.fromName,
+      first.fromLatitude,
+      first.fromLongitude,
+    );
+    final destination = legEndpointName(
+      session.request,
+      last.toName,
+      last.toLatitude,
+      last.toLongitude,
+    );
+    return ListTile(
+      leading: const Icon(Icons.route),
+      title: Text('$origin → $destination'),
+      subtitle: Text(
+        '구간 ${session.tracker.index + 1}/${session.tracker.legs.length} · '
+        '${hhmm(session.startedAt.toLocal())} 시작 · ${session.status}',
+      ),
     );
   }
 }

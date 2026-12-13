@@ -12,10 +12,17 @@ class VoiceGuide {
 
   Future<void> say(String? text, {required String cueKey}) async {
     final f = speak;
-    if (!enabled || f == null || text == null || text.isEmpty || !_spoken.add(cueKey)) return;
+    if (!enabled ||
+        f == null ||
+        text == null ||
+        text.isEmpty ||
+        !_spoken.add(cueKey)) {
+      return;
+    }
     await f(text);
   }
 
   /// 사용자가 구간을 손으로 옮겼을 때 그 구간의 안내를 다시 읽을 수 있게 한다.
-  void forget(String prefix) => _spoken.removeWhere((k) => k.startsWith(prefix));
+  void forget(String prefix) =>
+      _spoken.removeWhere((k) => k.startsWith(prefix));
 }

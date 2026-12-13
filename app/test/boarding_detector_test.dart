@@ -4,61 +4,71 @@ import 'package:seoul_route/guide/boarding_detector.dart';
 
 // 합성 좌표. 다음 지하철 구간 경로선은 위도 37.5 를 따라 동쪽으로 뻗고 탑승역은 경도 127.0 이다.
 // 위도 37.5 에서 경도 0.001도 ≈ 88m.
-const _lat = 37.5, _boardLon = 127.0;
-const _mPerLon = 88220.0;
+const _latitude = 37.5, _boardLongitude = 127.0;
+const _metersPerLongitude = 88220.0;
 
-final _t0 = DateTime(2026, 11, 28, 12);
+final _start = DateTime(2026, 11, 28, 12);
 
 class _Feed {
   final detector = BoardingDetector();
 
-  /// sec 초에 탑승역에서 경로선을 따라 alongM, 경로선 옆으로 lineM 떨어진 표본.
-  bool at(int sec, double alongM, {double lineM = 0, double acc = 15}) => detector.update(
-        lat: _lat + lineM / 111195,
-        lon: _boardLon + alongM / _mPerLon,
-        accuracyM: acc,
-        at: _t0.add(Duration(seconds: sec)),
-        lineM: lineM,
-        alongM: alongM,
-      );
+  /// seconds 초에 탑승역에서 경로선을 따라 alongMeters, 경로선 옆으로 lineMeters 떨어진 표본.
+  bool at(
+    int seconds,
+    double alongMeters, {
+    double lineMeters = 0,
+    double accuracy = 15,
+  }) => detector.update(
+    latitude: _latitude + lineMeters / 111195,
+    longitude: _boardLongitude + alongMeters / _metersPerLongitude,
+    accuracyMeters: accuracy,
+    at: _start.add(Duration(seconds: seconds)),
+    lineMeters: lineMeters,
+    alongMeters: alongMeters,
+  );
 }
 
 void main() {
-  test('승강장에서 기다리다 탄 열차가 다음 역(탑승역에서 1.4km)에 닿으면 두 번째 표본에서 판정한다', () {
+  test('BoardingDetector update with train-speed samples past the boarding '
+      'station returns true on the second', () {
     final f = _Feed();
-    for (var s = 0; s <= 120; s += 2) {
-      expect(f.at(s, 30, lineM: 40), isFalse); // 승강장 — 탑승역을 지나지 않았다
-    }
-    expect(f.at(230, 1400, lineM: 20), isFalse);
-    expect(f.at(232, 1400, lineM: 20), isTrue);
+    expect(f.at(0, 30, lineMeters: 40), isFalse); // 승강장 — 탑승역을 지나지 않았다
+    expect(f.at(120, 30, lineMeters: 40), isFalse);
+    expect(f.at(230, 1400, lineMeters: 20), isFalse);
+    expect(f.at(232, 1400, lineMeters: 20), isTrue);
   });
 
-  test('경로선 바로 위 길을 걸어 탑승역을 지나가도 판정하지 않는다', () {
+  test('BoardingDetector update with walking-speed samples past the boarding '
+      'station returns false', () {
     final f = _Feed();
-    // 2초마다 2.8m(1.4m/s), 정확도 5m. 탑승역 앞 300m 에서 시작해 1.2km 까지.
-    for (var i = 0; i * 2.8 < 900; i++) {
-      expect(f.at(i * 2, 300 + i * 2.8, lineM: 10, acc: 5), isFalse, reason: '${300 + i * 2.8}m');
-    }
+    // 경로선 바로 위 길을 1.4m/s 로 걸어 탑승역 400m 를 지난다.
+    expect(f.at(0, 390, lineMeters: 10, accuracy: 5), isFalse);
+    expect(f.at(10, 404, lineMeters: 10, accuracy: 5), isFalse);
+    expect(f.at(300, 810, lineMeters: 10, accuracy: 5), isFalse);
+    expect(f.at(302, 812.8, lineMeters: 10, accuracy: 5), isFalse);
   });
 
-  test('경로선에서 100m 넘게 떨어지면 열차 속도여도 판정하지 않는다', () {
+  test('BoardingDetector update with samples over 100m from the line '
+      'returns false', () {
     final f = _Feed();
     expect(f.at(0, 0), isFalse);
-    expect(f.at(120, 1400, lineM: 150), isFalse);
-    expect(f.at(122, 1400, lineM: 150), isFalse);
+    expect(f.at(120, 1400, lineMeters: 101), isFalse);
+    expect(f.at(122, 1400, lineMeters: 101), isFalse);
   });
 
-  test('정확도 50m 넘는 표본은 셈에도 기준점에도 들지 않는다', () {
+  test('BoardingDetector update with accuracy over 50m '
+      'neither counts nor moves the reference', () {
     final f = _Feed();
     expect(f.at(0, 0), isFalse);
-    expect(f.at(100, 30, acc: 100), isFalse); // 기준점을 옮기지 않는다
-    expect(f.at(120, 1400, acc: 80), isFalse);
-    expect(f.at(122, 1400, acc: 80), isFalse);
+    expect(f.at(100, 30, accuracy: 51), isFalse); // 기준점을 옮기지 않는다
+    expect(f.at(120, 1400, accuracy: 51), isFalse);
+    expect(f.at(122, 1400, accuracy: 51), isFalse);
     expect(f.at(124, 1400), isFalse);
     expect(f.at(126, 1400), isTrue);
   });
 
-  test('첫 표본부터 탑승역을 지난 자리면 그 표본이 기준점이고, 그 뒤 열차 속도로 가면 판정한다', () {
+  test('BoardingDetector update with the first sample already past the station '
+      'uses it as the reference', () {
     final f = _Feed();
     expect(f.at(0, 1400), isFalse);
     expect(f.at(30, 1400), isFalse); // 다음 역 정차
@@ -66,7 +76,7 @@ void main() {
     expect(f.at(122, 2600), isTrue);
   });
 
-  test('지우면 셈과 기준점이 사라지고 다음 표본이 기준점이 된다', () {
+  test('BoardingDetector reset clears the count and the reference', () {
     final f = _Feed();
     expect(f.at(0, 0), isFalse);
     expect(f.at(120, 1400), isFalse);

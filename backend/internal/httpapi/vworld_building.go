@@ -16,14 +16,14 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// buildingRadiusM: 이름 후보로 받을 건물까지의 상한(m, VWorld buffer). 아파트 단지 안 실내
-// GPS 정지 표본 53개가 가장 가까운 건물 벽에서 중앙 5.0m·최대 22.1m, 현재 위치 버튼 좌표 7개가 0.9~8.3m(2026-09-29).
+// buildingRadiusMeters: 이름 후보로 받을 건물까지의 상한(m, VWorld buffer). 아파트 단지 안 실내 GPS 정지 표본과 현재
+// 위치 버튼 좌표가 가장 가까운 건물 벽에서 떨어진 거리를 덮는 값이다(실측).
 // 건물 사이 좌표에서 이름이 주소로 떨어지면 늘리고, 옆 건물 이름이 나오면 줄인다.
-const buildingRadiusM = 30
+const buildingRadiusMeters = 30
 
-// buildingTimeout: VWorld 건물 조회 한 번의 상한. 응답 실측 50~280ms(2026-09-29). 넘기면 buildingsNear 는 nil 이고
-// 핸들러는 카카오 이름으로 답한다(앱은 /places/reverse 를 10초에 끊는다). 테스트에서 줄여 끼운다.
-var buildingTimeout = 3 * time.Second
+// buildingTimeout: VWorld 건물 조회 한 번의 상한. 응답은 보통 0.3초 안이다(실측). 넘기면 buildingsNear 는 nil 이고
+// 핸들러는 카카오 이름으로 답한다(앱은 /places/reverse 를 10초에 끊는다).
+const buildingTimeout = 3 * time.Second
 
 // vworldBuildings 는 VWorld 2D 데이터 API 도로명주소건물(LT_C_SPBD) 응답 중 쓰는 필드다.
 type vworldBuildings struct {
@@ -51,46 +51,40 @@ type vworldBuildings struct {
 
 // nearBuilding 은 VWorld 건물 하나와 좌표까지 거리(m, 좌표를 품으면 0)다. 이름은 앞뒤 공백을 뗀 값이다.
 type nearBuilding struct {
-	name   string // 건물명(예: "가나아파트"), 없을 수 있다
-	detail string // 상세 건물명(예: "101동"), 없을 수 있다
-	distM  float64
+	name           string // 건물명(예: "가나아파트"), 없을 수 있다
+	detail         string // 상세 건물명(예: "101동"), 없을 수 있다
+	distanceMeters float64
 }
 
-// buildingsNear 는 buildingRadiusM 안 VWorld 도로명주소건물을 가까운 순으로 돌려준다.
+// buildingsNear 는 buildingRadiusMeters 안 VWorld 도로명주소건물을 가까운 순으로 돌려준다.
 // 건물이 없거나, 키가 없거나, 호출이 실패하면 nil.
-func (s *Server) buildingsNear(ctx context.Context, lat, lon float64) []nearBuilding {
+func (s *Server) buildingsNear(ctx context.Context, latitude, longitude float64) []nearBuilding {
 	if s.VWorldKey == "" {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, buildingTimeout)
 	defer cancel()
-	params := url.Values{
-		"service": {"data"}, "request": {"GetFeature"}, "data": {"LT_C_SPBD"}, "key": {s.VWorldKey},
-		"format": {"json"}, "crs": {"EPSG:4326"}, "geometry": {"true"}, "size": {"30"},
-		"geomFilter": {"POINT(" + strconv.FormatFloat(lon, 'f', 7, 64) + " " + strconv.FormatFloat(lat, 'f', 7, 64) + ")"},
-		"buffer":     {strconv.Itoa(buildingRadiusM)},
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.vworldBase()+"/req/data?"+params.Encode(), nil)
+	request, err := s.buildingRequest(ctx, latitude, longitude)
 	if err != nil {
 		return nil
 	}
-	resp, err := s.HTTP.Do(req)
+	response, err := s.HTTP.Do(request)
 	if err != nil {
 		// url.Error 에는 키와 좌표가 든 요청 URL 이 실린다.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
 		}
 		s.Log.Warn("vworld building", "err", err)
 		return nil
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		s.Log.Warn("vworld building", "status", resp.StatusCode)
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		s.Log.Warn("vworld building", "status", response.StatusCode)
 		return nil
 	}
 	var out vworldBuildings
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&out); err != nil {
 		s.Log.Warn("vworld building", "err", "응답 파싱 실패")
 		return nil
 	}
@@ -103,18 +97,38 @@ func (s *Server) buildingsNear(ctx context.Context, lat, lon float64) []nearBuil
 		s.Log.Warn("vworld building", "status", out.Response.Status, "code", out.Response.Error.Code)
 		return nil
 	}
+	return rankBuildings(out, latitude, longitude)
+}
+
+func (s *Server) buildingRequest(ctx context.Context, latitude, longitude float64) (*http.Request, error) {
+	params := url.Values{
+		"service": {"data"}, "request": {"GetFeature"}, "data": {"LT_C_SPBD"}, "key": {s.VWorldKey},
+		"format": {"json"}, "crs": {"EPSG:4326"}, "geometry": {"true"}, "size": {"30"},
+		"geomFilter": {
+			"POINT(" + strconv.FormatFloat(longitude, 'f', 7, 64) + " " + strconv.FormatFloat(latitude, 'f', 7, 64) + ")",
+		},
+		"buffer": {strconv.Itoa(buildingRadiusMeters)},
+	}
+	return http.NewRequestWithContext(ctx, http.MethodGet, s.vworldBase()+"/req/data?"+params.Encode(), nil)
+}
+
+// rankBuildings 는 응답의 건물을 좌표에서 가까운 순으로 돌려준다. 좌표를 읽지 못한 건물은 뺀다.
+func rankBuildings(out vworldBuildings, latitude, longitude float64) []nearBuilding {
 	var near []nearBuilding
-	for _, f := range out.Response.Result.FeatureCollection.Features {
-		d := math.Inf(1)
-		for _, rings := range polygons(f.Geometry.Type, f.Geometry.Coordinates) {
-			d = math.Min(d, geo.DistToPolygonM(lat, lon, rings))
+	for _, feature := range out.Response.Result.FeatureCollection.Features {
+		meters := math.Inf(1)
+		for _, rings := range polygons(feature.Geometry.Type, feature.Geometry.Coordinates) {
+			meters = math.Min(meters, geo.DistanceToPolygonMeters(latitude, longitude, rings))
 		}
-		if math.IsInf(d, 1) { // 좌표를 읽지 못한 건물
+		if math.IsInf(meters, 1) { // 좌표를 읽지 못한 건물
 			continue
 		}
-		near = append(near, nearBuilding{strings.TrimSpace(f.Properties.Name), strings.TrimSpace(f.Properties.Detail), d})
+		near = append(
+			near,
+			nearBuilding{strings.TrimSpace(feature.Properties.Name), strings.TrimSpace(feature.Properties.Detail), meters},
+		)
 	}
-	sort.SliceStable(near, func(i, j int) bool { return near[i].distM < near[j].distM })
+	sort.SliceStable(near, func(i, j int) bool { return near[i].distanceMeters < near[j].distanceMeters })
 	return near
 }
 
@@ -122,14 +136,14 @@ func (s *Server) buildingsNear(ctx context.Context, lat, lon float64) []nearBuil
 func polygons(typ string, raw json.RawMessage) [][][][2]float64 {
 	switch typ {
 	case "Polygon":
-		var p [][][2]float64
-		if json.Unmarshal(raw, &p) == nil {
-			return [][][][2]float64{p}
+		var polygon [][][2]float64
+		if json.Unmarshal(raw, &polygon) == nil {
+			return [][][][2]float64{polygon}
 		}
 	case "MultiPolygon":
-		var mp [][][][2]float64
-		if json.Unmarshal(raw, &mp) == nil {
-			return mp
+		var multiPolygon [][][][2]float64
+		if json.Unmarshal(raw, &multiPolygon) == nil {
+			return multiPolygon
 		}
 	}
 	return nil

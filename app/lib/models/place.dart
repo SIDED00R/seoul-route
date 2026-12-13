@@ -3,27 +3,27 @@ class Place {
   const Place({
     required this.name,
     required this.address,
-    required this.lat,
-    required this.lon,
+    required this.latitude,
+    required this.longitude,
     this.category = '',
-    this.distanceM,
+    this.distanceMeters,
   });
 
   final String name;
   final String address;
   final String category;
-  final double lat;
-  final double lon;
+  final double latitude;
+  final double longitude;
 
   /// 검색 요청에 보낸 위치에서 직선거리(m). 위치 없이 검색했으면 null.
-  final int? distanceM;
+  final int? distanceMeters;
 
   factory Place.fromJson(Map<String, dynamic> j) => Place(
-        name: j['name'] as String,
-        address: (j['address'] as String?) ?? '',
-        category: (j['category'] as String?) ?? '',
-        lat: (j['lat'] as num).toDouble(),
-        lon: (j['lon'] as num).toDouble(),
-        distanceM: (j['distance_m'] as num?)?.toInt(),
-      );
+    name: j['name'] as String,
+    address: (j['address'] as String?) ?? '',
+    category: (j['category'] as String?) ?? '',
+    latitude: (j['latitude'] as num).toDouble(),
+    longitude: (j['longitude'] as num).toDouble(),
+    distanceMeters: (j['distance_meters'] as num?)?.toInt(),
+  );
 }

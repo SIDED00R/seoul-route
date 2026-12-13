@@ -33,22 +33,22 @@ type Config struct {
 
 // Load 는 .env(있으면)를 읽고 환경변수로 덮어쓴 뒤 필수값을 검사한다.
 func Load() (Config, error) {
-	vals := map[string]string{}
+	values := map[string]string{}
 	defaultGTFS := ""
 	if root, err := repoRoot(); err == nil {
-		readDotEnv(filepath.Join(root, ".env"), vals)
+		readDotEnv(filepath.Join(root, ".env"), values)
 		defaultGTFS = filepath.Join(root, "otp", "data", "seoul-gtfs.zip")
 	}
-	get := func(k, def string) string {
-		if v := os.Getenv(k); v != "" {
-			return v
+	get := func(key, def string) string {
+		if value := os.Getenv(key); value != "" {
+			return value
 		}
-		if v := vals[k]; v != "" {
-			return v
+		if value := values[key]; value != "" {
+			return value
 		}
 		return def
 	}
-	c := Config{
+	config := Config{
 		Port:                get("PORT", "8081"),
 		DatabaseURL:         get("DATABASE_URL", ""),
 		OTPURL:              strings.TrimRight(get("OTP_URL", "http://localhost:8080"), "/"),
@@ -67,7 +67,11 @@ func Load() (Config, error) {
 		ShopsCSV:            get("SHOPS_CSV", filepath.Join(filepath.Dir(defaultGTFS), "shop-places-seoul.csv")),
 		ODsayKey:            get("ODSAY_API_KEY", ""),
 	}
-	c.PublicURL = strings.TrimRight(get("PUBLIC_URL", "http://localhost:"+c.Port), "/")
+	config.PublicURL = strings.TrimRight(get("PUBLIC_URL", "http://localhost:"+config.Port), "/")
+	return config, config.validate()
+}
+
+func (c Config) validate() error {
 	var missing []string
 	if c.DatabaseURL == "" {
 		missing = append(missing, "DATABASE_URL")
@@ -76,49 +80,49 @@ func Load() (Config, error) {
 		missing = append(missing, "JWT_SECRET(32자 이상)")
 	}
 	if len(missing) > 0 {
-		return c, fmt.Errorf("설정 누락: %s", strings.Join(missing, ", "))
+		return fmt.Errorf("설정 누락: %s", strings.Join(missing, ", "))
 	}
-	return c, nil
+	return nil
 }
 
 func readDotEnv(path string, into map[string]string) {
-	f, err := os.Open(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
+	defer file.Close()
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		k, v, ok := strings.Cut(line, "=")
+		key, value, ok := strings.Cut(line, "=")
 		if ok {
-			value := strings.TrimSpace(v)
+			value := strings.TrimSpace(value)
 			if len(value) >= 2 && ((value[0] == '\'' && value[len(value)-1] == '\'') ||
 				(value[0] == '"' && value[len(value)-1] == '"')) {
 				value = value[1 : len(value)-1]
 			}
-			into[strings.TrimSpace(k)] = value
+			into[strings.TrimSpace(key)] = value
 		}
 	}
 }
 
 // repoRoot 는 실행 위치에서 위로 올라가며 공개 설정 예시(.env.example)가 있는 저장소 루트를 찾는다.
 func repoRoot() (string, error) {
-	d, err := os.Getwd()
+	directory, err := os.Getwd()
 	if err != nil {
 		return "", err
 	}
 	for {
-		if _, err := os.Stat(filepath.Join(d, ".env.example")); err == nil {
-			return d, nil
+		if _, err := os.Stat(filepath.Join(directory, ".env.example")); err == nil {
+			return directory, nil
 		}
-		p := filepath.Dir(d)
-		if p == d {
+		parent := filepath.Dir(directory)
+		if parent == directory {
 			return "", errors.New("레포 루트 없음")
 		}
-		d = p
+		directory = parent
 	}
 }

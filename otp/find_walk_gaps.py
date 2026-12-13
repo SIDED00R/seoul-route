@@ -21,7 +21,6 @@ import math
 import os
 import sys
 import time
-
 from dataclasses import dataclass
 
 import foot_graph as fg
@@ -42,8 +41,12 @@ NO_LINK_HIGHWAY = {"trunk", "trunk_link", "primary_link", "secondary_link", "ter
 def pair_bbox(f: dict) -> tuple[float, float, float, float]:
     buf = max(400.0, f["straight_m"] * 0.6)
     dlat, dlon = buf / 111_000, buf / (111_000 * math.cos(math.radians(f["o_lat"])))
-    return (min(f["o_lon"], f["d_lon"]) - dlon, min(f["o_lat"], f["d_lat"]) - dlat,
-            max(f["o_lon"], f["d_lon"]) + dlon, max(f["o_lat"], f["d_lat"]) + dlat)
+    return (
+        min(f["o_lon"], f["d_lon"]) - dlon,
+        min(f["o_lat"], f["d_lat"]) - dlat,
+        max(f["o_lon"], f["d_lon"]) + dlon,
+        max(f["o_lat"], f["d_lat"]) + dlat,
+    )
 
 
 @dataclass
@@ -83,8 +86,11 @@ def candidates(ctx: Ctx, bbox) -> dict[tuple, list[tuple[int, int, float]]]:
     out: dict[tuple, list[tuple[int, int, float]]] = {}
     for w in ctx.blocked:
         if any(fg.in_bbox(g.coords[n], bbox) for n in w.nodes):
-            out[("R", w.id)] = [(a, b, fg.haversine(*g.coords[a], *g.coords[b]))
-                                for a, b in zip(w.nodes, w.nodes[1:]) if a != b]
+            out[("R", w.id)] = [
+                (a, b, fg.haversine(*g.coords[a], *g.coords[b]))
+                for a, b in zip(w.nodes, w.nodes[1:], strict=False)
+                if a != b
+            ]
     for i in range(int(bbox[1] / fg.CELL), int(bbox[3] / fg.CELL) + 1):
         for j in range(int(bbox[0] / fg.CELL), int(bbox[2] / fg.CELL) + 1):
             for a in ctx.dead_idx.get((i, j), ()):
@@ -95,8 +101,11 @@ def candidates(ctx: Ctx, bbox) -> dict[tuple, list[tuple[int, int, float]]]:
                     continue
                 seen_ways: set[int] = set()
                 for d, b in g.near(*g.coords[a], LINK_MAX):
-                    bw = {w for w in g.node_ways.get(b, ()) if w not in own
-                          and g.ways[w].tags.get("highway") not in NO_LINK_HIGHWAY}
+                    bw = {
+                        w
+                        for w in g.node_ways.get(b, ())
+                        if w not in own and g.ways[w].tags.get("highway") not in NO_LINK_HIGHWAY
+                    }
                     if b == a or not bw or bw & seen_ways or any(v == b for v, _, _ in g.adj.get(a, ())):
                         continue
                     if inside_structure(g, b) or lb.HARD in ctx.barriers.crossings(g.coords[a], g.coords[b], own | bw):
@@ -151,7 +160,7 @@ def explain(ctx: Ctx, f: dict) -> dict:
     return res
 
 
-def point_line_m(lat: float, lon: float, line: list[tuple[float, float]]) -> float:
+def point_line_meters(lat: float, lon: float, line: list[tuple[float, float]]) -> float:
     """(lat, lon) 에서 경로선(꼭짓점 목록)까지 최소 거리(m). 선분까지 잰다 — TMap 선은 직선 구간에 꼭짓점이 드물다
     (양평 나들목→테니스장 805m 에 37개)."""
     if not line:
@@ -162,7 +171,7 @@ def point_line_m(lat: float, lon: float, line: list[tuple[float, float]]) -> flo
     pts = [((lo - lon) * kx, (la - lat) * ky) for la, lo in line]
     if len(pts) == 1:
         return math.hypot(*pts[0])
-    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+    for (ax, ay), (bx, by) in zip(pts, pts[1:], strict=False):
         dx, dy = bx - ax, by - ay
         t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy)))
         best = min(best, math.hypot(ax + t * dx, ay + t * dy))
@@ -170,7 +179,9 @@ def point_line_m(lat: float, lon: float, line: list[tuple[float, float]]) -> flo
 
 
 TMAP_SAMPLE = 5.0  # 막힌 way 를 TMap 선과 대조할 때 way 위에 찍는 점 간격(m)
-TMAP_MIN_OVERLAP = 30.0  # 막힌 way 중 TMap 선에 TMAP_NEAR 안으로 겹치는 길이가 이것(또는 way 길이의 절반) 이상이면 지난다고 본다
+TMAP_MIN_OVERLAP = (
+    30.0  # 막힌 way 중 TMap 선에 TMAP_NEAR 안으로 겹치는 길이가 이것(또는 way 길이의 절반) 이상이면 지난다고 본다
+)
 
 
 def on_tmap(ctx: Ctx, key: tuple, line: list[tuple[float, float]]) -> bool:
@@ -178,17 +189,17 @@ def on_tmap(ctx: Ctx, key: tuple, line: list[tuple[float, float]]) -> bool:
     TMAP_NEAR 안인 점의 길이 합이 min(TMAP_MIN_OVERLAP, way 길이 절반) 이상."""
     g = ctx.g
     if key[0] == "L":
-        return all(point_line_m(*g.coords[n], line) <= TMAP_NEAR for n in key[1:])
+        return all(point_line_meters(*g.coords[n], line) <= TMAP_NEAR for n in key[1:])
     w = g.ways[key[1]]
     near = 0.0
-    for a, b in zip(w.nodes, w.nodes[1:]):
+    for a, b in zip(w.nodes, w.nodes[1:], strict=False):
         (la1, lo1), (la2, lo2) = g.coords[a], g.coords[b]
         n = max(1, int(fg.haversine(la1, lo1, la2, lo2) / TMAP_SAMPLE))
         for i in range(n):
             t = (i + 0.5) / n
-            if point_line_m(la1 + (la2 - la1) * t, lo1 + (lo2 - lo1) * t, line) <= TMAP_NEAR:
+            if point_line_meters(la1 + (la2 - la1) * t, lo1 + (lo2 - lo1) * t, line) <= TMAP_NEAR:
                 near += fg.haversine(la1, lo1, la2, lo2) / n
-    return near >= min(TMAP_MIN_OVERLAP, w.length_m / 2)
+    return near >= min(TMAP_MIN_OVERLAP, w.length_meters / 2)
 
 
 SHORT_LINK = 20.0  # 이보다 짧고 큰길을 가로지르지 않는 L 은 등급 A(지도 그릴 때 덜 이은 것일 가능성이 크다)
@@ -200,41 +211,89 @@ def describe(ctx: Ctx, key: tuple) -> dict:
     if key[0] == "R":
         w = g.ways[key[1]]
         mid = g.coords[w.nodes[len(w.nodes) // 2]]
-        return {"type": "R", "grade": "R", "way": w.id, "cycle_only": w.cls == fg.CYCLE_ONLY,
-                "highway": w.tags.get("highway", ""),
-                "name": w.tags.get("name", ""), "foot": w.tags.get("foot", ""), "access": w.tags.get("access", ""),
-                "edited": w.timestamp, "length_m": round(w.length_m), "lat": round(mid[0], 6), "lon": round(mid[1], 6),
-                "override": {"way": w.id, "tags": {"foot": "yes"}}}
+        return {
+            "type": "R",
+            "grade": "R",
+            "way": w.id,
+            "cycle_only": w.cls == fg.CYCLE_ONLY,
+            "highway": w.tags.get("highway", ""),
+            "name": w.tags.get("name", ""),
+            "foot": w.tags.get("foot", ""),
+            "access": w.tags.get("access", ""),
+            "edited": w.timestamp,
+            "length_m": round(w.length_meters),
+            "lat": round(mid[0], 6),
+            "lon": round(mid[1], 6),
+            "override": {"way": w.id, "tags": {"foot": "yes"}},
+        }
     a, b = key[1], key[2]
     pa, pb = g.coords[a], g.coords[b]
     length = fg.haversine(*pa, *pb)
     road = lb.ROAD in ctx.barriers.crossings(pa, pb, set(g.node_ways[a]) | set(g.node_ways.get(b, ())))
-    return {"type": "L", "grade": "A" if length <= SHORT_LINK and not road else "B", "crosses_road": road,
-            "from_node": a, "to_node": b, "length_m": round(length),
-            "from_way": g.node_ways[a][0], "to_ways": g.node_ways.get(b, []),
-            "lat": round((pa[0] + pb[0]) / 2, 6), "lon": round((pa[1] + pb[1]) / 2, 6),
-            "override": {"add_way": None, "nodes": [a, b], "tags": {"highway": "footway"}}}
+    return {
+        "type": "L",
+        "grade": "A" if length <= SHORT_LINK and not road else "B",
+        "crosses_road": road,
+        "from_node": a,
+        "to_node": b,
+        "length_m": round(length),
+        "from_way": g.node_ways[a][0],
+        "to_ways": g.node_ways.get(b, []),
+        "lat": round((pa[0] + pb[0]) / 2, 6),
+        "lon": round((pa[1] + pb[1]) / 2, 6),
+        "override": {"add_way": None, "nodes": [a, b], "tags": {"highway": "footway"}},
+    }
 
 
 def aggregate(ctx: Ctx, flagged: list[dict], results: list[dict]) -> list[dict]:
     agg: dict[tuple, dict] = {}
-    for f, r in zip(flagged, results):
+    for f, r in zip(flagged, results, strict=True):
         if r["category"] != "fixable":
             continue
         saving = f["otp_m"] - r["fixed_m"]
         for k in r["set"]:
-            c = agg.setdefault(k, describe(ctx, k) | {"pairs": 0, "best_saving_m": 0, "solo": 0, "tmap_on": 0,
-                                                    "tmap_off": 0, "example": None})
+            c = agg.setdefault(
+                k,
+                describe(ctx, k)
+                | {"pairs": 0, "best_saving_m": 0, "solo": 0, "tmap_on": 0, "tmap_off": 0, "example": None},
+            )
             c["pairs"] += 1
             if len(r["set"]) == 1:
                 c["solo"] += 1
             if saving > c["best_saving_m"]:
                 c["best_saving_m"] = round(saving)
-                c["example"] = {"o": [f["o_lat"], f["o_lon"], f["o_name"]], "d": [f["d_lat"], f["d_lon"], f["d_name"]],
-                                "otp_m": round(f["otp_m"]), "fixed_m": r["fixed_m"], "set_size": len(r["set"])}
+                c["example"] = {
+                    "o": [f["o_lat"], f["o_lon"], f["o_name"]],
+                    "d": [f["d_lat"], f["d_lon"], f["d_name"]],
+                    "otp_m": round(f["otp_m"]),
+                    "fixed_m": r["fixed_m"],
+                    "set_size": len(r["set"]),
+                }
             if f.get("tmap_line"):
                 c["tmap_on" if on_tmap(ctx, k, f["tmap_line"]) else "tmap_off"] += 1
     return sorted(agg.values(), key=lambda c: (-c["pairs"] * c["best_saving_m"], c["length_m"]))
+
+
+def candidate_row(c: dict) -> str:
+    """후보 하나의 마크다운 표 행."""
+    if c["type"] == "R":
+        osm = f"[way {c['way']}](https://www.openstreetmap.org/way/{c['way']})"
+        tag = f"{c['highway']} {c['name']} foot={c['foot'] or '-'} access={c['access'] or '-'}"
+        if c["cycle_only"]:
+            tag += " (보행 표시 없는 자전거길)"
+    else:
+        osm = (
+            f"[node {c['from_node']}](https://www.openstreetmap.org/node/{c['from_node']}) → "
+            f"[node {c['to_node']}](https://www.openstreetmap.org/node/{c['to_node']})"
+        )
+        tag = f"way {c['from_way']} 끝 → way {','.join(map(str, c['to_ways']))}"
+        if c["crosses_road"]:
+            tag += " (큰길 가로지름)"
+    tm = f"{c['tmap_on']}/{c['tmap_off']}" if c["tmap_on"] or c["tmap_off"] else "-"
+    return (
+        f"| {c['grade']} | {osm} | {tag} | {c['length_m']} | {c.get('edited', '')} | {c['pairs']} | "
+        f"{c['solo']} | {c['best_saving_m']} | {tm} | {c['lat']},{c['lon']} |"
+    )
 
 
 def write_md(path: str, flagged: list[dict], results: list[dict], cands: list[dict], top: int = 60) -> None:
@@ -245,39 +304,33 @@ def write_md(path: str, flagged: list[dict], results: list[dict], cands: list[di
     for r in results:
         for w in r["private"]:
             priv[w] = priv.get(w, 0) + 1
-    lines = [f"# 도보 끊김 후보 ({datetime.date.today().isoformat()})", "",
-             f"`otp/find_walk_gaps.py` 결과. 입력 = 도보 우회로 걸린 쌍 {len(flagged)}건.", "",
-             "| 판정 | 쌍 | 뜻 |", "|---|---|---|",
-             f"| fixable | {cnt.get('fixable', 0)} | 막힌 way 다시 열기(R)·막다른 끝 잇기(L) 후보로 설명된다 |",
-             f"| model | {cnt.get('model', 0)} | 후보 없이도 OTP 보다 짧다 — OTP 쪽 제약(보행 안전 가중치·private 통과 제한) |",
-             f"| unexplained | {cnt.get('unexplained', 0)} | 하천·철도 같은 실제 장벽이거나 영역 밖 문제 |",
-             f"| snap | {cnt.get('snap', 0)} | 출발·도착 {SNAP_MAX:.0f}m 안에 보행 길이 없다 |",
-             "", f"## 후보 (쌍 수 × 최대 절감 순, 최대 {top}건)", "",
-             "`단독` = 그 후보 하나로 설명된 쌍 수. TMap 열은 걸린 쌍에 TMap 경로선이 있을 때만 찬다(지남/안 지남).",
-             f"등급: R = 막힌 way 다시 열기(사람 확인), A = {SHORT_LINK:.0f}m 이하이고 큰길을 안 건너는 잇기, B = 그 밖의 잇기.",
-             "",
-             "| 등급 | OSM | 이름·태그 | 길이(m) | 편집일 | 쌍 | 단독 | 최대 절감(m) | TMap | 위치 |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
-    for c in cands[:top]:
-        if c["type"] == "R":
-            osm = f"[way {c['way']}](https://www.openstreetmap.org/way/{c['way']})"
-            tag = f"{c['highway']} {c['name']} foot={c['foot'] or '-'} access={c['access'] or '-'}"
-            if c["cycle_only"]:
-                tag += " (보행 표시 없는 자전거길)"
-        else:
-            osm = (f"[node {c['from_node']}](https://www.openstreetmap.org/node/{c['from_node']}) → "
-                   f"[node {c['to_node']}](https://www.openstreetmap.org/node/{c['to_node']})")
-            tag = f"way {c['from_way']} 끝 → way {','.join(map(str, c['to_ways']))}"
-            if c["crosses_road"]:
-                tag += " (큰길 가로지름)"
-        tm = f"{c['tmap_on']}/{c['tmap_off']}" if c["tmap_on"] or c["tmap_off"] else "-"
-        lines.append(f"| {c['grade']} | {osm} | {tag} | {c['length_m']} | {c.get('edited', '')} | {c['pairs']} | "
-                     f"{c['solo']} | {c['best_saving_m']} | {tm} | {c['lat']},{c['lon']} |")
+    lines = [
+        f"# 도보 끊김 후보 ({datetime.date.today().isoformat()})",
+        "",
+        f"`otp/find_walk_gaps.py` 결과. 입력 = 도보 우회로 걸린 쌍 {len(flagged)}건.",
+        "",
+        "| 판정 | 쌍 | 뜻 |",
+        "|---|---|---|",
+        f"| fixable | {cnt.get('fixable', 0)} | 막힌 way 다시 열기(R)·막다른 끝 잇기(L) 후보로 설명된다 |",
+        f"| model | {cnt.get('model', 0)} | 후보 없이도 OTP 보다 짧다 — OTP 쪽 제약(보행 안전 가중치·private 통과 제한) |",
+        f"| unexplained | {cnt.get('unexplained', 0)} | 하천·철도 같은 실제 장벽이거나 영역 밖 문제 |",
+        f"| snap | {cnt.get('snap', 0)} | 출발·도착 {SNAP_MAX:.0f}m 안에 보행 길이 없다 |",
+        "",
+        f"## 후보 (쌍 수 × 최대 절감 순, 최대 {top}건)",
+        "",
+        "`단독` = 그 후보 하나로 설명된 쌍 수. TMap 열은 걸린 쌍에 TMap 경로선이 있을 때만 찬다(지남/안 지남).",
+        f"등급: R = 막힌 way 다시 열기(사람 확인), A = {SHORT_LINK:.0f}m 이하이고 큰길을 안 건너는 잇기, B = 그 밖의 잇기.",
+        "",
+        "| 등급 | OSM | 이름·태그 | 길이(m) | 편집일 | 쌍 | 단독 | 최대 절감(m) | TMap | 위치 |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    lines += [candidate_row(c) for c in cands[:top]]
     if priv:
-        lines += ["", "## model 판정 쌍이 지난 private way (많은 순, 최대 20건)", "",
-                  "| way | 쌍 |", "|---|---|"]
-        lines += [f"| [{w}](https://www.openstreetmap.org/way/{w}) | {n} |"
-                  for w, n in sorted(priv.items(), key=lambda kv: -kv[1])[:20]]
+        lines += ["", "## model 판정 쌍이 지난 private way (많은 순, 최대 20건)", "", "| way | 쌍 |", "|---|---|"]
+        lines += [
+            f"| [{w}](https://www.openstreetmap.org/way/{w}) | {n} |"
+            for w, n in sorted(priv.items(), key=lambda kv: -kv[1])[:20]
+        ]
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -288,15 +341,18 @@ def main() -> int:
     ap.add_argument("--pbf", default=os.path.join(DATA, "seoul.osm.pbf"))
     ap.add_argument("--flagged", default=os.path.join(DATA, "walk-detour-flagged.json"))
     ap.add_argument("--out-json", default=os.path.join(DATA, "walk-gaps.json"))
-    ap.add_argument("--out-md", default=os.path.normpath(os.path.join(DIR, "..", "docs", "eval",
-                                                                      f"walk-gaps-{today}.md")))
+    ap.add_argument(
+        "--out-md", default=os.path.normpath(os.path.join(DIR, "..", "docs", "eval", f"walk-gaps-{today}.md"))
+    )
     a = ap.parse_args()
     with open(a.flagged, encoding="utf-8") as fh:
         flagged = json.load(fh)
     t0 = time.time()
     ctx = make_ctx(fg.load(a.pbf), lb.load(a.pbf))
-    print(f"그래프·장벽 {time.time() - t0:.0f}초, 막다른 끝 {sum(map(len, ctx.dead_idx.values()))}, "
-          f"막힌 way {len(ctx.blocked)}")
+    print(
+        f"그래프·장벽 {time.time() - t0:.0f}초, 막다른 끝 {sum(map(len, ctx.dead_idx.values()))}, "
+        f"막힌 way {len(ctx.blocked)}"
+    )
     t0 = time.time()
     results = []
     for i, f in enumerate(flagged):
@@ -304,8 +360,10 @@ def main() -> int:
         if (i + 1) % 100 == 0:
             print(f"  {i + 1}/{len(flagged)} {time.time() - t0:.0f}초")
     cands = aggregate(ctx, flagged, results)
-    pairs_out = [{k: v for k, v in (f | r).items() if k != "tmap_line"} | {
-        "set": [list(k) for k in r["set"]]} for f, r in zip(flagged, results)]
+    pairs_out = [
+        {k: v for k, v in (f | r).items() if k != "tmap_line"} | {"set": [list(k) for k in r["set"]]}
+        for f, r in zip(flagged, results, strict=True)
+    ]
     with open(a.out_json, "w", encoding="utf-8") as fh:
         json.dump({"candidates": cands, "pairs": pairs_out}, fh, ensure_ascii=False, indent=1)
     write_md(a.out_md, flagged, results, cands)

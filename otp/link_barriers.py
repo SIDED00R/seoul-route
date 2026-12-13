@@ -38,7 +38,7 @@ class BarrierIndex:
         self.grid: dict[tuple[int, int], list[Seg]] = {}
 
     def add(self, way_id: int, k: str, locs: list[tuple[float, float]]) -> None:
-        for (a, b), (c, d) in zip(locs, locs[1:]):
+        for (a, b), (c, d) in zip(locs, locs[1:], strict=False):
             seg = (a, b, c, d, k, way_id)
             for i in range(int(min(a, c) / CELL), int(max(a, c) / CELL) + 1):
                 for j in range(int(min(b, d) / CELL), int(max(b, d) / CELL) + 1):
@@ -71,7 +71,8 @@ def intersects(p, q, r, s) -> bool:
     eps = 1e-14
     on_r, on_s = abs(d3) <= eps, abs(d4) <= eps
     return (d1 > eps and d2 < -eps or d1 < -eps and d2 > eps) and (
-        d3 > eps and d4 < -eps or d3 < -eps and d4 > eps or on_r != on_s)
+        d3 > eps and d4 < -eps or d3 < -eps and d4 > eps or on_r != on_s
+    )
 
 
 def load(pbf: str) -> BarrierIndex:

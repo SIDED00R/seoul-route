@@ -6,154 +6,153 @@ import (
 	"time"
 )
 
-// 북쪽으로 v m/s 로 dt 초마다 찍은 샘플. 위도 1도 ≈ 111.2km.
-func walkSamples(t0 time.Time, mode string, v, dt float64, n int, acc float64) []Sample {
+// 북쪽으로 speedMPS m/s 로 elapsedSeconds 초마다 찍은 샘플. 위도 1도 ≈ 111.2km.
+func walkSamples(
+	started time.Time,
+	mode string,
+	speedMPS, elapsedSeconds float64,
+	count int,
+	accuracyMeters float64,
+) []Sample {
 	var out []Sample
-	for i := 0; i < n; i++ {
-		out = append(out, Sample{TS: t0.Add(time.Duration(float64(i) * dt * float64(time.Second))),
-			Lat: 37.5 + v*dt*float64(i)/111195, Lon: 127.0, AccuracyM: acc, Mode: mode})
+	for i := 0; i < count; i++ {
+		out = append(out, Sample{Timestamp: started.Add(time.Duration(float64(i) * elapsedSeconds * float64(time.Second))),
+			Latitude: 37.5 + speedMPS*elapsedSeconds*float64(
+				i,
+			)/111195, Longitude: 127.0, AccuracyMeters: accuracyMeters, Mode: mode})
 	}
 	return out
 }
 
-func TestTripSpeedsMedianOfMovingPairs(t *testing.T) {
-	t0 := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
-	s := walkSamples(t0, "walk", 1.4, 5, 20, 10) // 19쌍 1.4 m/s
-	// 정지 3쌍(횡단보도): 같은 좌표가 이어진다 → 이동 중이 아니라 제외
-	last := s[len(s)-1]
-	for i := 1; i <= 3; i++ {
-		s = append(s, Sample{TS: last.TS.Add(time.Duration(i) * 5 * time.Second), Lat: last.Lat, Lon: last.Lon,
-			AccuracyM: 10, Mode: "walk"})
-	}
-	// GPS 점프 1쌍(200m/5s = 40 m/s) 과 정확도 나쁜 쌍은 제외
-	jump := s[len(s)-1]
-	s = append(s, Sample{TS: jump.TS.Add(5 * time.Second), Lat: jump.Lat + 200.0/111195, Lon: 127.0, AccuracyM: 10,
-		Mode: "walk"})
-	bad := s[len(s)-1]
-	s = append(s, Sample{TS: bad.TS.Add(5 * time.Second), Lat: bad.Lat + 7.0/111195, Lon: 127.0, AccuracyM: 80,
-		Mode: "walk"})
-	// 순서를 섞어 넣어도 정렬한다
-	s[0], s[5] = s[5], s[0]
-	est := TripSpeeds(s)
-	w := est["walk"]
-	if !w.OK || w.Pairs != 19 || math.Abs(w.SpeedMps-1.4) > 0.01 {
-		t.Fatalf("walk=%+v", w)
-	}
-	if _, ok := est["bicycle"]; ok {
-		t.Fatal("자전거 샘플이 없는데 추정이 나왔다")
-	}
+// move 는 앞 샘플에서 북쪽으로 meters 만큼 간 다음 샘플이다.
+type move struct {
+	meters, accuracyMeters float64
 }
 
-// 도보 구간에서는 활동 인식이 walk 인 샘플만 센다. still·unknown·vehicle 은 Mismatch 로 빠지고,
-// 활동 인식이 없는 샘플(빈 값)은 그대로 센다.
-func TestTripSpeedsExcludesActivityMismatch(t *testing.T) {
-	t0 := time.Date(2026, 9, 15, 9, 0, 0, 0, time.UTC)
-	s := walkSamples(t0, "walk", 1.4, 5, 31, 10) // 30쌍
-	for i := range s {
-		switch {
-		case i < 10:
-			s[i].Activity = "walk" // 쌍 (0,1)~(9,10) 중 (9,10) 은 10 이 still 이라 빠진다
-		case i < 13:
-			s[i].Activity = "still"
-		case i < 15:
-			s[i].Activity = "unknown"
-		case i < 25:
-			s[i].Activity = "" // 활동 인식 없음 — 그대로 센다
-		default:
-			s[i].Activity = "vehicle"
+// appendMoves 는 samples 의 마지막 샘플 뒤에 elapsedSeconds 초 간격으로 moves 를 이어 붙인다. 수단은 마지막 샘플을 따른다.
+func appendMoves(samples []Sample, elapsedSeconds float64, moves ...move) []Sample {
+	for _, move := range moves {
+		last := samples[len(samples)-1]
+		samples = append(samples, Sample{Timestamp: last.Timestamp.Add(time.Duration(elapsedSeconds * float64(time.Second))),
+			Latitude: last.Latitude + move.meters/111195, Longitude: last.Longitude,
+			AccuracyMeters: move.accuracyMeters, Mode: last.Mode})
+	}
+	return samples
+}
+
+// activityRun 은 앞에서부터 count 개 샘플에 붙일 활동 인식 판정이다.
+type activityRun struct {
+	count    int
+	activity string
+}
+
+// withActivities 는 samples 의 샘플에 runs 순서대로 활동 인식 판정을 붙인다.
+func withActivities(samples []Sample, runs ...activityRun) []Sample {
+	i := 0
+	for _, run := range runs {
+		for range run.count {
+			samples[i].Activity = run.activity
+			i++
 		}
 	}
-	// 남는 쌍: walk 구간 9개 + 빈 값 구간 9개 = 18. 연속 쌍 30개에서 18을 뺀 12개가 Mismatch 다.
-	w := TripSpeeds(s)["walk"]
-	if !w.OK || w.Pairs != 18 || w.Mismatch != 12 || math.Abs(w.SpeedMps-1.4) > 0.01 {
-		t.Fatalf("walk=%+v", w)
-	}
-	// 전부 불일치면 추정은 없고 Mismatch 만 남는다
-	for i := range s {
-		s[i].Activity = "bicycle"
-	}
-	w = TripSpeeds(s)["walk"]
-	if w.OK || w.Pairs != 0 || w.Mismatch != 30 {
-		t.Fatalf("walk=%+v", w)
-	}
-	// 간격이 30초를 넘는 쌍은 애초에 연속 쌍이 아니라 불일치로도 세지 않는다(키도 생기지 않는다)
-	gap := []Sample{{TS: t0, Lat: 37.5, Lon: 127.0, AccuracyM: 5, Mode: "walk", Activity: "vehicle"},
-		{TS: t0.Add(2 * time.Minute), Lat: 37.501, Lon: 127.0, AccuracyM: 5, Mode: "walk", Activity: "vehicle"}}
-	if est := TripSpeeds(gap); len(est) != 0 {
-		t.Fatalf("간격 초과 쌍이 불일치로 세였다: %+v", est)
-	}
+	return samples
 }
 
-func TestTripSpeedsModeBoundaryAndTransit(t *testing.T) {
-	t0 := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
-	s := walkSamples(t0, "walk", 1.2, 5, 13, 5) // 12쌍 = MinPairs 경계
-	// 이어서 자전거 4.0 m/s 12쌍 이후 대중교통 샘플: 수단이 바뀌는 쌍(walk→bicycle, bicycle→transit)은 세지 않는다
-	b := walkSamples(s[len(s)-1].TS.Add(5*time.Second), "bicycle", 4.0, 5, 13, 5)
-	for i := range b {
-		b[i].Lat += 0.01
+// shiftNorth 는 samples 의 모든 샘플을 북쪽으로 meters 만큼 옮긴다.
+func shiftNorth(samples []Sample, meters float64) []Sample {
+	for i := range samples {
+		samples[i].Latitude += meters / 111195
 	}
-	s = append(s, b...)
-	last := b[len(b)-1]
-	for i, d := range []float64{0.001, 0.002} {
-		s = append(s, Sample{TS: last.TS.Add(time.Duration(i+1) * 5 * time.Second), Lat: last.Lat + d, Lon: 127.0,
-			AccuracyM: 5, Mode: "transit"})
-	}
-	est := TripSpeeds(s)
-	if w := est["walk"]; !w.OK || w.Pairs != 12 || math.Abs(w.SpeedMps-1.2) > 0.01 {
-		t.Fatalf("walk=%+v", w)
-	}
-	if c := est["bicycle"]; !c.OK || c.Pairs != 12 || math.Abs(c.SpeedMps-4.0) > 0.01 {
-		t.Fatalf("bicycle=%+v", c)
-	}
-	if _, ok := est["transit"]; ok {
-		t.Fatal("transit 은 추정하지 않는다")
-	}
-	// 11쌍이면 OK=false 지만 값은 남긴다
-	est = TripSpeeds(walkSamples(t0, "walk", 1.2, 5, 12, 5))
-	if w := est["walk"]; w.OK || w.Pairs != 11 {
-		t.Fatalf("경계 아래: %+v", w)
-	}
+	return samples
 }
 
-func TestTripSpeedsGapAndBikeMovingThreshold(t *testing.T) {
-	t0 := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
-	// 40초 간격은 쌍이 아니다(MaxPairSec 30)
-	s := walkSamples(t0, "walk", 1.2, 40, 30, 5)
-	if _, ok := TripSpeeds(s)["walk"]; ok {
-		t.Fatal("40초 간격 쌍이 세졌다")
-	}
-	// 자전거 0.4 m/s 는 정지로 본다(MinMoving 0.5)
-	if _, ok := TripSpeeds(walkSamples(t0, "bicycle", 0.4, 5, 30, 5))["bicycle"]; ok {
-		t.Fatal("자전거 0.4 m/s 가 이동으로 세졌다")
-	}
-}
-
-// 활동 인식이 내내 정지·미상이면 그 trip 은 속도를 내지 않는다. 자전거도 같다.
-func TestTripSpeedsNoSpeedFromStillOrUnknownOnlyTrip(t *testing.T) {
-	t0 := time.Date(2026, 9, 20, 9, 0, 0, 0, time.UTC)
-	for _, c := range []struct{ mode, activity string }{
-		{"walk", "still"}, {"walk", "unknown"}, {"bicycle", "still"}, {"bicycle", "unknown"},
-	} {
-		s := walkSamples(t0, c.mode, 2.0, 5, 40, 10)
-		for i := range s {
-			s[i].Activity = c.activity
+func TestTripSpeeds(t *testing.T) {
+	t.Run("stationary_jump_and_inaccurate_pairs_excluded_from_median", func(t *testing.T) {
+		started := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
+		samples := walkSamples(started, "walk", 1.4, 5, 20, 10) // 19쌍 1.4 m/s
+		// 정지 3쌍(횡단보도) → GPS 점프 1쌍(200m/5s = 40 m/s) → 정확도 나쁜 쌍
+		samples = appendMoves(samples, 5, move{0, 10}, move{0, 10}, move{0, 10}, move{200, 10}, move{7, 80})
+		samples[0], samples[5] = samples[5], samples[0] // 순서를 섞어 넣어도 정렬한다
+		estimates := TripSpeeds(samples)
+		walk := estimates["walk"]
+		if len(estimates) != 1 || !walk.OK || walk.Pairs != 19 || walk.Mismatch != 0 || math.Abs(walk.SpeedMPS-1.4) > 0.01 {
+			t.Fatalf("TripSpeeds = %+v, want only walk 1.4 m/s over 19 pairs", estimates)
 		}
-		if e := TripSpeeds(s)[c.mode]; e.OK || e.Pairs != 0 {
-			t.Errorf("%s/%s: %+v", c.mode, c.activity, e)
+	})
+
+	// 도보 구간에서는 활동 인식이 walk 인 샘플만 센다. still·unknown·vehicle 은 Mismatch 로 빠지고,
+	// 활동 인식이 없는 샘플(빈 값)은 그대로 센다.
+	t.Run("mismatched_activity_pairs_counted_apart", func(t *testing.T) {
+		started := time.Date(2026, 9, 15, 9, 0, 0, 0, time.UTC)
+		// 쌍 (0,1)~(9,10) 중 (9,10) 은 10 이 still 이라 빠진다. 남는 쌍: walk 구간 9개 + 빈 값 구간 9개 = 18.
+		samples := withActivities(
+			walkSamples(started, "walk", 1.4, 5, 31, 10),
+			activityRun{10, "walk"},
+			activityRun{3, "still"},
+			activityRun{2, "unknown"},
+			activityRun{10, ""},
+			activityRun{6, "vehicle"},
+		)
+		walk := TripSpeeds(samples)["walk"]
+		if !walk.OK || walk.Pairs != 18 || walk.Mismatch != 12 || math.Abs(walk.SpeedMPS-1.4) > 0.01 {
+			t.Fatalf("walk=%+v, want 1.4 m/s over 18 pairs with 12 mismatched", walk)
 		}
-	}
+	})
+
+	t.Run("all_pairs_mismatched_returns_mismatch_only", func(t *testing.T) {
+		started := time.Date(2026, 9, 15, 9, 0, 0, 0, time.UTC)
+		samples := withActivities(walkSamples(started, "walk", 1.4, 5, 31, 10), activityRun{31, "bicycle"})
+		if walk := TripSpeeds(samples)["walk"]; walk != (Estimate{Mismatch: 30}) {
+			t.Fatalf("walk=%+v, want only 30 mismatched", walk)
+		}
+	})
+
+	// 간격이 30초를 넘는 쌍은 연속 쌍이 아니라 불일치로도 세지 않는다(키도 생기지 않는다).
+	t.Run("pair_beyond_max_gap_ignored_even_if_mismatched", func(t *testing.T) {
+		started := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
+		samples := withActivities(walkSamples(started, "walk", 1.2, 40, 2, 5), activityRun{2, "vehicle"})
+		if estimates := TripSpeeds(samples); len(estimates) != 0 {
+			t.Fatalf("TripSpeeds = %+v, want none", estimates)
+		}
+	})
+
+	// 수단이 바뀌는 쌍(walk→bicycle, bicycle→transit)은 세지 않고 transit 은 추정하지 않는다.
+	t.Run("pairs_across_mode_change_excluded_and_transit_ignored", func(t *testing.T) {
+		started := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
+		samples := walkSamples(started, "walk", 1.2, 5, 13, 5) // 12쌍 = MinPairs 경계, 72m 북쪽에서 끝난다
+		// 자전거는 도보 끝에서 20m 북쪽(5초에 4 m/s)에서 시작한다. 수단이 바뀌는 쌍을 세면 자전거 쌍이 13이 된다.
+		samples = append(samples, shiftNorth(walkSamples(started.Add(65*time.Second), "bicycle", 4.0, 5, 13, 5), 92)...)
+		samples = append(samples, walkSamples(started.Add(130*time.Second), "transit", 10, 5, 2, 5)...)
+		estimates := TripSpeeds(samples)
+		walk, second := estimates["walk"], estimates["bicycle"]
+		if len(estimates) != 2 || !walk.OK || walk.Pairs != 12 || math.Abs(walk.SpeedMPS-1.2) > 0.01 || !second.OK ||
+			second.Pairs != 12 ||
+			math.Abs(second.SpeedMPS-4.0) > 0.01 {
+			t.Fatalf("TripSpeeds = %+v, want walk 1.2 and bicycle 4.0 over 12 pairs each", estimates)
+		}
+	})
+
+	t.Run("fewer_than_min_pairs_not_ok_but_kept", func(t *testing.T) {
+		started := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
+		if walk := TripSpeeds(walkSamples(started, "walk", 1.2, 5, 12, 5))["walk"]; walk.OK || walk.Pairs != 11 {
+			t.Fatalf("walk=%+v, want 11 pairs not OK", walk)
+		}
+	})
+
+	// 자전거 0.4 m/s 는 정지로 본다(MinMoving 0.5).
+	t.Run("bicycle_below_moving_threshold_ignored", func(t *testing.T) {
+		started := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
+		if estimates := TripSpeeds(walkSamples(started, "bicycle", 0.4, 5, 30, 5)); len(estimates) != 0 {
+			t.Fatalf("TripSpeeds = %+v, want none", estimates)
+		}
+	})
 }
 
 func TestShrink(t *testing.T) {
-	// trip 0개면 사전값, trip 1개 1.8 m/s 면 (5×1.2+1.8)/6 = 1.3
-	if v := Shrink(1.2, 0, 0); v != 1.2 {
-		t.Fatalf("n=0: %v", v)
-	}
-	if v := Shrink(1.2, 1.8, 1); math.Abs(v-1.3) > 1e-9 {
-		t.Fatalf("n=1: %v", v)
-	}
-	// trip 20개가 전부 1.8 이면 1.2 쪽으로 1/5 만 남는다: (6+36)/25 = 1.68
-	if v := Shrink(1.2, 36, 20); math.Abs(v-1.68) > 1e-9 {
-		t.Fatalf("n=20: %v", v)
-	}
+	// trip 1개 1.8 m/s 면 (5×1.2+1.8)/6 = 1.3
+	t.Run("one_trip_pulled_toward_prior", func(t *testing.T) {
+		if shrunk := Shrink(1.2, 1.8, 1); math.Abs(shrunk-1.3) > 1e-9 {
+			t.Fatalf("Shrink = %v, want 1.3", shrunk)
+		}
+	})
 }

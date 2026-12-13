@@ -9,8 +9,8 @@ type coordFix struct {
 }
 
 // stopCoordFixes: 1호선 도봉·도봉산(1호선) 좌표가 서로 바뀌어 있다. 열차 순서는 방학→도봉→도봉산→망월사인데 파일럿
-// 위도는 도봉 37.689590, 도봉산 37.679059 이고, OSM 역 노드는 도봉 37.679208, 도봉산 37.689188 이다(2026-11-29,
-// 이슈 #191). 두 값을 맞바꾼다.
+// 위도는 도봉 37.689590, 도봉산 37.679059 이고, OSM 역 노드는 도봉 37.679208, 도봉산 37.689188 이다(이슈 #191).
+// 두 값을 맞바꾼다.
 var stopCoordFixes = []coordFix{
 	{"RS_ACC1_S-1-1902", [2]float64{37.689590, 127.046060}, [2]float64{37.679059, 127.045495}}, // 도봉
 	{"RS_ACC1_S-1-1903", [2]float64{37.679059, 127.045495}, [2]float64{37.689590, 127.046060}}, // 도봉산(1호선)
@@ -20,23 +20,23 @@ var stopCoordFixes = []coordFix{
 // stop_id — 파일럿이 바뀐 것이니 목록을 다시 본다.
 func fixStopCoords(stops []Row, fixes []coordFix) (missed []string) {
 	byID := map[string]Row{}
-	for _, r := range stops {
-		byID[r["stop_id"]] = r
+	for _, row := range stops {
+		byID[row["stop_id"]] = row
 	}
-	for _, f := range fixes {
-		r, ok := byID[f.stopID]
+	for _, fix := range fixes {
+		row, ok := byID[fix.stopID]
 		if !ok {
-			missed = append(missed, f.stopID)
+			missed = append(missed, fix.stopID)
 			continue
 		}
-		lat, e1 := strconv.ParseFloat(r["stop_lat"], 64)
-		lon, e2 := strconv.ParseFloat(r["stop_lon"], 64)
-		if e1 != nil || e2 != nil || lat != f.from[0] || lon != f.from[1] {
-			missed = append(missed, f.stopID)
+		latitude, err1 := strconv.ParseFloat(row["stop_lat"], 64)
+		longitude, err2 := strconv.ParseFloat(row["stop_lon"], 64)
+		if err1 != nil || err2 != nil || latitude != fix.from[0] || longitude != fix.from[1] {
+			missed = append(missed, fix.stopID)
 			continue
 		}
-		r["stop_lat"] = strconv.FormatFloat(f.to[0], 'f', 6, 64)
-		r["stop_lon"] = strconv.FormatFloat(f.to[1], 'f', 6, 64)
+		row["stop_lat"] = strconv.FormatFloat(fix.to[0], 'f', 6, 64)
+		row["stop_lon"] = strconv.FormatFloat(fix.to[1], 'f', 6, 64)
 	}
 	return missed
 }

@@ -19,12 +19,19 @@ class PlanTimePicker extends StatelessWidget {
   final DateTime Function() now;
 
   DateTime _default(PlanTimeKind kind) {
-    final t = now().add(
+    final time = now().add(
       kind == PlanTimeKind.arrive ? const Duration(hours: 1) : Duration.zero,
     );
     // 초 이하가 남아 있으면 다음 분부터 5분 단위로 올린다(10:05:30 → 10:10, 10:05:00 → 10:05).
-    final whole = t.second == 0 && t.millisecond == 0 && t.microsecond == 0;
-    return DateTime(t.year, t.month, t.day, t.hour, ((t.minute + (whole ? 0 : 1)) / 5).ceil() * 5);
+    final whole =
+        time.second == 0 && time.millisecond == 0 && time.microsecond == 0;
+    return DateTime(
+      time.year,
+      time.month,
+      time.day,
+      time.hour,
+      ((time.minute + (whole ? 0 : 1)) / 5).ceil() * 5,
+    );
   }
 
   Future<void> _pickAt(BuildContext context) async {
@@ -38,15 +45,21 @@ class PlanTimePicker extends StatelessWidget {
       lastDate: first.add(const Duration(days: 30)),
     );
     if (day == null || !context.mounted) return;
-    final tod = await showTimePicker(
+    final timeOfDay = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(base),
     );
-    if (tod == null) return;
+    if (timeOfDay == null) return;
     onChanged?.call(
       PlanTime(
         value.kind,
-        DateTime(day.year, day.month, day.day, tod.hour, tod.minute),
+        DateTime(
+          day.year,
+          day.month,
+          day.day,
+          timeOfDay.hour,
+          timeOfDay.minute,
+        ),
       ),
     );
   }
@@ -59,26 +72,7 @@ class PlanTimePicker extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SegmentedButton<PlanTimeKind>(
-            segments: [
-              for (final k in PlanTimeKind.values)
-                ButtonSegment(
-                  value: k,
-                  label: Text(k.label),
-                  enabled: k != PlanTimeKind.arrive || arriveEnabled,
-                ),
-            ],
-            selected: {value.kind},
-            showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            onSelectionChanged: change == null
-                ? null
-                : (s) => change(
-                    s.first == PlanTimeKind.now
-                        ? PlanTime.now
-                        : PlanTime(s.first, _default(s.first)),
-                  ),
-          ),
+          _kindSelector(),
           if (value.kind != PlanTimeKind.now)
             TextButton.icon(
               onPressed: change == null ? null : () => _pickAt(context),
@@ -92,6 +86,30 @@ class PlanTimePicker extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _kindSelector() {
+    final change = onChanged;
+    return SegmentedButton<PlanTimeKind>(
+      segments: [
+        for (final kind in PlanTimeKind.values)
+          ButtonSegment(
+            value: kind,
+            label: Text(kind.label),
+            enabled: kind != PlanTimeKind.arrive || arriveEnabled,
+          ),
+      ],
+      selected: {value.kind},
+      showSelectedIcon: false,
+      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+      onSelectionChanged: change == null
+          ? null
+          : (selected) => change(
+              selected.first == PlanTimeKind.now
+                  ? PlanTime.now
+                  : PlanTime(selected.first, _default(selected.first)),
+            ),
     );
   }
 }

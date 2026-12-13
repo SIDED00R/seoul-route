@@ -1,0 +1,240 @@
+package kr.seoulroute.seoulroute
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+
+// 안내 알림(위치 포그라운드 서비스)을 알림창에 띄우는 POST_NOTIFICATIONS 요청 채널(lib/guide/background_location.dart).
+// Android 13(API 33) 미만은 이 런타임 권한이 없어 바로 true 를 돌려준다.
+class MainActivity : FlutterActivity() {
+    private var pendingNotification: MethodChannel.Result? = null
+    private var pendingOverlayPermission: MethodChannel.Result? = null
+    private lateinit var guideOverlay: GuideOverlayController
+    private lateinit var audioFocus: GuideAudioFocus
+    private var guideStatus: GuideStatusNotification? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        guideOverlay = GuideOverlayController(applicationContext)
+        audioFocus = GuideAudioFocus(applicationContext)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        registerAudioFocusChannel(messenger)
+        registerStatusChannel(messenger)
+        registerTaskChannel(messenger)
+        registerOverlayChannel(messenger)
+        registerNotificationPermissionChannel(messenger)
+    }
+
+    /** 안내 음성 동안 다른 앱 소리 줄이기(lib/guide/audio_focus.dart). */
+    private fun registerAudioFocusChannel(messenger: BinaryMessenger) {
+        MethodChannel(messenger, AUDIO_FOCUS_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "duck" -> {
+                    audioFocus.duck()
+                    result.success(null)
+                }
+
+                "release" -> {
+                    audioFocus.release()
+                    result.success(null)
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    /**
+     * 안내 진행 알림(lib/guide/status_notification.dart). 안내가 끝나면 앱이 cancel 을 부르고, Activity 가 파괴되면
+     * onDestroy 가 지운다.
+     */
+    private fun registerStatusChannel(messenger: BinaryMessenger) {
+        val status = GuideStatusNotification(applicationContext)
+        guideStatus = status
+        MethodChannel(messenger, STATUS_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "show" -> {
+                    status.show(
+                        call.argument<String>("title") ?: "",
+                        call.argument<String>("text") ?: ""
+                    )
+                    result.success(null)
+                }
+
+                "cancel" -> {
+                    status.cancel()
+                    result.success(null)
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    /** 안내 중 뒤로가기(lib/util/app_task.dart). 뒤로 보내기만 한다. */
+    private fun registerTaskChannel(messenger: BinaryMessenger) {
+        MethodChannel(messenger, TASK_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "moveToBack" -> result.success(moveTaskToBack(true))
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun registerOverlayChannel(messenger: BinaryMessenger) {
+        val overlayChannel = MethodChannel(messenger, OVERLAY_CHANNEL)
+        // 미니 지도 손잡이 슬라이더에서 손을 뗀 값을 앱에 알려 설정(overlay_opacity)에 저장하게 한다.
+        guideOverlay.onOpacityCommitted =
+            { value -> overlayChannel.invokeMethod("opacityChanged", value.toDouble()) }
+        overlayChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "requestPermission" -> requestOverlayPermission(result)
+
+                "setEnabled" -> {
+                    val enabled = call.argument<Boolean>("enabled") == true
+                    call.argument<Double>("opacity")?.let {
+                        guideOverlay.setOpacity(it.toFloat())
+                    }
+                    guideOverlay.setEnabled(enabled)
+                    result.success(null)
+                }
+
+                "setOpacity" -> setOverlayOpacity(call, result)
+
+                "update" -> updateOverlay(call, result)
+
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun setOverlayOpacity(call: MethodCall, result: MethodChannel.Result) {
+        val opacity = call.argument<Double>("opacity")
+        if (opacity == null) {
+            result.error("bad_args", "opacity 가 없습니다", null)
+        } else {
+            guideOverlay.setOpacity(opacity.toFloat())
+            result.success(null)
+        }
+    }
+
+    private fun updateOverlay(call: MethodCall, result: MethodChannel.Result) {
+        @Suppress("UNCHECKED_CAST")
+        val data = call.arguments as? Map<String, Any?>
+        if (data == null) {
+            result.error("bad_args", "오버레이 데이터가 없습니다", null)
+        } else {
+            guideOverlay.update(data)
+            result.success(null)
+        }
+    }
+
+    private fun registerNotificationPermissionChannel(messenger: BinaryMessenger) {
+        val channel = MethodChannel(messenger, NOTIFICATION_PERMISSION_CHANNEL)
+        channel.setMethodCallHandler { call, result ->
+            when {
+                call.method != "request" -> result.notImplemented()
+
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED ->
+                    result.success(true)
+
+                pendingNotification != null -> result.success(false)
+
+                else -> {
+                    pendingNotification = result
+                    requestPermissions(
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        NOTIFICATION_REQUEST_CODE
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != NOTIFICATION_REQUEST_CODE) return
+        pendingNotification?.success(
+            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        )
+        pendingNotification = null
+    }
+
+    private fun requestOverlayPermission(result: MethodChannel.Result) {
+        if (Settings.canDrawOverlays(this)) {
+            result.success(true)
+            return
+        }
+        if (pendingOverlayPermission != null) {
+            result.success(false)
+            return
+        }
+        pendingOverlayPermission = result
+        try {
+            startActivityForResult(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                ),
+                OVERLAY_REQUEST_CODE
+            )
+        } catch (_: Exception) {
+            pendingOverlayPermission = null
+            result.success(false)
+        }
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != OVERLAY_REQUEST_CODE) return
+        pendingOverlayPermission?.success(Settings.canDrawOverlays(this))
+        pendingOverlayPermission = null
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (::guideOverlay.isInitialized) guideOverlay.onApplicationBackgrounded()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 일부 제조사 설정 화면은 onActivityResult 를 보내지 않는다. 앱으로 돌아온 시점에도 권한 요청을 끝낸다.
+        pendingOverlayPermission?.success(Settings.canDrawOverlays(this))
+        pendingOverlayPermission = null
+        if (::guideOverlay.isInitialized) guideOverlay.onApplicationForegrounded()
+    }
+
+    override fun onDestroy() {
+        // isFinishing 이 아닌 파괴("활동 보존 안 함"·백그라운드 회수)에서도 정리한다. 이 Activity 의 Flutter 엔진(안내 세션)이
+        // 같이 죽어 창을 갱신할 주체가 없다.
+        if (::guideOverlay.isInitialized) guideOverlay.stop()
+        if (::audioFocus.isInitialized) audioFocus.release()
+        guideStatus?.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val NOTIFICATION_PERMISSION_CHANNEL = "seoul_route/notification_permission"
+        private const val STATUS_CHANNEL = "seoul_route/guide_status"
+        private const val TASK_CHANNEL = "seoul_route/app_task"
+        private const val OVERLAY_CHANNEL = "seoul_route/guide_overlay"
+        private const val AUDIO_FOCUS_CHANNEL = "seoul_route/audio_focus"
+        private const val NOTIFICATION_REQUEST_CODE = 7301
+        private const val OVERLAY_REQUEST_CODE = 7303
+    }
+}

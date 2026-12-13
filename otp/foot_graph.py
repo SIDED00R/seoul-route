@@ -16,11 +16,34 @@ from dataclasses import dataclass, field
 
 import osmium
 
-NONE_HIGHWAY = {"motorway", "motorway_link", "proposed", "abandoned", "razed", "raceway", "bus_guideway", "busway",
-                "escape", "corridor_proposed"}
+NONE_HIGHWAY = {
+    "motorway",
+    "motorway_link",
+    "proposed",
+    "abandoned",
+    "razed",
+    "raceway",
+    "bus_guideway",
+    "busway",
+    "escape",
+    "corridor_proposed",
+}
 # 다시 열 후보가 될 수 있는 길 성격 highway. 큰길(trunk·primary 등)의 foot=no 는 실제 보행 금지일 때가 많아 뺀다.
-PATHLIKE_HIGHWAY = {"footway", "path", "pedestrian", "steps", "cycleway", "service", "residential", "living_street",
-                    "track", "unclassified", "bridleway", "corridor", "construction"}
+PATHLIKE_HIGHWAY = {
+    "footway",
+    "path",
+    "pedestrian",
+    "steps",
+    "cycleway",
+    "service",
+    "residential",
+    "living_street",
+    "track",
+    "unclassified",
+    "bridleway",
+    "corridor",
+    "construction",
+}
 FOOT_ALLOW = {"yes", "designated", "permissive"}
 DENY = {"no"}
 PRIVATE = {"private", "customers", "destination", "delivery"}
@@ -63,7 +86,7 @@ class Way:
     nodes: list[int]
     tags: dict[str, str]
     timestamp: str  # ISO 날짜(편집일). pbf 에 없으면 빈 값
-    length_m: float
+    length_meters: float
 
 
 CELL = 0.001  # 격자 칸(도). 위도 약 111m
@@ -79,12 +102,12 @@ class FootGraph:
 
     def add_way(self, way: Way, locs: list[tuple[float, float]]) -> None:
         self.ways[way.id] = way
-        for nid, loc in zip(way.nodes, locs):
+        for nid, loc in zip(way.nodes, locs, strict=True):
             self.coords[nid] = loc
             self.node_ways.setdefault(nid, []).append(way.id)
         if way.cls in CANDIDATE:
             return
-        for a, b in zip(way.nodes, way.nodes[1:]):
+        for a, b in zip(way.nodes, way.nodes[1:], strict=False):
             if a == b:
                 continue
             d = haversine(*self.coords[a], *self.coords[b])
@@ -97,16 +120,16 @@ class FootGraph:
             lat, lon = self.coords[nid]
             self.grid.setdefault((int(lat / CELL), int(lon / CELL)), []).append(nid)
 
-    def near(self, lat: float, lon: float, radius_m: float) -> list[tuple[float, int]]:
-        """(lat, lon) 에서 radius_m 안의 걷는 그래프 노드를 가까운 순으로."""
-        k = int(radius_m / 80) + 1  # 경도 칸은 서울에서 약 88m
+    def near(self, lat: float, lon: float, radius_meters: float) -> list[tuple[float, int]]:
+        """(lat, lon) 에서 radius_meters 안의 걷는 그래프 노드를 가까운 순으로."""
+        k = int(radius_meters / 80) + 1  # 경도 칸은 서울에서 약 88m
         ci, cj = int(lat / CELL), int(lon / CELL)
         out = []
         for i in range(ci - k, ci + k + 1):
             for j in range(cj - k, cj + k + 1):
                 for nid in self.grid.get((i, j), ()):
                     d = haversine(lat, lon, *self.coords[nid])
-                    if d <= radius_m:
+                    if d <= radius_meters:
                         out.append((d, nid))
         out.sort()
         return out
@@ -143,7 +166,7 @@ def load(pbf: str, bbox: tuple[float, float, float, float] | None = None) -> Foo
             continue
         if bbox and not any(bbox[0] <= lo <= bbox[2] and bbox[1] <= la <= bbox[3] for la, lo in locs):
             continue
-        length = sum(haversine(*a, *b) for a, b in zip(locs, locs[1:]))
+        length = sum(haversine(*a, *b) for a, b in zip(locs, locs[1:], strict=False))
         ts = o.timestamp.date().isoformat() if o.timestamp and o.timestamp.year > 1970 else ""
         g.add_way(Way(o.id, cls, nodes, tags, ts, length), locs)
     g.build_grid()
@@ -157,8 +180,9 @@ def in_bbox(c: tuple[float, float], bbox: tuple[float, float, float, float]) -> 
     return bbox[0] <= c[1] <= bbox[2] and bbox[1] <= c[0] <= bbox[3]
 
 
-def shortest(g: FootGraph, src: int, dst: int, bbox: tuple[float, float, float, float],
-             extra: Extra | None = None) -> tuple[float, list[object]]:
+def shortest(
+    g: FootGraph, src: int, dst: int, bbox: tuple[float, float, float, float], extra: Extra | None = None
+) -> tuple[float, list[object]]:
     """bbox 안에서 src→dst 최단 거리(A*)와 그 경로가 지난 표지 목록(순서대로, 중복 없음). 없으면 (inf, []).
 
     표지는 extra 간선의 표지와, private way 를 지난 경우 ("P", way id) 다.

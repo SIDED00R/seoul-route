@@ -15,8 +15,9 @@
 
 `backend/internal/speed`은 시간순 인접 표본의 거리와 시간으로 속도를 계산합니다.
 
-- 허용 정확도: 50m 이하
+- 허용 정확도: 30m 이하
 - 표본 간격: 2~30초
+- 수단별 유효 쌍이 12개 미만이면 그 수단은 학습하지 않음
 - 이동 판정: 걷기 0.3m/s 이상, 자전거 0.5m/s 이상
 - 최대 속도: 걷기 3.0m/s, 자전거 12.0m/s
 - 수단과 활동 인식이 맞지 않는 쌍은 제외
@@ -41,7 +42,7 @@ OTP의 요청 속도는 평지 최대속도이고 GPS 학습값은 실제 이동
 
 ## 보관과 종료
 
-원본 궤적은 30일 후 삭제합니다. 탈퇴하면 trip, trace, 속도 프로파일을 함께 삭제합니다. 24시간 동안 갱신되지 않은 열린 trip은 서버가 종료 처리합니다.
+원본 궤적은 30일 후 삭제합니다. 탈퇴하면 trip, trace, 속도 프로파일을 함께 삭제합니다. 마지막 표본 뒤 6시간 동안 조용한 열린 trip은 서버가 종료 처리합니다.
 
 종료 요청이 409를 반환하면 이미 학습까지 끝난 상태로 보고 앱도 완료 처리합니다.
 
@@ -53,7 +54,7 @@ $env:TEST_DATABASE_URL='postgres://seoul:seoul@localhost:5433/seoul_route_test?s
 go test ./internal/speed ./internal/httpapi
 
 Set-Location ../app
-flutter test test/trace_uploader_test.dart test/activity_classifier_test.dart test/guide_lifecycle_test.dart
+flutter test test/trace_uploader_test.dart test/activity_classifier_test.dart test/guide_arrival_test.dart
 ```
 
-실기기 검증에서는 화면을 끈 상태의 업로드, 활동 불일치 제외, 종료 재시도, 프로파일 반영 뒤 경로 응답의 `walk_speed`·`bike_speed`를 확인합니다.
+실기기 검증에서는 화면을 끈 상태의 업로드, 활동 불일치 제외, 종료 재시도, 프로파일 반영 뒤 경로 응답의 `walk_speed_mps`·`bike_speed_mps`를 확인합니다.

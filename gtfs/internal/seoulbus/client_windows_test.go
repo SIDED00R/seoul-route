@@ -4,31 +4,35 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// 다시 받은 응답은 임시 파일을 거쳐 바꾼다(writeAtomic). 캐시 파일이 열려 있어 바꾸지 못하면 오류이고 이전 내용이
-// 그대로다 — 그 자리에 바로 덮어썼다면 잘려 새 내용이 된다(Windows 에서 Go 는 FILE_SHARE_DELETE 없이 연다).
-func TestRefetchWritesThroughTempFile(t *testing.T) {
-	dir := t.TempDir()
-	p := filepath.Join(dir, "stops_100.json")
-	old := `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[{"seq":"1","stationNm":"OLD"}]}}`
-	if err := os.WriteFile(p, []byte(old), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.Open(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := clientReturning(dir, http.StatusOK,
-		`{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[{"seq":"1","stationNm":"NEW"}]}}`)
-	c.Refetch = true
-	_, err = c.StopsByRoute("100")
-	f.Close()
-	if err == nil {
-		t.Fatal("열린 캐시 파일을 바꿨는데 오류가 없다")
-	}
-	if b, _ := os.ReadFile(p); string(b) != old {
-		t.Fatalf("실패했는데 내용이 바뀌었다: %s", b)
-	}
+// Windows 에서 Go 는 파일을 FILE_SHARE_DELETE 없이 열어, 열려 있는 파일로는 이름을 바꿀 수 없다(덮어쓰기 열기는 된다 —
+// 그 자리에 바로 덮어썼다면 잘려 새 내용이 된다). 그래서 이 파일은 Windows 에서만 돈다.
+func TestClientStopsByRouteWindows(t *testing.T) {
+	t.Run("open_cache_file_fails_refetch_and_keeps_cache_without_temp_file", func(t *testing.T) {
+		directory := t.TempDir()
+		path := filepath.Join(directory, "stops_100.json")
+		if err := os.WriteFile(path, []byte(oldStops), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		client := clientReturning(directory, http.StatusOK, strings.Replace(oldStops, "OLD", "NEW", 1))
+		client.Refetch = true
+		stops, err := client.StopsByRoute("100")
+		file.Close()
+		if err == nil {
+			t.Errorf("StopsByRoute = %+v, nil, want rename error", stops)
+		}
+		if data, _ := os.ReadFile(path); string(data) != oldStops {
+			t.Errorf("cache = %s, want %s", data, oldStops)
+		}
+		if entries, _ := os.ReadDir(directory); len(entries) != 1 {
+			t.Errorf("cache dir = %v, want only stops_100.json", entries)
+		}
+	})
 }

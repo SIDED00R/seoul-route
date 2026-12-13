@@ -37,26 +37,26 @@ type kakaoKeywordResult struct {
 
 // isRegionQuery 는 카카오가 검색어 전체를 지역 이름으로 읽었는지다. 그때 결과는 그 지역의 명소다
 // ("강남" → 서울선릉과정릉·압구정로데오거리 …, 강남역은 15위 안에 없음).
-func isRegionQuery(r kakaoKeywordResult) bool {
-	return r.Meta.SameName.Keyword == "" && r.Meta.SameName.SelectedRegion != ""
+func isRegionQuery(result kakaoKeywordResult) bool {
+	return result.Meta.SameName.Keyword == "" && result.Meta.SameName.SelectedRegion != ""
 }
 
-// needsStationBoost 는 이름이 "<q>역" 인 역을 맨 위로 올릴지다: 지역 이름 검색이거나, 1위 이름이 q 로 시작하지 않을 때
-// ("선릉" → 1위 서울선릉과정릉). 1위가 q 로 시작하면 카카오 순서를 둔다("강남구청" → 강남구청).
-// q 가 이미 "역" 으로 끝나면 카카오가 역을 찾으므로 올리지 않는다.
-func needsStationBoost(q string, main kakaoKeywordResult) bool {
-	if strings.HasSuffix(q, "역") {
+// needsStationBoost 는 이름이 "<query>역" 인 역을 맨 위로 올릴지다: 지역 이름 검색이거나, 1위 이름이 query 로 시작하지 않을 때
+// ("선릉" → 1위 서울선릉과정릉). 1위가 query 로 시작하면 카카오 순서를 둔다("강남구청" → 강남구청).
+// query 가 이미 "역" 으로 끝나면 카카오가 역을 찾으므로 올리지 않는다.
+func needsStationBoost(query string, main kakaoKeywordResult) bool {
+	if strings.HasSuffix(query, "역") {
 		return false
 	}
-	return isRegionQuery(main) || len(main.Documents) == 0 || !strings.HasPrefix(main.Documents[0].PlaceName, q)
+	return isRegionQuery(main) || len(main.Documents) == 0 || !strings.HasPrefix(main.Documents[0].PlaceName, query)
 }
 
-// kakaoUnderstood 는 카카오 결과 중 이름이나 업종 경로가 q 를 그대로 품은 곳이 있는지다(공백·대소문자 무시).
-// 없으면 카카오가 q 를 다른 단어로 쪼개 읽은 것이다("무교동북" → 무교동의 "동북보험대리점", "스타벅" → 0건).
-func kakaoUnderstood(q string, docs []kakaoPlaceDoc) bool {
-	k := shops.Key(q)
-	for _, d := range docs {
-		if strings.Contains(shops.Key(d.PlaceName), k) || strings.Contains(shops.Key(d.CategoryPath), k) {
+// kakaoUnderstood 는 카카오 결과 중 이름이나 업종 경로가 query 를 그대로 품은 곳이 있는지다(공백·대소문자 무시).
+// 없으면 카카오가 query 를 다른 단어로 쪼개 읽은 것이다("무교동북" → 무교동의 "동북보험대리점", "스타벅" → 0건).
+func kakaoUnderstood(query string, docs []kakaoPlaceDoc) bool {
+	key := shops.Key(query)
+	for _, doc := range docs {
+		if strings.Contains(shops.Key(doc.PlaceName), key) || strings.Contains(shops.Key(doc.CategoryPath), key) {
 			return true
 		}
 	}
@@ -76,38 +76,38 @@ func stationBase(name string) string {
 // 채운다) → 카카오 정확도순.
 // 같은 장소(카카오 id)는 한 번만, 지하철역(SW8)은 역 이름마다 처음 것 하나만 둔다("강남역 2호선"·"강남역 신분당선" → 앞의 것).
 // 경로 탐색은 "…역" 이름을 같은 부모역으로 앵커링하므로 노선별 항목은 같은 출발·도착이 된다.
-func rankPlaces(q string, main kakaoKeywordResult, stations, shopDocs []kakaoPlaceDoc) []kakaoPlaceDoc {
+func rankPlaces(query string, main kakaoKeywordResult, stations, shopDocs []kakaoPlaceDoc) []kakaoPlaceDoc {
 	out := make([]kakaoPlaceDoc, 0, placesMax)
 	seenID, seenStation := map[string]bool{}, map[string]bool{}
-	add := func(d kakaoPlaceDoc) {
-		if (d.ID != "" && seenID[d.ID]) || (d.CategoryCode == "SW8" && seenStation[stationBase(d.PlaceName)]) {
+	add := func(doc kakaoPlaceDoc) {
+		if (doc.ID != "" && seenID[doc.ID]) || (doc.CategoryCode == "SW8" && seenStation[stationBase(doc.PlaceName)]) {
 			return
 		}
-		seenID[d.ID] = true
-		if d.CategoryCode == "SW8" {
-			seenStation[stationBase(d.PlaceName)] = true
+		seenID[doc.ID] = true
+		if doc.CategoryCode == "SW8" {
+			seenStation[stationBase(doc.PlaceName)] = true
 		}
-		out = append(out, d)
+		out = append(out, doc)
 	}
-	if needsStationBoost(q, main) {
-		for _, d := range stations {
-			if stationBase(d.PlaceName) == q+"역" {
-				add(d)
+	if needsStationBoost(query, main) {
+		for _, doc := range stations {
+			if stationBase(doc.PlaceName) == query+"역" {
+				add(doc)
 			}
 		}
 		if isRegionQuery(main) {
-			for _, d := range stations {
-				if strings.HasPrefix(stationBase(d.PlaceName), q) {
-					add(d)
+			for _, doc := range stations {
+				if strings.HasPrefix(stationBase(doc.PlaceName), query) {
+					add(doc)
 				}
 			}
 		}
 	}
-	for _, d := range shopDocs {
-		add(d)
+	for _, doc := range shopDocs {
+		add(doc)
 	}
-	for _, d := range main.Documents {
-		add(d)
+	for _, doc := range main.Documents {
+		add(doc)
 	}
 	if len(out) > placesMax {
 		out = out[:placesMax]

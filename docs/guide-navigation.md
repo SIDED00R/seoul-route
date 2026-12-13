@@ -110,7 +110,7 @@ trip 발급 뒤 안내 스냅샷을 저장하고 구간이 바뀔 때 갱신합�
 Set-Location app
 flutter analyze
 flutter test
-flutter run
+flutter run --flavor dev
 ```
 
 에뮬레이터에서는 `adb emu geo fix <lon> <lat>`로 경로를 따라 위치를 주입합니다. 다음 흐름과 콘솔 오류를 확인합니다.

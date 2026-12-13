@@ -10,39 +10,47 @@ import '../util/distance_label.dart';
 /// 장소 검색. 입력 후 400ms 뒤 서버(/places/search → 카카오)를 호출하고, 고르면 Place 를 돌려준다.
 /// 화면을 열 때 사용자 위치(locate)를 받기 시작해, 받은 뒤의 검색부터 함께 보낸다(가까운 곳·거리 표시).
 class PlaceSearchScreen extends StatefulWidget {
-  const PlaceSearchScreen({super.key, required this.api, required this.title, this.locate = lastKnownLocation});
+  const PlaceSearchScreen({
+    super.key,
+    required this.api,
+    required this.title,
+    this.locate = lastKnownLocation,
+  });
 
   final ApiClient api;
   final String title;
-  final Future<({double lat, double lon})?> Function() locate;
+  final Future<({double latitude, double longitude})?> Function() locate;
 
   @override
   State<PlaceSearchScreen> createState() => _PlaceSearchScreenState();
 }
 
 class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
-  final _ctl = TextEditingController();
+  final _controller = TextEditingController();
   Timer? _debounce;
   List<Place> _results = const [];
   String _error = '';
   bool _busy = false;
-  int _gen = 0; // 검색 세대. 늦게 도착한 이전 요청의 응답은 버린다.
-  ({double lat, double lon})? _near;
+  int _generation = 0; // 검색 세대. 늦게 도착한 이전 요청의 응답은 버린다.
+  ({double latitude, double longitude})? _near;
 
   @override
   void initState() {
     super.initState();
-    widget.locate().then((p) => _near = p);
+    widget.locate().then((near) => _near = near);
   }
 
-  void _onChanged(String q) {
+  void _onChanged(String query) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), () => _search(q.trim()));
+    _debounce = Timer(
+      const Duration(milliseconds: 400),
+      () => _search(query.trim()),
+    );
   }
 
-  Future<void> _search(String q) async {
-    final g = ++_gen;
-    if (q.isEmpty) {
+  Future<void> _search(String query) async {
+    final generation = ++_generation;
+    if (query.isEmpty) {
       setState(() {
         _results = const [];
         _busy = false; // 진행 중이던 요청은 세대가 바뀌어 스피너를 끄지 못하므로 여기서 끈다
@@ -54,21 +62,21 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
       _error = '';
     });
     try {
-      final r = await widget.api.searchPlaces(q, near: _near);
-      if (!mounted || g != _gen) return;
-      setState(() => _results = r);
+      final places = await widget.api.searchPlaces(query, near: _near);
+      if (!mounted || generation != _generation) return;
+      setState(() => _results = places);
     } catch (e) {
-      if (!mounted || g != _gen) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _error = '검색 실패: $e');
     } finally {
-      if (mounted && g == _gen) setState(() => _busy = false);
+      if (mounted && generation == _generation) setState(() => _busy = false);
     }
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _ctl.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -78,45 +86,53 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
       appBar: AppBar(title: Text(widget.title)),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
-              controller: _ctl,
-              autofocus: true,
-              onChanged: _onChanged,
-              onSubmitted: (q) => _search(q.trim()),
-              decoration: InputDecoration(
-                hintText: '장소·주소 (서울)',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _busy
-                    ? const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                      )
-                    : null,
-              ),
-            ),
-          ),
-          if (_error.isNotEmpty) Padding(padding: const EdgeInsets.all(8), child: Text(_error)),
+          _searchField(),
+          if (_error.isNotEmpty)
+            Padding(padding: const EdgeInsets.all(8), child: Text(_error)),
           Expanded(
             child: ListView.builder(
               itemCount: _results.length,
-              itemBuilder: (context, i) {
-                final p = _results[i];
-                return ListTile(
-                  title: Text(p.name),
-                  subtitle: Text([
-                    if (p.distanceM != null) distanceLabel(p.distanceM!),
-                    if (p.category.isNotEmpty) p.category,
-                    p.address,
-                  ].join(' · ')),
-                  onTap: () => Navigator.pop(context, p),
-                );
-              },
+              itemBuilder: (context, i) => _resultTile(_results[i]),
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _searchField() => Padding(
+    padding: const EdgeInsets.all(12),
+    child: TextField(
+      controller: _controller,
+      autofocus: true,
+      onChanged: _onChanged,
+      onSubmitted: (query) => _search(query.trim()),
+      decoration: InputDecoration(
+        hintText: '장소·주소 (서울)',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: _busy
+            ? const Padding(
+                padding: EdgeInsets.all(12),
+                child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : null,
+      ),
+    ),
+  );
+
+  Widget _resultTile(Place place) => ListTile(
+    title: Text(place.name),
+    subtitle: Text(
+      [
+        if (place.distanceMeters != null) distanceLabel(place.distanceMeters!),
+        if (place.category.isNotEmpty) place.category,
+        place.address,
+      ].join(' · '),
+    ),
+    onTap: () => Navigator.pop(context, place),
+  );
 }

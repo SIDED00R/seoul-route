@@ -6,8 +6,13 @@ import 'plan_screen.dart';
 
 /// 홈의 "최근 경로" 탭. 계정에 쌓인 지난 검색을 새 것부터 보여 주고, 고르면 길찾기 탭에 그 출발·도착을 채운다.
 class RecentRoutesTab extends StatefulWidget {
-  const RecentRoutesTab(
-      {super.key, required this.api, required this.ready, required this.onPick, this.refreshKey = 0});
+  const RecentRoutesTab({
+    super.key,
+    required this.api,
+    required this.ready,
+    required this.onPick,
+    this.refreshKey = 0,
+  });
 
   final ApiClient api;
 
@@ -39,7 +44,8 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
     super.didUpdateWidget(old);
     if (!widget.ready) return;
     // 계정이나 서버가 바뀌면 남아 있는 목록은 남의 기록이다. 먼저 비우고 새로 받는다.
-    if (widget.api.token != old.api.token || widget.api.baseUrl != old.api.baseUrl) {
+    if (widget.api.token != old.api.token ||
+        widget.api.baseUrl != old.api.baseUrl) {
       setState(() => _routes = null);
       _load();
       return;
@@ -49,26 +55,36 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
   }
 
   /// 조회 세대. 요청이 겹치면 마지막 것만 화면에 반영한다.
-  int _loadGen = 0;
+  int _loadGeneration = 0;
 
   Future<void> _load() async {
-    final gen = ++_loadGen;
+    final generation = ++_loadGeneration;
     final api = widget.api;
     setState(() {
       _busy = true;
       _error = '';
     });
     try {
-      final rs = await api.recentRoutes();
-      if (mounted && gen == _loadGen) setState(() => _routes = rs);
+      final routes = await api.recentRoutes();
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _routes = routes);
+      }
     } on ApiException catch (e) {
-      if (mounted && gen == _loadGen) {
-        setState(() => _error = e.status == 401 ? '토큰이 없거나 만료됨 — 설정에서 입력' : '실패: ${e.message}');
+      if (mounted && generation == _loadGeneration) {
+        setState(
+          () => _error = e.status == 401
+              ? '토큰이 없거나 만료됨 — 설정에서 입력'
+              : '실패: ${e.message}',
+        );
       }
     } catch (e) {
-      if (mounted && gen == _loadGen) setState(() => _error = '연결 실패: $e');
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _error = '연결 실패: $e');
+      }
     } finally {
-      if (mounted && gen == _loadGen) setState(() => _busy = false);
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -79,19 +95,25 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
         title: const Text('최근 경로를 모두 지울까요?'),
         content: const Text('계정에 저장된 지난 검색 기록이 사라집니다. 되돌릴 수 없습니다.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('모두 지우기')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('모두 지우기'),
+          ),
         ],
       ),
     );
     if (yes != true) return;
     // 세대를 올리면 진행 중인 조회의 결과가 버려진다. 삭제를 기다리는 동안 시작된 조회도 버려야 해서 끝난 뒤
     // 한 번 더 올린다. 버려진 조회는 _busy 를 못 내리니 여기서 내린다.
-    _loadGen++;
+    _loadGeneration++;
     setState(() => _busy = false);
     try {
       await widget.api.clearRecentRoutes();
-      _loadGen++;
+      _loadGeneration++;
       if (mounted) {
         setState(() {
           _routes = [];
@@ -107,52 +129,71 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
   Widget build(BuildContext context) {
     if (!widget.ready) {
       return const Center(
-        child: Padding(padding: EdgeInsets.all(24), child: Text('서버 주소와 토큰을 먼저 설정하세요.')),
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('서버 주소와 토큰을 먼저 설정하세요.'),
+        ),
       );
     }
-    final rs = _routes;
+    final routes = _routes;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
-          if (_busy && rs == null) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
-          if (_error.isNotEmpty)
-            Padding(padding: const EdgeInsets.all(16), child: Text(_error)),
-          if (rs != null && rs.isEmpty && _error.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('아직 찾아본 경로가 없습니다.\n길찾기 탭에서 경로를 찾으면 여기에 쌓입니다.', textAlign: TextAlign.center),
-            ),
-          for (final r in rs ?? const <RecentRoute>[])
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: Text(r.label),
-              subtitle: Text([if (r.note.isNotEmpty) r.note, if (r.searchedAt != null) _when(r.searchedAt!)].join(' · ')),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => widget.onPick(PlanScreenPreset(r.request)),
-            ),
-          if (rs != null && rs.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              child: OutlinedButton.icon(
-                onPressed: _clear,
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('최근 경로 모두 지우기'),
+          if (_busy && routes == null)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: CircularProgressIndicator(),
               ),
             ),
+          if (_error.isNotEmpty)
+            Padding(padding: const EdgeInsets.all(16), child: Text(_error)),
+          if (routes != null && routes.isEmpty && _error.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                '아직 찾아본 경로가 없습니다.\n길찾기 탭에서 경로를 찾으면 여기에 쌓입니다.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          for (final r in routes ?? const <RecentRoute>[]) _routeTile(r),
+          if (routes != null && routes.isNotEmpty) _clearButton(),
         ],
       ),
     );
   }
 
+  Widget _routeTile(RecentRoute route) => ListTile(
+    leading: const Icon(Icons.history),
+    title: Text(route.label),
+    subtitle: Text(
+      [
+        if (route.note.isNotEmpty) route.note,
+        if (route.searchedAt != null) _when(route.searchedAt!),
+      ].join(' · '),
+    ),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () => widget.onPick(PlanScreenPreset(route.request)),
+  );
+
+  Widget _clearButton() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+    child: OutlinedButton.icon(
+      onPressed: _clear,
+      icon: const Icon(Icons.delete_outline),
+      label: const Text('최근 경로 모두 지우기'),
+    ),
+  );
+
   /// "방금 · 12분 전 · 3시간 전 · 09-17". 정확한 시각은 필요 없고 얼마나 지났는지만 본다.
-  static String _when(DateTime t) {
-    final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return '방금';
-    if (d.inMinutes < 60) return '${d.inMinutes}분 전';
-    if (d.inHours < 24) return '${d.inHours}시간 전';
-    final l = t.toLocal();
-    return '${l.month.toString().padLeft(2, '0')}-${l.day.toString().padLeft(2, '0')}';
+  static String _when(DateTime time) {
+    final elapsed = DateTime.now().difference(time);
+    if (elapsed.inMinutes < 1) return '방금';
+    if (elapsed.inMinutes < 60) return '${elapsed.inMinutes}분 전';
+    if (elapsed.inHours < 24) return '${elapsed.inHours}시간 전';
+    final local = time.toLocal();
+    return '${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
   }
 }
