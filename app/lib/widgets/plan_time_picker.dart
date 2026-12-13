@@ -65,26 +65,7 @@ class PlanTimePicker extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SegmentedButton<PlanTimeKind>(
-            segments: [
-              for (final k in PlanTimeKind.values)
-                ButtonSegment(
-                  value: k,
-                  label: Text(k.label),
-                  enabled: k != PlanTimeKind.arrive || arriveEnabled,
-                ),
-            ],
-            selected: {value.kind},
-            showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            onSelectionChanged: change == null
-                ? null
-                : (s) => change(
-                    s.first == PlanTimeKind.now
-                        ? PlanTime.now
-                        : PlanTime(s.first, _default(s.first)),
-                  ),
-          ),
+          _kindSelector(),
           if (value.kind != PlanTimeKind.now)
             TextButton.icon(
               onPressed: change == null ? null : () => _pickAt(context),
@@ -98,6 +79,30 @@ class PlanTimePicker extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _kindSelector() {
+    final change = onChanged;
+    return SegmentedButton<PlanTimeKind>(
+      segments: [
+        for (final kind in PlanTimeKind.values)
+          ButtonSegment(
+            value: kind,
+            label: Text(kind.label),
+            enabled: kind != PlanTimeKind.arrive || arriveEnabled,
+          ),
+      ],
+      selected: {value.kind},
+      showSelectedIcon: false,
+      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+      onSelectionChanged: change == null
+          ? null
+          : (selected) => change(
+              selected.first == PlanTimeKind.now
+                  ? PlanTime.now
+                  : PlanTime(selected.first, _default(selected.first)),
+            ),
     );
   }
 }

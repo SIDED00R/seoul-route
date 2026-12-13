@@ -49,21 +49,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
             )
           : Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                  child: SegmentedButton<ResultSort>(
-                    segments: [
-                      for (final s in ResultSort.values)
-                        ButtonSegment(value: s, label: Text(s.label)),
-                    ],
-                    selected: {_sort},
-                    showSelectedIcon: false,
-                    style: const ButtonStyle(
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onSelectionChanged: (s) => setState(() => _sort = s.first),
-                  ),
-                ),
+                _sortBar(),
                 if (request.totalStayMinutes > 0)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -78,9 +64,21 @@ class _ResultsScreenState extends State<ResultsScreen> {
     );
   }
 
+  Widget _sortBar() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+    child: SegmentedButton<ResultSort>(
+      segments: [
+        for (final s in ResultSort.values)
+          ButtonSegment(value: s, label: Text(s.label)),
+      ],
+      selected: {_sort},
+      showSelectedIcon: false,
+      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+      onSelectionChanged: (s) => setState(() => _sort = s.first),
+    ),
+  );
+
   Widget _list(List<Itinerary> its) {
-    final api = widget.api;
-    final request = widget.request;
     return ListView.separated(
       itemCount: its.length + 1,
       separatorBuilder: (_, _) => const Divider(height: 1),
@@ -94,72 +92,70 @@ class _ResultsScreenState extends State<ResultsScreen> {
             ),
           );
         }
-        final it = its[i];
-        return ListTile(
-          leading: CircleAvatar(child: Text('${i + 1}')),
-          title: Text(
-            '${it.minutes}분 · 환승 ${it.transfers}회 · '
-            '도보 ${(it.walkDistanceMeters / 1000).toStringAsFixed(1)}km',
-          ),
-          subtitle: Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              // 출발·도착 시각은 칩 위 한 줄을 다 쓴다.
-              if (it.timeRangeLabel != null)
-                SizedBox(
-                  width: double.infinity,
-                  child: Text(it.timeRangeLabel!),
-                ),
-              // 출발 대기·실시간 배지는 수단 칩 앞에 둔다.
-              for (final label in [
-                it.departLabel,
-                it.realtimeLabel,
-                it.crossingLabel,
-                it.replannedLabel,
-              ])
-                if (label != null)
-                  Chip(
-                    label: Text(label, style: const TextStyle(fontSize: 12)),
-                    backgroundColor: Colors.teal.shade50,
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                  ),
-              // 노선 색이 있으면 칩을 그 색으로 칠한다(2호선 초록처럼). 없으면 기본 흰 칩에 수단 색 아이콘.
-              for (final leg in it.legs)
-                Chip(
-                  avatar: Icon(
-                    modeIcon(leg),
-                    size: 16,
-                    color: leg.color.isEmpty
-                        ? modeColor(leg)
-                        : legTextColor(leg),
-                  ),
-                  label: Text(
-                    '${leg.label} ${(leg.durationSeconds / 60).round()}분',
-                    style: leg.color.isEmpty
-                        ? null
-                        : TextStyle(color: legTextColor(leg)),
-                  ),
-                  backgroundColor: leg.color.isEmpty ? null : modeColor(leg),
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                ),
-            ],
-          ),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => DetailScreen(
-                api: api,
-                request: request,
-                itinerary: it,
-                index: i + 1,
-              ),
-            ),
-          ),
-        );
+        return _tile(context, its[i], i + 1);
       },
     );
   }
+
+  Widget _tile(BuildContext context, Itinerary it, int rank) {
+    return ListTile(
+      leading: CircleAvatar(child: Text('$rank')),
+      title: Text(
+        '${it.minutes}분 · 환승 ${it.transfers}회 · '
+        '도보 ${(it.walkDistanceMeters / 1000).toStringAsFixed(1)}km',
+      ),
+      subtitle: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          // 출발·도착 시각은 칩 위 한 줄을 다 쓴다.
+          if (it.timeRangeLabel != null)
+            SizedBox(width: double.infinity, child: Text(it.timeRangeLabel!)),
+          // 출발 대기·실시간 배지는 수단 칩 앞에 둔다.
+          for (final label in [
+            it.departLabel,
+            it.realtimeLabel,
+            it.crossingLabel,
+            it.replannedLabel,
+          ])
+            if (label != null) _badge(label),
+          for (final leg in it.legs) _legChip(leg),
+        ],
+      ),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => DetailScreen(
+            api: widget.api,
+            request: widget.request,
+            itinerary: it,
+            index: rank,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _badge(String label) => Chip(
+    label: Text(label, style: const TextStyle(fontSize: 12)),
+    backgroundColor: Colors.teal.shade50,
+    padding: EdgeInsets.zero,
+    visualDensity: VisualDensity.compact,
+  );
+
+  /// 노선 색이 있으면 칩을 그 색으로 칠한다(2호선 초록처럼). 없으면 기본 흰 칩에 수단 색 아이콘.
+  Widget _legChip(Leg leg) => Chip(
+    avatar: Icon(
+      modeIcon(leg),
+      size: 16,
+      color: leg.color.isEmpty ? modeColor(leg) : legTextColor(leg),
+    ),
+    label: Text(
+      '${leg.label} ${(leg.durationSeconds / 60).round()}분',
+      style: leg.color.isEmpty ? null : TextStyle(color: legTextColor(leg)),
+    ),
+    backgroundColor: leg.color.isEmpty ? null : modeColor(leg),
+    padding: EdgeInsets.zero,
+    visualDensity: VisualDensity.compact,
+  );
 }

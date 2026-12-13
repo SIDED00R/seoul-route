@@ -152,32 +152,34 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
                 textAlign: TextAlign.center,
               ),
             ),
-          for (final r in rs ?? const <RecentRoute>[])
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: Text(r.label),
-              subtitle: Text(
-                [
-                  if (r.note.isNotEmpty) r.note,
-                  if (r.searchedAt != null) _when(r.searchedAt!),
-                ].join(' · '),
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => widget.onPick(PlanScreenPreset(r.request)),
-            ),
-          if (rs != null && rs.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              child: OutlinedButton.icon(
-                onPressed: _clear,
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('최근 경로 모두 지우기'),
-              ),
-            ),
+          for (final r in rs ?? const <RecentRoute>[]) _routeTile(r),
+          if (rs != null && rs.isNotEmpty) _clearButton(),
         ],
       ),
     );
   }
+
+  Widget _routeTile(RecentRoute route) => ListTile(
+    leading: const Icon(Icons.history),
+    title: Text(route.label),
+    subtitle: Text(
+      [
+        if (route.note.isNotEmpty) route.note,
+        if (route.searchedAt != null) _when(route.searchedAt!),
+      ].join(' · '),
+    ),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () => widget.onPick(PlanScreenPreset(route.request)),
+  );
+
+  Widget _clearButton() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+    child: OutlinedButton.icon(
+      onPressed: _clear,
+      icon: const Icon(Icons.delete_outline),
+      label: const Text('최근 경로 모두 지우기'),
+    ),
+  );
 
   /// "방금 · 12분 전 · 3시간 전 · 09-17". 정확한 시각은 필요 없고 얼마나 지났는지만 본다.
   static String _when(DateTime t) {

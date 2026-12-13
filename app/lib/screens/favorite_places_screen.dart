@@ -153,22 +153,22 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
               ),
             ),
           for (final favorite in _favorites ?? const <FavoritePlace>[])
-            ListTile(
-              leading: Icon(_icon(favorite.kind)),
-              title: Text(favorite.label),
-              subtitle: Text(
-                '${favorite.place.name}\n${favorite.place.address}',
-              ),
-              isThreeLine: favorite.place.address.isNotEmpty,
-              onTap: _busy ? null : () => _edit(favorite),
-              trailing: IconButton(
-                tooltip: '삭제',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: _busy ? null : () => _delete(favorite),
-              ),
-            ),
+            _favoriteTile(favorite),
         ],
       ),
+    ),
+  );
+
+  Widget _favoriteTile(FavoritePlace favorite) => ListTile(
+    leading: Icon(_icon(favorite.kind)),
+    title: Text(favorite.label),
+    subtitle: Text('${favorite.place.name}\n${favorite.place.address}'),
+    isThreeLine: favorite.place.address.isNotEmpty,
+    onTap: _busy ? null : () => _edit(favorite),
+    trailing: IconButton(
+      tooltip: '삭제',
+      icon: const Icon(Icons.delete_outline),
+      onPressed: _busy ? null : () => _delete(favorite),
     ),
   );
 
@@ -218,17 +218,7 @@ class _FavoriteEditDialogState extends State<_FavoriteEditDialog> {
         Text(widget.place.name, style: Theme.of(context).textTheme.titleMedium),
         if (widget.place.address.isNotEmpty) Text(widget.place.address),
         const SizedBox(height: 16),
-        DropdownButtonFormField<FavoriteKind>(
-          initialValue: _kind,
-          decoration: const InputDecoration(labelText: '종류'),
-          items: [
-            for (final kind in FavoriteKind.values)
-              DropdownMenuItem(value: kind, child: Text(kind.label)),
-          ],
-          onChanged: (value) {
-            if (value != null) setState(() => _kind = value);
-          },
-        ),
+        _kindField(),
         const SizedBox(height: 12),
         TextField(
           controller: _label,
@@ -243,22 +233,33 @@ class _FavoriteEditDialogState extends State<_FavoriteEditDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('취소'),
       ),
-      FilledButton(
-        onPressed: () {
-          final value = _label.text.trim();
-          if (value.isEmpty) return;
-          Navigator.pop(
-            context,
-            FavoritePlace(
-              id: widget.current?.id ?? '',
-              kind: _kind,
-              label: value,
-              place: widget.place,
-            ),
-          );
-        },
-        child: const Text('저장'),
-      ),
+      FilledButton(onPressed: _save, child: const Text('저장')),
     ],
   );
+
+  Widget _kindField() => DropdownButtonFormField<FavoriteKind>(
+    initialValue: _kind,
+    decoration: const InputDecoration(labelText: '종류'),
+    items: [
+      for (final kind in FavoriteKind.values)
+        DropdownMenuItem(value: kind, child: Text(kind.label)),
+    ],
+    onChanged: (value) {
+      if (value != null) setState(() => _kind = value);
+    },
+  );
+
+  void _save() {
+    final value = _label.text.trim();
+    if (value.isEmpty) return;
+    Navigator.pop(
+      context,
+      FavoritePlace(
+        id: widget.current?.id ?? '',
+        kind: _kind,
+        label: value,
+        place: widget.place,
+      ),
+    );
+  }
 }

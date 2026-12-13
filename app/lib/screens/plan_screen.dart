@@ -225,6 +225,17 @@ class _PlanScreenState extends State<PlanScreen> {
     ),
   );
 
+  PlanRequest _request(Place origin, Place destination) => PlanRequest(
+    origin: origin,
+    destination: destination,
+    via: List.of(_via),
+    segmentModes: List.of(_modes),
+    viaStayMinutes: List.of(_viaStay),
+    bikeLimitMinutes: widget.settings.bikeLimitMinutes,
+    depart: _time.depart,
+    arrive: _time.arrive,
+  );
+
   Future<void> _plan() async {
     final o = _origin;
     final d = _destination;
@@ -238,16 +249,7 @@ class _PlanScreenState extends State<PlanScreen> {
       _busy = true;
       _error = '';
     });
-    final req = PlanRequest(
-      origin: o,
-      destination: d,
-      via: List.of(_via),
-      segmentModes: List.of(_modes),
-      viaStayMinutes: List.of(_viaStay),
-      bikeLimitMinutes: widget.settings.bikeLimitMinutes,
-      depart: _time.depart,
-      arrive: _time.arrive,
-    );
+    final req = _request(o, d);
     try {
       final res = await _api.plan(req);
       if (!mounted) return;

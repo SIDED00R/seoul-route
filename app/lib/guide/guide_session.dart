@@ -210,20 +210,7 @@ class GuideSession extends ChangeNotifier {
 
   /// 위치 권한·스트림·trip 발급·음성·활동 인식을 켠다. 실패하면 status 에 이유가 남고 세션은 끝난 상태(ended)가 된다.
   Future<void> start() async {
-    var perm = await Geolocator.checkPermission();
-    if (perm == LocationPermission.denied) {
-      perm = await Geolocator.requestPermission();
-    }
-    if (_closed) return;
-    if (perm == LocationPermission.denied ||
-        perm == LocationPermission.deniedForever) {
-      _startFailed('위치 권한이 없어 안내를 시작할 수 없습니다. 설정에서 허용한 뒤 다시 시작하세요.');
-      return;
-    }
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      _startFailed('기기 위치 서비스가 꺼져 있습니다.');
-      return;
-    }
+    if (!await _locationReady()) return;
     // 거부해도 안내는 계속한다(알림창에 안내 알림만 안 뜬다).
     await requestNotificationPermission();
     if (_closed) return;
@@ -233,26 +220,7 @@ class GuideSession extends ChangeNotifier {
     _positions = Geolocator.getPositionStream(
       locationSettings: guideLocationSettings(sampleInterval),
     ).listen(_onPosition, onError: (e) => _set(() => _status = '위치 오류: $e'));
-    try {
-      final tripId = _resumedTripId ?? await api.startTrip();
-      if (_closed || _ending || _ended) {
-        // trip 발급을 기다리는 동안 안내를 놓았거나 끝냈다면 서버에 열린 기록을 남기지 않는다(이어받은 trip 은 그대로 둔다).
-        if (_resumedTripId == null) {
-          try {
-            await api.endTrip(tripId);
-          } catch (_) {
-            // 이미 놓은 안내라 정리는 최선 노력으로 끝낸다.
-          }
-        }
-        return;
-      }
-      _uploader = TraceUploader(api: api, tripId: tripId)..start();
-    } catch (e) {
-      await _positions?.cancel();
-      _positions = null;
-      _startFailed('trip 발급 실패: $e');
-      return;
-    }
+    if (!await _openTrip()) return;
     _persist();
     _set(() => _status = '안내 중');
     _ticker = Timer.periodic(tickInterval, (_) => _onTick());
@@ -271,6 +239,51 @@ class GuideSession extends ChangeNotifier {
     await _startVoice();
     await _startActivity();
     await refreshOverlaySetting();
+  }
+
+  /// 위치 권한이 있고 기기 위치 서비스가 켜져 있는지 본다. 아니면 status 에 이유를 남기고 false 를 돌려준다.
+  Future<bool> _locationReady() async {
+    var perm = await Geolocator.checkPermission();
+    if (perm == LocationPermission.denied) {
+      perm = await Geolocator.requestPermission();
+    }
+    if (_closed) return false;
+    if (perm == LocationPermission.denied ||
+        perm == LocationPermission.deniedForever) {
+      _startFailed('위치 권한이 없어 안내를 시작할 수 없습니다. 설정에서 허용한 뒤 다시 시작하세요.');
+      return false;
+    }
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      _startFailed('기기 위치 서비스가 꺼져 있습니다.');
+      return false;
+    }
+    return true;
+  }
+
+  /// trip 을 발급받아(이어받은 trip 이 있으면 그것으로) 궤적 업로더를 켠다. 발급에 실패했거나 기다리는 동안 안내를
+  /// 놓았으면 false 를 돌려준다.
+  Future<bool> _openTrip() async {
+    try {
+      final tripId = _resumedTripId ?? await api.startTrip();
+      if (_closed || _ending || _ended) {
+        // trip 발급을 기다리는 동안 안내를 놓았거나 끝냈다면 서버에 열린 기록을 남기지 않는다(이어받은 trip 은 그대로 둔다).
+        if (_resumedTripId == null) {
+          try {
+            await api.endTrip(tripId);
+          } catch (_) {
+            // 이미 놓은 안내라 정리는 최선 노력으로 끝낸다.
+          }
+        }
+        return false;
+      }
+      _uploader = TraceUploader(api: api, tripId: tripId)..start();
+      return true;
+    } catch (e) {
+      await _positions?.cancel();
+      _positions = null;
+      _startFailed('trip 발급 실패: $e');
+      return false;
+    }
   }
 
   /// 미니 지도 설정(켜짐·진하기)을 저장소에서 다시 읽어 이 안내에 바로 반영한다. 안내 시작 때와, 안내 중 설정 화면이
@@ -330,10 +343,27 @@ class GuideSession extends ChangeNotifier {
   void _onPosition(Position p) {
     if (_closed || _ending) return;
     final at = now();
-    var refreshLandmarks = false;
     _activity.settle(at);
     final here = LatLng(p.latitude, p.longitude);
     _checkStayOver(at);
+    final refreshLandmarks = _advance(p, at);
+    _remainingStops = tracker.current.transitLeg
+        ? _stops.remaining(p.latitude, p.longitude, p.accuracy, at)
+        : 0;
+    if (_arrivedAt == null) _uploadSample(p);
+    _here = here;
+    _accuracyMeters = p.accuracy;
+    _samples++;
+    _instr = _buildInstruction(here: here);
+    _announce();
+    _notify();
+    if (refreshLandmarks) unawaited(_refreshLandmarks());
+    _checkArrived(p);
+  }
+
+  /// 위치 표본으로 구간이나 도보 안내 단계를 넘기고 이탈을 판정한다. 도보 단계가 넘어가 랜드마크를 다시 받아야 하면 true.
+  bool _advance(Position p, DateTime at) {
+    var refreshLandmarks = false;
     // 경유지에서 머무는 동안은 둘러보는 위치로 구간을 넘기지 않는다.
     if (_stayUntil == null &&
         tracker.update(
@@ -357,31 +387,22 @@ class GuideSession extends ChangeNotifier {
       _checkOffRoute(p, at);
       _checkBikeReturned(p, at);
     }
-    _remainingStops = tracker.current.transitLeg
-        ? _stops.remaining(p.latitude, p.longitude, p.accuracy, at)
-        : 0;
-    if (_arrivedAt == null) {
-      _uploader?.add(
-        TraceSample(
-          timestamp: p.timestamp,
-          lat: p.latitude,
-          lon: p.longitude,
-          accuracyMeters: p.accuracy,
-          mode: tracker.mode,
-          activity: _activityOn ? _activity.current : null,
-          activityRaw: _rawActivity?.$1,
-          activityConfidence: _rawActivity?.$2,
-        ),
-      );
-    }
-    _here = here;
-    _accuracyMeters = p.accuracy;
-    _samples++;
-    _instr = _buildInstruction(here: here);
-    _announce();
-    _notify();
-    if (refreshLandmarks) unawaited(_refreshLandmarks());
-    _checkArrived(p);
+    return refreshLandmarks;
+  }
+
+  void _uploadSample(Position p) {
+    _uploader?.add(
+      TraceSample(
+        timestamp: p.timestamp,
+        lat: p.latitude,
+        lon: p.longitude,
+        accuracyMeters: p.accuracy,
+        mode: tracker.mode,
+        activity: _activityOn ? _activity.current : null,
+        activityRaw: _rawActivity?.$1,
+        activityConfidence: _rawActivity?.$2,
+      ),
+    );
   }
 
   /// 마지막 구간에서 목적지에 닿았으면 사용자가 누르지 않아도 끝낸다. 경유지 체류 중이거나 대중교통에서 내리기 전
@@ -500,7 +521,28 @@ class GuideSession extends ChangeNotifier {
         request.via.isNotEmpty) {
       return;
     }
-    final deviation = _transitDeviation.update(
+    final deviation = _observeTransit(p, at, leg, watchWalk);
+    if (deviation == TransitDeviation.none) return;
+    final last = _lastReroute;
+    // 제한에 걸린 판정은 버린다(판정기는 이미 셈을 지웠다). 다음 표본부터 다시 센다.
+    if (last != null && at.difference(last) < rerouteMinGap) return;
+    _lastReroute = at;
+    unawaited(
+      _replanTrip(
+        LatLng(p.latitude, p.longitude),
+        onBoard: deviation == TransitDeviation.otherTrain,
+      ),
+    );
+  }
+
+  /// 위치 표본 하나를 열차 이탈 판정기에 넣는다. leg 는 지금 구간이다.
+  TransitDeviation _observeTransit(
+    Position p,
+    DateTime at,
+    Leg leg,
+    bool watchWalk,
+  ) {
+    return _transitDeviation.update(
       lat: p.latitude,
       lon: p.longitude,
       accuracyMeters: p.accuracy,
@@ -520,17 +562,6 @@ class GuideSession extends ChangeNotifier {
       ),
       riding: tracker.riding(_activity.ridingView(at)),
       watchWalk: watchWalk,
-    );
-    if (deviation == TransitDeviation.none) return;
-    final last = _lastReroute;
-    // 제한에 걸린 판정은 버린다(판정기는 이미 셈을 지웠다). 다음 표본부터 다시 센다.
-    if (last != null && at.difference(last) < rerouteMinGap) return;
-    _lastReroute = at;
-    unawaited(
-      _replanTrip(
-        LatLng(p.latitude, p.longitude),
-        onBoard: deviation == TransitDeviation.otherTrain,
-      ),
     );
   }
 
@@ -1068,6 +1099,14 @@ class GuideSession extends ChangeNotifier {
       });
       return null;
     }
+    return _closeTrip(up, voiceWas);
+  }
+
+  /// 서버의 trip 을 닫는다. 성공하면 종료 응답, 실패하면 안내를 되살리고 null 을 돌려준다.
+  Future<Map<String, dynamic>?> _closeTrip(
+    TraceUploader up,
+    bool voiceWas,
+  ) async {
     try {
       final res = await api.endTrip(up.tripId);
       await _finished();

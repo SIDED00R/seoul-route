@@ -86,53 +86,53 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
       appBar: AppBar(title: Text(widget.title)),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
-              controller: _ctl,
-              autofocus: true,
-              onChanged: _onChanged,
-              onSubmitted: (q) => _search(q.trim()),
-              decoration: InputDecoration(
-                hintText: '장소·주소 (서울)',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _busy
-                    ? const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
-                    : null,
-              ),
-            ),
-          ),
+          _searchField(),
           if (_error.isNotEmpty)
             Padding(padding: const EdgeInsets.all(8), child: Text(_error)),
           Expanded(
             child: ListView.builder(
               itemCount: _results.length,
-              itemBuilder: (context, i) {
-                final p = _results[i];
-                return ListTile(
-                  title: Text(p.name),
-                  subtitle: Text(
-                    [
-                      if (p.distanceMeters != null)
-                        distanceLabel(p.distanceMeters!),
-                      if (p.category.isNotEmpty) p.category,
-                      p.address,
-                    ].join(' · '),
-                  ),
-                  onTap: () => Navigator.pop(context, p),
-                );
-              },
+              itemBuilder: (context, i) => _resultTile(_results[i]),
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _searchField() => Padding(
+    padding: const EdgeInsets.all(12),
+    child: TextField(
+      controller: _ctl,
+      autofocus: true,
+      onChanged: _onChanged,
+      onSubmitted: (q) => _search(q.trim()),
+      decoration: InputDecoration(
+        hintText: '장소·주소 (서울)',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: _busy
+            ? const Padding(
+                padding: EdgeInsets.all(12),
+                child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : null,
+      ),
+    ),
+  );
+
+  Widget _resultTile(Place place) => ListTile(
+    title: Text(place.name),
+    subtitle: Text(
+      [
+        if (place.distanceMeters != null) distanceLabel(place.distanceMeters!),
+        if (place.category.isNotEmpty) place.category,
+        place.address,
+      ].join(' · '),
+    ),
+    onTap: () => Navigator.pop(context, place),
+  );
 }

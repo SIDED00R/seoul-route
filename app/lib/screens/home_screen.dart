@@ -139,31 +139,27 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: ValueListenableBuilder(
-        valueListenable: ActiveGuide.instance.session,
-        builder: (context, session, _) => NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: _selectTab,
-          destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.history),
-              label: '최근 경로',
-            ),
-            NavigationDestination(
-              // 안내 중이면 탭에 점을 찍어 다른 탭에 있어도 진행 중임을 알린다.
-              icon: Badge(
-                isLabelVisible: session != null && !session.ended,
-                child: const Icon(Icons.navigation),
-              ),
-              label: '현재 경로',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.directions),
-              label: '길찾기',
-            ),
-          ],
-        ),
-      ),
+      bottomNavigationBar: _navigationBar(),
     );
   }
+
+  Widget _navigationBar() => ValueListenableBuilder(
+    valueListenable: ActiveGuide.instance.session,
+    builder: (context, session, _) => NavigationBar(
+      selectedIndex: _tab,
+      onDestinationSelected: _selectTab,
+      destinations: [
+        const NavigationDestination(icon: Icon(Icons.history), label: '최근 경로'),
+        NavigationDestination(
+          // 안내 중이면 탭에 점을 찍어 다른 탭에 있어도 진행 중임을 알린다.
+          icon: Badge(
+            isLabelVisible: session != null && !session.ended,
+            child: const Icon(Icons.navigation),
+          ),
+          label: '현재 경로',
+        ),
+        const NavigationDestination(icon: Icon(Icons.directions), label: '길찾기'),
+      ],
+    ),
+  );
 }
