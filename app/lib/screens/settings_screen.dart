@@ -29,6 +29,21 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
+/// 연결 확인용 ApiClient 의 토큰 저장소. 확인은 저장하지 않은 칸의 값으로 하므로 서버가 연장한 토큰을 저장소에
+/// 쓰지 않고 토큰 칸에만 넣는다. 저장은 "저장" 버튼이 한다.
+final class _UnsavedTokenStorage implements TokenStorage {
+  const _UnsavedTokenStorage();
+
+  @override
+  Future<String?> read() async => null;
+
+  @override
+  Future<void> write(String token) async {}
+
+  @override
+  Future<void> delete() async {}
+}
+
 class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _url = TextEditingController(
     text: widget.initial.baseUrl,
@@ -94,7 +109,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final api = ApiClient(
       baseUrl: settings.baseUrl,
       token: settings.token,
-      tokenStorage: widget.settingsStore.tokenStorage,
+      tokenStorage: const _UnsavedTokenStorage(),
     );
     if (settings.baseUrl.isEmpty) {
       setState(() {
@@ -126,7 +141,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } finally {
       if (mounted) {
         setState(() {
-          // 서버가 확인 요청에 토큰을 연장해 줬으면 저장 때 옛 토큰으로 되돌리지 않게 칸을 바꾼다.
+          // 서버가 확인 요청에 토큰을 연장해 줬으면 칸을 바꿔 "저장" 때 새 토큰이 저장되게 한다.
           if (api.token != settings.token) _token.text = api.token;
           _busy = false;
         });

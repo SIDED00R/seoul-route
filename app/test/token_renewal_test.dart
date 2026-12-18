@@ -5,6 +5,7 @@ import 'package:http/testing.dart';
 
 import 'package:seoul_route/api/client.dart';
 import 'package:seoul_route/screens/home_screen.dart';
+import 'package:seoul_route/screens/settings_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -169,5 +170,25 @@ void main() {
     );
 
     expect(storage.token, 'NEW');
+  });
+
+  testWidgets('SettingsScreen connection check that renewed a pasted token '
+      'puts the new token only in the token field', (tester) async {
+    final storage = MemoryTokenStorage()..token = 'OLD';
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(
+            initial: const Settings(baseUrl: 'http://server', token: 'OLD'),
+            settingsStore: SettingsStore(tokenStorage: storage),
+          ),
+        ),
+      );
+      await tester.enterText(find.text('OLD'), 'OTHER');
+      await _tapSettingsButton(tester, '연결 확인');
+    }, () => MockClient((_) async => _makeRenewedResponse()));
+
+    expect(find.text('NEW'), findsOneWidget);
+    expect(storage.token, 'OLD');
   });
 }
