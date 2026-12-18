@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -67,7 +66,6 @@ func TestHandlePlacesLandmark(t *testing.T) {
 		}
 	})
 	// 일부 카테고리가 실패한 결과는 더 가까운 시설을 놓쳤을 수 있어 24시간이 아니라 1분만 캐시하고, 만료 뒤에는 다시 부른다.
-	// TTL 은 시계 대역이 없어 서버의 비공개 캐시를 직접 읽고 만료시킨다.
 	t.Run("partial_failure_cached_for_one_minute", func(t *testing.T) {
 		var calls atomic.Int32
 		server, handler := landmarkRouter(t, base, func(w http.ResponseWriter, r *http.Request) {
@@ -82,22 +80,20 @@ func TestHandlePlacesLandmark(t *testing.T) {
 				io.WriteString(w, `{"documents":[]}`)
 			}
 		})
+		now := time.Now()
+		server.Now = func() time.Time { return now }
 		if recorder, out := do(t, handler, http.MethodGet, landmarkPath, "", token); recorder.Code != http.StatusOK {
 			t.Fatalf("부분 성공 code=%d body=%v, want 200", recorder.Code, out)
 		}
-		server.landmarkMu.Lock()
-		cached := server.landmarks["37.5300,126.8720"]
-		server.landmarkMu.Unlock()
-		if remaining := time.Until(cached.expires); remaining > time.Minute || remaining < 50*time.Second {
-			t.Fatalf("부분 성공 캐시 남은 시간 %v, want 50초~1분", remaining)
+		now = now.Add(59 * time.Second)
+		do(t, handler, http.MethodGet, landmarkPath, "", token)
+		if got := calls.Load(); got != 6 {
+			t.Fatalf("59초 뒤 카카오 호출 누계 %d번, want 6(캐시)", got)
 		}
-		server.landmarkMu.Lock()
-		cached.expires = time.Now().Add(-time.Second)
-		server.landmarks["37.5300,126.8720"] = cached
-		server.landmarkMu.Unlock()
+		now = now.Add(2 * time.Second)
 		do(t, handler, http.MethodGet, landmarkPath, "", token)
 		if got := calls.Load(); got != 12 {
-			t.Fatalf("만료 뒤 카카오 호출 누계 %d번, want 12", got)
+			t.Fatalf("61초 뒤 카카오 호출 누계 %d번, want 12", got)
 		}
 	})
 	// 6개 카테고리가 전부 실패하면 502 를 주고 landmarkPartialTTL 동안은 카카오를 다시 부르지 않는다.
@@ -140,33 +136,6 @@ func TestHandlePlacesLandmark(t *testing.T) {
 		blocking.Store(false)
 		if recorder, out := do(t, handler, http.MethodGet, landmarkPath, "", token); recorder.Code != http.StatusOK {
 			t.Fatalf("취소 뒤 요청 code=%d body=%v, want 200", recorder.Code, out)
-		}
-	})
-}
-
-// fullLandmarkCache 는 1시간 뒤 만료되는 항목 2048개(landmarkCacheLimit)로 찬 캐시다.
-func fullLandmarkCache(now time.Time) map[string]cachedLandmark {
-	cache := make(map[string]cachedLandmark)
-	for i := 0; i < 2048; i++ {
-		cache[fmt.Sprintf("key-%d", i)] = cachedLandmark{expires: now.Add(time.Hour)}
-	}
-	return cache
-}
-
-// 공개 경로로는 2048곳을 채우고 만료를 기다려야 해서 비공개 cacheLandmark 를 직접 부른다.
-func TestCacheLandmark(t *testing.T) {
-	t.Run("store_drops_expired_entries", func(t *testing.T) {
-		server := &Server{landmarks: map[string]cachedLandmark{"expired": {expires: time.Now().Add(-time.Minute)}}}
-		server.cacheLandmark("new", nil, time.Hour)
-		if _, ok := server.landmarks["expired"]; ok {
-			t.Fatalf("캐시=%v, want 만료 항목 없음", server.landmarks)
-		}
-	})
-	t.Run("full_cache_evicts_one_to_stay_at_limit", func(t *testing.T) {
-		server := &Server{landmarks: fullLandmarkCache(time.Now())}
-		server.cacheLandmark("new", nil, time.Hour)
-		if _, ok := server.landmarks["new"]; !ok || len(server.landmarks) != 2048 {
-			t.Fatalf("새 항목 있음=%v 캐시 크기=%d, want true 2048", ok, len(server.landmarks))
 		}
 	})
 }

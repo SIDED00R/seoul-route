@@ -4,7 +4,7 @@
 //	                노선마다 HTTP 401 로 실패하고 나머지는 계속 받는다(client.go). 게이트웨이 한도 오류면 그 자리에서 멈춘다.
 //	                이어 받으려면 다음 날 다시 실행.
 //	gtfsgen fetch -budget N   캐시를 두고 노선 목록은 새로, 정류장·경로는 새 노선 → 오래 받은 노선 순으로 기능마다 N건까지
-//	                다시 받는다(월간 갱신용, fetch_budget.go).
+//	                다시 받는다(월간 갱신용, internal/seoulbus/budget_refresh.go).
 //	gtfsgen build   캐시 + 국가교통DB 도시철도 파일럿(otp/data/202503_GTFS_DataSet) → gtfs/out/seoul-gtfs.zip
 //
 // 키는 .env 의 DATA_GO_KR_KEY. 키·URL 은 출력하지 않는다.
@@ -49,7 +49,7 @@ func main() {
 	switch os.Args[1] {
 	case "fetch":
 		flags := flag.NewFlagSet("fetch", flag.ExitOnError)
-		budget := flags.Int("budget", 0, "양수면 노선 목록을 새로 받고 정류장·경로를 기능마다 이만큼까지 다시 받는다(fetch_budget.go)")
+		budget := flags.Int("budget", 0, "양수면 노선 목록을 새로 받고 정류장·경로를 기능마다 이만큼까지 다시 받는다")
 		_ = flags.Parse(os.Args[2:]) // ExitOnError 라 잘못된 인자면 여기서 끝난다
 		if *budget < 0 || flags.NArg() > 0 {
 			fail(errors.New("사용법: gtfsgen fetch [-budget N] (N 은 양수, 0 이면 캐시 없는 노선만)"))
@@ -59,7 +59,7 @@ func main() {
 			fail(err)
 		}
 		if *budget > 0 {
-			fail(fetchBudget(seoulbus.New(key, cache), *budget))
+			fail(seoulbus.RefreshWithinBudget(seoulbus.New(key, cache), *budget, os.Stdout))
 		} else {
 			fail(fetch(seoulbus.New(key, cache)))
 		}

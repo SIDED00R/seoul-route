@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SIDED00R/seoul-route/backend/internal/expirycache"
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
@@ -29,9 +30,8 @@ type landmark struct {
 }
 
 type cachedLandmark struct {
-	value   *landmark
-	failed  bool // 6개 카테고리가 전부 실패한 결과(landmarkPartialTTL 동안 502)
-	expires time.Time
+	value  *landmark
+	failed bool // 6개 카테고리가 전부 실패한 결과(landmarkPartialTTL 동안 502)
 }
 
 type landmarkResult struct {
@@ -88,7 +88,7 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 
 // writeCachedLandmark 는 만료되지 않은 캐시 결과가 있으면 그것으로 응답하고 true 를 돌려준다.
 func (s *Server) writeCachedLandmark(w http.ResponseWriter, key string) bool {
-	cached, ok := s.freshLandmark(key)
+	cached, ok := s.landmarkCache().Get(key)
 	if !ok {
 		return false
 	}
@@ -100,12 +100,16 @@ func (s *Server) writeCachedLandmark(w http.ResponseWriter, key string) bool {
 	return true
 }
 
-// freshLandmark 는 캐시에 있고 아직 만료되지 않은 결과다.
-func (s *Server) freshLandmark(key string) (cachedLandmark, bool) {
-	s.landmarkMu.Lock()
-	defer s.landmarkMu.Unlock()
-	cached, ok := s.landmarks[key]
-	return cached, ok && time.Now().Before(cached.expires)
+// landmarkCache 는 처음 부를 때 만드는 랜드마크 캐시다(Server 는 구조체 리터럴로 만든다).
+func (s *Server) landmarkCache() *expirycache.Cache[cachedLandmark] {
+	s.landmarkOnce.Do(func() {
+		now := s.Now
+		if now == nil {
+			now = time.Now
+		}
+		s.landmarks = expirycache.New[cachedLandmark](landmarkCacheLimit, now)
+	})
+	return s.landmarks
 }
 
 // nearestLandmark 는 카테고리를 한꺼번에 조회해 가장 가까운 시설을 고른다. succeeded 는 한 카테고리라도 답했는지,
@@ -139,38 +143,11 @@ func (s *Server) nearestLandmark(
 }
 
 func (s *Server) cacheLandmark(key string, value *landmark, ttl time.Duration) {
-	s.storeLandmark(key, cachedLandmark{value: value}, ttl)
+	s.landmarkCache().Put(key, cachedLandmark{value: value}, ttl)
 }
 
 func (s *Server) cacheLandmarkFailure(key string) {
-	s.storeLandmark(key, cachedLandmark{failed: true}, landmarkPartialTTL)
-}
-
-func (s *Server) storeLandmark(key string, entry cachedLandmark, ttl time.Duration) {
-	now := time.Now()
-	s.landmarkMu.Lock()
-	defer s.landmarkMu.Unlock()
-	if s.landmarks == nil {
-		s.landmarks = make(map[string]cachedLandmark)
-	}
-	for cachedKey, cached := range s.landmarks {
-		if !now.Before(cached.expires) {
-			delete(s.landmarks, cachedKey)
-		}
-	}
-	if _, exists := s.landmarks[key]; !exists && len(s.landmarks) >= landmarkCacheLimit {
-		var oldestKey string
-		var oldestExpiry time.Time
-		for cachedKey, cached := range s.landmarks {
-			if oldestKey == "" || cached.expires.Before(oldestExpiry) {
-				oldestKey = cachedKey
-				oldestExpiry = cached.expires
-			}
-		}
-		delete(s.landmarks, oldestKey)
-	}
-	entry.expires = now.Add(ttl)
-	s.landmarks[key] = entry
+	s.landmarkCache().Put(key, cachedLandmark{failed: true}, landmarkPartialTTL)
 }
 
 func (s *Server) fetchLandmarkCategory(

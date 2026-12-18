@@ -1,6 +1,7 @@
-package main
+package seoulbus_test
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"os"
@@ -63,22 +64,17 @@ func writeOld(t *testing.T, directory, name string, at time.Time) {
 	}
 }
 
-func runFetchBudget(t *testing.T, directory string, api *fakeBusAPI, budget int) string {
+// refreshWithinBudget 은 directory 캐시를 api 대역으로 budget 만큼 다시 받고 진행 출력을 돌려준다.
+func refreshWithinBudget(t *testing.T, directory string, api *fakeBusAPI, budget int) string {
 	t.Helper()
 	client := seoulbus.New("k", directory)
 	client.MinGap = 0
 	client.HTTP = &http.Client{Transport: api}
-	pipeReader, file, _ := os.Pipe()
-	stdout := os.Stdout
-	os.Stdout = file
-	err := fetchBudget(client, budget)
-	file.Close()
-	os.Stdout = stdout
-	out, _ := io.ReadAll(pipeReader)
-	if err != nil {
-		t.Fatalf("err=%v\n%s", err, out)
+	var out bytes.Buffer
+	if err := seoulbus.RefreshWithinBudget(client, budget, &out); err != nil {
+		t.Fatalf("err=%v\n%s", err, out.String())
 	}
-	return string(out)
+	return out.String()
 }
 
 // readCache 는 캐시 파일 내용이다. 없으면 빈 문자열.
@@ -90,7 +86,7 @@ func readCache(directory, name string) string {
 // failedLines 는 deploy/refresh-data.ps1 이 세는 끝까지 실패한 조회 줄 패턴이다.
 var failedLines = regexp.MustCompile(`(?m)^.*\(\d+\)( 경로)?: .*$`)
 
-func TestFetchBudget(t *testing.T) {
+func TestRefreshWithinBudget(t *testing.T) {
 	base := time.Now().Add(-30 * 24 * time.Hour)
 	// 한도가 노선 수보다 작으면 새 노선 → 오래 받은 노선 순으로 기능마다 한도만큼만 부르고, 나머지는 이전 파일 그대로다.
 	t.Run("budget_below_route_count_refreshes_new_then_oldest", func(t *testing.T) {
@@ -102,7 +98,7 @@ func TestFetchBudget(t *testing.T) {
 		writeOld(t, directory, "path_102.json", base.Add(3*time.Hour))
 		writeOld(t, directory, "path_103.json", base.Add(1*time.Hour))
 		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{}}
-		out := runFetchBudget(t, directory, api, 2)
+		out := refreshWithinBudget(t, directory, api, 2)
 		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 2, "getRoutePath": 2}; !reflect.DeepEqual(
 			api.calls, want) {
 			t.Errorf("calls = %v, want %v", api.calls, want)
@@ -122,11 +118,25 @@ func TestFetchBudget(t *testing.T) {
 			t.Errorf("failed lines = %q, want none", lines)
 		}
 	})
+	// 받은 시각이 같은 노선은 ID 순으로 받는다.
+	t.Run("same_age_routes_refreshed_in_id_order", func(t *testing.T) {
+		directory := t.TempDir()
+		writeOld(t, directory, "stops_101.json", base)
+		writeOld(t, directory, "stops_104.json", base)
+		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{}}
+		refreshWithinBudget(t, directory, api, 3)
+		// 102·103 은 새 노선이라 먼저, 남은 한 건은 같은 시각의 101 과 104 중 101
+		got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_102.json"),
+			readCache(directory, "stops_103.json"), readCache(directory, "stops_104.json")}
+		if want := []string{newBody, newBody, newBody, oldBody}; !reflect.DeepEqual(got, want) {
+			t.Errorf("stops_101..104 = %q, want %q", got, want)
+		}
+	})
 	// 한도가 노선 수와 같을 때(운영처럼 다 받을 수 없을 때): 첫 패스가 실패 수만큼 남겨 두고 멈춰 그 몫으로 다시 받는다.
 	t.Run("first_pass_failure_retried_within_reserved_budget", func(t *testing.T) {
 		directory := writeFourOld(t, base)
 		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{"getStaionByRoute/101": 1}}
-		out := runFetchBudget(t, directory, api, 4)
+		out := refreshWithinBudget(t, directory, api, 4)
 		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 4, "getRoutePath": 4}; !reflect.DeepEqual(
 			api.calls, want) {
 			t.Errorf("calls = %v, want %v", api.calls, want)
@@ -144,7 +154,7 @@ func TestFetchBudget(t *testing.T) {
 	t.Run("last_call_failure_not_retried_over_budget", func(t *testing.T) {
 		directory := writeFourOld(t, base)
 		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{"getStaionByRoute/104": 1}}
-		out := runFetchBudget(t, directory, api, 4)
+		out := refreshWithinBudget(t, directory, api, 4)
 		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 4, "getRoutePath": 4}; !reflect.DeepEqual(
 			api.calls, want) {
 			t.Errorf("calls = %v, want %v", api.calls, want)
@@ -168,7 +178,7 @@ func TestFetchBudget(t *testing.T) {
 			"getStaionByRoute/103": -1, // 계속 실패
 			"getRoutePath/102":     -1,
 		}}
-		out := runFetchBudget(t, directory, api, 10)
+		out := refreshWithinBudget(t, directory, api, 10)
 		// 4 + 다시 2, 4 + 다시 1
 		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 6, "getRoutePath": 5}; !reflect.DeepEqual(
 			api.calls, want) {
