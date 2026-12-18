@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/location/current_location.dart';
 
 /// 위치 권한·서비스는 켜진 것으로 보고 고정 좌표를 돌려준다.

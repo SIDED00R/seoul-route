@@ -1,6 +1,6 @@
 import 'package:google_sign_in/google_sign_in.dart';
 
-import '../api/client.dart';
+import '../api_client.dart';
 
 /// Google 계정으로 로그인해 서버 JWT 를 받는다: 서버의 /auth/config 에서 웹 클라이언트 ID → Google 계정 선택(Credential
 /// Manager) → ID 토큰 → POST /auth/google. 사용자가 계정 선택을 취소하면 null.

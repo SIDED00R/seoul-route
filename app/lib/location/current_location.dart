@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:geolocator/geolocator.dart';
 
-import '../api/client.dart';
+import '../api_client.dart';
 import '../place/place.dart';
 
 /// 현재 위치를 못 받은 이유(화면에 그대로 보여 준다).

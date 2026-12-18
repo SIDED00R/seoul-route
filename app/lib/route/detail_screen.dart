@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../api/client.dart';
+import '../api_client.dart';
 import '../format/leg_endpoint_name.dart';
 import '../geo/polyline.dart';
 import '../guide/active_guide.dart';
+import '../guide/guide_screen.dart';
 import '../guide/replace_guide_confirm.dart';
-import '../route/itinerary.dart';
-import '../route/plan_request.dart';
-import '../widgets/mode_icon.dart';
-import 'guide_screen.dart';
+import 'itinerary.dart';
+import 'mode_icon.dart';
+import 'plan_request.dart';
 
 /// 경로 상세: VWorld 타일(서버 프록시) 위에 leg 폴리라인·출발/경유/도착 마커, 아래에 leg 목록.
 class DetailScreen extends StatelessWidget {

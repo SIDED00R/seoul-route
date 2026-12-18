@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/route/plan_request.dart';
 import 'package:seoul_route/route/recent_route.dart';
-import 'package:seoul_route/screens/recent_routes_tab.dart';
+import 'package:seoul_route/route/recent_routes_tab.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 정해 둔 최근 경로를 돌려주고 삭제 요청 횟수를 세는 서버.

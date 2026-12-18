@@ -2,18 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../api/client.dart';
+import '../api_client.dart';
 import '../format/leg_endpoint_name.dart';
-import '../guide/active_guide.dart';
-import '../guide/activity_classifier.dart';
-import '../guide/geo.dart';
-import '../guide/guide_session.dart';
-import '../guide/trace_sample.dart';
-import '../guide/voice_guide.dart';
 import '../route/itinerary.dart';
+import '../route/mode_icon.dart';
 import '../route/plan_request.dart';
-import '../widgets/guide_card.dart';
-import '../widgets/mode_icon.dart';
+import 'active_guide.dart';
+import 'activity_classifier.dart';
+import 'geo.dart';
+import 'guide_card.dart';
+import 'guide_session.dart';
+import 'trace_sample.dart';
+import 'voice_guide.dart';
 
 /// 안내 화면. 진행 중인 안내(GuideSession)를 지도·카드·버튼으로 보여 준다. 안내 자체는 이 화면이 아니라 세션이
 /// 들고 있어서 뒤로가기로 이 화면을 닫아도 위치 기록·음성·알림창은 이어진다 — "안내 종료" 를 눌러야 끝난다.

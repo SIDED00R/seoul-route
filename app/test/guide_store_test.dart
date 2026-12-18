@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/guide/guide_store.dart';
 import 'package:seoul_route/place/place.dart';

@@ -7,12 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:seoul_route/guide/active_guide.dart';
+import 'package:seoul_route/guide/guide_screen.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/guide/guide_store.dart';
 import 'package:seoul_route/place/place.dart';
 import 'package:seoul_route/route/itinerary.dart';
 import 'package:seoul_route/route/plan_request.dart';
-import 'package:seoul_route/screens/guide_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/guide_harness.dart';

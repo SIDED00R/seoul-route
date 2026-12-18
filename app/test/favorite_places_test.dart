@@ -5,10 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/auth/login_expired_message.dart';
-import 'package:seoul_route/screens/favorite_places_screen.dart';
-import 'package:seoul_route/screens/plan_screen.dart';
+import 'package:seoul_route/place/favorite_places_screen.dart';
+import 'package:seoul_route/route/plan_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
 
 http.Response _favoritesResponse(String label) => http.Response(

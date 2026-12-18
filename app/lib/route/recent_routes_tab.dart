@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../api/client.dart';
+import '../api_client.dart';
 import '../auth/login_expired_message.dart';
-import '../route/recent_route.dart';
 import 'plan_screen.dart';
+import 'recent_route.dart';
 
 /// 홈의 "최근 경로" 탭. 계정에 쌓인 지난 검색을 새 것부터 보여 주고, 고르면 길찾기 탭에 그 출발·도착을 채운다.
 class RecentRoutesTab extends StatefulWidget {

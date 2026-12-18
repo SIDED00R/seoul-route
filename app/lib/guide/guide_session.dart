@@ -5,7 +5,7 @@ import 'package:flutter_activity_recognition/flutter_activity_recognition.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../api/client.dart';
+import '../api_client.dart';
 import '../format/clock.dart';
 import '../place/place.dart';
 import '../route/itinerary.dart';

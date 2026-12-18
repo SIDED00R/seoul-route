@@ -2,17 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../api/client.dart';
-import '../guide/active_guide.dart';
-import '../guide/guide_restore.dart';
-import '../location/current_location.dart';
-import '../place/place.dart';
-import '../platform/app_task.dart';
-import '../settings/settings_store.dart';
-import 'current_guide_tab.dart';
-import 'plan_screen.dart';
-import 'recent_routes_tab.dart';
-import 'settings_screen.dart';
+import 'api_client.dart';
+import 'app_task.dart';
+import 'guide/active_guide.dart';
+import 'guide/current_guide_tab.dart';
+import 'guide/guide_restore.dart';
+import 'location/current_location.dart';
+import 'place/place.dart';
+import 'route/plan_screen.dart';
+import 'route/recent_routes_tab.dart';
+import 'settings/settings_screen.dart';
+import 'settings/settings_store.dart';
 
 /// 홈. 최근 경로·현재 경로·길찾기 세 탭이다. 안내는 화면이 아니라 세션이 들고 있어(ActiveGuide) 안내 중에도
 /// 길찾기 탭에서 다른 경로를 찾아볼 수 있고, 현재 경로 탭으로 안내 화면에 돌아간다.

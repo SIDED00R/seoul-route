@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import '../api/client.dart';
+import '../api_client.dart';
 import 'trace_sample.dart';
 
 /// 위치 샘플을 모아 배치로 올린다. 실패한 배치는 버리지 않고 다음 배치와 합쳐 다시 보낸다(서버가 (trip, timestamp) 중복을 무시하므로

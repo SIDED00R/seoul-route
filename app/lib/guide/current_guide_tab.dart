@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../format/clock.dart';
 import '../format/leg_endpoint_name.dart';
-import '../guide/active_guide.dart';
-import '../guide/guide_session.dart';
-import '../widgets/mode_icon.dart';
+import '../route/mode_icon.dart';
+import 'active_guide.dart';
 import 'guide_screen.dart';
+import 'guide_session.dart';
 
 /// 홈의 "현재 경로" 탭. 진행 중인 안내를 요약해 보여 주고 안내 화면으로 돌아가게 한다. 안내 중이 아니면 비어 있다.
 class CurrentGuideTab extends StatelessWidget {

@@ -3,9 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/auth/login_expired_message.dart';
-import 'package:seoul_route/screens/place_search_screen.dart';
+import 'package:seoul_route/place/place_search_screen.dart';
 
 void main() {
   test('ApiClient searchPlaces with a place in the response reads every '

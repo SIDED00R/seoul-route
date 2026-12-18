@@ -6,9 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:seoul_route/api/client.dart';
-import 'package:seoul_route/screens/home_screen.dart';
-import 'package:seoul_route/screens/settings_screen.dart';
+import 'package:seoul_route/api_client.dart';
+import 'package:seoul_route/home_screen.dart';
+import 'package:seoul_route/settings/settings_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
