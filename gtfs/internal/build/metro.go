@@ -131,17 +131,3 @@ func metroCalendar() [][]string {
 		{"SUN", "0", "0", "0", "0", "0", "0", "1", ServiceStart, ServiceEnd},
 	}
 }
-
-func formatInt(number int) string {
-	if number == 0 {
-		return "0"
-	}
-	var data [12]byte
-	i := len(data)
-	for number > 0 {
-		i--
-		data[i] = byte('0' + number%10)
-		number /= 10
-	}
-	return string(data[i:])
-}
