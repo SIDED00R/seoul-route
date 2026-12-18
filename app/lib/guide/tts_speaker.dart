@@ -38,7 +38,7 @@ class TtsSpeaker {
   }
 
   Speak get speak => (text) async {
-    _focus.beginUtterance(); // beginUtterance 는 기다리지 않는다 —_tts.speak 가 부른 순서대로 큐에 들어간다
+    _focus.beginUtterance(); // beginUtterance 는 기다리지 않는다 — _tts.speak 가 부른 순서대로 큐에 들어간다
     try {
       if (await _tts.speak(text) != 1) {
         _focus.endUtterance(); // 큐에 넣지 못하면 끝 콜백이 오지 않는다

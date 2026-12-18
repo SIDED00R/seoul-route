@@ -57,27 +57,27 @@ Projection projectOnPolyline(
       alongMeters: 0,
     );
   }
-  var best = double.infinity, bestAlong = 0.0, along = 0.0;
+  var bestMeters = double.infinity, bestAlongMeters = 0.0, alongMeters = 0.0;
   for (var i = 0; i + 1 < points.length; i++) {
     final firstX = projectX(points[i]), firstY = projectY(points[i]);
-    final secondX = projectX(points[i + 1]), by = projectY(points[i + 1]);
-    final vectorX = secondX - firstX, vectorY = by - firstY;
-    final segmentLength = sqrt(vectorX * vectorX + vectorY * vectorY);
+    final secondX = projectX(points[i + 1]), secondY = projectY(points[i + 1]);
+    final vectorX = secondX - firstX, vectorY = secondY - firstY;
+    final segmentLengthMeters = sqrt(vectorX * vectorX + vectorY * vectorY);
     var fraction = 0.0;
-    if (segmentLength > 0) {
+    if (segmentLengthMeters > 0) {
       fraction =
           ((pointX - firstX) * vectorX + (pointY - firstY) * vectorY) /
-          (segmentLength * segmentLength);
+          (segmentLengthMeters * segmentLengthMeters);
       fraction = fraction.clamp(0.0, 1.0);
     }
     final deltaX = pointX - (firstX + vectorX * fraction),
         deltaY = pointY - (firstY + vectorY * fraction);
     final meters = sqrt(deltaX * deltaX + deltaY * deltaY);
-    if (meters < best) {
-      best = meters;
-      bestAlong = along + segmentLength * fraction;
+    if (meters < bestMeters) {
+      bestMeters = meters;
+      bestAlongMeters = alongMeters + segmentLengthMeters * fraction;
     }
-    along += segmentLength;
+    alongMeters += segmentLengthMeters;
   }
-  return Projection(distanceMeters: best, alongMeters: bestAlong);
+  return Projection(distanceMeters: bestMeters, alongMeters: bestAlongMeters);
 }
