@@ -77,7 +77,7 @@ class PlanRequest {
   /// 안내 문구는 이름만 쓴다. segment_modes 가 없으면 전 구간 any 로 본다(toJson 이 그때 생략한다).
   factory PlanRequest.fromJson(Map<String, dynamic> json) {
     final rawVia = (json['via'] as List<dynamic>?) ?? const [];
-    final via = rawVia.map(_place).toList();
+    final via = rawVia.map(_decodePoint).toList();
     final modes = (json['segment_modes'] as List<dynamic>?)
         ?.map(
           (raw) => SegmentMode.values.firstWhere(
@@ -87,8 +87,8 @@ class PlanRequest {
         )
         .toList();
     return PlanRequest(
-      origin: _place(json['origin']),
-      destination: _place(json['destination']),
+      origin: _decodePoint(json['origin']),
+      destination: _decodePoint(json['destination']),
       via: via,
       segmentModes: modes ?? List.filled(via.length + 1, SegmentMode.any),
       viaStayMinutes: [
@@ -103,7 +103,7 @@ class PlanRequest {
     );
   }
 
-  static Place _place(dynamic raw) {
+  static Place _decodePoint(dynamic raw) {
     final json = raw as Map<String, dynamic>;
     return Place(
       name: (json['name'] as String?) ?? '',
