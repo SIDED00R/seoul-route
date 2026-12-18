@@ -16,7 +16,7 @@ const StaleAfter = 6 * time.Hour
 // 닫은 수를 돌려준다.
 // main 이 궤적 정리와 같은 주기로 부른다.
 func CloseStaleTrips(ctx context.Context, pool *pgxpool.Pool, priors map[string]float64, now time.Time) (int, error) {
-	type trip struct{ id, userID string }
+	type staleTrip struct{ id, userID string }
 	rows, err := pool.Query(ctx, `SELECT t.id, t.user_id FROM trips t
 		WHERE t.ended_at IS NULL
 		  AND GREATEST(t.started_at, COALESCE((SELECT max(ts) FROM traces WHERE trip_id = t.id), t.started_at)) < $1
@@ -24,9 +24,9 @@ func CloseStaleTrips(ctx context.Context, pool *pgxpool.Pool, priors map[string]
 	if err != nil {
 		return 0, err
 	}
-	var stale []trip
+	var stale []staleTrip
 	for rows.Next() {
-		var trip trip
+		var trip staleTrip
 		if err := rows.Scan(&trip.id, &trip.userID); err != nil {
 			rows.Close()
 			return 0, err

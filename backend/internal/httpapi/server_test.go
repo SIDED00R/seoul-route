@@ -27,12 +27,12 @@ var testJWTSecret = strings.Repeat("t", 32)
 // 실제 PostgreSQL 이 필요하다. TEST_DATABASE_URL 이 없으면 건너뛴다.
 func testServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
+	databaseURL := os.Getenv("TEST_DATABASE_URL")
+	if databaseURL == "" {
 		t.Skip("TEST_DATABASE_URL 없음")
 	}
 	ctx := context.Background()
-	pool, err := db.Connect(ctx, url)
+	pool, err := db.Connect(ctx, databaseURL)
 	if err != nil {
 		t.Fatal(err)
 	}

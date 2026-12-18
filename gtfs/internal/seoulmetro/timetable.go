@@ -102,8 +102,8 @@ func columnIndex(reader *csv.Reader, path string) (map[string]int, error) {
 
 // readTrains 는 머리글 뒤 행을 열차(호선·요일·열차코드)별로 묶는다. 정차는 시각순이고 열차 순서는 정해져 있지 않다.
 func readTrains(reader *csv.Reader, index map[string]int, path string) (*Timetable, error) {
-	type key struct{ line, day, code string }
-	trains := map[key]*Train{}
+	type trainKey struct{ line, day, code string }
+	trains := map[trainKey]*Train{}
 	out := &Timetable{}
 	for line := 2; ; line++ {
 		record, err := reader.Read()
@@ -113,7 +113,7 @@ func readTrains(reader *csv.Reader, index map[string]int, path string) (*Timetab
 		if err != nil {
 			return nil, fmt.Errorf("%s:%d: %w", path, line, err)
 		}
-		key := key{record[index["호선"]], record[index["주중주말"]], record[index["열차코드"]]}
+		key := trainKey{record[index["호선"]], record[index["주중주말"]], record[index["열차코드"]]}
 		train, ok := trains[key]
 		if !ok {
 			train = &Train{Line: key.line, Day: key.day, Code: key.code, Direction: record[index["방향"]],

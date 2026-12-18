@@ -16,7 +16,7 @@ const APIURL = "https://apis.data.go.kr/B553766/inout/getFstExit"
 // pageSize 는 API 한 번에 받을 행 수다.
 const pageSize = 1000
 
-type page struct {
+type apiPage struct {
 	Response struct {
 		Header struct {
 			Code    string `json:"resultCode"`
@@ -123,7 +123,7 @@ func Fetch(httpClient *http.Client, base, key string) ([]json.RawMessage, error)
 		if err != nil {
 			return nil, fmt.Errorf("빠른하차 API %d쪽: %w", pageNo, err)
 		}
-		var page page
+		var page apiPage
 		if err := json.Unmarshal(body, &page); err != nil { // 키 오류·한도 초과는 XML 로 온다
 			return nil, fmt.Errorf("빠른하차 API %d쪽: HTTP %d, JSON 아님: %.120s", pageNo, response.StatusCode, body)
 		}

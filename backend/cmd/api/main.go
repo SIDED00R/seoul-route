@@ -35,7 +35,7 @@ var version = "dev"
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	config, err := config.Load()
+	settings, err := config.Load()
 	if err != nil {
 		log.Error("config", "err", err)
 		os.Exit(1)
@@ -43,7 +43,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := db.Connect(ctx, config.DatabaseURL)
+	pool, err := db.Connect(ctx, settings.DatabaseURL)
 	if err != nil {
 		log.Error("db", "err", err)
 		os.Exit(1)
@@ -56,33 +56,33 @@ func main() {
 	}
 	log.Info("migrate", "applied", applied)
 	go cleanHourly(ctx, pool, log)
-	if err := serve(ctx, newServer(ctx, pool, config, log), config, log); err != nil {
+	if err := serve(ctx, newServer(ctx, pool, settings, log), settings, log); err != nil {
 		log.Error("serve", "err", err)
 		os.Exit(1)
 	}
 }
 
-func newServer(ctx context.Context, pool *pgxpool.Pool, config config.Config, log *slog.Logger) *httpapi.Server {
+func newServer(ctx context.Context, pool *pgxpool.Pool, settings config.Config, log *slog.Logger) *httpapi.Server {
 	apiServer := &httpapi.Server{
-		DB: pool, JWT: auth.NewJWT(config.JWTSecret), OTPURL: config.OTPURL, Log: log, Version: version,
-		KakaoKey: config.KakaoRESTKey, VWorldKey: config.VWorldKey,
+		DB: pool, JWT: auth.NewJWT(settings.JWTSecret), OTPURL: settings.OTPURL, Log: log, Version: version,
+		KakaoKey: settings.KakaoRESTKey, VWorldKey: settings.VWorldKey,
 	}
-	setGoogleLogin(apiServer, config, log)
+	setGoogleLogin(apiServer, settings, log)
 	apiServer.HTTP = &http.Client{Timeout: 30 * time.Second}
-	otpClient := &otp.Client{URL: config.OTPURL, HTTP: &http.Client{Timeout: httpapi.PlanTimeout}}
-	planner := newPlanner(config, otpClient, log)
+	otpClient := &otp.Client{URL: settings.OTPURL, HTTP: &http.Client{Timeout: httpapi.PlanTimeout}}
+	planner := newPlanner(settings, otpClient, log)
 	go loadStations(ctx, otpClient, planner, log)
 	apiServer.Planner = planner
-	setPlaceSources(ctx, apiServer, planner, config, log)
+	setPlaceSources(ctx, apiServer, planner, settings, log)
 	return apiServer
 }
 
 // serve 는 ctx 가 끝날 때까지 요청을 받는다. 정상 종료면 nil 이다.
-func serve(ctx context.Context, apiServer *httpapi.Server, config config.Config, log *slog.Logger) error {
+func serve(ctx context.Context, apiServer *httpapi.Server, settings config.Config, log *slog.Logger) error {
 	// ReadTimeout 은 본문까지 포함한 요청 전체 읽기 상한.
 	// IdleTimeout 을 안 주면 keep-alive 유휴 연결도 ReadTimeout 에 닫힌다.
 	httpServer := &http.Server{
-		Addr: ":" + config.Port, Handler: apiServer.Router(),
+		Addr: ":" + settings.Port, Handler: apiServer.Router(),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	go func() {
@@ -91,7 +91,7 @@ func serve(ctx context.Context, apiServer *httpapi.Server, config config.Config,
 		defer cancel()
 		httpServer.Shutdown(shutdownCtx)
 	}()
-	log.Info("listen", "addr", httpServer.Addr, "otp", config.OTPURL)
+	log.Info("listen", "addr", httpServer.Addr, "otp", settings.OTPURL)
 	if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -120,60 +120,60 @@ func cleanHourly(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
 	}
 }
 
-func setGoogleLogin(apiServer *httpapi.Server, config config.Config, log *slog.Logger) {
-	if verifier, err := auth.NewGoogleVerifier(config.GoogleOAuthClientID); err == nil {
+func setGoogleLogin(apiServer *httpapi.Server, settings config.Config, log *slog.Logger) {
+	if verifier, err := auth.NewGoogleVerifier(settings.GoogleOAuthClientID); err == nil {
 		apiServer.Google = verifier
-		apiServer.GoogleClientID = config.GoogleOAuthClientID
+		apiServer.GoogleClientID = settings.GoogleOAuthClientID
 	} else {
 		log.Warn("google login disabled", "reason", err.Error())
 	}
-	apiServer.Allowed = auth.ParseEmailAllowlist(config.AuthAllowedEmails)
+	apiServer.Allowed = auth.ParseEmailAllowlist(settings.AuthAllowedEmails)
 	if apiServer.Google != nil && apiServer.Allowed.Empty() {
 		log.Warn("google login open to any account", "reason", "AUTH_ALLOWED_EMAILS 없음")
 	}
 }
 
 // newPlanner 는 경로 계산기를 만들고 있는 데이터 파일만 붙인다. 파일이 없으면 그 표시·보정만 빠진다.
-func newPlanner(config config.Config, otpClient *otp.Client, log *slog.Logger) *route.Planner {
+func newPlanner(settings config.Config, otpClient *otp.Client, log *slog.Logger) *route.Planner {
 	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
 	// 신호 횡단보도 대기(otp/extract_crossings.py 산출). 없으면 도보 시간에 대기가 빠진 채 계산된다.
-	if index, err := crossing.Load(config.CrossingsCSV); err != nil {
-		log.Warn("crossing wait disabled", "path", config.CrossingsCSV, "err", err)
+	if index, err := crossing.Load(settings.CrossingsCSV); err != nil {
+		log.Warn("crossing wait disabled", "path", settings.CrossingsCSV, "err", err)
 	} else {
 		planner.Crossings = index
 		log.Info("crossings loaded", "n", index.Len(), "wait_seconds", crossing.ExpectedWaitSeconds)
 	}
 	// 버스 배차간격(앱 "배차 약 N분")은 생성 GTFS 의 frequencies.txt 에서. 없으면 표시만 빠진다.
-	if headways, err := headway.Load(config.GTFSZip); err != nil {
-		log.Warn("headways disabled", "path", config.GTFSZip, "err", err)
+	if headways, err := headway.Load(settings.GTFSZip); err != nil {
+		log.Warn("headways disabled", "path", settings.GTFSZip, "err", err)
 	} else {
 		planner.Headways = headways
 		log.Info("headways loaded", "routes", len(headways))
 	}
 	// 노선 색도 같은 zip 의 routes.txt 에서 읽는다(OTP 그래프와 무관 — zip 만 갈아 끼우면 색이 바뀐다).
-	if styles, err := routestyle.Load(config.GTFSZip); err != nil {
-		log.Warn("route colors disabled", "path", config.GTFSZip, "err", err)
+	if styles, err := routestyle.Load(settings.GTFSZip); err != nil {
+		log.Warn("route colors disabled", "path", settings.GTFSZip, "err", err)
 	} else {
 		planner.RouteStyles = styles
 		log.Info("route colors loaded", "routes", len(styles))
 	}
 	// 지하철 하차역의 설비 앞 칸(cmd/fastexit 이 받아 둔 파일). 없으면 표시만 빠진다.
-	if fastExits, err := fastexit.Load(config.FastExitJSON, config.EscalatorJSON); err != nil {
-		log.Warn("fast exit disabled", "path", config.FastExitJSON, "err", err)
+	if fastExits, err := fastexit.Load(settings.FastExitJSON, settings.EscalatorJSON); err != nil {
+		log.Warn("fast exit disabled", "path", settings.FastExitJSON, "err", err)
 	} else {
 		planner.FastExits = fastExits
 		log.Info("fast exits loaded", "stations", fastExits.Len())
 	}
-	setRealtime(planner, config, log)
+	setRealtime(planner, settings, log)
 	return planner
 }
 
 // setRealtime 은 첫 탑승 실시간 보정을 키가 있는 수단만 켠다.
-func setRealtime(planner *route.Planner, config config.Config, log *slog.Logger) {
+func setRealtime(planner *route.Planner, settings config.Config, log *slog.Logger) {
 	corrector := &realtime.Corrector{Log: log}
 	realtimeHTTP := &http.Client{Timeout: 5 * time.Second}
-	if config.BusArrivalKey != "" {
-		key := config.BusArrivalKey
+	if settings.BusArrivalKey != "" {
+		key := settings.BusArrivalKey
 		if decoded, err := url.QueryUnescape(key); err == nil { // 포털이 주는 키는 URL 인코딩된 형태(gtfsgen 과 같은 처리)
 			key = decoded
 		}
@@ -181,8 +181,8 @@ func setRealtime(planner *route.Planner, config config.Config, log *slog.Logger)
 	} else {
 		log.Warn("bus realtime disabled", "reason", "DATA_GO_KR_KEY 없음")
 	}
-	if config.SubwayRealtimeKey != "" {
-		corrector.Subway = &realtime.SubwayClient{Key: config.SubwayRealtimeKey, HTTP: realtimeHTTP}
+	if settings.SubwayRealtimeKey != "" {
+		corrector.Subway = &realtime.SubwayClient{Key: settings.SubwayRealtimeKey, HTTP: realtimeHTTP}
 	} else {
 		log.Warn("subway realtime disabled", "reason", "SEOUL_SUBWAY_REALTIME_KEY 없음")
 	}
@@ -210,25 +210,25 @@ func loadStations(ctx context.Context, otpClient *otp.Client, planner *route.Pla
 }
 
 // setPlaceSources 는 장소 검색·지도·따릉이처럼 키나 파일이 있어야 켜지는 것을 붙인다.
-func setPlaceSources(ctx context.Context, apiServer *httpapi.Server, planner *route.Planner, config config.Config,
+func setPlaceSources(ctx context.Context, apiServer *httpapi.Server, planner *route.Planner, settings config.Config,
 	log *slog.Logger) {
-	if config.KakaoRESTKey == "" {
+	if settings.KakaoRESTKey == "" {
 		log.Warn("places search disabled", "reason", "KAKAO_REST_API_KEY 없음")
 	}
 	// 장소 검색의 부분 일치(otp/fetch_shop_places.py 산출). 없으면 카카오 결과만 쓴다.
-	if shopIndex, err := shops.Load(config.ShopsCSV); err != nil {
-		log.Warn("shop substring search disabled", "path", config.ShopsCSV, "err", err)
+	if shopIndex, err := shops.Load(settings.ShopsCSV); err != nil {
+		log.Warn("shop substring search disabled", "path", settings.ShopsCSV, "err", err)
 	} else {
 		apiServer.Shops = shopIndex
 		log.Info("shops loaded", "n", shopIndex.Len())
 	}
-	if config.VWorldKey == "" {
+	if settings.VWorldKey == "" {
 		log.Warn("map tiles disabled", "reason", "VWORLD_API_KEY 없음")
 	}
-	if config.SeoulOpenAPIKey != "" {
-		poller := gbfs.NewPoller(config.SeoulOpenAPIKey, log)
+	if settings.SeoulOpenAPIKey != "" {
+		poller := gbfs.NewPoller(settings.SeoulOpenAPIKey, log)
 		go poller.Run(ctx)
-		apiServer.GBFS = &gbfs.Handler{Poller: poller, BaseURL: config.PublicURL + "/gbfs"}
+		apiServer.GBFS = &gbfs.Handler{Poller: poller, BaseURL: settings.PublicURL + "/gbfs"}
 		planner.Bikes = poller // 따릉이 구간에 남은 대수를 붙인다
 	} else {
 		log.Warn("gbfs disabled", "reason", "SEOUL_OPENAPI_KEY 없음")

@@ -78,24 +78,24 @@ func main() {
 	flag.Parse()
 	refRows := loadReferenceRows(*reference, *count)
 	depart := parseDeparture(*at, *on)
-	config, err := config.Load()
+	settings, err := config.Load()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if config.ODsayKey == "" && *reference == "" {
+	if settings.ODsayKey == "" && *reference == "" {
 		fmt.Fprintln(os.Stderr, "ODSAY_API_KEY 가 없다. lab.odsay.com 에서 키를 받아 .env 에 넣는다(개인 무료 30콜/일).")
 		os.Exit(2)
 	}
 	ctx := context.Background()
-	planner := newPlanner(ctx, config)
+	planner := newPlanner(ctx, settings)
 	started := time.Now()
 	var rows []row
 	for i, pair := range ods {
 		if i >= *count {
 			break
 		}
-		row := compare(ctx, planner, config.ODsayKey, pair, depart, refRows)
+		row := compare(ctx, planner, settings.ODsayKey, pair, depart, refRows)
 		fmt.Printf("%-16s ours %5.1f분(+대기 %4.1f) %-32s | odsay %5.1f분 %-32s | Δ %+5.1f %s %s\n",
 			row.Name, row.OursMinutes, row.OursWaitMinutes, row.OursSignature,
 			row.OdsayMinutes, row.OdsaySignature, row.DeltaMinutes, mark(row.Top3Match), row.Err)
@@ -169,12 +169,12 @@ func parseDeparture(at, on string) *time.Time {
 }
 
 // newPlanner 는 서버(cmd/api)와 같은 조건(횡단보도 대기, 역 앵커링, 실시간 보정)의 Planner 를 만든다.
-func newPlanner(ctx context.Context, config config.Config) *route.Planner {
+func newPlanner(ctx context.Context, settings config.Config) *route.Planner {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	otpClient := &otp.Client{URL: config.OTPURL, HTTP: &http.Client{Timeout: 90 * time.Second}}
+	otpClient := &otp.Client{URL: settings.OTPURL, HTTP: &http.Client{Timeout: 90 * time.Second}}
 	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
-	if index, err := crossing.Load(config.CrossingsCSV); err != nil { // 서버(cmd/api)와 같은 조건으로 비교한다
-		log.Warn("crossing wait disabled", "path", config.CrossingsCSV, "err", err)
+	if index, err := crossing.Load(settings.CrossingsCSV); err != nil { // 서버(cmd/api)와 같은 조건으로 비교한다
+		log.Warn("crossing wait disabled", "path", settings.CrossingsCSV, "err", err)
 	} else {
 		planner.Crossings = index
 	}
@@ -185,15 +185,15 @@ func newPlanner(ctx context.Context, config config.Config) *route.Planner {
 	}
 	corrector := &realtime.Corrector{Log: log}
 	realtimeHTTP := &http.Client{Timeout: 5 * time.Second}
-	if config.BusArrivalKey != "" {
-		key := config.BusArrivalKey
+	if settings.BusArrivalKey != "" {
+		key := settings.BusArrivalKey
 		if decoded, err := url.QueryUnescape(key); err == nil {
 			key = decoded
 		}
 		corrector.Bus = &realtime.BusClient{Key: key, HTTP: realtimeHTTP}
 	}
-	if config.SubwayRealtimeKey != "" {
-		corrector.Subway = &realtime.SubwayClient{Key: config.SubwayRealtimeKey, HTTP: realtimeHTTP}
+	if settings.SubwayRealtimeKey != "" {
+		corrector.Subway = &realtime.SubwayClient{Key: settings.SubwayRealtimeKey, HTTP: realtimeHTTP}
 	}
 	if corrector.Bus != nil || corrector.Subway != nil {
 		planner.Realtime = corrector
