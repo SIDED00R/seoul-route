@@ -8,12 +8,12 @@ import (
 )
 
 // at 은 도착·출발이 같은 정차다.
-func at(code, hhmmss string) seoulmetro.StopTime {
-	return seoulmetro.StopTime{Code: code, Arrival: hhmmss, Departure: hhmmss}
+func at(code, clock string) seoulmetro.StopTime {
+	return seoulmetro.StopTime{Code: code, Arrival: clock, Departure: clock}
 }
 
 func loopTrain(line, day, code string, stops ...seoulmetro.StopTime) seoulmetro.Train {
-	return seoulmetro.Train{Line: line, Day: day, Code: code, Direction: "OUT", Dest: "성수", Stops: stops}
+	return seoulmetro.Train{Line: line, Day: day, Code: code, Direction: "OUT", Destination: "성수", Stops: stops}
 }
 
 func TestLoopBlocks(t *testing.T) {

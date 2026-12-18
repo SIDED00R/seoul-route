@@ -34,7 +34,7 @@ func TestLoad(t *testing.T) {
 	}
 	// 행 순서가 뒤섞여 있어도 (호선, 요일, 열차코드) 로 묶고 시각순으로 정렬한다. 기점은 도착 없음, 종점은 출발 없음.
 	t.Run("shuffled_rows_grouped_into_train_sorted_by_time", func(t *testing.T) {
-		want := Train{Line: "7", Day: "DAY", Code: "7006", Direction: "DOWN", Dest: "온수", Stops: []StopTime{
+		want := Train{Line: "7", Day: "DAY", Code: "7006", Direction: "DOWN", Destination: "온수", Stops: []StopTime{
 			{
 				Code:      "2731",
 				Name:      "청담",
@@ -46,19 +46,20 @@ func TestLoad(t *testing.T) {
 		}
 	})
 	t.Run("normal_train_zero_time_treated_as_missing", func(t *testing.T) {
-		want := Train{Line: "1", Day: "DAY", Code: "K1001", Direction: "DOWN", Dest: "인천", Stops: []StopTime{
+		want := Train{Line: "1", Day: "DAY", Code: "K1001", Direction: "DOWN", Destination: "인천", Stops: []StopTime{
 			{Code: "1001", Name: "서울역", Departure: "05:31:30"}, {Code: "1003", Name: "용산", Arrival: "05:34:00"}}}
 		if !reflect.DeepEqual(timetable.Trains[0], want) || timetable.NoTimeCount != 1 {
 			t.Errorf("Trains[0] = %+v, NNoTime = %d, want %+v, 1", timetable.Trains[0], timetable.NoTimeCount, want)
 		}
 	})
 	t.Run("express_one_sided_zero_time_dropped_as_passing", func(t *testing.T) {
-		want := Train{Line: "1", Day: "DAY", Code: "K1902", Direction: "DOWN", Express: true, Dest: "천안", Stops: []StopTime{
-			{
-				Code:      "1001",
-				Name:      "서울역",
-				Departure: "06:00:00",
-			}, {Code: "1007", Name: "안양", Arrival: "06:20:00", Departure: "06:20:30"}}}
+		want := Train{Line: "1", Day: "DAY", Code: "K1902", Direction: "DOWN", Express: true, Destination: "천안",
+			Stops: []StopTime{
+				{
+					Code:      "1001",
+					Name:      "서울역",
+					Departure: "06:00:00",
+				}, {Code: "1007", Name: "안양", Arrival: "06:20:00", Departure: "06:20:30"}}}
 		if !reflect.DeepEqual(timetable.Trains[1], want) || timetable.PassingCount != 1 {
 			t.Errorf("Trains[1] = %+v, NPassing = %d, want %+v, 1", timetable.Trains[1], timetable.PassingCount, want)
 		}

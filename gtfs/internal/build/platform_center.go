@@ -94,10 +94,10 @@ func platformCenters(stops []ktdb.Row, parentOf, baseOf map[string]string, stati
 		if platforms[parent] != 1 || len(matched[parent]) == 0 {
 			continue
 		}
-		node, bestD, found := point, PlatformCenterMatchMeters, false
+		node, bestMeters, found := point, PlatformCenterMatchMeters, false
 		for _, station := range byKey[stationKey(baseOf[parent])] {
-			if meters := haversineMeters(latitude, longitude, station.Latitude, station.Longitude); meters <= bestD {
-				node, bestD, found = [2]float64{station.Latitude, station.Longitude}, meters, true
+			if meters := haversineMeters(latitude, longitude, station.Latitude, station.Longitude); meters <= bestMeters {
+				node, bestMeters, found = [2]float64{station.Latitude, station.Longitude}, meters, true
 			}
 		}
 		if found && meanDistanceMeters(matched[parent], node) < meanDistanceMeters(matched[parent], point) {

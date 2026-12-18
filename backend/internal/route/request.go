@@ -61,8 +61,8 @@ func modesFor(mode SegmentMode) otp.Modes {
 	}
 }
 
-func coord(point Point) otp.Coord {
-	return otp.Coord{Latitude: point.Latitude, Longitude: point.Longitude}
+func otpCoordinate(point Point) otp.Coordinate {
+	return otp.Coordinate{Latitude: point.Latitude, Longitude: point.Longitude}
 }
 
 func satisfies(mode SegmentMode, itinerary otp.Itinerary) bool {

@@ -122,7 +122,7 @@ func (tt *Timetable) loadTrains(path string) error {
 			continue
 		}
 		seen[key][row["stin_cd"]] = true
-		stopTime := StopTime{Code: row["stin_cd"], Arrival: hhmmss(row["arv"]), Departure: hhmmss(row["dep"])}
+		stopTime := StopTime{Code: row["stin_cd"], Arrival: formatGTFSTime(row["arv"]), Departure: formatGTFSTime(row["dep"])}
 		train.Stops = append(train.Stops, stopTime)
 	}
 	sortTrainKeys(order)
@@ -150,8 +150,8 @@ func sortTrainKeys(order []trainKey) {
 	})
 }
 
-// hhmmss: "050100" → "05:01:00", "" → "", "001730"(자정 이후) → "24:17:30".
-func hhmmss(text string) string {
+// formatGTFSTime: "050100" → "05:01:00", "" → "", "001730"(자정 이후) → "24:17:30".
+func formatGTFSTime(text string) string {
 	if len(text) != 6 {
 		return ""
 	}

@@ -42,13 +42,13 @@ type Snapshot struct {
 type Poller struct {
 	BaseURL string
 	// Now 는 수집 시각과 stale 판정에 쓰는 현재 시각이다. NewPoller 는 time.Now 를 넣는다(테스트에서만 바꾼다).
-	Now   func() time.Time
-	key   string
-	http  *http.Client
-	log   *slog.Logger
-	mutex sync.RWMutex
-	snap  *Snapshot
-	fails int
+	Now      func() time.Time
+	key      string
+	http     *http.Client
+	log      *slog.Logger
+	mutex    sync.RWMutex
+	snapshot *Snapshot
+	fails    int
 }
 
 func NewPoller(key string, log *slog.Logger) *Poller {
@@ -82,7 +82,7 @@ func (p *Poller) pollOnce(ctx context.Context) {
 		return
 	}
 	p.mutex.Lock()
-	p.snap = &Snapshot{Stations: stations, FetchedAt: p.Now()}
+	p.snapshot = &Snapshot{Stations: stations, FetchedAt: p.Now()}
 	p.fails = 0
 	p.mutex.Unlock()
 	p.log.Info("gbfs poll ok", "stations", len(stations))
@@ -92,10 +92,10 @@ func (p *Poller) pollOnce(ctx context.Context) {
 func (p *Poller) Current() (*Snapshot, bool) {
 	p.mutex.RLock()
 	defer p.mutex.RUnlock()
-	if p.snap == nil {
+	if p.snapshot == nil {
 		return nil, true
 	}
-	return p.snap, p.Now().Sub(p.snap.FetchedAt) > MaxAge
+	return p.snapshot, p.Now().Sub(p.snapshot.FetchedAt) > MaxAge
 }
 
 // fetchAll 은 짧은 페이지가 나올 때까지 모든 페이지를 읽는다.

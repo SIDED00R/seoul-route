@@ -5,7 +5,7 @@ package seoulbus
 type Route struct {
 	ID               string `json:"busRouteId"`
 	Name             string `json:"busRouteNm"`
-	Abrv             string `json:"busRouteAbrv"`
+	Abbreviation     string `json:"busRouteAbrv"`
 	Type             string `json:"routeType"` // 1 공항 2 마을 3 간선 4 지선 5 순환 6 광역 7 인천 8 경기 (API 코드)
 	StartName        string `json:"stStationNm"`
 	EndName          string `json:"edStationNm"`

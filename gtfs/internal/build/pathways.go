@@ -213,15 +213,15 @@ func matchEntrances(stops []ktdb.Row, parentOf map[string]string, entrances []os
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i]["stop_id"] < sorted[j]["stop_id"] })
 	out := map[string][]osm.Entrance{}
 	for _, entrance := range entrances {
-		best, bestD := "", EntranceMatchMeters
+		best, bestMeters := "", EntranceMatchMeters
 		for _, stop := range sorted {
 			parent := parentOf[stop["stop_id"]]
 			if parent == "" {
 				continue
 			}
 			if meters := haversineMeters(entrance.Latitude, entrance.Longitude,
-				parseFloat(stop["stop_lat"]), parseFloat(stop["stop_lon"])); meters < bestD {
-				best, bestD = parent, meters
+				parseFloat(stop["stop_lat"]), parseFloat(stop["stop_lon"])); meters < bestMeters {
+				best, bestMeters = parent, meters
 			}
 		}
 		if best != "" {

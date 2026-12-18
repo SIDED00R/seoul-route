@@ -51,7 +51,7 @@ func TestPlan(t *testing.T) {
 	// 우대하고 끌어야 지나가는 구간을 피해 크게 돌아간다.
 	t.Run("bike_speed_only_sends_bicycle_prefs_without_walk", func(t *testing.T) {
 		vars := planVariables(t, Request{
-			Origin: Coord{37.55, 126.97}, Destination: Coord{37.49, 127.02},
+			Origin: Coordinate{37.55, 126.97}, Destination: Coordinate{37.49, 127.02},
 			Modes: Modes{Direct: []string{"BICYCLE_RENTAL", "WALK"}, Only: true}, BikeSpeedMPS: 4.2, First: 3,
 		})
 		want := map[string]any{"street": map[string]any{"bicycle": map[string]any{
@@ -66,7 +66,7 @@ func TestPlan(t *testing.T) {
 	// 속도를 안 주면 그 항목만 빠지고 최적화 기준·끌기 비용은 그대로 나간다(OTP 기본 속도를 쓰는 경로).
 	t.Run("walk_speed_only_sends_walk_speed_and_bicycle_prefs_without_speed", func(t *testing.T) {
 		vars := planVariables(t, Request{
-			Origin: Coord{37.55, 126.97}, Destination: Coord{37.49, 127.02},
+			Origin: Coordinate{37.55, 126.97}, Destination: Coordinate{37.49, 127.02},
 			Modes: Modes{Direct: []string{"WALK"}, Only: true}, WalkSpeedMPS: 1.3, First: 3,
 		})
 		want := map[string]any{"street": map[string]any{
@@ -83,8 +83,8 @@ func TestPlan(t *testing.T) {
 
 	// 역 ID 가 있으면 출발·도착·경유 모두 좌표 대신 stopLocation 으로 나가야 한다.
 	stops := planVariables(t, Request{
-		Origin: Coord{37.55, 126.97}, Destination: Coord{37.49, 127.02}, OriginStop: "seoul:ST_서울",
-		Via: []Coord{{37.52, 126.92}, {37.50, 127.00}}, ViaStops: []string{"seoul:ST_여의도", ""},
+		Origin: Coordinate{37.55, 126.97}, Destination: Coordinate{37.49, 127.02}, OriginStop: "seoul:ST_서울",
+		Via: []Coordinate{{37.52, 126.92}, {37.50, 127.00}}, ViaStops: []string{"seoul:ST_여의도", ""},
 		Modes: Modes{Direct: []string{"WALK"}, Only: true}, First: 3,
 	})
 	t.Run("origin_stop_sent_as_stop_location", func(t *testing.T) {
@@ -125,7 +125,7 @@ func TestPlan(t *testing.T) {
 	}
 	for _, testCase := range dateTimes {
 		t.Run(testCase.name, func(t *testing.T) {
-			vars := planVariables(t, Request{Origin: Coord{37.55, 126.97}, Destination: Coord{37.49, 127.02},
+			vars := planVariables(t, Request{Origin: Coordinate{37.55, 126.97}, Destination: Coordinate{37.49, 127.02},
 				Depart: testCase.depart, Arrive: testCase.arrive})
 			if !reflect.DeepEqual(vars["dateTime"], testCase.want) {
 				t.Errorf("dateTime = %v, want %v", vars["dateTime"], testCase.want)

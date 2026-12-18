@@ -65,7 +65,7 @@ func Load(path, escalatorPath string) (*Index, error) {
 func NewIndex(rows []Row, escalators map[string]Escalator) *Index {
 	index := &Index{rows: map[[2]string][]Row{}, escalators: escalators}
 	for _, row := range rows {
-		pair := [2]string{strings.TrimSpace(row.Line), canon(row.Station)}
+		pair := [2]string{strings.TrimSpace(row.Line), normalizeStationName(row.Station)}
 		index.rows[pair] = append(index.rows[pair], row)
 	}
 	return index
@@ -77,11 +77,11 @@ func (ix *Index) Len() int { return len(ix.rows) }
 // Lookup 은 line("4호선") 열차로 previousStop 을 지나 station 에 내릴 때의 설비별 칸-문을 돌려준다. 승강장 방향은
 // previousStop 쪽으로 가는 방향의 반대편으로 정한다. 역이 자료에 없거나 방향을 정할 수 없으면 nil.
 func (ix *Index) Lookup(line, station, previousStop string) []Facility {
-	rows := ix.rows[[2]string{strings.TrimSpace(line), canon(station)}]
-	previous := canon(previousStop)
+	rows := ix.rows[[2]string{strings.TrimSpace(line), normalizeStationName(station)}]
+	previous := normalizeStationName(previousStop)
 	back := "" // previousStop 으로 가는 방향(상행·하행)
 	for _, row := range rows {
-		if previous != "" && canon(row.Toward) == previous {
+		if previous != "" && normalizeStationName(row.Toward) == previous {
 			back = row.Side
 			break
 		}
@@ -131,8 +131,8 @@ func (ix *Index) facilityName(row Row) (string, bool) {
 	return name, true
 }
 
-// canon 은 역 이름을 비교용으로 맞춘다: 괄호 뒤("사당(4호선)")와 끝의 "역"("서울역")을 떼고, 바뀐 이름은 옛 이름으로.
-func canon(name string) string {
+// normalizeStationName 은 역 이름을 비교용으로 맞춘다: 괄호 뒤("사당(4호선)")와 끝의 "역"("서울역")을 떼고, 바뀐 이름은 옛 이름으로.
+func normalizeStationName(name string) string {
 	if i := strings.Index(name, "("); i >= 0 {
 		name = name[:i]
 	}

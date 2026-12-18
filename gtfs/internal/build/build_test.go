@@ -336,7 +336,7 @@ func TestBuild(t *testing.T) {
 			t.Fatal(err)
 		}
 		metro := &seoulmetro.Timetable{Trains: []seoulmetro.Train{
-			{Line: "7", Day: "DAY", Code: "7006", Direction: "DOWN", Dest: "온수", Stops: []seoulmetro.StopTime{
+			{Line: "7", Day: "DAY", Code: "7006", Direction: "DOWN", Destination: "온수", Stops: []seoulmetro.StopTime{
 				{Code: "0701", Departure: "05:39:00"}, {Code: "0702", Arrival: "05:41:30"}}},
 		}}
 		if report, err := Build(out, nil, pilotLines(), nil, metro, nil, nil, nil); err == nil {

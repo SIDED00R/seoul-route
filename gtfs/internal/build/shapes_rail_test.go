@@ -35,7 +35,9 @@ func railSubway(firstLongitude string) *ktdb.Subway {
 }
 
 func railTrain(line, code string, express bool, stops ...seoulmetro.StopTime) seoulmetro.Train {
-	return seoulmetro.Train{Line: line, Day: "DAY", Code: code, Direction: "IN", Express: express, Dest: "다", Stops: stops}
+	return seoulmetro.Train{
+		Line: line, Day: "DAY", Code: code, Direction: "IN", Express: express, Destination: "다", Stops: stops,
+	}
 }
 
 func TestRailShapes(t *testing.T) {

@@ -23,13 +23,13 @@ type StopTime struct {
 
 // Train 은 (호선, 요일, 열차코드) 하나. Stops 는 시각순.
 type Train struct {
-	Line      string // "1".."9"
-	Day       string // DAY(평일) / SAT(토) / END(일·공휴일)
-	Code      string // 열차코드
-	Direction string // UP / DOWN / IN(2호선 내선) / OUT(외선)
-	Express   bool
-	Dest      string
-	Stops     []StopTime
+	Line        string // "1".."9"
+	Day         string // DAY(평일) / SAT(토) / END(일·공휴일)
+	Code        string // 열차코드
+	Direction   string // UP / DOWN / IN(2호선 내선) / OUT(외선)
+	Express     bool
+	Destination string
+	Stops       []StopTime
 }
 
 type Timetable struct {
@@ -117,7 +117,7 @@ func readTrains(reader *csv.Reader, index map[string]int, path string) (*Timetab
 		train, ok := trains[key]
 		if !ok {
 			train = &Train{Line: key.line, Day: key.day, Code: key.code, Direction: record[index["방향"]],
-				Express: record[index["급행여부"]] == "1", Dest: record[index["도착역"]]}
+				Express: record[index["급행여부"]] == "1", Destination: record[index["도착역"]]}
 			trains[key] = train
 		}
 		// 급행에서 한쪽 시각만 00:00:00인 행은 통과역이다. 실제 자정은 24:00:00으로 기록된다.

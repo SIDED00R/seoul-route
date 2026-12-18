@@ -91,13 +91,13 @@ func loopEnds(trips, stopTimes [][]string, stopName map[string]string) (arrivals
 		turn := loopTurns[route[trip]]
 		last, previous := rows[len(rows)-1], rows[len(rows)-2]
 		if base(last[3]) == turn.station && turn.next[base(previous[3])] != "" {
-			if seconds, ok := gtfsSeconds(last[1]); ok {
+			if seconds, ok := parseGTFSSeconds(last[1]); ok {
 				arrivals = append(arrivals, loopEnd{trip, route[trip], service[trip], base(previous[3]), seconds})
 			}
 		}
 		first, next := rows[0], rows[1]
 		if base(first[3]) == turn.station && isLoopNext(turn, base(next[3])) {
-			if seconds, ok := gtfsSeconds(first[2]); ok {
+			if seconds, ok := parseGTFSSeconds(first[2]); ok {
 				departures = append(departures, loopEnd{trip, route[trip], service[trip], base(next[3]), seconds})
 			}
 		}
@@ -156,8 +156,8 @@ func isLoopNext(turn loopTurn, name string) bool {
 	return false
 }
 
-// gtfsSeconds 는 GTFS 시각("25:03:30")을 초로 읽는다.
-func gtfsSeconds(text string) (int, bool) {
+// parseGTFSSeconds 는 GTFS 시각("25:03:30")을 초로 읽는다.
+func parseGTFSSeconds(text string) (int, bool) {
 	parts := strings.Split(strings.TrimSpace(text), ":")
 	if len(parts) != 3 {
 		return 0, false

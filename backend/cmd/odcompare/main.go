@@ -31,7 +31,7 @@ type od struct {
 	Name                                      string
 	OriginLatitude, OriginLongitude           float64
 	DestinationLatitude, DestinationLongitude float64
-	OName, DName                              string
+	OriginName, DestinationName               string
 }
 
 var ods = []od{
@@ -207,9 +207,11 @@ func compare(
 ) row {
 	row := row{Name: pair.Name}
 	itineraries, err := planner.Plan(ctx, route.PlanRequest{
-		Origin:      route.Point{Latitude: pair.OriginLatitude, Longitude: pair.OriginLongitude, Name: pair.OName},
-		Destination: route.Point{Latitude: pair.DestinationLatitude, Longitude: pair.DestinationLongitude, Name: pair.DName},
-		Depart:      depart,
+		Origin: route.Point{Latitude: pair.OriginLatitude, Longitude: pair.OriginLongitude, Name: pair.OriginName},
+		Destination: route.Point{
+			Latitude: pair.DestinationLatitude, Longitude: pair.DestinationLongitude, Name: pair.DestinationName,
+		},
+		Depart: depart,
 	})
 	if err != nil {
 		row.Err = "ours: " + err.Error()
@@ -226,7 +228,7 @@ func compare(
 	if referenceRow, ok := refRows[pair.Name]; ok {
 		odsayMinutes, odsaySignature, err = referenceRow.OdsayMinutes, referenceRow.OdsaySignature, nil
 	} else {
-		odsayMinutes, odsaySignature, err = odsay(ctx, odsayKey, pair)
+		odsayMinutes, odsaySignature, err = queryODsay(ctx, odsayKey, pair)
 	}
 	if err != nil {
 		row.Err += " odsay: " + err.Error()
@@ -295,8 +297,8 @@ type odsayResponse struct {
 	} `json:"result"`
 }
 
-// odsay 는 searchPubTransPathT 의 1순위 totalTime(분)과 수단열을 돌려준다.
-func odsay(ctx context.Context, key string, pair od) (float64, string, error) {
+// queryODsay 는 searchPubTransPathT 의 1순위 totalTime(분)과 수단열을 돌려준다.
+func queryODsay(ctx context.Context, key string, pair od) (float64, string, error) {
 	query := url.Values{
 		"SX": {fmt.Sprint(pair.OriginLongitude)}, "SY": {fmt.Sprint(pair.OriginLatitude)},
 		"EX": {fmt.Sprint(pair.DestinationLongitude)}, "EY": {fmt.Sprint(pair.DestinationLatitude)},

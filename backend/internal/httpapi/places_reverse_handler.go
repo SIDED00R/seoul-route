@@ -88,18 +88,18 @@ func (s *Server) placeName(ctx context.Context, kakaoName string, latitude, long
 	if fav := s.favoriteNear(ctx, userIDFrom(ctx), latitude, longitude); fav != "" {
 		return fav
 	}
-	blds := s.buildingsNear(ctx, latitude, longitude)
-	if len(blds) == 0 {
+	buildings := s.buildingsNear(ctx, latitude, longitude)
+	if len(buildings) == 0 {
 		return kakaoName
 	}
 	if kakaoName == "" {
 		// 가장 가까운 건물에 건물명이 없으면(상세 건물명만 있는 "1동" 포함) 호출한 쪽이 주소를 쓴다.
-		if blds[0].name != "" {
-			return strings.TrimSpace(blds[0].name + " " + blds[0].detail)
+		if buildings[0].name != "" {
+			return strings.TrimSpace(buildings[0].name + " " + buildings[0].detail)
 		}
 		return ""
 	}
-	if building, ok := sameComplexDong(kakaoName, blds); ok {
+	if building, ok := sameComplexDong(kakaoName, buildings); ok {
 		return building.name + " " + building.detail
 	}
 	// 그 밖에는 카카오 이름을 둔다(같은 건물이 카카오 "코엑스", VWorld "ASEM 및 한국종합무역센타단지 컨벤션센터").

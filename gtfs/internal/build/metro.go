@@ -69,7 +69,7 @@ func metroRows(timetable *seoulmetro.Timetable, stopIDs map[string]bool, stopByN
 		if train.Direction == "DOWN" || train.Direction == "OUT" {
 			directionID = "1"
 		}
-		trips = append(trips, []string{routeID, metroService(train.Day), tripID, train.Dest, directionID})
+		trips = append(trips, []string{routeID, metroService(train.Day), tripID, train.Destination, directionID})
 		for i, row := range rows {
 			row[0] = tripID
 			row[4] = formatInt(i + 1)

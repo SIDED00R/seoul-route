@@ -192,9 +192,9 @@ func (p *Planner) replanFrom(ctx context.Context, itinerary otp.Itinerary, k int
 	// 재탐색 구간은 도보 접근 + 대중교통만.
 	// 출발은 놓친 탑승 정류장 ID(있으면)로.
 	request := otp.Request{
-		Origin:     otp.Coord{Latitude: walk.ToLatitude, Longitude: walk.ToLongitude},
+		Origin:     otp.Coordinate{Latitude: walk.ToLatitude, Longitude: walk.ToLongitude},
 		OriginStop: itinerary.Legs[k+1].FromStopID,
-		Destination: coord(
+		Destination: otpCoordinate(
 			planRequest.Destination,
 		),
 		DestStop:     p.anchor(planRequest.Destination),

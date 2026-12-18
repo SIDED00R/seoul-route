@@ -54,7 +54,7 @@ func main() {
 		if *budget < 0 || flags.NArg() > 0 {
 			fail(errors.New("사용법: gtfsgen fetch [-budget N] (N 은 양수, 0 이면 캐시 없는 노선만)"))
 		}
-		key, err := envKey(filepath.Join(root, ".env"), "DATA_GO_KR_KEY")
+		key, err := readDotenvKey(filepath.Join(root, ".env"), "DATA_GO_KR_KEY")
 		if err != nil {
 			fail(err)
 		}
@@ -272,8 +272,8 @@ func printReport(report *build.Report, out string) {
 		report.EntranceCount, report.RealEntranceStationCount, report.FallbackEntranceStationCount,
 		report.NoEntrancePlatformCount, report.StationCenterCount,
 		report.PathwayCount, report.UnpairedTransferCount, report.FarPairCount,
-		report.KricLineCount, report.KricTripCount, report.KricSkippedStopCount, report.KricSkippedTripCount,
-		report.KricNearestMatchedCount, report.KricNonMonotonicCount, report.KricDuplicateRowCount,
+		report.KRICLineCount, report.KRICTripCount, report.KRICSkippedStopCount, report.KRICSkippedTripCount,
+		report.KRICNearestMatchedCount, report.KRICNonMonotonicCount, report.KRICDuplicateRowCount,
 		report.BusShapeCount, report.BusNoShapeDirectionCount,
 		report.RailShapeCount, report.RailStraightHopCount, report.RailNoShapeTripCount, out,
 	)
@@ -289,7 +289,7 @@ func printReport(report *build.Report, out string) {
 		report.LoopLinkCount, report.LoopBlockCount, report.LoopUnpairedCount)
 }
 
-func envKey(path, name string) (string, error) {
+func readDotenvKey(path, name string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return "", fmt.Errorf(".env 없음: %w", err)

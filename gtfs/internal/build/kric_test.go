@@ -12,7 +12,7 @@ import (
 // trip 을 넣는다. 다른 노선(신분당선) 파일럿은 그대로다. 역 매칭: 괄호 앞 이름(파일럿 "옥수(경의중앙선)" ↔ 레일포털
 // "옥수", "파주(두원대학)" ↔ "파주"), 동명이면 최근접, 이름이 없으면 300m 안 최근접(이촌 → 파일럿 "이촌역"), 그것도
 // 없으면 정차 제외.
-func TestKricRows(t *testing.T) {
+func TestKRICRows(t *testing.T) {
 	sub := &ktdb.Subway{
 		Routes: []ktdb.Row{{"route_id": "RR_ACC1_S-1-KJ-1D", "route_short_name": "경의중앙선", "route_long_name": "경의중앙선<하행>"},
 			{"route_id": "RR_ACC1_S-1-KJ-1U", "route_short_name": "경의중앙선", "route_long_name": "경의중앙선<상행>"},

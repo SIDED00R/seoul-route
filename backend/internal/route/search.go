@@ -19,11 +19,11 @@ func (p *Planner) viaBoth(ctx context.Context, request PlanRequest) ([]otp.Itine
 	}
 	results := make(chan result, 2)
 	go func() {
-		itineraries, err := p.single(ctx, request)
+		itineraries, err := p.planSingle(ctx, request)
 		results <- result{itineraries, err}
 	}()
 	go func() {
-		itineraries, err := p.segmented(ctx, request)
+		itineraries, err := p.planSegmented(ctx, request)
 		results <- result{itineraries, err}
 	}()
 
@@ -69,8 +69,8 @@ func firstVehicle(legs []otp.Leg) string {
 	return "WALK"
 }
 
-// single 은 전체 수단, 지하철 전용, 버스 전용 탐색 결과를 합친다.
-func (p *Planner) single(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
+// planSingle 은 전체 수단, 지하철 전용, 버스 전용 탐색 결과를 합친다.
+func (p *Planner) planSingle(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
 	base := p.singleRequest(request)
 	merged, firstErr, err := p.planVariants(ctx, base, singleVariants(request, base))
 	if err != nil {
@@ -97,8 +97,8 @@ func (p *Planner) single(ctx context.Context, request PlanRequest) ([]otp.Itiner
 // singleRequest 는 수단만 빼고 다 채운 OTP 요청이다.
 func (p *Planner) singleRequest(request PlanRequest) otp.Request {
 	base := otp.Request{
-		Origin:       coord(request.Origin),
-		Destination:  coord(request.Destination),
+		Origin:       otpCoordinate(request.Origin),
+		Destination:  otpCoordinate(request.Destination),
 		WalkSpeedMPS: request.WalkSpeedMPS,
 		BikeSpeedMPS: request.BikeSpeedMPS,
 		Depart:       request.Depart,
@@ -113,7 +113,7 @@ func (p *Planner) singleRequest(request PlanRequest) otp.Request {
 		base.Depart = entryDepart(request.Depart, p.now())
 	}
 	for _, via := range request.Via {
-		base.Via = append(base.Via, coord(via))
+		base.Via = append(base.Via, otpCoordinate(via))
 		base.ViaStops = append(base.ViaStops, p.anchor(via))
 	}
 	return base
@@ -192,8 +192,8 @@ func transitOnlyModes(mode string) otp.Modes {
 	}
 }
 
-// segmented 는 각 구간의 후보를 앞 구간 도착 시각에 이어 붙이는 빔 탐색이다.
-func (p *Planner) segmented(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
+// planSegmented 는 각 구간의 후보를 앞 구간 도착 시각에 이어 붙이는 빔 탐색이다.
+func (p *Planner) planSegmented(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
 	points := append(append([]Point{request.Origin}, request.Via...), request.Destination)
 	beam := []partial{{}}
 	for segment := 0; segment < len(points)-1; segment++ {
@@ -269,8 +269,8 @@ func (p *Planner) extend(
 // segmentRequest 는 segment 번째 구간의 OTP 요청이다. 둘째 구간부터는 앞 구간 도착에 체류나 환승 여유를 더해 출발한다.
 func (p *Planner) segmentRequest(planRequest PlanRequest, points []Point, segment int, candidate partial) otp.Request {
 	request := otp.Request{
-		Origin:       coord(points[segment]),
-		Destination:  coord(points[segment+1]),
+		Origin:       otpCoordinate(points[segment]),
+		Destination:  otpCoordinate(points[segment+1]),
 		Modes:        modesFor(planRequest.Modes[segment]),
 		WalkSpeedMPS: planRequest.WalkSpeedMPS,
 		BikeSpeedMPS: planRequest.BikeSpeedMPS,

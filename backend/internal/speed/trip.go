@@ -75,7 +75,7 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 	out := map[string]Estimate{}
 	for mode, values := range speeds {
 		sort.Float64s(values)
-		out[mode] = Estimate{SpeedMPS: median(values), Pairs: len(values), Mismatch: mismatch[mode],
+		out[mode] = Estimate{SpeedMPS: calculateMedian(values), Pairs: len(values), Mismatch: mismatch[mode],
 			OK: len(values) >= MinPairs}
 	}
 	for mode, count := range mismatch {
@@ -86,7 +86,7 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 	return out
 }
 
-func median(sorted []float64) float64 {
+func calculateMedian(sorted []float64) float64 {
 	count := len(sorted)
 	if count%2 == 1 {
 		return sorted[count/2]

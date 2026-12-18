@@ -92,7 +92,7 @@ func (s *Server) fetchTile(ctx context.Context, endpoint string) (*http.Response
 		response, err := s.HTTP.Do(request)
 		if err != nil {
 			cancel()
-			kind = tileErrKind(err)
+			kind = tileErrorKind(err)
 			if ctx.Err() != nil {
 				return nil, kind, attempts
 			}
@@ -112,7 +112,7 @@ func (s *Server) fetchTile(ctx context.Context, endpoint string) (*http.Response
 	return nil, kind, attempts
 }
 
-func tileErrKind(err error) string {
+func tileErrorKind(err error) string {
 	var netErr net.Error
 	switch {
 	case errors.Is(err, context.Canceled):

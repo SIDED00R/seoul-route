@@ -107,9 +107,9 @@ func TestPoller(t *testing.T) {
 		upstream := fakeUpstream(t, &fail)
 		defer upstream.Close()
 		now := time.Now()
-		snap, stale := polledPoller(upstream, &now).Current()
-		if snap == nil || stale || len(snap.Stations) != 1003 {
-			t.Fatalf("snap=%v stale=%v, want 1003 fresh stations", snap, stale)
+		snapshot, stale := polledPoller(upstream, &now).Current()
+		if snapshot == nil || stale || len(snapshot.Stations) != 1003 {
+			t.Fatalf("snap=%v stale=%v, want 1003 fresh stations", snapshot, stale)
 		}
 	})
 
@@ -133,8 +133,8 @@ func TestPoller(t *testing.T) {
 		defer upstream.Close()
 		now := time.Now()
 		// INFO-200 을 오류로 보면 수집분 전량이 버려진다.
-		if snap, _ := polledPoller(upstream, &now).Current(); snap == nil || len(snap.Stations) != 2000 {
-			t.Fatalf("snap=%v, want 2000 stations", snap)
+		if snapshot, _ := polledPoller(upstream, &now).Current(); snapshot == nil || len(snapshot.Stations) != 2000 {
+			t.Fatalf("snap=%v, want 2000 stations", snapshot)
 		}
 	})
 
@@ -147,8 +147,8 @@ func TestPoller(t *testing.T) {
 		poll()
 		fail = true
 		poll()
-		if snap, stale := poller.Current(); snap == nil || stale {
-			t.Fatalf("snap=%v stale=%v, want last snapshot not stale", snap, stale)
+		if snapshot, stale := poller.Current(); snapshot == nil || stale {
+			t.Fatalf("snap=%v stale=%v, want last snapshot not stale", snapshot, stale)
 		}
 	})
 

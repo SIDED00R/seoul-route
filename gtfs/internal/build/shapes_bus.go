@@ -124,13 +124,13 @@ func busShape(points []geo.Point, cumulative []float64, matches []busStopMatch, 
 // 어긋난 가운데 정류장이 BusMaxOffStops 이하이고, 붙은 자리가 앞 정류장보다 나아간다.
 func busMatchesUsable(matches []busStopMatch, inside []int) bool {
 	first, last := inside[0], inside[len(inside)-1]
-	off := 0
+	offStopCount := 0
 	for position, i := range inside {
 		if matches[i].distanceMeters > BusFarMeters {
 			return false
 		}
 		if matches[i].distanceMeters > BusSnapMeters && i != first && i != last {
-			if off++; off > BusMaxOffStops {
+			if offStopCount++; offStopCount > BusMaxOffStops {
 				return false
 			}
 		}

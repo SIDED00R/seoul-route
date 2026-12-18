@@ -79,13 +79,13 @@ type Report struct {
 	MetroNonMonotonicCount       int // 시각이 역행해 뺀 열차(9호선 토·일 심야 4편)
 	MetroPassingCount            int // 급행 통과역 행으로 뺀 정차
 	MetroNoTimeCount             int // 도착·출발 모두 결측이라 뺀 정차
-	KricLineCount                int // 레일포털 시각표로 대체한 노선 수(경의중앙·수인분당·경춘·공항철도·신분당 …)
-	KricTripCount                int // 레일포털 시각표로 만든 trip
-	KricSkippedStopCount         int // 파일럿 정차역에 붙이지 못해 뺀 정차
-	KricSkippedTripCount         int // 정차 2개 미만이라 뺀 열차
-	KricNearestMatchedCount      int // 이름이 달라 좌표(KricNearestMeters 안)로 붙인 역
-	KricNonMonotonicCount        int // 시각이 역행해 뺀 열차
-	KricDuplicateRowCount        int // 같은 열차·같은 역 중복 행(뒤 것을 버림)
+	KRICLineCount                int // 레일포털 시각표로 대체한 노선 수(경의중앙·수인분당·경춘·공항철도·신분당 …)
+	KRICTripCount                int // 레일포털 시각표로 만든 trip
+	KRICSkippedStopCount         int // 파일럿 정차역에 붙이지 못해 뺀 정차
+	KRICSkippedTripCount         int // 정차 2개 미만이라 뺀 열차
+	KRICNearestMatchedCount      int // 이름이 달라 좌표(KRICNearestMeters 안)로 붙인 역
+	KRICNonMonotonicCount        int // 시각이 역행해 뺀 열차
+	KRICDuplicateRowCount        int // 같은 열차·같은 역 중복 행(뒤 것을 버림)
 	BusShapeCount                int // 버스 shape 수(방향당 하나)
 	BusNoShapeDirectionCount     int // shape 없이 둔 버스 방향 수
 	BusNoBoardingStopCount       int // 가상·미정차라 승하차 불가로 둔 버스 정차(방향마다 셈)
@@ -116,7 +116,7 @@ func Build(
 		subway: subway, entrances: entrances, metro: metro, kricTimetable: kricTimetable,
 		rail: rail, stations: stations,
 		useMetro: subway != nil && metro != nil,
-		useKric:  subway != nil && kricTimetable != nil && len(kricTimetable.Lines) > 0,
+		useKRIC:  subway != nil && kricTimetable != nil && len(kricTimetable.Lines) > 0,
 	}
 	// 같은 디렉터리의 임시 파일에 쓰고 성공했을 때만 out 으로 바꾼다. 실패하면 out 은 그대로다.
 	temporary := out + ".tmp"
@@ -157,12 +157,12 @@ type sources struct {
 	rail          []osm.RailWay
 	stations      []osm.Station
 	useMetro      bool // 서울교통공사 시각표로 1~9호선을 대체한다
-	useKric       bool // 레일포털 시각표로 코레일·민자 노선을 대체한다
+	useKRIC       bool // 레일포털 시각표로 코레일·민자 노선을 대체한다
 }
 
 // kricLine 은 routeID 가 레일포털 시각표로 대체되는 노선이면 그 노선 코드, 아니면 "".
 func (src sources) kricLine(routeID string) string {
-	if !src.useKric {
+	if !src.useKRIC {
 		return ""
 	}
 	code := kricLineOf(routeID)
@@ -211,23 +211,24 @@ func writeAgencyAndCalendar(writer *writer, sources sources) {
 	if sources.useMetro {
 		agencies = append(agencies, []string{MetroAgencyID, "서울교통공사", "http://www.seoulmetro.co.kr/", "Asia/Seoul"})
 	}
-	if sources.useKric {
+	if sources.useKRIC {
 		agencies = append(agencies, kricAgencies(sources.kricTimetable)...)
 	}
-	writer.table("agency.txt", []string{"agency_id", "agency_name", "agency_url", "agency_timezone"}, agencies)
+	writer.writeTable("agency.txt", []string{"agency_id", "agency_name", "agency_url", "agency_timezone"}, agencies)
 	calendar := [][]string{{"ALL", "1", "1", "1", "1", "1", "1", "1", ServiceStart, ServiceEnd}}
-	if sources.useMetro || sources.useKric {
+	if sources.useMetro || sources.useKRIC {
 		calendar = append(calendar, metroCalendar()...)
 	}
-	satsun := sources.useKric && kricNeedsSatSun(sources.kricTimetable)
+	satsun := sources.useKRIC && kricNeedsSatSun(sources.kricTimetable)
 	if satsun {
 		calendar = append(calendar, []string{"SATSUN", "0", "0", "0", "0", "0", "1", "1", ServiceStart, ServiceEnd})
 	}
-	writer.table("calendar.txt",
+	writer.writeTable("calendar.txt",
 		[]string{"service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
 			"start_date", "end_date"}, calendar)
-	if sources.useMetro || sources.useKric {
-		writer.table("calendar_dates.txt", []string{"service_id", "date", "exception_type"}, holidayCalendarDates(satsun))
+	if sources.useMetro || sources.useKRIC {
+		writer.writeTable("calendar_dates.txt", []string{"service_id", "date", "exception_type"},
+			holidayCalendarDates(satsun))
 	}
 }
 
@@ -260,8 +261,8 @@ func addBuses(feed *feed, buses []BusRoute, report *Report) {
 func addSubway(writer *writer, feed *feed, sources sources, report *Report) error {
 	pilotNames := addPilotRoutes(feed, sources)
 	lineStopIDs := addPilotTrips(feed, sources, report)
-	if sources.useKric {
-		if err := addKricTimetable(feed, sources, pilotNames, lineStopIDs, report); err != nil {
+	if sources.useKRIC {
+		if err := addKRICTimetable(feed, sources, pilotNames, lineStopIDs, report); err != nil {
 			return err
 		}
 	}
@@ -338,7 +339,7 @@ func addPilotTrips(feed *feed, sources sources, report *Report) map[string]map[s
 	return lineStopIDs
 }
 
-func addKricTimetable(feed *feed, sources sources, pilotNames map[string]string, lineStopIDs map[string]map[string]bool,
+func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string, lineStopIDs map[string]map[string]bool,
 	report *Report) error {
 	stopRow := map[string]ktdb.Row{}
 	for _, stop := range sources.subway.Stops {
@@ -367,11 +368,11 @@ func addKricTimetable(feed *feed, sources sources, pilotNames map[string]string,
 	feed.routes = append(feed.routes, kricRows...)
 	feed.trips = append(feed.trips, kricTrains...)
 	feed.stopTimes = append(feed.stopTimes, kst...)
-	report.KricLineCount = len(sources.kricTimetable.Lines)
-	report.KricTripCount = stats.Trips
-	report.KricSkippedStopCount, report.KricSkippedTripCount = stats.SkippedStops, stats.SkippedTrips
-	report.KricNearestMatchedCount, report.KricNonMonotonicCount = stats.NearestMatched, stats.NonMonotonic
-	report.KricDuplicateRowCount = sources.kricTimetable.DuplicateCount
+	report.KRICLineCount = len(sources.kricTimetable.Lines)
+	report.KRICTripCount = stats.Trips
+	report.KRICSkippedStopCount, report.KRICSkippedTripCount = stats.SkippedStops, stats.SkippedTrips
+	report.KRICNearestMatchedCount, report.KRICNonMonotonicCount = stats.NearestMatched, stats.NonMonotonic
+	report.KRICDuplicateRowCount = sources.kricTimetable.DuplicateCount
 	return nil
 }
 
@@ -425,11 +426,11 @@ func addStations(writer *writer, feed *feed, sources sources, report *Report) {
 			[]string{trip["from_stop_id"], trip["to_stop_id"], trip["transfer_type"], trip["min_transfer_time"]})
 	}
 	transferHeader := []string{"from_stop_id", "to_stop_id", "transfer_type", "min_transfer_time"}
-	writer.table("transfers.txt", transferHeader, transferRows)
+	writer.writeTable("transfers.txt", transferHeader, transferRows)
 	entranceRows, pathwayRows, stats := stationPathways(subway.Stops, parents, parentOf, subway.Transfers,
 		sources.entrances, sources.stations, lightRailStops(subway))
 	feed.stopRows = append(feed.stopRows, entranceRows...)
-	writer.table("pathways.txt", []string{"pathway_id", "from_stop_id", "to_stop_id", "pathway_mode",
+	writer.writeTable("pathways.txt", []string{"pathway_id", "from_stop_id", "to_stop_id", "pathway_mode",
 		"is_bidirectional", "traversal_time"}, pathwayRows)
 	report.EntranceCount = len(entranceRows)
 	report.PathwayCount = len(pathwayRows)
@@ -461,31 +462,31 @@ func addRailShapes(feed *feed, sources sources, report *Report) {
 }
 
 func writeTables(writer *writer, feed *feed) {
-	writer.table("routes.txt",
+	writer.writeTable("routes.txt",
 		[]string{"route_id", "agency_id", "route_short_name", "route_long_name", "route_type", "route_color",
 			"route_text_color"}, feed.routes)
 	padRows(feed.trips, tripShapeColumn+2)
 	for _, trip := range feed.trips {
 		trip[tripShapeColumn+1] = feed.blocks[trip[tripIDColumn]]
 	}
-	writer.table("trips.txt",
+	writer.writeTable("trips.txt",
 		[]string{"route_id", "service_id", "trip_id", "trip_headsign", "direction_id", "shape_id", "block_id"},
 		feed.trips)
 	padRows(feed.stopTimes, 8) // 승하차 열(pickup_type·drop_off_type)은 버스만 채운다
-	writer.table("stop_times.txt",
+	writer.writeTable("stop_times.txt",
 		[]string{"trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence", "shape_dist_traveled",
 			"pickup_type", "drop_off_type"}, feed.stopTimes)
 	if len(feed.shapes) > 0 {
-		writer.table("shapes.txt",
+		writer.writeTable("shapes.txt",
 			[]string{"shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence", "shape_dist_traveled"}, feed.shapes)
 	}
-	writer.table(
+	writer.writeTable(
 		"frequencies.txt",
 		[]string{"trip_id", "start_time", "end_time", "headway_secs", "exact_times"},
 		feed.frequencies,
 	)
-	writer.table("stops.txt", []string{"stop_id", "stop_name", "stop_lat", "stop_lon", "location_type", "parent_station"},
-		feed.stopRows)
+	writer.writeTable("stops.txt",
+		[]string{"stop_id", "stop_name", "stop_lat", "stop_lon", "location_type", "parent_station"}, feed.stopRows)
 }
 
 // tripRoutes 는 trips 행([route_id, …])에 나온 route_id 집합.
@@ -565,8 +566,8 @@ type busLine struct {
 func (l *busLine) readService() string {
 	route := l.bus.Route
 	l.term, _ = strconv.Atoi(strings.TrimSpace(route.TermMinutes))
-	first, err1 := hhmmss(route.FirstBus)
-	last, err2 := hhmmss(route.LastBus)
+	first, err1 := parseClockSeconds(route.FirstBus)
+	last, err2 := parseClockSeconds(route.LastBus)
 	switch {
 	case len(l.bus.Stops) < 2:
 		return "정류장 2개 미만"
@@ -644,13 +645,13 @@ func (l *busLine) addDirection(direction busDirection) {
 		l.report.DroppedDirections++
 		return
 	}
-	relative, off, start, end := l.serviceWindow(inside)
+	relative, offset, start, end := l.serviceWindow(inside)
 	// 운행 시간대가 남지 않으면 그 방향은 trip·shape·정류장 없이 뺀다.
 	if start >= end {
 		l.report.NoServiceDirections++
 		return
 	}
-	if start > l.first+off || end < l.last+off {
+	if start > l.first+offset || end < l.last+offset {
 		l.report.NarrowedDirections++
 	}
 	tripID := l.routeID + "_T" + direction.suffix
@@ -674,21 +675,21 @@ func (l *busLine) addDirection(direction busDirection) {
 
 // serviceWindow 는 방향의 기록 정류장(inside)별 상대시각 relative, 기점에서 첫 기록 정류장까지의 소요 off, frequencies
 // 운행 시간대 start~end 를 돌려준다.
-func (l *busLine) serviceWindow(inside []int) (relative []int, off, start, end int) {
+func (l *busLine) serviceWindow(inside []int) (relative []int, offset, start, end int) {
 	// 기점 출발 후 이 방향의 첫 기록 정류장까지 걸리는 시간. bbox 클리핑으로 앞이 잘리면 회차지가 아니라
 	// 첫 안쪽 정류장이 기준이다 — OTP 는 배차 trip 의 첫 stop_time 을 0 으로 정규화하므로(실측 441번: 누적
 	// 53분 18초가 사라져 04:20 출발) frequencies 시작도 그만큼 늦춰야 실제 통과 시각과 맞는다.
-	off = l.times[inside[0]]
+	offset = l.times[inside[0]]
 	relative = make([]int, len(inside))
 	begin, lastTimes := make([]int, len(inside)), make([]int, len(inside))
 	beginOK, lastOK := make([]bool, len(inside)), make([]bool, len(inside))
 	for position, i := range inside {
-		relative[position] = l.times[i] - off
+		relative[position] = l.times[i] - offset
 		begin[position], beginOK[position] = busStopClock(l.bus.Stops[i].BeginTime, l.first)
 		lastTimes[position], lastOK[position] = busStopClock(l.bus.Stops[i].LastTime, l.first)
 	}
-	start, end = busWindow(l.first, l.last, off, relative, begin, lastTimes, beginOK, lastOK)
-	return relative, off, start, end
+	start, end = busWindow(l.first, l.last, offset, relative, begin, lastTimes, beginOK, lastOK)
+	return relative, offset, start, end
 }
 
 // addStopTimes 는 방향 하나의 정차 행과 처음 보는 정류장 행을 덧붙인다. shapeDists 가 nil 이면 shape 가 없는 방향이다.
@@ -753,8 +754,8 @@ func dwellSeconds(routeType string) int {
 	}
 }
 
-// hhmmss 는 "20260912041000" 에서 04:10:00 을 초로 돌려준다.
-func hhmmss(text string) (int, error) {
+// parseClockSeconds 는 "20260912041000" 에서 04:10:00 을 초로 돌려준다.
+func parseClockSeconds(text string) (int, error) {
 	text = strings.TrimSpace(text)
 	if len(text) != 14 {
 		return 0, fmt.Errorf("시각 형식 아님: %q", text)
@@ -777,7 +778,7 @@ type writer struct {
 	err       error
 }
 
-func (w *writer) table(name string, header []string, rows [][]string) {
+func (w *writer) writeTable(name string, header []string, rows [][]string) {
 	if w.err != nil {
 		return
 	}

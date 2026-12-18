@@ -27,10 +27,10 @@ type Index struct {
 	count int
 }
 
-const cellDeg = 0.001
+const cellDegrees = 0.001
 
 func cellOf(point Point) [2]int {
-	return [2]int{int(math.Floor(point.Latitude / cellDeg)), int(math.Floor(point.Longitude / cellDeg))}
+	return [2]int{int(math.Floor(point.Latitude / cellDegrees)), int(math.Floor(point.Longitude / cellDegrees))}
 }
 
 // New 는 점 목록으로 색인을 만든다.

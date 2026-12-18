@@ -128,11 +128,11 @@ func (p *Planner) search(ctx context.Context, request PlanRequest) ([]otp.Itiner
 	}
 	switch {
 	case locked:
-		return p.segmented(ctx, request)
+		return p.planSegmented(ctx, request)
 	case len(request.Via) == 0:
-		return p.single(ctx, request)
+		return p.planSingle(ctx, request)
 	case hasStay(request.Via):
-		return p.segmented(ctx, request)
+		return p.planSegmented(ctx, request)
 	default:
 		return p.viaBoth(ctx, request)
 	}
