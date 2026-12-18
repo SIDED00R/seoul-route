@@ -202,8 +202,8 @@ void main() {
     await stopTicking(tester);
   });
 
-  testWidgets('GuideSession prevLeg after arriving stops retrying the end '
-      'request', (tester) async {
+  testWidgets('GuideSession goToPreviousLeg after arriving stops retrying '
+      'the end request', (tester) async {
     var now = DateTime(2026, 9, 20, 9, 5);
     api.endFails = true;
     final session = await startTicking(tester, twoLegs, () => now);

@@ -376,7 +376,7 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('GuideSession moved to a subway leg by nextLeg far from the '
+  testWidgets('GuideSession moved to a subway leg by goToNextLeg far from the '
       'station does not take samples there for another train', (tester) async {
     final session = await start(
       tester,
@@ -424,7 +424,7 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('GuideSession moved to a subway leg by nextLeg far from the '
+  testWidgets('GuideSession moved to a subway leg by goToNextLeg far from the '
       'station replans as on board when an unplanned train carries it away', (
     tester,
   ) async {

@@ -83,8 +83,8 @@ void main() {
     expect(classifier.current, 'walk');
   });
 
-  test('ActivityClassifier ridingView after vehicle decayed to unknown '
-      'stays vehicle for 2 minutes', () {
+  test('ActivityClassifier resolveRidingActivity after vehicle decayed to '
+      'unknown stays vehicle for 2 minutes', () {
     final classifier = createConfirmedClassifier('IN_VEHICLE');
     classifier.observe('STILL', 'HIGH', makeTime(30));
     classifier.settle(makeTime(150));
@@ -93,8 +93,8 @@ void main() {
     expect(classifier.resolveRidingActivity(makeTime(270)), 'unknown');
   });
 
-  test('ActivityClassifier ridingView with walk confirmed after the decay '
-      'returns walk', () {
+  test('ActivityClassifier resolveRidingActivity with walk confirmed after '
+      'the decay returns walk', () {
     final classifier = createConfirmedClassifier('IN_VEHICLE');
     classifier.observe('STILL', 'HIGH', makeTime(30));
     classifier.settle(makeTime(150));
@@ -104,7 +104,7 @@ void main() {
     expect(classifier.resolveRidingActivity(makeTime(175)), 'walk');
   });
 
-  test('ActivityClassifier ridingView after walk decayed to unknown '
+  test('ActivityClassifier resolveRidingActivity after walk decayed to unknown '
       'returns unknown', () {
     final classifier = createConfirmedClassifier('WALKING');
     classifier.observe('STILL', 'HIGH', makeTime(30));
@@ -113,7 +113,7 @@ void main() {
     expect(classifier.resolveRidingActivity(makeTime(150)), 'unknown');
   });
 
-  test('ActivityClassifier mismatch by leg mode and activity '
+  test('ActivityClassifier isMismatch by leg mode and activity '
       'returns true only for conflicting pairs', () {
     expect(ActivityClassifier.isMismatch('transit', 'walk'), isFalse);
     expect(ActivityClassifier.isMismatch('walk', 'walk'), isFalse);

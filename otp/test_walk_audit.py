@@ -117,7 +117,7 @@ class GraphTest(unittest.TestCase):
         )
         cls.graph = foot_graph.load(cls.pbf)
 
-    def test_load_way_length_m_sums_segments(self):
+    def test_load_way_length_meters_sums_segments(self):
         self.assertAlmostEqual(self.graph.ways[11].length_meters, 2500, delta=30)
 
     def test_find_shortest_path_blocked_way_takes_walkable_detour(self):

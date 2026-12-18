@@ -234,7 +234,7 @@ void main() {
       resumed.dispose();
     });
 
-    test('GuideSession prevLeg while staying ends the stay', () async {
+    test('GuideSession goToPreviousLeg while staying ends the stay', () async {
       final session = await stayAtVia();
       session.goToPreviousLeg();
 

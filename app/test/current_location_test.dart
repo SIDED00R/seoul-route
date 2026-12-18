@@ -42,8 +42,8 @@ class StationNamingApi extends ApiClient {
 
 void main() {
   // 서버는 첫 낱말이 "…역" 인 출발지 이름만 근처 역으로 앵커링한다. 현재 위치는 좌표 출발이어야 한다.
-  test('currentPlace with a station building name keeps the coordinates and '
-      'puts the station after the first word', () async {
+  test('locateCurrentPlace with a station building name keeps the coordinates '
+      'and puts the station after the first word', () async {
     GeolocatorPlatform.instance = FakeGeolocator();
     final place = await locateCurrentPlace(StationNamingApi());
 

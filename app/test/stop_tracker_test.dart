@@ -50,7 +50,7 @@ DateTime makeTime(int seconds) =>
     DateTime.parse(start).add(Duration(seconds: seconds));
 
 void main() {
-  test('StopTracker remaining with accurate position on the line '
+  test('StopTracker countRemainingStops with accurate position on the line '
       'counts the stops ahead of the position', () {
     final tracker = StopTracker(leg, line);
     expect(
@@ -64,8 +64,8 @@ void main() {
     expect(tracker.findNextStopName(), isNull); // 다음이 하차역
   });
 
-  test('StopTracker remaining without position or with accuracy over 50m '
-      'counts by the timetable', () {
+  test('StopTracker countRemainingStops without position or with accuracy '
+      'over 50m counts by the timetable', () {
     final tracker = StopTracker(leg, line);
     expect(tracker.countRemainingStops(null, null, 0, makeTime(10)), 4);
     expect(
@@ -75,7 +75,8 @@ void main() {
     expect(tracker.findNextStopName(), '역3');
   });
 
-  test('StopTracker remaining with a shift delays the timetable by it', () {
+  test('StopTracker countRemainingStops with a shift delays the timetable '
+      'by it', () {
     final tracker = StopTracker(leg, line, shift: const Duration(minutes: 4));
     expect(
       tracker.countRemainingStops(null, null, 0, makeTime(250)),
@@ -86,8 +87,8 @@ void main() {
 
   // 계획한 차를 놓치고 늦은 차를 타면, 구간에 들어올 때 한 번 잰 shift 로는 그 지연을 알 수 없다(승강장에 닿기 전에
   // 구간이 넘어가면 shift 는 0 이다). 승강장에서 계획 시각이 지나도록 기다린 것을 위치로 읽어 시간표를 민다.
-  test('StopTracker remaining after waiting at the platform past departure '
-      'delays the timetable by the wait', () {
+  test('StopTracker countRemainingStops after waiting at the platform '
+      'past departure delays the timetable by the wait', () {
     final tracker = StopTracker(leg, line);
     expect(tracker.countRemainingStops(37.5, 127.0, 8, makeTime(0)), 4);
     // 계획 출발(0초)이 지나도록 승강장에 그대로 있다 — 열차는 적어도 240초 늦다.
@@ -104,8 +105,8 @@ void main() {
   });
 
   // 정차 사이를 계획대로 달리는 것은 지연이 아니다.
-  test('StopTracker remaining with on-schedule position between stops '
-      'adds no delay', () {
+  test('StopTracker countRemainingStops with on-schedule position between '
+      'stops adds no delay', () {
     final tracker = StopTracker(leg, line);
     expect(
       tracker.countRemainingStops(37.5005, 127.0, 8, makeTime(60)),
@@ -117,8 +118,8 @@ void main() {
     ); // 역1 계획 시각이 지나면 그대로 줄어든다
   });
 
-  test('StopTracker remaining with a sample jumped back behind a passed stop '
-      'adds no delay', () {
+  test('StopTracker countRemainingStops with a sample jumped back behind '
+      'a passed stop adds no delay', () {
     final tracker = StopTracker(leg, line);
     expect(
       tracker.countRemainingStops(37.5008, 127.0, 8, makeTime(96)),
@@ -135,7 +136,7 @@ void main() {
   });
 
   // 지연은 늦은 쪽으로만 키운다.
-  test('StopTracker remaining with a smaller delay observed later '
+  test('StopTracker countRemainingStops with a smaller delay observed later '
       'keeps the larger delay', () {
     final tracker = StopTracker(leg, line);
     expect(
@@ -150,8 +151,8 @@ void main() {
   });
 
   // 남은 정거장 수에는 시간표로 줄어든 값도 섞인다.
-  test('StopTracker remaining with position at the platform after a timetable '
-      'decrease still measures the wait', () {
+  test('StopTracker countRemainingStops with position at the platform after '
+      'a timetable decrease still measures the wait', () {
     final tracker = StopTracker(leg, line);
     expect(tracker.countRemainingStops(37.5, 127.0, 8, makeTime(0)), 4);
     expect(
@@ -169,7 +170,7 @@ void main() {
   });
 
   // offsetSeconds 는 도착 시각이고 출발 시각은 받아오지 않는다. 계획대로 서 있는 시간을 지연으로 세면 안 된다.
-  test('StopTracker remaining with position within 30m of a stop '
+  test('StopTracker countRemainingStops with position within 30m of a stop '
       'adds no delay', () {
     final tracker = StopTracker(leg, line);
     expect(
@@ -190,7 +191,7 @@ void main() {
     expect(past.countRemainingStops(null, null, 0, makeTime(241)), 2);
   });
 
-  test('StopTracker remaining with position jumped backwards '
+  test('StopTracker countRemainingStops with position jumped backwards '
       'never increases', () {
     final tracker = StopTracker(leg, line);
     expect(tracker.countRemainingStops(37.5035, 127.0, 8, makeTime(300)), 1);
@@ -200,7 +201,8 @@ void main() {
     ); // 위치가 뒤로 튀어도 그대로
   });
 
-  test('StopTracker remaining with no intermediate stops returns 1', () {
+  test('StopTracker countRemainingStops with no intermediate stops '
+      'returns 1', () {
     final bare = StopTracker(
       Leg(
         mode: 'BUS',

@@ -89,7 +89,8 @@ void main() {
     },
   );
 
-  test('distanceMeters over 0.001 degree of latitude returns about 111m', () {
+  test('measureDistanceMeters over 0.001 degree of latitude returns '
+      'about 111m', () {
     expect(
       measureDistanceMeters(37.5, 127.0, 37.501, 127.0),
       closeTo(111.2, 0.5),

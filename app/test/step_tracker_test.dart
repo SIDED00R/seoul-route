@@ -58,7 +58,7 @@ void main() {
     expect(tracker.index, 2);
   });
 
-  test('StepTracker remainMeters farther than the step length '
+  test('StepTracker measureRemainingMeters farther than the step length '
       'returns the step length', () {
     final tracker = createTracker();
     expect(
@@ -89,7 +89,7 @@ void main() {
     expect(empty.update(37.5, 127.0), isFalse);
   });
 
-  test('StepTracker remainMeters with no steps returns 0', () {
+  test('StepTracker measureRemainingMeters with no steps returns 0', () {
     final empty = StepTracker(const [], endLatitude: 37.5, endLongitude: 127.0);
     expect(empty.measureRemainingMeters(37.5, 127.0), 0);
   });
