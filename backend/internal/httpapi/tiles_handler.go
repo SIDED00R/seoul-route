@@ -69,7 +69,8 @@ func (s *Server) handleTile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer response.Body.Close()
 	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
+	// 인증한 사용자에게만 주는 응답이고 연장 토큰(requireAuth 의 Renewed-Token)이 실릴 수 있어 공유 캐시는 저장하지 못하게 한다.
+	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.WriteHeader(http.StatusOK)
 	io.Copy(w, io.LimitReader(response.Body, 2<<20))
 }

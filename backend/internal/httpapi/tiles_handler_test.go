@@ -43,4 +43,18 @@ func TestHandleTile(t *testing.T) {
 			t.Fatalf("로그에 키가 남았다: %s", got)
 		}
 	})
+	t.Run("tile_response_with_renewed_token_is_private", func(t *testing.T) {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte("PNG"))
+		}))
+		t.Cleanup(upstream.Close)
+		server := freshServer(base)
+		server.VWorldKey, server.VWorldBase = "KEY", upstream.URL
+		_, userID := login(t, base.Router(), pool, "renew")
+		token := tokenExpiringIn(t, userID, 6*24*time.Hour)
+		recorder, _ := do(t, server.Router(), http.MethodGet, "/tiles/15/27944/12693.png", "", token)
+		if got := recorder.Header().Get("Cache-Control"); got != "private, max-age=86400" {
+			t.Fatalf("Cache-Control=%q, want \"private, max-age=86400\"", got)
+		}
+	})
 }
