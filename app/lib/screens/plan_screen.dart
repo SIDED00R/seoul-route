@@ -205,9 +205,13 @@ class _PlanScreenState extends State<PlanScreen> {
           _favoritesError = '';
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted && generation == _favoritesLoadGeneration) {
-        setState(() => _favoritesError = '자주 가는 곳을 불러오지 못했습니다.');
+        setState(
+          () => _favoritesError = e is ApiException && e.status == 401
+              ? loginExpiredMessage
+              : '자주 가는 곳을 불러오지 못했습니다.',
+        );
       }
     }
   }

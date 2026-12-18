@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/client.dart';
+import '../auth/login_expired_message.dart';
 import '../models/favorite_place.dart';
 import '../models/place.dart';
 import 'place_search_screen.dart';
@@ -35,7 +36,7 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
       final values = await widget.api.favoritePlaces();
       if (mounted) setState(() => _favorites = values);
     } catch (e) {
-      if (mounted) setState(() => _error = '불러오기 실패: $e');
+      if (mounted) setState(() => _error = _failureMessage('불러오기', e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -75,7 +76,7 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
       }
       await _load();
     } catch (e) {
-      if (mounted) setState(() => _error = '저장 실패: $e');
+      if (mounted) setState(() => _error = _failureMessage('저장', e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -113,11 +114,17 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
       await widget.api.deleteFavoritePlace(favorite.id);
       await _load();
     } catch (e) {
-      if (mounted) setState(() => _error = '삭제 실패: $e');
+      if (mounted) setState(() => _error = _failureMessage('삭제', e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  /// 실패 안내. 서버가 401 을 주면 다시 로그인하라고 안내한다.
+  static String _failureMessage(String action, Object error) =>
+      error is ApiException && error.status == 401
+      ? loginExpiredMessage
+      : '$action 실패: $error';
 
   @override
   Widget build(BuildContext context) => Scaffold(
