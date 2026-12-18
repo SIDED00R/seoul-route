@@ -9,8 +9,8 @@ import sys
 
 import osmium
 
-SRC = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
-DST = os.path.join(os.path.dirname(__file__), "data", "crossings.csv")
+SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
+OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "crossings.csv")
 MAJOR = {"trunk", "primary", "secondary", "tertiary"}
 
 
@@ -21,18 +21,18 @@ class Nodes(osmium.SimpleHandler):
         self.unknown = {}  # id -> (lat, lon)  태그 없음(도로 등급으로 판정)
         self.total = 0
 
-    def node(self, n):
-        if n.tags.get("highway") != "crossing":
+    def node(self, node):
+        if node.tags.get("highway") != "crossing":
             return
         self.total += 1
-        t, s = n.tags.get("crossing", ""), n.tags.get("crossing:signals", "")
-        loc = (n.location.lat, n.location.lon)
-        if t == "traffic_signals" or s == "yes":
-            self.tagged[n.id] = loc
-        elif t in ("uncontrolled", "unmarked") or s == "no":
+        crossing_kind, signals = node.tags.get("crossing", ""), node.tags.get("crossing:signals", "")
+        location = (node.location.lat, node.location.lon)
+        if crossing_kind == "traffic_signals" or signals == "yes":
+            self.tagged[node.id] = location
+        elif crossing_kind in ("uncontrolled", "unmarked") or signals == "no":
             return
         else:
-            self.unknown[n.id] = loc
+            self.unknown[node.id] = location
 
 
 class Ways(osmium.SimpleHandler):
@@ -41,32 +41,39 @@ class Ways(osmium.SimpleHandler):
         self.unknown = unknown
         self.on_major = set()
 
-    def way(self, w):
-        if w.tags.get("highway") not in MAJOR:
+    def way(self, way):
+        if way.tags.get("highway") not in MAJOR:
             return
-        for nd in w.nodes:
-            if nd.ref in self.unknown:
-                self.on_major.add(nd.ref)
+        for node_reference in way.nodes:
+            if node_reference.ref in self.unknown:
+                self.on_major.add(node_reference.ref)
 
 
 def main() -> int:
-    if not os.path.exists(SRC):
-        print(f"입력 없음: {SRC}", file=sys.stderr)
+    if not os.path.exists(SOURCE_PATH):
+        print(f"입력 없음: {SOURCE_PATH}", file=sys.stderr)
         return 1
     nodes = Nodes()
-    nodes.apply_file(SRC)
+    nodes.apply_file(SOURCE_PATH)
     ways = Ways(nodes.unknown)
-    ways.apply_file(SRC)
-    rows = [(f"{la:.6f}", f"{lo:.6f}", i, "tag") for i, (la, lo) in nodes.tagged.items()]
-    rows += [(f"{la:.6f}", f"{lo:.6f}", i, "road") for i, (la, lo) in nodes.unknown.items() if i in ways.on_major]
+    ways.apply_file(SOURCE_PATH)
+    rows = [
+        (f"{latitude:.6f}", f"{longitude:.6f}", node_id, "tag")
+        for node_id, (latitude, longitude) in nodes.tagged.items()
+    ]
+    rows += [
+        (f"{latitude:.6f}", f"{longitude:.6f}", node_id, "road")
+        for node_id, (latitude, longitude) in nodes.unknown.items()
+        if node_id in ways.on_major
+    ]
     rows.sort()
-    with open(DST, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["lat", "lon", "osm_id", "source"])
-        w.writerows(rows)
+    with open(OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["lat", "lon", "osm_id", "source"])
+        writer.writerows(rows)
     print(
         f"횡단보도 노드 {nodes.total}개: 신호 태그 {len(nodes.tagged)}, 무태그 {len(nodes.unknown)} 중 간선 위 "
-        f"{len(ways.on_major)} → 신호 횡단보도 {len(rows)}개 → {DST}"
+        f"{len(ways.on_major)} → 신호 횡단보도 {len(rows)}개 → {OUTPUT_PATH}"
     )
     return 0
 

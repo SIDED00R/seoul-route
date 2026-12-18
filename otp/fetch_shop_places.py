@@ -18,49 +18,51 @@ import zipfile
 PAGE = "https://www.data.go.kr/data/15083033/fileData.do"
 META_URL = "https://www.data.go.kr/tcs/dss/selectFileDataDownload.do"
 FILE_URL = "https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId={}&fileDetailSn={}"
-DST = os.path.join(os.path.dirname(__file__), "data", "shop-places-seoul.csv")
-UA = {"User-Agent": "Mozilla/5.0", "Referer": PAGE}
+OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "shop-places-seoul.csv")
+REQUEST_HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": PAGE}
 
 # 원본 열(0부터): 상가업소번호 0, 상호명 1, 지점명 2, 상권업종소분류명 8, 시도명 12, 지번주소 24, 도로명주소 31, 경도 37, 위도 38
-COLS = {"id": 0, "name": 1, "branch": 2, "category": 8, "sido": 12, "jibun": 24, "road": 31, "lon": 37, "lat": 38}
+COLUMNS = {"id": 0, "name": 1, "branch": 2, "category": 8, "sido": 12, "jibun": 24, "road": 31, "lon": 37, "lat": 38}
 
 
 def download(path: str) -> None:
-    with urllib.request.urlopen(urllib.request.Request(PAGE, headers=UA), timeout=60) as r:
-        page = r.read().decode("utf-8", "replace")
-    m = re.search(r"fn_fileDataDown\('15083033',\s*'(uddi:[0-9a-f-]+)'", page)
-    if not m:
+    with urllib.request.urlopen(urllib.request.Request(PAGE, headers=REQUEST_HEADERS), timeout=60) as response:
+        page = response.read().decode("utf-8", "replace")
+    match = re.search(r"fn_fileDataDown\('15083033',\s*'(uddi:[0-9a-f-]+)'", page)
+    if not match:
         raise SystemExit(f"데이터 페이지에서 파일 정보를 찾지 못함: {PAGE}")
     form = urllib.parse.urlencode(
         {
             "publicDataPk": "15083033",
-            "publicDataDetailPk": m.group(1),
+            "publicDataDetailPk": match.group(1),
             "atchFileId": "",
             "fileDetailSn": "1",
             "publicDataTyCode": "PR0051",
         }
     ).encode()
-    req = urllib.request.Request(META_URL, data=form, headers={**UA, "X-Requested-With": "XMLHttpRequest"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        meta = r.read().decode("utf-8")
-    fid = re.search(r'"atchFileId"\s*:\s*"(FILE_\d+)"', meta)
-    sn = re.search(r'"fileDetailSn"\s*:\s*"?(\d+)', meta)
-    if not fid or not sn:
+    request = urllib.request.Request(
+        META_URL, data=form, headers={**REQUEST_HEADERS, "X-Requested-With": "XMLHttpRequest"}
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        meta = response.read().decode("utf-8")
+    file_id = re.search(r'"atchFileId"\s*:\s*"(FILE_\d+)"', meta)
+    detail_number = re.search(r'"fileDetailSn"\s*:\s*"?(\d+)', meta)
+    if not file_id or not detail_number:
         raise SystemExit("내려받기 정보 응답에 파일 ID 가 없음")
-    print("내려받는 중:", fid.group(1))
-    req = urllib.request.Request(FILE_URL.format(fid.group(1), sn.group(1)), headers=UA)
-    with urllib.request.urlopen(req, timeout=600) as r, open(path, "wb") as f:
-        while chunk := r.read(1 << 20):
+    print("내려받는 중:", file_id.group(1))
+    request = urllib.request.Request(FILE_URL.format(file_id.group(1), detail_number.group(1)), headers=REQUEST_HEADERS)
+    with urllib.request.urlopen(request, timeout=600) as response, open(path, "wb") as f:
+        while chunk := response.read(1 << 20):
             f.write(chunk)
 
 
-def zip_name(info: zipfile.ZipInfo) -> str:
+def decode_zip_name(entry: zipfile.ZipInfo) -> str:
     # 파일 이름은 cp949 로 적혀 있어 zipfile 이 cp437 로 잘못 읽는다. 유니코드 경로 확장 필드가 있는 항목은 이미
     # 제대로 읽혀 cp437 로 되돌릴 수 없다.
     try:
-        return info.filename.encode("cp437").decode("cp949")
+        return entry.filename.encode("cp437").decode("cp949")
     except (UnicodeEncodeError, UnicodeDecodeError):
-        return info.filename
+        return entry.filename
 
 
 def write_seoul_rows(rows, writer) -> tuple[int, int]:
@@ -69,68 +71,72 @@ def write_seoul_rows(rows, writer) -> tuple[int, int]:
     writer.writerow(["id", "name", "branch", "category", "address", "lon", "lat"])
     for row in rows:
         try:
-            lon, lat = float(row[COLS["lon"]]), float(row[COLS["lat"]])
+            longitude, latitude = float(row[COLUMNS["lon"]]), float(row[COLUMNS["lat"]])
         except (ValueError, IndexError):
             skipped += 1
             continue
-        if row[COLS["sido"]] != "서울특별시" or not row[COLS["name"]].strip():
+        if row[COLUMNS["sido"]] != "서울특별시" or not row[COLUMNS["name"]].strip():
             skipped += 1
             continue
-        address = row[COLS["road"]].strip() or row[COLS["jibun"]].strip()
+        address = row[COLUMNS["road"]].strip() or row[COLUMNS["jibun"]].strip()
         writer.writerow(
             [
-                row[COLS["id"]],
-                row[COLS["name"]].strip(),
-                row[COLS["branch"]].strip(),
-                row[COLS["category"]].strip(),
+                row[COLUMNS["id"]],
+                row[COLUMNS["name"]].strip(),
+                row[COLUMNS["branch"]].strip(),
+                row[COLUMNS["category"]].strip(),
                 address,
-                f"{lon:.7f}",
-                f"{lat:.7f}",
+                f"{longitude:.7f}",
+                f"{latitude:.7f}",
             ]
         )
         kept += 1
     return kept, skipped
 
 
-def convert(src: str) -> None:
-    """zip 의 서울 CSV 를 DST.part 에 끝까지 쓴 뒤 DST 로 바꿔 넣는다. 도중에 실패하면 기존 DST 는 그대로다."""
-    part = DST + ".part"
+def convert(source_path: str) -> None:
+    """zip 의 서울 CSV 를 OUTPUT_PATH.part 에 끝까지 쓴 뒤 OUTPUT_PATH 로 바꿔 넣는다. 도중에 실패하면 기존 파일은 그대로다."""
+    part = OUTPUT_PATH + ".part"
     try:
-        with zipfile.ZipFile(src) as z:
-            seoul = [i for i in z.infolist() if "_서울_" in zip_name(i) and zip_name(i).endswith(".csv")]
+        with zipfile.ZipFile(source_path) as archive:
+            seoul = [
+                entry
+                for entry in archive.infolist()
+                if "_서울_" in decode_zip_name(entry) and decode_zip_name(entry).endswith(".csv")
+            ]
             if len(seoul) != 1:
-                raise SystemExit(f"zip 안에 서울 CSV 가 하나가 아님: {[zip_name(i) for i in seoul]}")
-            name = zip_name(seoul[0])
-            with z.open(seoul[0]) as f, open(part, "w", encoding="utf-8", newline="") as out:
+                raise SystemExit(f"zip 안에 서울 CSV 가 하나가 아님: {[decode_zip_name(entry) for entry in seoul]}")
+            name = decode_zip_name(seoul[0])
+            with archive.open(seoul[0]) as f, open(part, "w", encoding="utf-8", newline="") as out:
                 rows = csv.reader(io.TextIOWrapper(f, encoding="utf-8-sig"))
                 head = next(rows)
-                if head[COLS["name"]] != "상호명" or head[COLS["lat"]] != "위도":
+                if head[COLUMNS["name"]] != "상호명" or head[COLUMNS["lat"]] != "위도":
                     raise SystemExit(f"열 구성이 바뀜: {head}")
                 kept, skipped = write_seoul_rows(rows, csv.writer(out))
         if kept == 0:
             raise SystemExit(f"{name}: 서울 상가가 0곳(열 구성이 바뀌었을 수 있음)")
         # 쓰기 파일을 닫은 뒤에 바꾼다. Windows 는 열린 파일을 바꿔 넣지 못한다.
-        os.replace(part, DST)
+        os.replace(part, OUTPUT_PATH)
     except BaseException:
         if os.path.exists(part):
             os.remove(part)
         raise
-    print(f"{name}: {kept}곳 → {DST} (좌표·이름 없음·서울 밖 {skipped}곳 제외)")
+    print(f"{name}: {kept}곳 → {OUTPUT_PATH} (좌표·이름 없음·서울 밖 {skipped}곳 제외)")
 
 
 def main() -> int:
-    src = sys.argv[1] if len(sys.argv) > 1 else None
-    tmp = None
+    source_path = sys.argv[1] if len(sys.argv) > 1 else None
+    temporary_path = None
     try:
-        if src is None:
-            fd, tmp = tempfile.mkstemp(suffix=".zip")
-            os.close(fd)
-            download(tmp)
-            src = tmp
-        convert(src)
+        if source_path is None:
+            file_descriptor, temporary_path = tempfile.mkstemp(suffix=".zip")
+            os.close(file_descriptor)
+            download(temporary_path)
+            source_path = temporary_path
+        convert(source_path)
     finally:
-        if tmp and os.path.exists(tmp):
-            os.remove(tmp)
+        if temporary_path and os.path.exists(temporary_path):
+            os.remove(temporary_path)
     return 0
 
 

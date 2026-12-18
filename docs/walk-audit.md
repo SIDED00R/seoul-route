@@ -26,7 +26,7 @@ python -m unittest test_walk_audit test_patch_osm   # otp/ 에서
 | A 10~20m, B | 그 밖의 잇기(큰길 가로지름 포함) | TMap 근거(아래)가 있거나 현장 확인 뒤 |
 | R | 막힌 way·자전거길 다시 열기 | TMap 근거가 있거나 사람이 판단. `highway=construction` 은 TMap 근거가 있어도 열지 않는다(TMap 지도가 늦을 수 있다). 이름이 보행 통로를 뜻하는 자전거길은 규칙으로 일괄 |
 
-TMap 근거: 그 후보를 쓰는 걸린 쌍마다 TMap 경로가 후보를 지나고(잇기는 양끝이 TMap 선에서 25m 안, 길은 5m 간격 점 중 TMap 선 25m 안인 길이가 min(30m, 길 절반) 이상 — `find_walk_gaps.on_tmap`), 그 후보를 지나지 않는 TMap 경로가 하나도 없고, 그 쌍들 모두 우리 OTP 가 TMap 의 1.3배 이상이며 후보를 넣은 거리가 TMap 의 0.8~1.35배다. 반영 전에 위성사진에 TMap 선을 겹쳐 본다.
+TMap 근거: 그 후보를 쓰는 걸린 쌍마다 TMap 경로가 후보를 지나고(잇기는 양끝이 TMap 선에서 25m 안, 길은 5m 간격 점 중 TMap 선 25m 안인 길이가 min(30m, 길 절반) 이상 — `find_walk_gaps.is_on_tmap`), 그 후보를 지나지 않는 TMap 경로가 하나도 없고, 그 쌍들 모두 우리 OTP 가 TMap 의 1.3배 이상이며 후보를 넣은 거리가 TMap 의 0.8~1.35배다. 반영 전에 위성사진에 TMap 선을 겹쳐 본다.
 
 ## 2026-10-01 첫 실행
 

@@ -26,9 +26,9 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass, field
 
-DIR = os.path.dirname(os.path.abspath(__file__))
-GTFS = os.path.join(DIR, "data", "seoul-gtfs.zip")
-ENV = os.path.join(os.path.dirname(DIR), ".env")
+DIRECTORY = os.path.dirname(os.path.abspath(__file__))
+GTFS = os.path.join(DIRECTORY, "data", "seoul-gtfs.zip")
+DOTENV_PATH = os.path.join(os.path.dirname(DIRECTORY), ".env")
 KAKAO_URL = "https://dapi.kakao.com/v2/local/search/keyword.json"
 # 거리 기준. 보고서에 오탐(같은 출구를 다르다고 함)·누락이 나오면 그 사례 거리로 다시 정한다.
 MATCH_METERS = 40.0  # 같은 출구로 보는 거리. 길음 대조(실측)의 같은 출구 거리를 덮는 값
@@ -38,65 +38,82 @@ STATION_METERS = 800.0  # 역에서 이만큼 안의 카카오 출구만 그 역
 # 측정 없이 정한 값. 보고서의 "카카오 N번(좌표)이 우리에 없음" 이 마지막 조회 번호에서 나오면 늘린다.
 EXTRA_NUMBERS = 2
 RETRY_STATUS = (429, 500, 502, 503)  # 다시 시도하는 HTTP 상태. 401·403 등은 키 문제라 바로 실패
-REF_RE = re.compile(r"^(?P<base>.+) (?P<ref>\d+(?:-\d+)?)번 출구$")
+EXIT_NAME_PATTERN = re.compile(r"^(?P<base>.+) (?P<ref>\d+(?:-\d+)?)번 출구$")
 
 
 @dataclass
 class Station:
     base: str
-    lat: float
-    lon: float
+    latitude: float
+    longitude: float
     exits: dict[str, list[tuple[float, float]]] = field(default_factory=dict)  # 같은 번호 출입구가 여럿인 역이 있다
 
 
-def distance_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
-    return 2 * 6371000 * math.asin(math.sqrt(a))
+def measure_distance_meters(latitude1: float, longitude1: float, latitude2: float, longitude2: float) -> float:
+    latitude1_radians, latitude2_radians = math.radians(latitude1), math.radians(latitude2)
+    haversine = (
+        math.sin((latitude2_radians - latitude1_radians) / 2) ** 2
+        + math.cos(latitude1_radians)
+        * math.cos(latitude2_radians)
+        * math.sin(math.radians(longitude2 - longitude1) / 2) ** 2
+    )
+    return 2 * 6371000 * math.asin(math.sqrt(haversine))
 
 
-def ref_key(ref: str) -> tuple[int, int]:
-    main, _, sub = ref.partition("-")
+def parse_exit_number(exit_number: str) -> tuple[int, int]:
+    main, _, sub = exit_number.partition("-")
     return int(main), int(sub or 0)
 
 
 def load_stations(path: str) -> dict[str, Station]:
     """GTFS 부모역 중 번호 붙은 출입구가 있는 역."""
-    with zipfile.ZipFile(path) as z:
-        rows = list(csv.DictReader(io.TextIOWrapper(z.open("stops.txt"), "utf-8-sig")))
+    with zipfile.ZipFile(path) as archive:
+        rows = list(csv.DictReader(io.TextIOWrapper(archive.open("stops.txt"), "utf-8-sig")))
     out = {
-        r["stop_id"]: Station(r["stop_name"], float(r["stop_lat"]), float(r["stop_lon"]))
-        for r in rows
-        if r.get("location_type") == "1"
+        row["stop_id"]: Station(row["stop_name"], float(row["stop_lat"]), float(row["stop_lon"]))
+        for row in rows
+        if row.get("location_type") == "1"
     }
-    for r in rows:
-        m = REF_RE.match(r["stop_name"])
-        if r.get("location_type") == "2" and m and r.get("parent_station") in out:
-            out[r["parent_station"]].exits.setdefault(m["ref"], []).append((float(r["stop_lat"]), float(r["stop_lon"])))
-    return {k: v for k, v in out.items() if v.exits}
+    for row in rows:
+        match = EXIT_NAME_PATTERN.match(row["stop_name"])
+        if row.get("location_type") == "2" and match and row.get("parent_station") in out:
+            out[row["parent_station"]].exits.setdefault(match["ref"], []).append(
+                (float(row["stop_lat"]), float(row["stop_lon"]))
+            )
+    return {station_id: station for station_id, station in out.items() if station.exits}
 
 
 def compare(ours: dict[str, list[tuple[float, float]]], theirs: dict[str, tuple[float, float]]) -> list[str]:
     """어긋난 출구를 사람이 읽는 문장으로. 비면 맞다. 우리 번호 하나에 출입구가 여럿이면 가장 가까운 것으로 본다."""
 
-    def nearest(points: list[tuple[float, float]], lat: float, lon: float) -> float:
-        return min(distance_meters(lat, lon, *p) for p in points)
+    def find_nearest_meters(points: list[tuple[float, float]], latitude: float, longitude: float) -> float:
+        return min(measure_distance_meters(latitude, longitude, *point) for point in points)
 
     issues = []
-    for ref in sorted(theirs, key=ref_key):
-        lat, lon = theirs[ref]
-        if ref in ours and nearest(ours[ref], lat, lon) <= MATCH_METERS:
+    for exit_number in sorted(theirs, key=parse_exit_number):
+        latitude, longitude = theirs[exit_number]
+        if exit_number in ours and find_nearest_meters(ours[exit_number], latitude, longitude) <= MATCH_METERS:
             continue
-        spot = [r for r, points in ours.items() if r != ref and nearest(points, lat, lon) <= SAME_SPOT_METERS]
+        spot = [
+            our_number
+            for our_number, points in ours.items()
+            if our_number != exit_number and find_nearest_meters(points, latitude, longitude) <= SAME_SPOT_METERS
+        ]
         if spot:
-            issues.append(f"카카오 {ref}번 자리가 우리 {spot[0]}번")
-        elif ref in ours:
-            issues.append(f"{ref}번 위치가 {nearest(ours[ref], lat, lon):.0f}m 다름")
+            issues.append(f"카카오 {exit_number}번 자리가 우리 {spot[0]}번")
+        elif exit_number in ours:
+            issues.append(
+                f"{exit_number}번 위치가 {find_nearest_meters(ours[exit_number], latitude, longitude):.0f}m 다름"
+            )
         else:
-            issues.append(f"카카오 {ref}번({lat:.6f},{lon:.6f})이 우리에 없음")
-    stale = [r for r, points in ours.items() if all(nearest(points, *q) > MATCH_METERS for q in theirs.values())]
+            issues.append(f"카카오 {exit_number}번({latitude:.6f},{longitude:.6f})이 우리에 없음")
+    stale = [
+        our_number
+        for our_number, points in ours.items()
+        if all(find_nearest_meters(points, *their_point) > MATCH_METERS for their_point in theirs.values())
+    ]
     if stale and theirs:
-        issues.append("카카오에 없는 우리 출구 " + ",".join(sorted(stale, key=ref_key)))
+        issues.append("카카오에 없는 우리 출구 " + ",".join(sorted(stale, key=parse_exit_number)))
     return issues
 
 
@@ -104,22 +121,22 @@ def load_key(path: str) -> str:
     with open(path, encoding="utf-8") as f:
         for line in f:
             if line.startswith("KAKAO_REST_API_KEY="):
-                v = line.split("=", 1)[1].strip()
+                value = line.split("=", 1)[1].strip()
                 # 값을 감싼 따옴표는 벗긴다(backend config·deploy/release.ps1·fetch_kric_timetable.py 와 같은 규칙).
-                if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
-                    v = v[1:-1]
-                return v
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+                    value = value[1:-1]
+                return value
     raise SystemExit("KAKAO_REST_API_KEY 가 .env 에 없다")
 
 
 def search(key: str, query: str) -> list[dict]:
     """3번까지 시도한다. RETRY_STATUS·네트워크 오류·타임아웃은 다시 시도하고, 마지막 시도의 오류는 그대로 낸다."""
     url = KAKAO_URL + "?" + urllib.parse.urlencode({"query": query, "size": 15})
-    req = urllib.request.Request(url, headers={"Authorization": "KakaoAK " + key})
+    request = urllib.request.Request(url, headers={"Authorization": "KakaoAK " + key})
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                return json.load(resp)["documents"]
+            with urllib.request.urlopen(request, timeout=20) as response:
+                return json.load(response)["documents"]
         except urllib.error.HTTPError as e:  # URLError 의 하위라 먼저 본다
             if e.code not in RETRY_STATUS or attempt == 2:
                 raise
@@ -130,64 +147,66 @@ def search(key: str, query: str) -> list[dict]:
     raise AssertionError("마지막 시도는 돌려주거나 오류를 낸다")
 
 
-def kakao_exits(key: str, st: Station) -> dict[str, tuple[float, float]]:
+def fetch_kakao_exits(key: str, station: Station) -> dict[str, tuple[float, float]]:
     """1번부터 우리 최대 번호 + EXTRA_NUMBERS 까지와 우리 부번호를 조회해 카카오 출구 좌표를 모은다. 카카오 이름은
     "<역>역 <노선> N번출구" 이고 노선 없이 찾으면 상점 이름에 밀려 빠지기도 해서, 못 찾은 번호는 그 역 결과에서 본 노선
     이름을 붙여 다시 찾는다."""
-    pattern = re.compile(r"^" + re.escape(st.base) + r"역\s*(?:(?P<line>\S+)\s+)?(?P<ref>\d+(?:-\d+)?)번\s*출구$")
-    top = max(ref_key(r)[0] for r in st.exits)
-    refs = sorted(set(st.exits) | {str(n) for n in range(1, top + EXTRA_NUMBERS + 1)}, key=ref_key)
+    pattern = re.compile(r"^" + re.escape(station.base) + r"역\s*(?:(?P<line>\S+)\s+)?(?P<ref>\d+(?:-\d+)?)번\s*출구$")
+    top = max(parse_exit_number(number)[0] for number in station.exits)
+    exit_numbers = sorted(
+        set(station.exits) | {str(number) for number in range(1, top + EXTRA_NUMBERS + 1)}, key=parse_exit_number
+    )
     found: dict[str, tuple[float, float]] = {}
     lines: list[str] = []
 
     def collect(query: str) -> None:
-        for doc in search(key, query):
-            m = pattern.match(doc["place_name"])
-            lat, lon = float(doc["y"]), float(doc["x"])
+        for document in search(key, query):
+            match = pattern.match(document["place_name"])
+            latitude, longitude = float(document["y"]), float(document["x"])
             if (
-                m
-                and "지하철출구" in doc.get("category_name", "")
-                and distance_meters(st.lat, st.lon, lat, lon) <= STATION_METERS
+                match
+                and "지하철출구" in document.get("category_name", "")
+                and measure_distance_meters(station.latitude, station.longitude, latitude, longitude) <= STATION_METERS
             ):
-                found.setdefault(m["ref"], (lat, lon))
-                if m["line"] and m["line"] not in lines:
-                    lines.append(m["line"])
+                found.setdefault(match["ref"], (latitude, longitude))
+                if match["line"] and match["line"] not in lines:
+                    lines.append(match["line"])
         time.sleep(0.05)
 
-    for ref in refs:
-        collect(f"{st.base}역 {ref}번출구")
-    for ref in refs:
+    for exit_number in exit_numbers:
+        collect(f"{station.base}역 {exit_number}번출구")
+    for exit_number in exit_numbers:
         for line in lines:
-            if ref in found:
+            if exit_number in found:
                 break
-            collect(f"{st.base}역 {line} {ref}번출구")
+            collect(f"{station.base}역 {line} {exit_number}번출구")
     return found
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--limit", type=int, default=0, help="앞에서 N 개 역만(시험용)")
-    args = ap.parse_args()
-    key = load_key(ENV)
-    stations = sorted(load_stations(GTFS).values(), key=lambda s: s.base)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--limit", type=int, default=0, help="앞에서 N 개 역만(시험용)")
+    args = parser.parse_args()
+    key = load_key(DOTENV_PATH)
+    stations = sorted(load_stations(GTFS).values(), key=lambda station: station.base)
     if args.limit:
         stations = stations[: args.limit]
     lines, bad, none, checked, stopped = [], 0, 0, 0, ""
-    for st in stations:
+    for station in stations:
         try:
-            theirs = kakao_exits(key, st)
+            theirs = fetch_kakao_exits(key, station)
         except Exception as e:  # noqa: BLE001 항목별 처리(재시도를 다 쓴 네트워크 오류·인증 실패 등. 그때까지의 결과는 남긴다)
-            stopped = f"중단: {st.base} 조회 실패 — {type(e).__name__}: {e}"
+            stopped = f"중단: {station.base} 조회 실패 — {type(e).__name__}: {e}"
             break
         checked += 1
         if not theirs:
             none += 1
             continue
-        issues = compare(st.exits, theirs)
+        issues = compare(station.exits, theirs)
         if issues:
             bad += 1
-            lines.append(f"- {st.base}: " + " / ".join(issues))
+            lines.append(f"- {station.base}: " + " / ".join(issues))
     summary = f"역 {checked}/{len(stations)}곳 대조, 어긋남 {bad}곳, 카카오 출구를 못 찾은 역 {none}곳"
     if stopped:
         summary = f"{stopped} — 그 앞까지 {summary}"

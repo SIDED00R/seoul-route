@@ -11,8 +11,8 @@ import sys
 
 import osmium
 
-SRC = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
-DST = os.path.join(os.path.dirname(__file__), "data", "rail-ways.csv")
+SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
+OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "rail-ways.csv")
 ROUTES = ("subway", "train", "light_rail")
 TRACKS = ("rail", "subway", "light_rail")  # 관계에는 승강장(railway=platform) way 도 구성원으로 들어 있다
 
@@ -20,51 +20,60 @@ TRACKS = ("rail", "subway", "light_rail")  # 관계에는 승강장(railway=plat
 class Relations(osmium.SimpleHandler):
     def __init__(self):
         super().__init__()
-        self.refs = {}  # way_id → 그 선로를 쓰는 노선 ref 집합
+        self.route_references_by_way = {}  # way_id → 그 선로를 쓰는 노선 ref 집합
 
-    def relation(self, r):
-        if r.tags.get("type") != "route" or r.tags.get("route") not in ROUTES:
+    def relation(self, relation):
+        if relation.tags.get("type") != "route" or relation.tags.get("route") not in ROUTES:
             return
-        ref = r.tags.get("ref", "")
-        if not ref:
+        route_reference = relation.tags.get("ref", "")
+        if not route_reference:
             return
-        for m in r.members:
-            if m.type == "w":
-                self.refs.setdefault(m.ref, set()).add(ref)
+        for member in relation.members:
+            if member.type == "w":
+                self.route_references_by_way.setdefault(member.ref, set()).add(route_reference)
 
 
 class Ways(osmium.SimpleHandler):
-    def __init__(self, refs):
+    def __init__(self, route_references_by_way):
         super().__init__()
-        self.refs = refs
+        self.route_references_by_way = route_references_by_way
         self.rows = []
 
-    def way(self, w):
-        refs = self.refs.get(w.id)
-        if not refs or w.tags.get("railway") not in TRACKS:
+    def way(self, way):
+        route_references = self.route_references_by_way.get(way.id)
+        if not route_references or way.tags.get("railway") not in TRACKS:
             return
-        for ref in sorted(refs):
-            for i, n in enumerate(w.nodes):
-                if n.location.valid():
-                    self.rows.append((ref, w.id, i, n.ref, f"{n.location.lat:.6f}", f"{n.location.lon:.6f}"))
+        for route_reference in sorted(route_references):
+            for i, node_reference in enumerate(way.nodes):
+                if node_reference.location.valid():
+                    self.rows.append(
+                        (
+                            route_reference,
+                            way.id,
+                            i,
+                            node_reference.ref,
+                            f"{node_reference.location.lat:.6f}",
+                            f"{node_reference.location.lon:.6f}",
+                        )
+                    )
 
 
 def main() -> int:
-    if not os.path.exists(SRC):
-        print(f"입력 없음: {SRC}", file=sys.stderr)
+    if not os.path.exists(SOURCE_PATH):
+        print(f"입력 없음: {SOURCE_PATH}", file=sys.stderr)
         return 1
-    rel = Relations()
-    rel.apply_file(SRC)
-    ways = Ways(rel.refs)
-    ways.apply_file(SRC, locations=True)
+    relations = Relations()
+    relations.apply_file(SOURCE_PATH)
+    ways = Ways(relations.route_references_by_way)
+    ways.apply_file(SOURCE_PATH, locations=True)
     ways.rows.sort()
-    with open(DST, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["ref", "way_id", "seq", "node_id", "lat", "lon"])
-        w.writerows(ways.rows)
-    refs = {r[0] for r in ways.rows}
-    tracks = {(r[0], r[1]) for r in ways.rows}
-    print(f"노선 ref {len(refs)}개, 선로 {len(tracks)}개, 점 {len(ways.rows)}개 → {DST}")
+    with open(OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["ref", "way_id", "seq", "node_id", "lat", "lon"])
+        writer.writerows(ways.rows)
+    route_references = {row[0] for row in ways.rows}
+    tracks = {(row[0], row[1]) for row in ways.rows}
+    print(f"노선 ref {len(route_references)}개, 선로 {len(tracks)}개, 점 {len(ways.rows)}개 → {OUTPUT_PATH}")
     return 0
 
 

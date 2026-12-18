@@ -8,39 +8,39 @@ import os
 import tempfile
 import unittest
 
-import find_walk_gaps as fw
-import foot_graph as fg
-import link_barriers as lb
+import find_walk_gaps
+import foot_graph
+import link_barriers
 import osmium
-import scan_closed_ways as sc
-import walk_detour_scan as wd
+import scan_closed_ways
+import walk_detour_scan
 
-LAT0, LON0 = 37.5, 126.9
-DLAT, DLON = 1 / 111_000, 1 / 88_000  # 1m 를 도로 거칠게
+ORIGIN_LATITUDE, ORIGIN_LONGITUDE = 37.5, 126.9
+LATITUDE_PER_METER, LONGITUDE_PER_METER = 1 / 111_000, 1 / 88_000  # 1m 를 도로 거칠게
 
 
-def pt(x_meters: float, y_meters: float) -> tuple[float, float]:
+def offset_from_origin(x_meters: float, y_meters: float) -> tuple[float, float]:
     """원점에서 동쪽 x_meters, 북쪽 y_meters 인 (lat, lon)."""
-    return LAT0 + y_meters * DLAT, LON0 + x_meters * DLON
+    return ORIGIN_LATITUDE + y_meters * LATITUDE_PER_METER, ORIGIN_LONGITUDE + x_meters * LONGITUDE_PER_METER
 
 
 def write_pbf(path: str, nodes: dict[int, tuple[float, float]], ways: list[tuple[int, list[int], dict]]) -> None:
-    with osmium.SimpleWriter(path) as w:
-        for nid, (lat, lon) in sorted(nodes.items()):
-            w.add(osmium.osm.mutable.Node(id=nid, location=(lon, lat), tags={}))
-        for wid, refs, tags in ways:
-            w.add(osmium.osm.mutable.Way(id=wid, nodes=refs, tags=tags))
+    with osmium.SimpleWriter(path) as writer:
+        for node_id, (latitude, longitude) in sorted(nodes.items()):
+            writer.add(osmium.osm.mutable.Node(id=node_id, location=(longitude, latitude), tags={}))
+        for way_id, node_ids, tags in ways:
+            writer.add(osmium.osm.mutable.Way(id=way_id, nodes=node_ids, tags=tags))
 
 
-def pair(o: tuple[float, float], d: tuple[float, float], otp_m: float) -> dict:
+def make_pair(origin: tuple[float, float], destination: tuple[float, float], otp_m: float) -> dict:
     return {
-        "o_lat": o[0],
-        "o_lon": o[1],
-        "d_lat": d[0],
-        "d_lon": d[1],
+        "o_lat": origin[0],
+        "o_lon": origin[1],
+        "d_lat": destination[0],
+        "d_lon": destination[1],
         "o_name": "o",
         "d_name": "d",
-        "straight_m": fg.haversine(*o, *d),
+        "straight_m": foot_graph.measure_haversine_meters(*origin, *destination),
         "otp_m": otp_m,
     }
 
@@ -50,128 +50,147 @@ FOOT = {"highway": "footway"}
 
 class ClassifyTest(unittest.TestCase):
     def test_classify_footway_is_walk(self):
-        self.assertEqual(fg.classify({"highway": "footway"}), fg.WALK)
+        self.assertEqual(foot_graph.classify({"highway": "footway"}), foot_graph.WALK)
 
     def test_classify_pathlike_with_foot_no_is_blocked(self):
-        self.assertEqual(fg.classify({"highway": "footway", "foot": "no"}), fg.BLOCKED)
+        self.assertEqual(foot_graph.classify({"highway": "footway", "foot": "no"}), foot_graph.BLOCKED)
 
     def test_classify_pathlike_with_access_no_is_blocked(self):
-        self.assertEqual(fg.classify({"highway": "service", "access": "no"}), fg.BLOCKED)
+        self.assertEqual(foot_graph.classify({"highway": "service", "access": "no"}), foot_graph.BLOCKED)
 
     def test_classify_access_no_with_foot_yes_is_walk(self):
-        self.assertEqual(fg.classify({"highway": "service", "access": "no", "foot": "yes"}), fg.WALK)
+        self.assertEqual(foot_graph.classify({"highway": "service", "access": "no", "foot": "yes"}), foot_graph.WALK)
 
     def test_classify_construction_is_blocked(self):
-        self.assertEqual(fg.classify({"highway": "construction"}), fg.BLOCKED)
+        self.assertEqual(foot_graph.classify({"highway": "construction"}), foot_graph.BLOCKED)
 
     def test_classify_main_road_with_foot_no_is_none(self):
         # 큰길의 보행 금지는 다시 열 후보가 아니다
-        self.assertEqual(fg.classify({"highway": "primary", "foot": "no"}), fg.NONE)
+        self.assertEqual(foot_graph.classify({"highway": "primary", "foot": "no"}), foot_graph.NONE)
 
     def test_classify_foot_use_sidepath_is_none(self):
-        self.assertEqual(fg.classify({"highway": "primary", "foot": "use_sidepath"}), fg.NONE)
+        self.assertEqual(foot_graph.classify({"highway": "primary", "foot": "use_sidepath"}), foot_graph.NONE)
 
     def test_classify_motorway_is_none(self):
-        self.assertEqual(fg.classify({"highway": "motorway"}), fg.NONE)
+        self.assertEqual(foot_graph.classify({"highway": "motorway"}), foot_graph.NONE)
 
     def test_classify_without_highway_is_none(self):
-        self.assertEqual(fg.classify({"building": "yes"}), fg.NONE)
+        self.assertEqual(foot_graph.classify({"building": "yes"}), foot_graph.NONE)
 
     def test_classify_private_access_is_private_walk(self):
-        self.assertEqual(fg.classify({"highway": "service", "access": "private"}), fg.PRIVATE_WALK)
+        self.assertEqual(foot_graph.classify({"highway": "service", "access": "private"}), foot_graph.PRIVATE_WALK)
 
     def test_classify_private_access_with_foot_yes_is_walk(self):
-        self.assertEqual(fg.classify({"highway": "service", "access": "private", "foot": "yes"}), fg.WALK)
+        self.assertEqual(
+            foot_graph.classify({"highway": "service", "access": "private", "foot": "yes"}), foot_graph.WALK
+        )
 
     def test_classify_cycleway_without_foot_is_cycle_only(self):
-        self.assertEqual(fg.classify({"highway": "cycleway"}), fg.CYCLE_ONLY)
+        self.assertEqual(foot_graph.classify({"highway": "cycleway"}), foot_graph.CYCLE_ONLY)
 
     def test_classify_cycleway_with_foot_designated_is_walk(self):
-        self.assertEqual(fg.classify({"highway": "cycleway", "foot": "designated"}), fg.WALK)
+        self.assertEqual(foot_graph.classify({"highway": "cycleway", "foot": "designated"}), foot_graph.WALK)
 
 
 class GraphTest(unittest.TestCase):
     """o(1) ─ 막힌 footway ─ d(2) 직선 500m, 걷는 우회 1─3─4─2 는 북쪽 1km 로 돈다. 5─1 은 5 에서 끝나는 막다른 길."""
 
-    BBOX = (LON0 - 0.1, LAT0 - 0.1, LON0 + 0.1, LAT0 + 0.1)
+    BBOX = (ORIGIN_LONGITUDE - 0.1, ORIGIN_LATITUDE - 0.1, ORIGIN_LONGITUDE + 0.1, ORIGIN_LATITUDE + 0.1)
 
     @classmethod
     def setUpClass(cls):
         cls.pbf = os.path.join(tempfile.mkdtemp(), "g.osm.pbf")
         write_pbf(
             cls.pbf,
-            {1: pt(0, 0), 2: pt(500, 0), 3: pt(0, 1000), 4: pt(500, 1000), 5: pt(-200, 0)},
+            {
+                1: offset_from_origin(0, 0),
+                2: offset_from_origin(500, 0),
+                3: offset_from_origin(0, 1000),
+                4: offset_from_origin(500, 1000),
+                5: offset_from_origin(-200, 0),
+            },
             [
                 (10, [1, 2], {"highway": "footway", "foot": "no", "name": "산책로 [공사중 폐쇄]"}),
                 (11, [1, 3, 4, 2], FOOT),
                 (12, [5, 1], FOOT),
             ],
         )
-        cls.g = fg.load(cls.pbf)
+        cls.graph = foot_graph.load(cls.pbf)
 
     def test_load_way_length_m_sums_segments(self):
-        self.assertAlmostEqual(self.g.ways[11].length_meters, 2500, delta=30)
+        self.assertAlmostEqual(self.graph.ways[11].length_meters, 2500, delta=30)
 
-    def test_shortest_blocked_way_takes_walkable_detour(self):
-        distance_meters, used = fg.shortest(self.g, 1, 2, self.BBOX)
+    def test_find_shortest_path_blocked_way_takes_walkable_detour(self):
+        distance_meters, used = foot_graph.find_shortest_path(self.graph, 1, 2, self.BBOX)
         self.assertAlmostEqual(distance_meters, 2500, delta=30)
         self.assertEqual(used, [])
 
-    def test_shortest_extra_edge_used_and_reported(self):
+    def test_find_shortest_path_extra_edge_used_and_reported(self):
         extra = {1: [(2, 500.0, "X")], 2: [(1, 500.0, "X")]}
-        self.assertEqual(fg.shortest(self.g, 1, 2, self.BBOX, extra), (500.0, ["X"]))
+        self.assertEqual(foot_graph.find_shortest_path(self.graph, 1, 2, self.BBOX, extra), (500.0, ["X"]))
 
-    def test_shortest_detour_outside_bbox_unreachable(self):
-        tight = (LON0 - 0.001, LAT0 - 0.001, LON0 + 0.01, LAT0 + 0.002)  # 북쪽 우회가 밖이다
-        self.assertEqual(fg.shortest(self.g, 1, 2, tight), (math.inf, []))
+    def test_find_shortest_path_detour_outside_bbox_unreachable(self):
+        tight = (
+            ORIGIN_LONGITUDE - 0.001,
+            ORIGIN_LATITUDE - 0.001,
+            ORIGIN_LONGITUDE + 0.01,
+            ORIGIN_LATITUDE + 0.002,
+        )  # 북쪽 우회가 밖이다
+        self.assertEqual(foot_graph.find_shortest_path(self.graph, 1, 2, tight), (math.inf, []))
 
     def test_is_dead_end_single_way_endpoint_true(self):
-        self.assertTrue(self.g.is_dead_end(5))
+        self.assertTrue(self.graph.is_dead_end(5))
 
     def test_is_dead_end_node_on_several_ways_false(self):
-        self.assertFalse(self.g.is_dead_end(1))
+        self.assertFalse(self.graph.is_dead_end(1))
 
     def test_is_dead_end_middle_node_false(self):
-        self.assertFalse(self.g.is_dead_end(3))
+        self.assertFalse(self.graph.is_dead_end(3))
 
     def test_scan_blocked_way_with_closure_name_listed_with_reasons(self):
-        rows = sc.scan(self.g)
+        rows = scan_closed_ways.scan(self.graph)
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]["way"], rows[0]["reasons"]), (10, "foot=no;name~공사"))
 
 
 class BarrierTest(unittest.TestCase):
     def test_intersects_crossing_segments_true(self):
-        self.assertTrue(lb.intersects((0, 0), (1, 1), (0, 1), (1, 0)))
+        self.assertTrue(link_barriers.intersects((0, 0), (1, 1), (0, 1), (1, 0)))
 
     def test_intersects_disjoint_segments_false(self):
-        self.assertFalse(lb.intersects((0, 0), (1, 1), (2, 0), (2, 1)))
+        self.assertFalse(link_barriers.intersects((0, 0), (1, 1), (2, 0), (2, 1)))
 
-    def test_crossings_link_through_barrier_middle_vertex_is_hard(self):
-        index = lb.BarrierIndex()
-        index.add(1, lb.HARD, [pt(10, -10), pt(10, 0), pt(10, 10)])  # 꼭짓점 3개 직선 담장
-        self.assertEqual(index.crossings(pt(0, 0), pt(20, 0)), {lb.HARD})
+    def test_find_crossings_link_through_barrier_middle_vertex_is_hard(self):
+        index = link_barriers.BarrierIndex()
+        index.add(
+            1, link_barriers.HARD, [offset_from_origin(10, -10), offset_from_origin(10, 0), offset_from_origin(10, 10)]
+        )  # 꼭짓점 3개 직선 담장
+        self.assertEqual(
+            index.find_crossings(offset_from_origin(0, 0), offset_from_origin(20, 0)), {link_barriers.HARD}
+        )
 
-    def test_crossings_link_ending_on_barrier_middle_vertex_is_empty(self):
-        index = lb.BarrierIndex()
-        index.add(1, lb.HARD, [pt(10, -10), pt(10, 0), pt(10, 10)])
-        self.assertEqual(index.crossings(pt(0, 0), pt(10, 0)), set())
+    def test_find_crossings_link_ending_on_barrier_middle_vertex_is_empty(self):
+        index = link_barriers.BarrierIndex()
+        index.add(
+            1, link_barriers.HARD, [offset_from_origin(10, -10), offset_from_origin(10, 0), offset_from_origin(10, 10)]
+        )
+        self.assertEqual(index.find_crossings(offset_from_origin(0, 0), offset_from_origin(10, 0)), set())
 
-    def test_kind_fence_is_hard(self):
-        self.assertEqual(lb.kind({"barrier": "fence"}), lb.HARD)
+    def test_classify_barrier_fence_is_hard(self):
+        self.assertEqual(link_barriers.classify_barrier({"barrier": "fence"}), link_barriers.HARD)
 
-    def test_kind_railway_is_hard(self):
-        self.assertEqual(lb.kind({"railway": "rail"}), lb.HARD)
+    def test_classify_barrier_railway_is_hard(self):
+        self.assertEqual(link_barriers.classify_barrier({"railway": "rail"}), link_barriers.HARD)
 
-    def test_kind_railway_bridge_is_empty(self):
+    def test_classify_barrier_railway_bridge_is_empty(self):
         # 고가 밑은 지나간다
-        self.assertEqual(lb.kind({"railway": "rail", "bridge": "yes"}), "")
+        self.assertEqual(link_barriers.classify_barrier({"railway": "rail", "bridge": "yes"}), "")
 
-    def test_kind_secondary_road_is_road(self):
-        self.assertEqual(lb.kind({"highway": "secondary"}), lb.ROAD)
+    def test_classify_barrier_secondary_road_is_road(self):
+        self.assertEqual(link_barriers.classify_barrier({"highway": "secondary"}), link_barriers.ROAD)
 
-    def test_kind_footway_is_empty(self):
-        self.assertEqual(lb.kind({"highway": "footway"}), "")
+    def test_classify_barrier_footway_is_empty(self):
+        self.assertEqual(link_barriers.classify_barrier({"highway": "footway"}), "")
 
 
 class GapTest(unittest.TestCase):
@@ -192,41 +211,64 @@ class GapTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         pbf = os.path.join(tempfile.mkdtemp(), "gap.osm.pbf")
-        n = {1: pt(0, 0), 2: pt(500, 0), 3: pt(0, 3000), 4: pt(500, 3000), 300: pt(15000, 0), 301: pt(15500, 0)}
+        nodes = {
+            1: offset_from_origin(0, 0),
+            2: offset_from_origin(500, 0),
+            3: offset_from_origin(0, 3000),
+            4: offset_from_origin(500, 3000),
+            300: offset_from_origin(15000, 0),
+            301: offset_from_origin(15500, 0),
+        }
         ways = [
             (10, [1, 2], {"highway": "footway", "foot": "no"}),
             (11, [1, 3, 4, 2], FOOT),
             (40, [300, 301], {"highway": "service", "access": "private"}),
         ]
         # B·C·E·G·H: o(x) ─ 끝(x+200) … 틈 … (x+200+gap) ─ d(x+500)
-        for base, gap, dest_tags in [
+        for base, gap, destination_tags in [
             (5000, 15, FOOT),
             (10000, 15, {"highway": "primary_link"}),
             (20000, 15, FOOT),
             (30000, 45, FOOT),
             (35000, 15, None),
         ]:
-            o, e, s, d = base * 10, base * 10 + 1, base * 10 + 2, base * 10 + 3
-            n |= {o: pt(base, 0), e: pt(base + 200, 0), s: pt(base + 200 + gap, 0), d: pt(base + 500, 0)}
-            ways.append((o, [o, e], FOOT))
-            if dest_tags is None:  # H: s 가 다리 way 의 중간 노드
-                n[d + 1] = pt(base + 200 + gap, -100)
-                ways.append((d, [d + 1, s, d], {"highway": "footway", "bridge": "yes", "layer": "1"}))
+            origin, dead_end, link_target, destination = base * 10, base * 10 + 1, base * 10 + 2, base * 10 + 3
+            nodes |= {
+                origin: offset_from_origin(base, 0),
+                dead_end: offset_from_origin(base + 200, 0),
+                link_target: offset_from_origin(base + 200 + gap, 0),
+                destination: offset_from_origin(base + 500, 0),
+            }
+            ways.append((origin, [origin, dead_end], FOOT))
+            if destination_tags is None:  # H: link_target 이 다리 way 의 중간 노드
+                nodes[destination + 1] = offset_from_origin(base + 200 + gap, -100)
+                ways.append(
+                    (
+                        destination,
+                        [destination + 1, link_target, destination],
+                        {"highway": "footway", "bridge": "yes", "layer": "1"},
+                    )
+                )
             else:
-                ways.append((d, [s, d], dest_tags))
-        n |= {290001: pt(20207, -50), 290002: pt(20207, 50)}  # E 의 담장
+                ways.append((destination, [link_target, destination], destination_tags))
+        nodes |= {290001: offset_from_origin(20207, -50), 290002: offset_from_origin(20207, 50)}  # E 의 담장
         ways.append((290001, [290001, 290002], {"barrier": "fence"}))
-        n |= {390001: pt(30220, -200), 390002: pt(30220, 200)}  # G 의 도로
+        nodes |= {390001: offset_from_origin(30220, -200), 390002: offset_from_origin(30220, 200)}  # G 의 도로
         ways.append((390001, [390001, 390002], {"highway": "secondary"}))
-        n |= {250000: pt(25000, 0), 250001: pt(25500, 0), 250002: pt(25000, 3000), 250003: pt(25500, 3000)}
+        nodes |= {
+            250000: offset_from_origin(25000, 0),
+            250001: offset_from_origin(25500, 0),
+            250002: offset_from_origin(25000, 3000),
+            250003: offset_from_origin(25500, 3000),
+        }
         ways += [(250000, [250000, 250001], {"highway": "cycleway"}), (250001, [250000, 250002, 250003, 250001], FOOT)]
-        n |= {
-            400000: pt(40000, 0),
-            400001: pt(40250, 0),
-            400002: pt(40500, 0),
-            400003: pt(40125, 80),
-            400004: pt(40250, 3000),
-            400005: pt(40500, 3000),
+        nodes |= {
+            400000: offset_from_origin(40000, 0),
+            400001: offset_from_origin(40250, 0),
+            400002: offset_from_origin(40500, 0),
+            400003: offset_from_origin(40125, 80),
+            400004: offset_from_origin(40250, 3000),
+            400005: offset_from_origin(40500, 3000),
         }
         ways += [
             (400000, [400000, 400001], {"highway": "footway", "foot": "no"}),
@@ -234,12 +276,12 @@ class GapTest(unittest.TestCase):
             (400002, [400001, 400002], {"highway": "footway", "foot": "no"}),
             (400003, [400001, 400004, 400005, 400002], FOOT),
         ]
-        write_pbf(pbf, n, ways)
-        cls.n = n
-        cls.ctx = fw.make_ctx(fg.load(pbf), lb.load(pbf))
+        write_pbf(pbf, nodes, ways)
+        cls.nodes = nodes
+        cls.ctx = find_walk_gaps.make_ctx(foot_graph.load(pbf), link_barriers.load(pbf))
 
-    def explain(self, o, d, otp_m):
-        return fw.explain(self.ctx, pair(self.n[o], self.n[d], otp_m))
+    def explain(self, origin, destination, otp_m):
+        return find_walk_gaps.explain(self.ctx, make_pair(self.nodes[origin], self.nodes[destination], otp_m))
 
     def test_explain_blocked_way_on_straight_line_fixable_by_reopening(self):
         result = self.explain(1, 2, 7000)
@@ -282,34 +324,34 @@ class GapTest(unittest.TestCase):
         self.assertEqual(self.explain(1, 2, 790)["category"], "unexplained")
 
     def test_describe_blocked_footway_not_cycle_only(self):
-        self.assertFalse(fw.describe(self.ctx, ("R", 10))["cycle_only"])
+        self.assertFalse(find_walk_gaps.describe(self.ctx, ("R", 10))["cycle_only"])
 
     def test_describe_cycleway_without_foot_cycle_only(self):
-        self.assertTrue(fw.describe(self.ctx, ("R", 250000))["cycle_only"])
+        self.assertTrue(find_walk_gaps.describe(self.ctx, ("R", 250000))["cycle_only"])
 
     def test_describe_short_link_not_crossing_road_grade_a(self):
-        candidate = fw.describe(self.ctx, ("L", 50001, 50002))
+        candidate = find_walk_gaps.describe(self.ctx, ("L", 50001, 50002))
         self.assertEqual(
             (candidate["length_m"], candidate["grade"], candidate["crosses_road"], candidate["override"]["nodes"]),
             (15, "A", False, [50001, 50002]),
         )
 
     def test_describe_link_across_road_grade_b(self):
-        candidate = fw.describe(self.ctx, ("L", 300001, 300002))
+        candidate = find_walk_gaps.describe(self.ctx, ("L", 300001, 300002))
         self.assertEqual((candidate["grade"], candidate["crosses_road"]), ("B", True))
 
     def test_aggregate_pairs_sharing_candidate_counted_with_tmap_overlap(self):
         flagged = [
-            pair(self.n[1], self.n[2], 7000),
-            pair(self.n[1], self.n[2], 6000) | {"tmap_line": [self.n[1], self.n[2]]},
-            pair(self.n[1], self.n[2], 6500) | {"tmap_line": [self.n[3], self.n[4]]},
+            make_pair(self.nodes[1], self.nodes[2], 7000),
+            make_pair(self.nodes[1], self.nodes[2], 6000) | {"tmap_line": [self.nodes[1], self.nodes[2]]},
+            make_pair(self.nodes[1], self.nodes[2], 6500) | {"tmap_line": [self.nodes[3], self.nodes[4]]},
         ]
         results = [
-            fw.explain(self.ctx, flagged[0]),
-            fw.explain(self.ctx, flagged[1]),
-            fw.explain(self.ctx, flagged[2]),
+            find_walk_gaps.explain(self.ctx, flagged[0]),
+            find_walk_gaps.explain(self.ctx, flagged[1]),
+            find_walk_gaps.explain(self.ctx, flagged[2]),
         ]
-        candidates = fw.aggregate(self.ctx, flagged, results)
+        candidates = find_walk_gaps.aggregate(self.ctx, flagged, results)
         self.assertEqual(len(candidates), 1)
         candidate = candidates[0]
         # 막힌 way(노드 1→2)는 둘째 쌍의 TMap 선과 겹치고, 셋째 쌍의 선(북쪽 3km)에서는 멀다
@@ -326,45 +368,59 @@ class GapTest(unittest.TestCase):
             ("R", 10, 3, 3, 6499, 1, 1),
         )
 
-    def test_point_line_m_point_beside_segment_measures_to_segment(self):
-        line = [pt(0, 0), pt(500, 0)]  # 꼭짓점 2개, 500m
-        self.assertAlmostEqual(fw.point_line_meters(*pt(250, 10), line), 10, delta=1)
+    def test_measure_point_line_meters_point_beside_segment_measures_to_segment(self):
+        line = [offset_from_origin(0, 0), offset_from_origin(500, 0)]  # 꼭짓점 2개, 500m
+        self.assertAlmostEqual(
+            find_walk_gaps.measure_point_line_meters(*offset_from_origin(250, 10), line), 10, delta=1
+        )
 
-    def test_point_line_m_point_past_end_measures_to_end(self):
-        line = [pt(0, 0), pt(500, 0)]
-        self.assertAlmostEqual(fw.point_line_meters(*pt(600, 0), line), 100, delta=2)
+    def test_measure_point_line_meters_point_past_end_measures_to_end(self):
+        line = [offset_from_origin(0, 0), offset_from_origin(500, 0)]
+        self.assertAlmostEqual(
+            find_walk_gaps.measure_point_line_meters(*offset_from_origin(600, 0), line), 100, delta=2
+        )
 
-    def test_point_line_m_empty_line_is_infinite(self):
-        self.assertEqual(fw.point_line_meters(*pt(0, 0), []), math.inf)
+    def test_measure_point_line_meters_empty_line_is_infinite(self):
+        self.assertEqual(find_walk_gaps.measure_point_line_meters(*offset_from_origin(0, 0), []), math.inf)
 
-    def test_on_tmap_blocked_way_touching_line_only_at_end_false(self):
-        line = [pt(0, -10), pt(0, 3000)]  # 서쪽 끝(x=0)을 따라 북쪽으로
+    def test_is_on_tmap_blocked_way_touching_line_only_at_end_false(self):
+        line = [offset_from_origin(0, -10), offset_from_origin(0, 3000)]  # 서쪽 끝(x=0)을 따라 북쪽으로
         # 막힌 way 1→2 는 x 0~500, 선과 겹치는 건 끝 25m 뿐
-        self.assertFalse(fw.on_tmap(self.ctx, ("R", 10), line))
+        self.assertFalse(find_walk_gaps.is_on_tmap(self.ctx, ("R", 10), line))
 
-    def test_on_tmap_blocked_way_parallel_to_line_true(self):
-        self.assertTrue(fw.on_tmap(self.ctx, ("R", 10), [pt(-10, 3), pt(510, 3)]))  # 나란히 3m 옆
+    def test_is_on_tmap_blocked_way_parallel_to_line_true(self):
+        self.assertTrue(
+            find_walk_gaps.is_on_tmap(self.ctx, ("R", 10), [offset_from_origin(-10, 3), offset_from_origin(510, 3)])
+        )  # 나란히 3m 옆
 
-    def test_on_tmap_link_with_both_ends_near_true(self):
-        self.assertTrue(fw.on_tmap(self.ctx, ("L", 50001, 50002), [pt(5100, 5), pt(5300, 5)]))
+    def test_is_on_tmap_link_with_both_ends_near_true(self):
+        self.assertTrue(
+            find_walk_gaps.is_on_tmap(
+                self.ctx, ("L", 50001, 50002), [offset_from_origin(5100, 5), offset_from_origin(5300, 5)]
+            )
+        )
 
-    def test_on_tmap_link_with_one_end_near_false(self):
+    def test_is_on_tmap_link_with_one_end_near_false(self):
         # 남북으로 지나는 선이 끝 50001(x 5200)에서 15m, 50002(x 5215)에서 30m — 한쪽 끝만 가깝다
-        self.assertFalse(fw.on_tmap(self.ctx, ("L", 50001, 50002), [pt(5185, -100), pt(5185, 100)]))
+        self.assertFalse(
+            find_walk_gaps.is_on_tmap(
+                self.ctx, ("L", 50001, 50002), [offset_from_origin(5185, -100), offset_from_origin(5185, 100)]
+            )
+        )
 
 
 class DetourScanTest(unittest.TestCase):
     def test_is_detour_long_walk_true(self):
-        self.assertTrue(wd.is_detour(500, 1500, 2.0, 400))
+        self.assertTrue(walk_detour_scan.is_detour(500, 1500, 2.0, 400))
 
     def test_is_detour_ratio_below_threshold_false(self):
-        self.assertFalse(wd.is_detour(500, 900, 2.0, 400))
+        self.assertFalse(walk_detour_scan.is_detour(500, 900, 2.0, 400))
 
     def test_is_detour_excess_below_threshold_false(self):
-        self.assertFalse(wd.is_detour(250, 600, 2.0, 400))
+        self.assertFalse(walk_detour_scan.is_detour(250, 600, 2.0, 400))
 
     def test_is_detour_no_walk_result_false(self):
-        self.assertFalse(wd.is_detour(500, None, 2.0, 400))
+        self.assertFalse(walk_detour_scan.is_detour(500, None, 2.0, 400))
 
     def test_parse_tmap_feature_collection_returns_total_and_line(self):
         body = {
@@ -388,18 +444,19 @@ class DetourScanTest(unittest.TestCase):
             ],
         }
         self.assertEqual(
-            wd.parse_tmap(body), (812.0, [(37.5, 126.9), (37.5, 126.901), (37.5, 126.901), (37.501, 126.902)])
+            walk_detour_scan.parse_tmap(body),
+            (812.0, [(37.5, 126.9), (37.5, 126.901), (37.5, 126.901), (37.501, 126.902)]),
         )
 
     def test_parse_tmap_without_features_raises(self):
         with self.assertRaises(ValueError):
-            wd.parse_tmap({"features": []})
+            walk_detour_scan.parse_tmap({"features": []})
 
-    def test_poi_kind_listed_tag_returns_key_and_value(self):
-        self.assertEqual(wd.poi_kind({"leisure": "pitch"}), "leisure=pitch")
+    def test_classify_poi_listed_tag_returns_key_and_value(self):
+        self.assertEqual(walk_detour_scan.classify_poi({"leisure": "pitch"}), "leisure=pitch")
 
-    def test_poi_kind_unlisted_tag_returns_empty(self):
-        self.assertEqual(wd.poi_kind({"amenity": "bench"}), "")
+    def test_classify_poi_unlisted_tag_returns_empty(self):
+        self.assertEqual(walk_detour_scan.classify_poi({"amenity": "bench"}), "")
 
 
 if __name__ == "__main__":

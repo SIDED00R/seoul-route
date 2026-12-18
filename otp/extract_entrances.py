@@ -6,8 +6,8 @@ import sys
 
 import osmium
 
-SRC = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
-DST = os.path.join(os.path.dirname(__file__), "data", "subway-entrances.csv")
+SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
+OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "subway-entrances.csv")
 
 
 class Handler(osmium.SimpleHandler):
@@ -15,31 +15,36 @@ class Handler(osmium.SimpleHandler):
         super().__init__()
         self.rows = []
 
-    def node(self, n):
-        if n.tags.get("railway") != "subway_entrance":
+    def node(self, node):
+        if node.tags.get("railway") != "subway_entrance":
             return
         # 공사 표식이 있는 출입구는 제외한다.
-        if "construction:railway" in n.tags:
+        if "construction:railway" in node.tags:
             return
-        if any("공사" in n.tags.get(k, "") for k in ("ref", "name", "description", "description:ko")):
+        if any("공사" in node.tags.get(key, "") for key in ("ref", "name", "description", "description:ko")):
             return
         self.rows.append(
-            (f"{n.location.lat:.6f}", f"{n.location.lon:.6f}", n.tags.get("ref", ""), n.tags.get("name", ""))
+            (
+                f"{node.location.lat:.6f}",
+                f"{node.location.lon:.6f}",
+                node.tags.get("ref", ""),
+                node.tags.get("name", ""),
+            )
         )
 
 
 def main() -> int:
-    if not os.path.exists(SRC):
-        print(f"입력 없음: {SRC}", file=sys.stderr)
+    if not os.path.exists(SOURCE_PATH):
+        print(f"입력 없음: {SOURCE_PATH}", file=sys.stderr)
         return 1
-    h = Handler()
-    h.apply_file(SRC)
-    h.rows.sort()
-    with open(DST, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["lat", "lon", "ref", "name"])
-        w.writerows(h.rows)
-    print(f"출입구 {len(h.rows)}개 → {DST}")
+    handler = Handler()
+    handler.apply_file(SOURCE_PATH)
+    handler.rows.sort()
+    with open(OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["lat", "lon", "ref", "name"])
+        writer.writerows(handler.rows)
+    print(f"출입구 {len(handler.rows)}개 → {OUTPUT_PATH}")
     return 0
 
 
