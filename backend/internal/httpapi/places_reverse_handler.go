@@ -85,8 +85,8 @@ func (result kakaoAddressResult) first() (name, address string) {
 
 // placeName 은 카카오 건물 이름 kakaoName 을 즐겨찾기나 가까운 VWorld 건물로 바꿀 수 있으면 바꾼 이름을 돌려준다.
 func (s *Server) placeName(ctx context.Context, kakaoName string, latitude, longitude float64) string {
-	if fav := s.favoriteNear(ctx, userIDFrom(ctx), latitude, longitude); fav != "" {
-		return fav
+	if favorite := s.favoriteNear(ctx, userIDFrom(ctx), latitude, longitude); favorite != "" {
+		return favorite
 	}
 	buildings := s.buildingsNear(ctx, latitude, longitude)
 	if len(buildings) == 0 {

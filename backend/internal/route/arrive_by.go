@@ -74,10 +74,10 @@ func byArrival(itineraries []otp.Itinerary, arrive time.Time) []otp.Itinerary {
 	return kept
 }
 
-func shiftRFC3339(rfc string, seconds float64) string {
-	parsed, err := time.Parse(time.RFC3339, rfc)
+func shiftRFC3339(timestamp string, seconds float64) string {
+	parsed, err := time.Parse(time.RFC3339, timestamp)
 	if err != nil {
-		return rfc
+		return timestamp
 	}
 	return parsed.Add(time.Duration(seconds * float64(time.Second))).Format(time.RFC3339)
 }

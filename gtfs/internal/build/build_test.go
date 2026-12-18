@@ -317,8 +317,8 @@ func pilotLines() *ktdb.Subway {
 	}
 }
 
-func pilotStopTime(trip, at, stop, seq string) ktdb.Row {
-	return ktdb.Row{"trip_id": trip, "arrival_time": at, "departure_time": at, "stop_id": stop, "stop_sequence": seq}
+func pilotStopTime(trip, at, stop, sequence string) ktdb.Row {
+	return ktdb.Row{"trip_id": trip, "arrival_time": at, "departure_time": at, "stop_id": stop, "stop_sequence": sequence}
 }
 
 func TestBuild(t *testing.T) {

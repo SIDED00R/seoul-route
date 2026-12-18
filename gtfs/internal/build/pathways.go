@@ -88,15 +88,15 @@ func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]s
 	}
 	sort.Strings(ids)
 	for _, parent := range ids {
-		kids := byParent[parent]
-		sort.Slice(kids, func(i, j int) bool { return kids[i]["stop_id"] < kids[j]["stop_id"] })
+		children := byParent[parent]
+		sort.Slice(children, func(i, j int) bool { return children[i]["stop_id"] < children[j]["stop_id"] })
 		switch {
 		case len(matched[parent]) > 0:
-			builder.addOSMEntrances(parent, kids, matched[parent])
-		case len(kids) >= 2:
-			builder.addPlatformEntrances(parent, kids)
+			builder.addOSMEntrances(parent, children, matched[parent])
+		case len(children) >= 2:
+			builder.addPlatformEntrances(parent, children)
 		}
-		builder.addTransfers(kids)
+		builder.addTransfers(children)
 	}
 	return builder.entrances, builder.pathways, builder.statistics
 }
@@ -114,7 +114,7 @@ type pathwayBuilder struct {
 
 // addOSMEntrances 는 부모역 parent 의 OSM 출입구마다 출입구 행과,
 // PathwayFallbackMaxMeters 안 승강장으로 가는 진입·이탈 통로를 넣는다.
-func (b *pathwayBuilder) addOSMEntrances(parent string, kids []ktdb.Row, matched []osm.Entrance) {
+func (b *pathwayBuilder) addOSMEntrances(parent string, children []ktdb.Row, matched []osm.Entrance) {
 	b.statistics.RealEntranceStations++
 	linked := map[string]bool{}
 	for k, entrance := range matched {
@@ -122,7 +122,7 @@ func (b *pathwayBuilder) addOSMEntrances(parent string, kids []ktdb.Row, matched
 		name := entranceName(b.baseOf[parent], entrance)
 		b.entrances = append(b.entrances,
 			[]string{entranceID, name, formatCoordinate(entrance.Latitude), formatCoordinate(entrance.Longitude), "2", parent})
-		for _, child := range kids {
+		for _, child := range children {
 			id := child["stop_id"]
 			meters := haversineMeters(entrance.Latitude, entrance.Longitude, parseFloat(child["stop_lat"]),
 				parseFloat(child["stop_lon"]))
@@ -140,7 +140,7 @@ func (b *pathwayBuilder) addOSMEntrances(parent string, kids []ktdb.Row, matched
 				[]string{"PWO_" + entranceID + "_" + id, id, entranceID, "1", "0", strconv.Itoa(EntranceExitSeconds + walk)})
 		}
 	}
-	for _, child := range kids {
+	for _, child := range children {
 		if !linked[child["stop_id"]] {
 			b.statistics.NoEntrancePlatforms++
 		}
@@ -148,9 +148,9 @@ func (b *pathwayBuilder) addOSMEntrances(parent string, kids []ktdb.Row, matched
 }
 
 // addPlatformEntrances 는 OSM 출입구가 없는 부모역 parent 의 승강장마다 승강장 좌표 출입구와 진입·이탈 통로를 넣는다.
-func (b *pathwayBuilder) addPlatformEntrances(parent string, kids []ktdb.Row) {
+func (b *pathwayBuilder) addPlatformEntrances(parent string, children []ktdb.Row) {
 	b.statistics.FallbackStations++
-	for _, row := range kids {
+	for _, row := range children {
 		id, entranceID := row["stop_id"], "EN_"+row["stop_id"]
 		b.entrances = append(b.entrances,
 			[]string{entranceID, row["stop_name"], row["stop_lat"], row["stop_lon"], "2", parent})
@@ -161,10 +161,10 @@ func (b *pathwayBuilder) addPlatformEntrances(parent string, kids []ktdb.Row) {
 }
 
 // addTransfers 는 같은 부모역 승강장 쌍마다 양방향 통로를 넣는다. 시간은 transfers 값, 없으면 직선거리로 잰다.
-func (b *pathwayBuilder) addTransfers(kids []ktdb.Row) {
-	for i := 0; i < len(kids); i++ {
-		for j := i + 1; j < len(kids); j++ {
-			from, to := kids[i], kids[j]
+func (b *pathwayBuilder) addTransfers(children []ktdb.Row) {
+	for i := 0; i < len(children); i++ {
+		for j := i + 1; j < len(children); j++ {
+			from, to := children[i], children[j]
 			seconds, ok := b.minTime[[2]string{from["stop_id"], to["stop_id"]}]
 			if !ok {
 				seconds, ok = b.minTime[[2]string{to["stop_id"], from["stop_id"]}]

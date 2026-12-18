@@ -50,11 +50,11 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "latitude·longitude 는 둘 다 숫자여야 한다")
 		return
 	}
-	rect := fmt.Sprintf("%.2f,%.2f,%.2f,%.2f",
+	rectangle := fmt.Sprintf("%.2f,%.2f,%.2f,%.2f",
 		route.MinLongitude, route.MinLatitude, route.MaxLongitude, route.MaxLatitude)
 	var main kakaoKeywordResult
 	switch s.kakaoGet(r.Context(), "kakao search", "/v2/local/search/keyword.json",
-		at.with(url.Values{"query": {query}, "size": {"15"}, "rect": {rect}}), &main) {
+		at.with(url.Values{"query": {query}, "size": {"15"}, "rect": {rectangle}}), &main) {
 	case kakaoBadRequest:
 		writeError(w, http.StatusInternalServerError, "요청 생성 실패")
 		return
@@ -69,7 +69,7 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 	var stations kakaoKeywordResult
 	if needsStationBoost(query, main) {
 		ctx, cancel := context.WithTimeout(r.Context(), stationTimeout)
-		parameters := url.Values{"query": {query + "역"}, "category_group_code": {"SW8"}, "size": {"15"}, "rect": {rect}}
+		parameters := url.Values{"query": {query + "역"}, "category_group_code": {"SW8"}, "size": {"15"}, "rect": {rectangle}}
 		s.kakaoGet(ctx, "kakao search stations", "/v2/local/search/keyword.json", at.with(parameters), &stations)
 		cancel()
 	}

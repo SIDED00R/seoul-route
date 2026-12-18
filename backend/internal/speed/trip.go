@@ -53,7 +53,7 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 	mismatch := map[string]int{}
 	for i := 1; i < len(samples); i++ {
 		first, second := samples[i-1], samples[i]
-		maxV, ok := MaxSpeed[second.Mode]
+		maxSpeedMPS, ok := MaxSpeed[second.Mode]
 		if !ok || first.Mode != second.Mode || first.AccuracyMeters > MaxAccuracyMeters ||
 			second.AccuracyMeters > MaxAccuracyMeters {
 			continue
@@ -67,7 +67,7 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 			continue
 		}
 		speedMPS := geo.DistanceMeters(first.Latitude, first.Longitude, second.Latitude, second.Longitude) / elapsedSeconds
-		if speedMPS < MinMoving[second.Mode] || speedMPS > maxV {
+		if speedMPS < MinMoving[second.Mode] || speedMPS > maxSpeedMPS {
 			continue
 		}
 		speeds[second.Mode] = append(speeds[second.Mode], speedMPS)

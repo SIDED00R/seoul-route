@@ -24,13 +24,13 @@ func loopPath() []seoulbus.PathPoint {
 	return out
 }
 
-func busStop(seq int, latitude, longitude float64, section int, turn bool) seoulbus.Stop {
+func busStop(sequence int, latitude, longitude float64, section int, turn bool) seoulbus.Stop {
 	flag := "N"
 	if turn {
 		flag = "Y"
 	}
-	return seoulbus.Stop{Seq: fmt.Sprint(seq), StationID: fmt.Sprint(1000 + seq), Name: fmt.Sprint("S", seq),
-		Latitude: fmt.Sprintf("%.6f", latitude), Longitude: fmt.Sprintf("%.6f", longitude),
+	return seoulbus.Stop{Seq: fmt.Sprint(sequence), StationID: fmt.Sprint(1000 + sequence),
+		Name: fmt.Sprint("S", sequence), Latitude: fmt.Sprintf("%.6f", latitude), Longitude: fmt.Sprintf("%.6f", longitude),
 		SectionDistance: fmt.Sprint(section), SectionSpeed: "20", TurnaroundFlag: flag}
 }
 

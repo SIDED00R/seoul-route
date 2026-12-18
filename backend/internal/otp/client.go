@@ -203,7 +203,7 @@ func (c *Client) Plan(ctx context.Context, request Request) ([]Itinerary, error)
 }
 
 func queryVariables(request Request) map[string]any {
-	vars := map[string]any{
+	variables := map[string]any{
 		"origin":      location(request.Origin, request.OriginStop),
 		"destination": location(request.Destination, request.DestStop),
 		"modes":       request.Modes, // 생략하면 via 처리에서 OTP NPE(실측) — 항상 보낸다
@@ -218,20 +218,20 @@ func queryVariables(request Request) map[string]any {
 			}
 			via = append(via, map[string]any{"visit": visit})
 		}
-		vars["via"] = via
+		variables["via"] = via
 	}
 	preferences := map[string]any{"bicycle": bicyclePreferences(request.BikeSpeedMPS)}
 	if request.WalkSpeedMPS > 0 {
 		preferences["walk"] = map[string]any{"speed": request.WalkSpeedMPS}
 	}
-	vars["preferences"] = map[string]any{"street": preferences}
+	variables["preferences"] = map[string]any{"street": preferences}
 	switch {
 	case request.Arrive != nil:
-		vars["dateTime"] = map[string]any{"latestArrival": request.Arrive.Format(time.RFC3339)}
+		variables["dateTime"] = map[string]any{"latestArrival": request.Arrive.Format(time.RFC3339)}
 	case request.Depart != nil:
-		vars["dateTime"] = map[string]any{"earliestDeparture": request.Depart.Format(time.RFC3339)}
+		variables["dateTime"] = map[string]any{"earliestDeparture": request.Depart.Format(time.RFC3339)}
 	}
-	return vars
+	return variables
 }
 
 // BikeWalkReluctance 2.0: 자전거를 끌고 걷는 시간에 곱하는 비용. OTP 기본 5.0 에서는 끌어야 지나가는 구간

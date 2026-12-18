@@ -25,9 +25,9 @@ type edge struct {
 
 // Graph 는 한 노선(또는 선로를 같이 쓰는 노선 묶음)의 선로 그래프다. 방향은 가리지 않는다.
 type Graph struct {
-	points []geo.Point
-	adj    [][]edge
-	grid   map[[2]int][]int
+	points    []geo.Point
+	adjacency [][]edge
+	grid      map[[2]int][]int
 }
 
 const cellDegrees = 0.003 // 격자 한 칸(위도 약 330m). SnapMeters 보다 커서 이웃 9칸이면 후보를 다 본다
@@ -64,10 +64,10 @@ func NewGraph(ways []osm.RailWay) *Graph {
 
 func (g *Graph) add(point geo.Point) int {
 	g.points = append(g.points, point)
-	g.adj = append(g.adj, nil)
+	g.adjacency = append(g.adjacency, nil)
 	i := len(g.points) - 1
-	cost := cellOf(point)
-	g.grid[cost] = append(g.grid[cost], i)
+	cell := cellOf(point)
+	g.grid[cell] = append(g.grid[cell], i)
 	return i
 }
 
@@ -76,8 +76,8 @@ func (g *Graph) link(first, second int) {
 		return
 	}
 	meters := geo.DistanceMeters(g.points[first], g.points[second])
-	g.adj[first] = append(g.adj[first], edge{second, meters})
-	g.adj[second] = append(g.adj[second], edge{first, meters})
+	g.adjacency[first] = append(g.adjacency[first], edge{second, meters})
+	g.adjacency[second] = append(g.adjacency[second], edge{first, meters})
 }
 
 func cellOf(point geo.Point) [2]int {
@@ -87,10 +87,10 @@ func cellOf(point geo.Point) [2]int {
 // near 는 point 에서 SnapMeters 안에 있는 정점과 그 거리.
 func (g *Graph) near(point geo.Point) map[int]float64 {
 	out := map[int]float64{}
-	cost := cellOf(point)
+	cell := cellOf(point)
 	for deltaY := -1; deltaY <= 1; deltaY++ {
 		for deltaX := -1; deltaX <= 1; deltaX++ {
-			for _, i := range g.grid[[2]int{cost[0] + deltaY, cost[1] + deltaX}] {
+			for _, i := range g.grid[[2]int{cell[0] + deltaY, cell[1] + deltaX}] {
 				if meters := geo.DistanceMeters(point, g.points[i]); meters <= SnapMeters {
 					out[i] = meters
 				}
@@ -152,7 +152,7 @@ func (g *Graph) shortest(sources, destinations map[int]float64) (goal int, from 
 		if meters, ok := destinations[current.vertex]; ok && current.cost+meters*SnapPenalty < best {
 			goal, best = current.vertex, current.cost+meters*SnapPenalty
 		}
-		for _, edge := range g.adj[current.vertex] {
+		for _, edge := range g.adjacency[current.vertex] {
 			cost := current.cost + edge.meters
 			if old, ok := distance[edge.to]; !ok || cost < old {
 				distance[edge.to] = cost

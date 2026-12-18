@@ -131,8 +131,8 @@ func rankBuildings(out vworldBuildings, latitude, longitude float64) []nearBuild
 }
 
 // polygons 는 GeoJSON Polygon·MultiPolygon 좌표를 다각형 목록으로 읽는다. 다른 형식이나 깨진 좌표면 nil.
-func polygons(typ string, raw json.RawMessage) [][][][2]float64 {
-	switch typ {
+func polygons(geometryType string, raw json.RawMessage) [][][][2]float64 {
+	switch geometryType {
 	case "Polygon":
 		var polygon [][][2]float64
 		if json.Unmarshal(raw, &polygon) == nil {
