@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -75,7 +76,7 @@ func Load(directory string, bbox BBox) (*Subway, error) {
 	return subway, nil
 }
 
-// keepUsed 는 남긴 trip 이 쓰는 노선만 s.Routes 에 남기고, 그 trip 이 서는 정류장을 s.Stops 에 담는다.
+// keepUsed 는 남긴 trip 이 쓰는 노선만 s.Routes 에 남기고, 그 trip 이 서는 정류장을 stop_id 순으로 s.Stops 에 담는다.
 func (s *Subway) keepUsed(stopByID map[string]Row, usedStops map[string]bool) {
 	usedRoutes := map[string]bool{}
 	for _, trip := range s.Trips {
@@ -87,6 +88,8 @@ func (s *Subway) keepUsed(stopByID map[string]Row, usedStops map[string]bool) {
 			s.Stops = append(s.Stops, row)
 		}
 	}
+	// 맵 순회 순서는 실행마다 다르다. 정렬하지 않으면 생성 GTFS 의 stops.txt 행 순서가 빌드마다 바뀐다.
+	sort.Slice(s.Stops, func(i, j int) bool { return s.Stops[i]["stop_id"] < s.Stops[j]["stop_id"] })
 }
 
 // readRoutes 는 도시철도(route_type 1) 노선을 s.Routes 에 담고 그 route_id 집합을 돌려준다.

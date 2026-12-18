@@ -30,7 +30,7 @@ EN_RS_2,신촌(경의중앙선),37.559776,126.942150,2,ST_신촌
 			t.Errorf("stops = %q, want %q", got, want)
 		}
 	})
-	// ktdb.Load 는 맵 순회라 입력 순서가 매번 다르다. 동명이역의 접미사 배정이 순서와 무관해야 한다.
+	// 동명이역의 접미사 배정이 입력 순서와 무관해야 한다.
 	t.Run("reversed_input_keeps_same_parents", func(t *testing.T) {
 		out, _ := buildZip(t, inputs{subway: &ktdb.Subway{Stops: []ktdb.Row{gana7, gana1, sinchonKJ, sinchon2}}})
 		want := `stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
