@@ -61,7 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
   PlanScreenPreset? _preset;
 
   /// 최근 경로·길찾기 탭과 그 아래 화면, 되살린 안내가 함께 쓴다. 서버가 연장한 토큰을 이 객체가 들고 있으므로
-  /// 설정이 바뀔 때만 새로 만든다.
+  /// 빌드마다가 아니라 설정을 저장할 때만 새로 만든다.
   late ApiClient _api = _createApiClient(_settings);
 
   ApiClient _createApiClient(Settings settings) => ApiClient(

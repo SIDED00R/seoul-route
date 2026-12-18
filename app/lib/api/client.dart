@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/google_login.dart';
@@ -26,7 +27,9 @@ class ApiClient {
     required this.baseUrl,
     required this._token,
     this.tokenStorage = const SecureTokenStorage(),
-  });
+  }) {
+    _usedTokens.add(_token);
+  }
 
   final String
   baseUrl; // 예: http://10.0.2.2:8081 (에뮬레이터) / http://192.168.x.x:8081 (실기기)
@@ -37,6 +40,9 @@ class ApiClient {
 
   /// 서버가 응답 헤더로 준 새 토큰을 저장하는 곳. 다음 실행부터 그 토큰을 쓴다.
   final TokenStorage tokenStorage;
+
+  // 이 객체가 쓴 토큰(처음 받은 것과 연장받은 것). 저장소가 이 중 하나를 들고 있을 때만 연장 토큰을 저장한다.
+  final Set<String> _usedTokens = {};
 
   static const planTimeout = Duration(seconds: 70); // 서버 상한 60초보다 길게
 
@@ -253,14 +259,22 @@ class ApiClient {
   }
 
   /// 응답 본문을 읽는다. 서버가 만료가 다가온 토큰 대신 쓸 새 토큰을 헤더로 실어 보냈으면 먼저 이후 요청과 타일 헤더를
-  /// 그 토큰으로 바꾸고 저장한다.
+  /// 그 토큰으로 바꾸고, 저장소가 이 객체가 쓴 토큰을 들고 있으면 저장한다.
   Future<Map<String, dynamic>> _decode(http.Response response) async {
     // http 패키지는 응답 헤더 이름을 소문자로 준다. 서버는 Renewed-Token 으로 보낸다.
     final renewedToken = response.headers['renewed-token'];
     if (renewedToken != null) {
       _token = renewedToken;
+      _usedTokens.add(renewedToken);
       tileHeaders['Authorization'] = 'Bearer $renewedToken';
-      await tokenStorage.write(renewedToken);
+      try {
+        // 설정에서 다른 토큰을 저장했거나 지운 뒤에 옛 ApiClient(진행 중인 안내 등)가 받은 연장은 저장하지 않는다.
+        if (_usedTokens.contains(await tokenStorage.read())) {
+          await tokenStorage.write(renewedToken);
+        }
+      } on PlatformException {
+        // 보안 저장소 오류가 서버가 이미 처리한 응답을 실패로 만들지 않게 한다. 저장소에는 연장 전 토큰이 남는다.
+      }
     }
     final body = response.body.isEmpty
         ? <String, dynamic>{}

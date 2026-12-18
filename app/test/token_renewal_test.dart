@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -52,6 +55,19 @@ Future<void> _tapSettingsButton(WidgetTester tester, String label) async {
     scrollable: find.byType(Scrollable).first,
   );
   await _tap(tester, find.text(label));
+}
+
+/// 연장 전 토큰 OLD 를 들고 있고, 쓰기는 보안 저장소 오류로 실패하는 저장소.
+final class _FailingTokenStorage implements TokenStorage {
+  @override
+  Future<String?> read() async => 'OLD';
+
+  @override
+  Future<void> write(String token) async =>
+      throw PlatformException(code: 'keystore');
+
+  @override
+  Future<void> delete() async {}
 }
 
 void main() {
@@ -190,5 +206,85 @@ void main() {
 
     expect(find.text('NEW'), findsOneWidget);
     expect(storage.token, 'OLD');
+  });
+
+  test('ApiClient renewal arriving after another token was saved keeps the '
+      'saved token', () async {
+    final storage = MemoryTokenStorage()..token = 'OLD';
+    final response = Completer<http.Response>();
+    final api = ApiClient(
+      baseUrl: 'http://server',
+      token: 'OLD',
+      tokenStorage: storage,
+    );
+    final request = http.runWithClient(
+      api.me,
+      () => MockClient((_) => response.future),
+    );
+    await SettingsStore(tokenStorage: storage)
+        .save(const Settings(baseUrl: 'http://server', token: 'OTHER'));
+    response.complete(_makeRenewedResponse());
+    await request;
+
+    expect(storage.token, 'OTHER');
+  });
+
+  test('ApiClient renewals one after another store the latest token', () async {
+    final storage = MemoryTokenStorage()..token = 'OLD';
+    final api = ApiClient(
+      baseUrl: 'http://server',
+      token: 'OLD',
+      tokenStorage: storage,
+    );
+    final responses = [
+      http.Response(_responseBody, 200, headers: {'renewed-token': 'NEW1'}),
+      http.Response(_responseBody, 200, headers: {'renewed-token': 'NEW2'}),
+    ];
+    await http.runWithClient(() async {
+      await api.me();
+      await api.me();
+    }, () => MockClient((_) async => responses.removeAt(0)));
+
+    expect(storage.token, 'NEW2');
+  });
+
+  test('ApiClient response whose renewed token fails to save still returns '
+      'the body', () async {
+    final api = ApiClient(
+      baseUrl: 'http://server',
+      token: 'OLD',
+      tokenStorage: _FailingTokenStorage(),
+    );
+    final me = await http.runWithClient(
+      api.me,
+      () => MockClient((_) async => _makeRenewedResponse()),
+    );
+
+    expect(me['user_id'], 'u');
+  });
+
+  testWidgets('HomeScreen settings saved with another token load recent '
+      'routes with that token', (tester) async {
+    final recentAuthorizations = <String?>[];
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          _buildHome(MemoryTokenStorage()..token = 'OLD'),
+        );
+        await tester.pumpAndSettle();
+        await _tap(tester, find.byIcon(Icons.settings));
+        await tester.enterText(find.text('OLD'), 'OTHER');
+        await _tapSettingsButton(tester, '저장');
+        await _tap(tester, find.byIcon(Icons.history));
+      },
+      () => MockClient((request) async {
+        if (request.url.path == '/routes/recent') {
+          recentAuthorizations.add(request.headers['authorization']);
+        }
+        return http.Response(_responseBody, 200);
+      }),
+    );
+
+    expect(recentAuthorizations.last, 'Bearer OTHER');
   });
 }
