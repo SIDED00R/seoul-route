@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/client.dart';
+import '../auth/login_expired_message.dart';
 import '../location/current_location.dart';
 import '../models/favorite_place.dart';
 import '../models/place.dart';
@@ -262,9 +263,8 @@ class _PlanScreenState extends State<PlanScreen> {
       );
     } on ApiException catch (e) {
       setState(
-        () => _error = e.status == 401
-            ? '토큰이 없거나 만료됨 — 설정에서 입력'
-            : '실패: ${e.message}',
+        () =>
+            _error = e.status == 401 ? loginExpiredMessage : '실패: ${e.message}',
       );
     } catch (e) {
       setState(() => _error = '연결 실패: $e');
