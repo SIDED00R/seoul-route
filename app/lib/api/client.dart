@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/google_login.dart';
+import '../guide/guide_landmark.dart';
 import '../guide/trace_sample.dart';
 import '../place/favorite_place.dart';
 import '../place/place.dart';
