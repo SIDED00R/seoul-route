@@ -20,6 +20,7 @@ http.Response _favoritesResponse(String label) => http.Response(
 Widget _planScreen(String token) => MaterialApp(
   home: PlanScreen(
     settings: Settings(baseUrl: 'http://server', token: token),
+    api: ApiClient(baseUrl: 'http://server', token: token),
   ),
 );
 

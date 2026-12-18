@@ -46,6 +46,16 @@ class Settings {
   static const defaultBaseUrl = '';
 
   bool get ready => baseUrl.isNotEmpty && token.isNotEmpty;
+
+  /// 토큰만 바꾼 설정. 서버가 연장한 토큰을 설정 화면에 넘길 때 쓴다.
+  Settings copyWithToken(String token) => Settings(
+    baseUrl: baseUrl,
+    token: token,
+    voiceGuide: voiceGuide,
+    overlayGuide: overlayGuide,
+    overlayOpacity: overlayOpacity,
+    bikeLimitMinutes: bikeLimitMinutes,
+  );
 }
 
 /// 서버 주소 정규화. 끝의 `/` 를 지운다. 저장·세션 양쪽이 이 함수를 쓴다.

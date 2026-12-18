@@ -91,7 +91,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _status = '확인 중…';
     });
     final settings = _current;
-    final api = ApiClient(baseUrl: settings.baseUrl, token: settings.token);
+    final api = ApiClient(
+      baseUrl: settings.baseUrl,
+      token: settings.token,
+      tokenStorage: widget.settingsStore.tokenStorage,
+    );
     if (settings.baseUrl.isEmpty) {
       setState(() {
         _busy = false;
@@ -120,7 +124,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             '서버에 닿지 않음: ${settings.baseUrl} — 주소·PC 서버·Tailscale 상태를 확인하세요 ($e)',
       );
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          // 서버가 확인 요청에 토큰을 연장해 줬으면 저장 때 옛 토큰으로 되돌리지 않게 칸을 바꾼다.
+          if (api.token != settings.token) _token.text = api.token;
+          _busy = false;
+        });
+      }
     }
   }
 

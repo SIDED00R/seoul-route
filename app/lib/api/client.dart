@@ -24,13 +24,16 @@ class ApiException implements Exception {
 class ApiClient {
   ApiClient({
     required this.baseUrl,
-    required this.token,
+    required this._token,
     this.tokenStorage = const SecureTokenStorage(),
   });
 
   final String
   baseUrl; // 예: http://10.0.2.2:8081 (에뮬레이터) / http://192.168.x.x:8081 (실기기)
-  final String token; // JWT
+
+  /// 요청에 싣는 JWT. 서버가 응답 헤더로 연장한 토큰을 주면 그 토큰으로 바뀐다.
+  String get token => _token;
+  String _token;
 
   /// 서버가 응답 헤더로 준 새 토큰을 저장하는 곳. 다음 실행부터 그 토큰을 쓴다.
   final TokenStorage tokenStorage;
@@ -44,7 +47,12 @@ class ApiClient {
 
   /// 타일 URL 템플릿과 헤더. flutter_map 의 NetworkTileProvider 에 그대로 넘긴다.
   String get tileUrlTemplate => '$baseUrl/tiles/{z}/{x}/{y}.png';
-  Map<String, String> get tileHeaders => {'Authorization': 'Bearer $token'};
+
+  // 타일 지도는 받은 헤더 맵을 들고 있다가 타일을 받을 때마다 읽는다.
+  // 그래서 토큰이 연장되면 맵을 새로 만들지 않고 이 맵의 값을 바꾼다.
+  late final Map<String, String> tileHeaders = {
+    'Authorization': 'Bearer $_token',
+  };
 
   Future<Map<String, dynamic>> health() async {
     final response = await http
@@ -244,11 +252,16 @@ class ApiClient {
     return PlanResult.fromJson(await _decode(response));
   }
 
-  /// 응답 본문을 읽는다. 서버가 만료가 다가온 토큰 대신 쓸 새 토큰을 헤더로 실어 보냈으면 먼저 저장한다.
+  /// 응답 본문을 읽는다. 서버가 만료가 다가온 토큰 대신 쓸 새 토큰을 헤더로 실어 보냈으면 먼저 이후 요청과 타일 헤더를
+  /// 그 토큰으로 바꾸고 저장한다.
   Future<Map<String, dynamic>> _decode(http.Response response) async {
     // http 패키지는 응답 헤더 이름을 소문자로 준다. 서버는 Renewed-Token 으로 보낸다.
     final renewedToken = response.headers['renewed-token'];
-    if (renewedToken != null) await tokenStorage.write(renewedToken);
+    if (renewedToken != null) {
+      _token = renewedToken;
+      tileHeaders['Authorization'] = 'Bearer $renewedToken';
+      await tokenStorage.write(renewedToken);
+    }
     final body = response.body.isEmpty
         ? <String, dynamic>{}
         : jsonDecode(utf8.decode(response.bodyBytes));

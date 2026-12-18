@@ -27,6 +27,7 @@ class PlanScreen extends StatefulWidget {
   const PlanScreen({
     super.key,
     required this.settings,
+    required this.api,
     this.locate = currentPlace,
     this.locateOnOpen,
     this.settingsStore = const SettingsStore(),
@@ -36,6 +37,9 @@ class PlanScreen extends StatefulWidget {
   });
 
   final Settings settings;
+
+  /// 서버 호출. 홈이 다른 탭과 함께 쓰는 것을 받는다(서버가 연장한 토큰을 이 객체가 들고 있다).
+  final ApiClient api;
   final SettingsStore settingsStore;
 
   /// 최근 경로에서 고른 검색. 바뀌면 입력을 그 값으로 채운다.
@@ -91,7 +95,7 @@ class _PlanScreenState extends State<PlanScreen> {
   Future<void> _autoLocate(Future<Place> Function(ApiClient api) locate) async {
     _autoLocating = true;
     try {
-      final place = await locate(_api);
+      final place = await locate(widget.api);
       if (mounted && _origin == null && !_busy) setState(() => _origin = place);
     } catch (_) {
       // 버튼으로 다시 받을 수 있다
@@ -104,8 +108,8 @@ class _PlanScreenState extends State<PlanScreen> {
   void didUpdateWidget(PlanScreen old) {
     super.didUpdateWidget(old);
     if (!identical(widget.preset, old.preset)) _applyPreset();
-    if (widget.settings.token != old.settings.token ||
-        widget.settings.baseUrl != old.settings.baseUrl) {
+    if (widget.api.token != old.api.token ||
+        widget.api.baseUrl != old.api.baseUrl) {
       if (widget.settings.ready) {
         _loadFavorites(clear: true);
       } else {
@@ -184,12 +188,9 @@ class _PlanScreenState extends State<PlanScreen> {
       ..addAll(modes);
   });
 
-  ApiClient get _api =>
-      ApiClient(baseUrl: widget.settings.baseUrl, token: widget.settings.token);
-
   Future<void> _loadFavorites({bool clear = false}) async {
     final generation = ++_favoritesLoadGeneration;
-    final api = _api;
+    final api = widget.api;
     if (clear) {
       setState(() {
         _favorites = null;
@@ -214,7 +215,7 @@ class _PlanScreenState extends State<PlanScreen> {
   Future<void> _manageFavorites() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => FavoritePlacesScreen(api: _api)),
+      MaterialPageRoute(builder: (_) => FavoritePlacesScreen(api: widget.api)),
     );
     if (mounted) await _loadFavorites();
   }
@@ -222,7 +223,7 @@ class _PlanScreenState extends State<PlanScreen> {
   Future<Place?> _pick(String title) => Navigator.push<Place>(
     context,
     MaterialPageRoute(
-      builder: (_) => PlaceSearchScreen(api: _api, title: title),
+      builder: (_) => PlaceSearchScreen(api: widget.api, title: title),
     ),
   );
 
@@ -252,13 +253,13 @@ class _PlanScreenState extends State<PlanScreen> {
     });
     final request = _request(origin, destination);
     try {
-      final result = await _api.plan(request);
+      final result = await widget.api.plan(request);
       if (!mounted) return;
       await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) =>
-              ResultsScreen(api: _api, request: request, result: result),
+              ResultsScreen(api: widget.api, request: request, result: result),
         ),
       );
     } on ApiException catch (e) {
@@ -279,7 +280,7 @@ class _PlanScreenState extends State<PlanScreen> {
       _error = '';
     });
     try {
-      final place = await widget.locate(_api);
+      final place = await widget.locate(widget.api);
       if (mounted) setState(() => _origin = place);
     } on LocationException catch (e) {
       if (mounted) setState(() => _error = e.message);
