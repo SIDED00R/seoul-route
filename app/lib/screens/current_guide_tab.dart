@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../format/clock.dart';
+import '../format/leg_endpoint_name.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_session.dart';
-import '../util/hhmm.dart';
-import '../util/leg_names.dart';
 import '../widgets/mode_icon.dart';
 import 'guide_screen.dart';
 
@@ -90,7 +90,7 @@ class _SummaryState extends State<_Summary> {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             subtitle: Text(
-              '${arrival == null ? '' : '도착 예정 ${hhmm(arrival.toLocal())} · '}남은 ${session.remainMinutes}분\n'
+              '${arrival == null ? '' : '도착 예정 ${formatClock(arrival.toLocal())} · '}남은 ${session.remainMinutes}분\n'
               '다음: ${session.instr.next}',
             ),
             isThreeLine: true,
@@ -113,13 +113,13 @@ class _SummaryState extends State<_Summary> {
   Widget _buildRouteTile(GuideSession session) {
     final first = session.itinerary.legs.first;
     final last = session.itinerary.legs.last;
-    final origin = legEndpointName(
+    final origin = resolveLegEndpointName(
       session.request,
       first.fromName,
       first.fromLatitude,
       first.fromLongitude,
     );
-    final destination = legEndpointName(
+    final destination = resolveLegEndpointName(
       session.request,
       last.toName,
       last.toLatitude,
@@ -130,7 +130,7 @@ class _SummaryState extends State<_Summary> {
       title: Text('$origin → $destination'),
       subtitle: Text(
         '구간 ${session.tracker.index + 1}/${session.tracker.legs.length} · '
-        '${hhmm(session.startedAt.toLocal())} 시작 · ${session.status}',
+        '${formatClock(session.startedAt.toLocal())} 시작 · ${session.status}',
       ),
     );
   }

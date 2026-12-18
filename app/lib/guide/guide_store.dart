@@ -40,7 +40,7 @@ class GuideSnapshot {
     'trip_id': tripId,
     'request': request.toJson(),
     'itinerary': itinerary.raw,
-    'legs': [for (final l in legs) l.raw],
+    'legs': [for (final leg in legs) leg.raw],
     'leg_index': legIndex,
     'shift_seconds': shift.inSeconds,
     'started_at': startedAt.toIso8601String(),
@@ -48,19 +48,19 @@ class GuideSnapshot {
     if (arrival != null) 'eta': arrival!.toIso8601String(),
   };
 
-  factory GuideSnapshot.fromJson(Map<String, dynamic> j) => GuideSnapshot(
-    tripId: j['trip_id'] as String,
-    request: PlanRequest.fromJson(j['request'] as Map<String, dynamic>),
-    itinerary: Itinerary.fromJson(j['itinerary'] as Map<String, dynamic>),
+  factory GuideSnapshot.fromJson(Map<String, dynamic> json) => GuideSnapshot(
+    tripId: json['trip_id'] as String,
+    request: PlanRequest.fromJson(json['request'] as Map<String, dynamic>),
+    itinerary: Itinerary.fromJson(json['itinerary'] as Map<String, dynamic>),
     legs: [
-      for (final l in (j['legs'] as List<dynamic>))
-        Leg.fromJson(l as Map<String, dynamic>),
+      for (final leg in (json['legs'] as List<dynamic>))
+        Leg.fromJson(leg as Map<String, dynamic>),
     ],
-    legIndex: (j['leg_index'] as num).toInt(),
-    shift: Duration(seconds: (j['shift_seconds'] as num).toInt()),
-    startedAt: DateTime.parse(j['started_at'] as String),
-    stayUntil: DateTime.tryParse((j['stay_until'] as String?) ?? ''),
-    arrival: DateTime.tryParse((j['eta'] as String?) ?? ''),
+    legIndex: (json['leg_index'] as num).toInt(),
+    shift: Duration(seconds: (json['shift_seconds'] as num).toInt()),
+    startedAt: DateTime.parse(json['started_at'] as String),
+    stayUntil: DateTime.tryParse((json['stay_until'] as String?) ?? ''),
+    arrival: DateTime.tryParse((json['eta'] as String?) ?? ''),
   );
 }
 

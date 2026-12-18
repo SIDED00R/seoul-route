@@ -14,8 +14,8 @@ class StopTracker {
     : stops = leg.stops,
       _legStart = DateTime.tryParse(leg.start)?.add(shift),
       _alongStop = [
-        for (final s in leg.stops)
-          projectOnPolyline(s.latitude, s.longitude, points).alongMeters,
+        for (final stop in leg.stops)
+          projectOnPolyline(stop.latitude, stop.longitude, points).alongMeters,
       ],
       _points = points;
 

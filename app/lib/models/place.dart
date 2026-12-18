@@ -18,12 +18,12 @@ class Place {
   /// 검색 요청에 보낸 위치에서 직선거리(m). 위치 없이 검색했으면 null.
   final int? distanceMeters;
 
-  factory Place.fromJson(Map<String, dynamic> j) => Place(
-    name: j['name'] as String,
-    address: (j['address'] as String?) ?? '',
-    category: (j['category'] as String?) ?? '',
-    latitude: (j['latitude'] as num).toDouble(),
-    longitude: (j['longitude'] as num).toDouble(),
-    distanceMeters: (j['distance_meters'] as num?)?.toInt(),
+  factory Place.fromJson(Map<String, dynamic> json) => Place(
+    name: json['name'] as String,
+    address: (json['address'] as String?) ?? '',
+    category: (json['category'] as String?) ?? '',
+    latitude: (json['latitude'] as num).toDouble(),
+    longitude: (json['longitude'] as num).toDouble(),
+    distanceMeters: (json['distance_meters'] as num?)?.toInt(),
   );
 }

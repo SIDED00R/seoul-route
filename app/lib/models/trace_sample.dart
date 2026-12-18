@@ -45,10 +45,10 @@ class SpeedProfile {
   final int tripCount;
   final double priorMps;
 
-  factory SpeedProfile.fromJson(Map<String, dynamic> j) => SpeedProfile(
-    speedMps: (j['speed_mps'] as num).toDouble(),
-    tripCount: (j['trip_count'] as num).toInt(),
-    priorMps: (j['prior_mps'] as num).toDouble(),
+  factory SpeedProfile.fromJson(Map<String, dynamic> json) => SpeedProfile(
+    speedMps: (json['speed_mps'] as num).toDouble(),
+    tripCount: (json['trip_count'] as num).toInt(),
+    priorMps: (json['prior_mps'] as num).toDouble(),
   );
 
   /// "1.35 m/s (4.9 km/h, trip 3회)" / 표본이 없으면 "기본값 1.2 m/s".

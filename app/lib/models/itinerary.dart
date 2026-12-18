@@ -4,7 +4,8 @@ import 'leg_detail.dart';
 // 백엔드 /routes/plan 응답 모델. 필드명은 backend/internal/otp/client.go 의 JSON 태그와 같다.
 
 /// 서버 RFC3339 시각("2026-09-14T14:05:00+09:00")의 "14:05". 서버가 서울 시각으로 내려 주므로 기기 시간대와 무관하다.
-String _hhmm(String rfc) => rfc.length >= 16 ? rfc.substring(11, 16) : rfc;
+String _extractClock(String rfc) =>
+    rfc.length >= 16 ? rfc.substring(11, 16) : rfc;
 
 class Leg {
   const Leg({
@@ -79,53 +80,57 @@ class Leg {
   /// 코드로 만든 leg(테스트)는 비어 있다.
   final Map<String, dynamic> raw;
 
-  factory Leg.fromJson(Map<String, dynamic> j) => Leg(
-    raw: j,
-    mode: j['mode'] as String,
-    durationSeconds: (j['duration_seconds'] as num).toDouble(),
-    distanceMeters: (j['distance_meters'] as num).toDouble(),
-    fromName: (j['from_name'] as String?) ?? '',
-    toName: (j['to_name'] as String?) ?? '',
-    fromLatitude: (j['from_latitude'] as num).toDouble(),
-    fromLongitude: (j['from_longitude'] as num).toDouble(),
-    toLatitude: (j['to_latitude'] as num).toDouble(),
-    toLongitude: (j['to_longitude'] as num).toDouble(),
-    route: (j['route'] as String?) ?? '',
-    rentedBike: (j['rented_bike'] as bool?) ?? false,
-    transitLeg: (j['transit_leg'] as bool?) ?? false,
-    polyline: (j['polyline'] as String?) ?? '',
-    start: (j['start'] as String?) ?? '',
-    end: (j['end'] as String?) ?? '',
+  factory Leg.fromJson(Map<String, dynamic> json) => Leg(
+    raw: json,
+    mode: json['mode'] as String,
+    durationSeconds: (json['duration_seconds'] as num).toDouble(),
+    distanceMeters: (json['distance_meters'] as num).toDouble(),
+    fromName: (json['from_name'] as String?) ?? '',
+    toName: (json['to_name'] as String?) ?? '',
+    fromLatitude: (json['from_latitude'] as num).toDouble(),
+    fromLongitude: (json['from_longitude'] as num).toDouble(),
+    toLatitude: (json['to_latitude'] as num).toDouble(),
+    toLongitude: (json['to_longitude'] as num).toDouble(),
+    route: (json['route'] as String?) ?? '',
+    rentedBike: (json['rented_bike'] as bool?) ?? false,
+    transitLeg: (json['transit_leg'] as bool?) ?? false,
+    polyline: (json['polyline'] as String?) ?? '',
+    start: (json['start'] as String?) ?? '',
+    end: (json['end'] as String?) ?? '',
     previousDepartures:
-        ((j['previous_departures'] as List<dynamic>?) ?? const [])
+        ((json['previous_departures'] as List<dynamic>?) ?? const [])
             .cast<String>(),
-    nextDepartures: ((j['next_departures'] as List<dynamic>?) ?? const [])
+    nextDepartures: ((json['next_departures'] as List<dynamic>?) ?? const [])
         .cast<String>(),
-    headwaySeconds: (j['headway_seconds'] as num?)?.toInt() ?? 0,
+    headwaySeconds: (json['headway_seconds'] as num?)?.toInt() ?? 0,
     realtimeArrivalsSeconds:
-        ((j['realtime_arrivals_seconds'] as List<dynamic>?) ?? const [])
-            .map((e) => (e as num).toInt())
+        ((json['realtime_arrivals_seconds'] as List<dynamic>?) ?? const [])
+            .map((seconds) => (seconds as num).toInt())
             .toList(),
-    crossings: (j['crossings'] as num?)?.toInt() ?? 0,
-    crossingWaitSeconds: (j['crossing_wait_seconds'] as num?)?.toDouble() ?? 0,
-    inStation: (j['in_station'] as bool?) ?? false,
-    color: (j['color'] as String?) ?? '',
-    textColor: (j['text_color'] as String?) ?? '',
-    bikesAvailable: (j['has_bike_count'] as bool?) ?? false
-        ? (j['bikes_available'] as num?)?.toInt() ?? 0
+    crossings: (json['crossings'] as num?)?.toInt() ?? 0,
+    crossingWaitSeconds:
+        (json['crossing_wait_seconds'] as num?)?.toDouble() ?? 0,
+    inStation: (json['in_station'] as bool?) ?? false,
+    color: (json['color'] as String?) ?? '',
+    textColor: (json['text_color'] as String?) ?? '',
+    bikesAvailable: (json['has_bike_count'] as bool?) ?? false
+        ? (json['bikes_available'] as num?)?.toInt() ?? 0
         : null,
-    fastExit: ((j['fast_exit'] as List<dynamic>?) ?? const [])
-        .map((e) => FastExitFacility.fromJson(e as Map<String, dynamic>))
+    fastExit: ((json['fast_exit'] as List<dynamic>?) ?? const [])
+        .map(
+          (facility) =>
+              FastExitFacility.fromJson(facility as Map<String, dynamic>),
+        )
         .toList(),
-    headsign: (j['headsign'] as String?) ?? '',
-    steps: ((j['steps'] as List<dynamic>?) ?? const [])
-        .map((e) => WalkStep.fromJson(e as Map<String, dynamic>))
+    headsign: (json['headsign'] as String?) ?? '',
+    steps: ((json['steps'] as List<dynamic>?) ?? const [])
+        .map((step) => WalkStep.fromJson(step as Map<String, dynamic>))
         .toList(),
-    stops: ((j['stops'] as List<dynamic>?) ?? const [])
-        .map((e) => TransitStop.fromJson(e as Map<String, dynamic>))
+    stops: ((json['stops'] as List<dynamic>?) ?? const [])
+        .map((stop) => TransitStop.fromJson(stop as Map<String, dynamic>))
         .toList(),
-    stayVia: (j['stay_via'] as num?)?.toInt() ?? 0,
-    staySeconds: (j['stay_seconds'] as num?)?.toDouble() ?? 0,
+    stayVia: (json['stay_via'] as num?)?.toInt() ?? 0,
+    staySeconds: (json['stay_seconds'] as num?)?.toDouble() ?? 0,
   );
 
   /// "횡단보도 3곳 · 신호 대기 약 2분". 신호 횡단보도가 없으면 null.
@@ -148,21 +153,21 @@ class Leg {
   /// "내릴 때 · 에스컬레이터 3-3, 8-1 · 계단 2-1". 하차역 설비 앞 칸-문. 자료가 없으면 null.
   String? get fastExitLabel => fastExit.isEmpty
       ? null
-      : '내릴 때 · ${fastExit.map((f) => '${f.name} ${f.doors.join(', ')}').join(' · ')}';
+      : '내릴 때 · ${fastExit.map((facility) => '${facility.name} ${facility.doors.join(', ')}').join(' · ')}';
 
   /// 앞뒤 차 안내 한 줄. 실시간 > 시간표 앞뒤 차 > 배차간격 순으로 있는 것만 보여준다. 없으면 null.
   String? get scheduleLabel {
     final parts = <String>[];
     if (realtimeArrivalsSeconds.isNotEmpty) {
       parts.add(
-        '실시간 다음 차 ${realtimeArrivalsSeconds.map((s) => '${(s / 60).round()}분').join(', ')} 후',
+        '실시간 다음 차 ${realtimeArrivalsSeconds.map((seconds) => '${(seconds / 60).round()}분').join(', ')} 후',
       );
     }
     if (previousDepartures.isNotEmpty) {
-      parts.add('앞차 ${previousDepartures.map(_hhmm).join(', ')}');
+      parts.add('앞차 ${previousDepartures.map(_extractClock).join(', ')}');
     }
     if (nextDepartures.isNotEmpty) {
-      parts.add('다음 ${nextDepartures.map(_hhmm).join(', ')}');
+      parts.add('다음 ${nextDepartures.map(_extractClock).join(', ')}');
     }
     if (headwaySeconds > 0) parts.add('배차 약 ${(headwaySeconds / 60).round()}분');
     return parts.isEmpty ? null : parts.join(' · ');
@@ -176,8 +181,8 @@ class Leg {
   }
 
   /// "14:05" 출발·"14:17" 도착. 시각이 없으면 빈 값.
-  String get startClock => start.isEmpty ? '' : _hhmm(start);
-  String get endClock => end.isEmpty ? '' : _hhmm(end);
+  String get startClock => start.isEmpty ? '' : _extractClock(start);
+  String get endClock => end.isEmpty ? '' : _extractClock(end);
 
   /// 화면에 보여줄 수단 이름. 따릉이는 BICYCLE 에 rentedBike 가 붙는다.
   String get label {
@@ -230,22 +235,23 @@ class Itinerary {
   /// 이 여정을 만든 서버 응답 그대로(Leg.raw 와 같은 쓰임).
   final Map<String, dynamic> raw;
 
-  factory Itinerary.fromJson(Map<String, dynamic> j) => Itinerary(
-    raw: j,
-    start: (j['start'] as String?) ?? '',
-    end: (j['end'] as String?) ?? '',
-    durationSeconds: (j['duration_seconds'] as num).toDouble(),
-    transfers: (j['transfers'] as num?)?.toInt() ?? 0,
-    walkDistanceMeters: (j['walk_distance_meters'] as num?)?.toDouble() ?? 0,
-    legs: ((j['legs'] as List<dynamic>?) ?? const [])
-        .map((e) => Leg.fromJson(e as Map<String, dynamic>))
+  factory Itinerary.fromJson(Map<String, dynamic> json) => Itinerary(
+    raw: json,
+    start: (json['start'] as String?) ?? '',
+    end: (json['end'] as String?) ?? '',
+    durationSeconds: (json['duration_seconds'] as num).toDouble(),
+    transfers: (json['transfers'] as num?)?.toInt() ?? 0,
+    walkDistanceMeters: (json['walk_distance_meters'] as num?)?.toDouble() ?? 0,
+    legs: ((json['legs'] as List<dynamic>?) ?? const [])
+        .map((leg) => Leg.fromJson(leg as Map<String, dynamic>))
         .toList(),
-    realtime: (j['realtime'] as bool?) ?? false,
+    realtime: (json['realtime'] as bool?) ?? false,
     realtimeDeltaSeconds:
-        (j['realtime_delta_seconds'] as num?)?.toDouble() ?? 0,
-    departInSeconds: (j['depart_in_seconds'] as num?)?.toDouble() ?? 0,
-    crossingWaitSeconds: (j['crossing_wait_seconds'] as num?)?.toDouble() ?? 0,
-    replanned: (j['replanned'] as bool?) ?? false,
+        (json['realtime_delta_seconds'] as num?)?.toDouble() ?? 0,
+    departInSeconds: (json['depart_in_seconds'] as num?)?.toDouble() ?? 0,
+    crossingWaitSeconds:
+        (json['crossing_wait_seconds'] as num?)?.toDouble() ?? 0,
+    replanned: (json['replanned'] as bool?) ?? false,
   );
 
   /// "횡단보도 +2분" 배지 문구. 대기가 30초 미만이면 null.
@@ -260,7 +266,7 @@ class Itinerary {
   /// "14:05 출발 → 14:40 도착". 시각이 없으면 null.
   String? get timeRangeLabel => start.isEmpty || end.isEmpty
       ? null
-      : '${_hhmm(start)} 출발 → ${_hhmm(end)} 도착';
+      : '${_extractClock(start)} 출발 → ${_extractClock(end)} 도착';
 
   /// 지금부터 도착까지(출발 대기 포함). 카카오맵의 "총 소요"와 같은 기준.
   int get minutes => ((departInSeconds + durationSeconds) / 60).round();
@@ -287,11 +293,13 @@ class PlanResult {
   final String? reason; // 경로 없음 사유(있으면 itineraries 는 빈 목록)
   final String? note;
 
-  factory PlanResult.fromJson(Map<String, dynamic> j) => PlanResult(
-    itineraries: ((j['itineraries'] as List<dynamic>?) ?? const [])
-        .map((e) => Itinerary.fromJson(e as Map<String, dynamic>))
+  factory PlanResult.fromJson(Map<String, dynamic> json) => PlanResult(
+    itineraries: ((json['itineraries'] as List<dynamic>?) ?? const [])
+        .map(
+          (itinerary) => Itinerary.fromJson(itinerary as Map<String, dynamic>),
+        )
         .toList(),
-    reason: j['reason'] as String?,
-    note: j['note'] as String?,
+    reason: json['reason'] as String?,
+    note: json['note'] as String?,
   );
 }

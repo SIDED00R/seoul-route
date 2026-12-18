@@ -98,7 +98,7 @@ void main() {
     api.endFails = false;
     await session.end();
 
-    expect(api.uploaded.map((e) => e.timestamp), [
+    expect(api.uploaded.map((sample) => sample.timestamp), [
       DateTime(2026, 9, 20, 9, 4, 0),
       DateTime(2026, 9, 20, 9, 4, 5),
       DateTime(2026, 9, 20, 9, 4, 10),

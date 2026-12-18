@@ -71,12 +71,14 @@ Google 로그인 없이 개발할 때는 `backend`에서 `go run ./cmd/devtoken 
 ```text
 lib/api/        HTTP client
 lib/auth/       Google 로그인
+lib/format/     시각·거리·체류·구간 끝 이름 표시 문구
+lib/geo/        OTP 경로선(encoded polyline) 풀기
 lib/guide/      안내 세션, 위치·구간·정차 추적, 음성, 궤적 업로드
 lib/location/   현재 위치 선택
 lib/models/     API 요청·응답 모델
+lib/platform/   앱을 뒤로 보내는 Android 채널
 lib/screens/    홈, 검색, 결과, 상세, 안내, 설정
 lib/settings/   API 주소와 JWT 저장
-lib/util/       공통 변환
 lib/widgets/    공통 UI
 test/           모델·화면·안내 회귀 테스트
 ```

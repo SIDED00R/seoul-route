@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../api/client.dart';
+import '../format/stay.dart';
 import '../models/itinerary.dart';
 import '../models/plan_request.dart';
 import '../models/result_sort.dart';
-import '../util/stay_label.dart';
 import '../widgets/mode_icon.dart';
 import 'detail_screen.dart';
 
@@ -54,7 +54,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Text(
-                      '소요 시간에 경유지 체류 ${stayLabel(request.totalStayMinutes)}이 들어 있습니다',
+                      '소요 시간에 경유지 체류 ${formatStay(request.totalStayMinutes)}이 들어 있습니다',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),

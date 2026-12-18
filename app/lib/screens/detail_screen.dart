@@ -3,12 +3,12 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api/client.dart';
+import '../format/leg_endpoint_name.dart';
+import '../geo/polyline.dart';
 import '../guide/active_guide.dart';
 import '../guide/replace_guide_confirm.dart';
 import '../models/itinerary.dart';
 import '../models/plan_request.dart';
-import '../util/leg_names.dart';
-import '../util/polyline.dart';
 import '../widgets/mode_icon.dart';
 import 'guide_screen.dart';
 
@@ -230,7 +230,7 @@ class DetailScreen extends StatelessWidget {
   }
 
   String _name(String name, double latitude, double longitude) =>
-      legEndpointName(request, name, latitude, longitude);
+      resolveLegEndpointName(request, name, latitude, longitude);
 
   Marker _marker(LatLng point, IconData icon, Color color) => Marker(
     point: point,

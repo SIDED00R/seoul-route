@@ -1,7 +1,7 @@
+import '../format/leg_endpoint_name.dart';
 import '../models/itinerary.dart';
 import '../models/leg_detail.dart';
 import '../models/plan_request.dart';
-import '../util/leg_names.dart';
 
 /// 안내 카드에 넣을 문구. now 는 실시간 남은 거리·정거장 수가 들어가 매 위치마다 바뀐다. utterance 는 읽어 줄 문장이고
 /// cueKey 는 그 안내 시점의 이름(탑승·하차·몇 번째 회전)이다 — VoiceGuide 는 같은 cueKey 를 한 번만 읽는다.
@@ -95,7 +95,7 @@ Instruction buildInstruction({
   // 화면용 next 에는 짧은 칸-문 표기가 붙고, 읽는 문장에는 붙이지 않는다(칸-문은 fastExitPhrase 가 말로 읽는다).
   final next = _nextAction(request, legList, legIndex, withDoor: true);
   if (leg.transitLeg) {
-    final to = legEndpointName(
+    final to = resolveLegEndpointName(
       request,
       leg.toName,
       leg.toLatitude,
@@ -131,7 +131,7 @@ Instruction buildInstruction({
       cueKey: 'L$legIndex:board',
     );
   }
-  final to = legEndpointName(
+  final to = resolveLegEndpointName(
     request,
     leg.toName,
     leg.toLatitude,
@@ -224,28 +224,28 @@ bool _hasFinalConsonant(String word) {
 /// 칸-문은 앞에서 두 개까지 읽는다. 자료가 없으면 빈 문자열.
 String fastExitPhrase(Leg leg, {required bool transferAfter}) {
   if (leg.fastExit.isEmpty) return '';
-  final f = leg.fastExit.firstWhere(
-    (f) => f.name.startsWith('환승통로') == transferAfter,
+  final facility = leg.fastExit.firstWhere(
+    (candidate) => candidate.name.startsWith('환승통로') == transferAfter,
     orElse: () => leg.fastExit.first,
   );
-  if (f.doors.isEmpty || f.name.isEmpty) return '';
-  final doors = f.doors.take(2).map(_doorText).toList();
+  if (facility.doors.isEmpty || facility.name.isEmpty) return '';
+  final doors = facility.doors.take(2).map(_doorText).toList();
   final doorsText = doors.length == 1
       ? doors[0]
       : '${doors[0]}${_hasFinalConsonant(doors[0]) ? '이나' : '나'} ${doors[1]}';
-  return '${f.name}${_hasFinalConsonant(f.name) ? '과' : '와'} 가까운 $doorsText 쪽에서 타세요';
+  return '${facility.name}${_hasFinalConsonant(facility.name) ? '과' : '와'} 가까운 $doorsText 쪽에서 타세요';
 }
 
 /// 화면·알림에 넣을 짧은 빠른 하차 표기("에스컬레이터 3-3, 8-1 쪽 탑승"). 설비 선택은 fastExitPhrase 와 같고
 /// 칸-문은 앞에서 두 개까지. 자료가 없으면 빈 문자열.
 String fastExitShort(Leg leg, {required bool transferAfter}) {
   if (leg.fastExit.isEmpty) return '';
-  final f = leg.fastExit.firstWhere(
-    (f) => f.name.startsWith('환승통로') == transferAfter,
+  final facility = leg.fastExit.firstWhere(
+    (candidate) => candidate.name.startsWith('환승통로') == transferAfter,
     orElse: () => leg.fastExit.first,
   );
-  if (f.doors.isEmpty || f.name.isEmpty) return '';
-  return '${f.name} ${f.doors.take(2).join(', ')} 쪽 탑승';
+  if (facility.doors.isEmpty || facility.name.isEmpty) return '';
+  return '${facility.name} ${facility.doors.take(2).join(', ')} 쪽 탑승';
 }
 
 /// 백엔드 칸-문 표기를 읽는 말로 바꾼다. "3-3" → "3번 칸 3번 문", "3-2,3-3 사이" → "3번 칸 2번 문과 3번 칸 3번 문 사이".
@@ -255,9 +255,9 @@ String _doorText(String door) {
         .substring(0, door.length - 2)
         .trim()
         .split(',')
-        .map((e) => e.trim())
+        .map((part) => part.trim())
         .toList();
-    if (ends.length == 2 && ends.every((e) => e.split('-').length == 2)) {
+    if (ends.length == 2 && ends.every((end) => end.split('-').length == 2)) {
       return '${_doorText(ends[0])}과 ${_doorText(ends[1])} 사이';
     }
   }
@@ -284,14 +284,14 @@ String _nextAction(
 }) {
   if (legIndex + 1 >= legs.length) return '도착 · ${request.destination.name}';
   final next = legs[legIndex + 1];
-  final to = legEndpointName(
+  final to = resolveLegEndpointName(
     request,
     next.toName,
     next.toLatitude,
     next.toLongitude,
   );
   if (next.transitLeg) {
-    final board = legEndpointName(
+    final board = resolveLegEndpointName(
       request,
       next.fromName,
       next.fromLatitude,
@@ -316,7 +316,7 @@ String _nextAction(
     // 내린 뒤 도보가 다음 탑승으로 이어지면(역 안 환승 통로·정류장 간 도보) 환승으로 안내한다.
     if (legIndex + 2 < legs.length && legs[legIndex + 2].transitLeg) {
       final ride = legs[legIndex + 2];
-      final board = legEndpointName(
+      final board = resolveLegEndpointName(
         request,
         ride.fromName,
         ride.fromLatitude,
@@ -339,8 +339,8 @@ String _nextAction(
 
 /// 도보 단계에서 처음 만나는 역 출입구 이름(없으면 null).
 String? _firstEntrance(List<WalkStep> steps) {
-  for (final s in steps) {
-    if (s.entrance.isNotEmpty) return s.entrance;
+  for (final step in steps) {
+    if (step.entrance.isNotEmpty) return step.entrance;
   }
   return null;
 }

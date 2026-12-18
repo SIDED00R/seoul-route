@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api/client.dart';
+import '../format/leg_endpoint_name.dart';
 import '../guide/active_guide.dart';
 import '../guide/activity_classifier.dart';
 import '../guide/geo.dart';
@@ -11,7 +12,6 @@ import '../guide/voice_guide.dart';
 import '../models/itinerary.dart';
 import '../models/plan_request.dart';
 import '../models/trace_sample.dart';
-import '../util/leg_names.dart';
 import '../widgets/guide_card.dart';
 import '../widgets/mode_icon.dart';
 
@@ -343,8 +343,8 @@ class _GuideScreenState extends State<GuideScreen> {
       leading: Icon(modeIcon(leg), color: modeColor(leg)),
       title: Text('${leg.label} · ${(leg.durationSeconds / 60).round()}분'),
       subtitle: Text(
-        '${legEndpointName(widget.request, leg.fromName, leg.fromLatitude, leg.fromLongitude)} → '
-        '${legEndpointName(widget.request, leg.toName, leg.toLatitude, leg.toLongitude)}'
+        '${resolveLegEndpointName(widget.request, leg.fromName, leg.fromLatitude, leg.fromLongitude)} → '
+        '${resolveLegEndpointName(widget.request, leg.toName, leg.toLatitude, leg.toLongitude)}'
         '${remainMeters == null ? '' : ' · 끝까지 ${remainMeters.round()}m'}'
         '${leg.bikesLabel == null ? '' : '\n${leg.bikesLabel}'}'
         '${leg.fastExitLabel == null ? '' : '\n${leg.fastExitLabel}'}',

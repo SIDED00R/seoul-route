@@ -5,20 +5,20 @@ import 'plan_request.dart';
 class RecentRoute {
   const RecentRoute({required this.request, required this.searchedAt});
 
-  factory RecentRoute.fromJson(Map<String, dynamic> j) {
-    final request = (j['request'] as Map<String, dynamic>?) ?? const {};
-    Place place(Object? raw) {
-      final json = (raw as Map<String, dynamic>?) ?? const {};
+  factory RecentRoute.fromJson(Map<String, dynamic> json) {
+    final request = (json['request'] as Map<String, dynamic>?) ?? const {};
+    Place parsePlace(Object? raw) {
+      final placeJson = (raw as Map<String, dynamic>?) ?? const {};
       return Place(
-        name: (json['name'] as String?) ?? '',
+        name: (placeJson['name'] as String?) ?? '',
         address: '',
-        latitude: (json['latitude'] as num?)?.toDouble() ?? 0,
-        longitude: (json['longitude'] as num?)?.toDouble() ?? 0,
+        latitude: (placeJson['latitude'] as num?)?.toDouble() ?? 0,
+        longitude: (placeJson['longitude'] as num?)?.toDouble() ?? 0,
       );
     }
 
     final rawVia = (request['via'] as List<dynamic>?) ?? const [];
-    final via = rawVia.map(place).toList();
+    final via = rawVia.map(parsePlace).toList();
     final modes = ((request['segment_modes'] as List<dynamic>?) ?? const [])
         .map(
           (raw) => SegmentMode.values.firstWhere(
@@ -29,8 +29,8 @@ class RecentRoute {
         .toList();
     return RecentRoute(
       request: PlanRequest(
-        origin: place(request['origin']),
-        destination: place(request['destination']),
+        origin: parsePlace(request['origin']),
+        destination: parsePlace(request['destination']),
         via: via,
         // 서버는 전 구간 any 면 segment_modes 를 싣지 않는다 — 그때는 구간 수에 맞춰 any 로 채운다.
         segmentModes: modes.isEmpty
@@ -42,7 +42,7 @@ class RecentRoute {
                 0,
         ],
       ),
-      searchedAt: DateTime.tryParse((j['searched_at'] as String?) ?? ''),
+      searchedAt: DateTime.tryParse((json['searched_at'] as String?) ?? ''),
     );
   }
 

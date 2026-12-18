@@ -79,7 +79,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** 안내 중 뒤로가기(lib/util/app_task.dart). 뒤로 보내기만 한다. */
+    /** 안내 중 뒤로가기(lib/platform/app_task.dart). 뒤로 보내기만 한다. */
     private fun registerTaskChannel(messenger: BinaryMessenger) {
         MethodChannel(messenger, TASK_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {

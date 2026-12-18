@@ -84,8 +84,8 @@ class ApiClient {
           body: jsonEncode({'id_token': idToken}),
         )
         .timeout(const Duration(seconds: 15));
-    final j = await _decode(response);
-    return LoginResult(token: j['token'] as String);
+    final json = await _decode(response);
+    return LoginResult(token: json['token'] as String);
   }
 
   Future<Map<String, dynamic>> me() async {
@@ -106,10 +106,10 @@ class ApiClient {
     final response = await http
         .get(uri, headers: _headers)
         .timeout(const Duration(seconds: 10));
-    final j = await _decode(response);
+    final json = await _decode(response);
     return (
-      name: (j['name'] as String?) ?? '',
-      address: (j['address'] as String?) ?? '',
+      name: (json['name'] as String?) ?? '',
+      address: (json['address'] as String?) ?? '',
     );
   }
 
@@ -128,9 +128,9 @@ class ApiClient {
     final response = await http
         .get(uri, headers: _headers)
         .timeout(const Duration(seconds: 15));
-    final j = await _decode(response);
-    return ((j['places'] as List<dynamic>?) ?? const [])
-        .map((e) => Place.fromJson(e as Map<String, dynamic>))
+    final json = await _decode(response);
+    return ((json['places'] as List<dynamic>?) ?? const [])
+        .map((place) => Place.fromJson(place as Map<String, dynamic>))
         .toList();
   }
 
@@ -138,25 +138,28 @@ class ApiClient {
     final uri = Uri.parse('$baseUrl/places/landmark').replace(
       queryParameters: {'latitude': '$latitude', 'longitude': '$longitude'},
     );
-    final j = await _decode(
+    final json = await _decode(
       await http
           .get(uri, headers: _headers)
           .timeout(const Duration(seconds: 10)),
     );
-    final value = j['landmark'];
+    final value = json['landmark'];
     return value == null
         ? null
         : GuideLandmark.fromJson(value as Map<String, dynamic>);
   }
 
   Future<List<FavoritePlace>> favoritePlaces() async {
-    final j = await _decode(
+    final json = await _decode(
       await http
           .get(Uri.parse('$baseUrl/users/me/favorites'), headers: _headers)
           .timeout(const Duration(seconds: 10)),
     );
-    return ((j['favorites'] as List<dynamic>?) ?? const [])
-        .map((e) => FavoritePlace.fromJson(e as Map<String, dynamic>))
+    return ((json['favorites'] as List<dynamic>?) ?? const [])
+        .map(
+          (favorite) =>
+              FavoritePlace.fromJson(favorite as Map<String, dynamic>),
+        )
         .toList();
   }
 
@@ -222,11 +225,11 @@ class ApiClient {
     final response = await http
         .get(Uri.parse('$baseUrl/users/me/speed'), headers: _headers)
         .timeout(const Duration(seconds: 10));
-    final j = await _decode(response);
+    final json = await _decode(response);
     return {
       for (final mode in ['walk', 'bicycle'])
-        if (j[mode] != null)
-          mode: SpeedProfile.fromJson(j[mode] as Map<String, dynamic>),
+        if (json[mode] != null)
+          mode: SpeedProfile.fromJson(json[mode] as Map<String, dynamic>),
     };
   }
 
@@ -236,7 +239,7 @@ class ApiClient {
         .get(Uri.parse('$baseUrl/routes/recent'), headers: _headers)
         .timeout(const Duration(seconds: 10));
     return (((await _decode(response))['routes'] as List<dynamic>?) ?? const [])
-        .map((e) => RecentRoute.fromJson(e as Map<String, dynamic>))
+        .map((route) => RecentRoute.fromJson(route as Map<String, dynamic>))
         .toList();
   }
 

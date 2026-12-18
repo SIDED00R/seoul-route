@@ -1,3 +1,5 @@
+import '../format/clock.dart';
+
 /// 길찾기 시각 조건: 지금 출발, 이 시각에 출발, 이 시각까지 도착.
 enum PlanTimeKind {
   now('지금 출발'),
@@ -24,12 +26,12 @@ class PlanTime {
     final time = at;
     if (kind == PlanTimeKind.now || time == null) return PlanTimeKind.now.label;
     final verb = kind == PlanTimeKind.depart ? '출발' : '도착';
-    return '${dayLabel(time, today)}${hhmm(time)} $verb';
+    return '${formatDayPrefix(time, today)}${formatClock(time)} $verb';
   }
 }
 
 /// 오늘이면 "", 내일이면 "내일 ", 그 밖이면 "10월 5일(월) ".
-String dayLabel(DateTime time, DateTime today) {
+String formatDayPrefix(DateTime time, DateTime today) {
   final dayDifference = DateTime(
     time.year,
     time.month,
@@ -40,6 +42,3 @@ String dayLabel(DateTime time, DateTime today) {
   const week = ['월', '화', '수', '목', '금', '토', '일'];
   return '${time.month}월 ${time.day}일(${week[time.weekday - 1]}) ';
 }
-
-String hhmm(DateTime time) =>
-    '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';

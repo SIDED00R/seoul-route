@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../util/hhmm.dart';
+import '../format/clock.dart';
 
 /// 안내 화면 맨 위 카드: 도착 예정과 남은 시간, 지금 할 일, 다음 할 일.
 class GuideCard extends StatelessWidget {
@@ -39,7 +39,7 @@ class GuideCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${at == null ? '' : '도착 예정 ${hhmm(at.toLocal())} · '}남은 $remainMinutes분',
+                    '${at == null ? '' : '도착 예정 ${formatClock(at.toLocal())} · '}남은 $remainMinutes분',
                     style: theme.textTheme.bodySmall,
                   ),
                   const SizedBox(height: 2),

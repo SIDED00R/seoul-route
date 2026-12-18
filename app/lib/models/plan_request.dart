@@ -74,10 +74,10 @@ class PlanRequest {
 
   /// toJson 을 되돌린다(디스크에 남긴 안내를 되살릴 때). _pointJson 이 이름·좌표만 싣기 때문에 주소는 빈 값이 된다 —
   /// 안내 문구는 이름만 쓴다. segment_modes 가 없으면 전 구간 any 로 본다(toJson 이 그때 생략한다).
-  factory PlanRequest.fromJson(Map<String, dynamic> j) {
-    final rawVia = (j['via'] as List<dynamic>?) ?? const [];
+  factory PlanRequest.fromJson(Map<String, dynamic> json) {
+    final rawVia = (json['via'] as List<dynamic>?) ?? const [];
     final via = rawVia.map(_place).toList();
-    final modes = (j['segment_modes'] as List<dynamic>?)
+    final modes = (json['segment_modes'] as List<dynamic>?)
         ?.map(
           (raw) => SegmentMode.values.firstWhere(
             (mode) => mode.value == raw,
@@ -86,17 +86,17 @@ class PlanRequest {
         )
         .toList();
     return PlanRequest(
-      origin: _place(j['origin']),
-      destination: _place(j['destination']),
+      origin: _place(json['origin']),
+      destination: _place(json['destination']),
       via: via,
       segmentModes: modes ?? List.filled(via.length + 1, SegmentMode.any),
       viaStayMinutes: [
         for (final v in rawVia)
           ((v as Map<String, dynamic>)['stay_minutes'] as num?)?.toInt() ?? 0,
       ],
-      bikeLimitMinutes: (j['bike_limit_minutes'] as num?)?.toInt() ?? 0,
-      depart: DateTime.tryParse((j['depart'] as String?) ?? '')?.toLocal(),
-      arrive: DateTime.tryParse((j['arrive'] as String?) ?? '')?.toLocal(),
+      bikeLimitMinutes: (json['bike_limit_minutes'] as num?)?.toInt() ?? 0,
+      depart: DateTime.tryParse((json['depart'] as String?) ?? '')?.toLocal(),
+      arrive: DateTime.tryParse((json['arrive'] as String?) ?? '')?.toLocal(),
     );
   }
 

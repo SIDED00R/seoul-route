@@ -6,13 +6,13 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api/client.dart';
+import '../format/clock.dart';
 import '../models/itinerary.dart';
 import '../models/leg_detail.dart';
 import '../models/place.dart';
 import '../models/plan_request.dart';
 import '../models/trace_sample.dart';
 import '../settings/settings_store.dart';
-import '../util/hhmm.dart';
 import 'activity_classifier.dart';
 import 'arrival_detector.dart';
 import 'background_location.dart';
@@ -217,9 +217,13 @@ class GuideSession extends ChangeNotifier {
     // 위치 포그라운드 서비스는 앱이 백그라운드로 간 뒤에는 시작되지 않는다(Android 12+,
     // ForegroundServiceStartNotAllowedException). 스트림은 trip 발급을 기다리기 전에 연다.
     // 발급 전 샘플은 서버에 올리지 않는다.
-    _positions = Geolocator.getPositionStream(
-      locationSettings: guideLocationSettings(sampleInterval),
-    ).listen(_onPosition, onError: (e) => _set(() => _status = '위치 오류: $e'));
+    _positions =
+        Geolocator.getPositionStream(
+          locationSettings: guideLocationSettings(sampleInterval),
+        ).listen(
+          _onPosition,
+          onError: (error) => _set(() => _status = '위치 오류: $error'),
+        );
     if (!await _openTrip()) return;
     _persist();
     _set(() => _status = '안내 중');
@@ -800,7 +804,7 @@ class GuideSession extends ChangeNotifier {
     );
   }
 
-  /// 다시 찾은 첫 구간의 출발 이름을 "현재 위치" 로 고친다. 서버는 "Origin" 으로 주고 legEndpointName 은 그것을 안내 요청
+  /// 다시 찾은 첫 구간의 출발 이름을 "현재 위치" 로 고친다. 서버는 "Origin" 으로 주고 resolveLegEndpointName 은 그것을 안내 요청
   /// 지점(출발·경유·도착) 중 가장 가까운 이름으로 바꾸는데, 다시 찾은 출발은 그 지점들이 아니다. raw 에도 넣어야 안내
   /// 저장본을 되살렸을 때 남는다. 코드로 만든 구간(raw 가 빈 테스트용)은 그대로 둔다.
   static List<Leg> _fromHere(List<Leg> fresh) {
@@ -991,7 +995,7 @@ class GuideSession extends ChangeNotifier {
     _voice.say(_instr.utterance, cueKey: _instr.cueKey);
     // 알림창은 접힌 상태에서 제목 한 줄만 보이므로 남은 시간을 제목 앞에 둔다.
     final at = arrival;
-    final when = at == null ? '' : '도착 예정 ${hhmm(at.toLocal())} · ';
+    final when = at == null ? '' : '도착 예정 ${formatClock(at.toLocal())} · ';
     _statusNotification.show(
       '남은 $remainMinutes분 · ${_instr.now}',
       '$when다음: ${_instr.next}',
@@ -1216,7 +1220,7 @@ class GuideSession extends ChangeNotifier {
           now: _instr.now,
           next: _instr.next,
           remainMinutes: remainMinutes,
-          arrival: arrival == null ? '' : hhmm(arrival!.toLocal()),
+          arrival: arrival == null ? '' : formatClock(arrival!.toLocal()),
           color: color,
         ),
       ),

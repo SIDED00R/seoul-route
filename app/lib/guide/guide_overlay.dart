@@ -36,7 +36,7 @@ class GuideOverlaySnapshot {
     'base_url': baseUrl,
     'token': token,
     'points': [
-      for (final p in points) [p.latitude, p.longitude],
+      for (final point in points) [point.latitude, point.longitude],
     ],
     if (here != null) 'here': [here!.latitude, here!.longitude],
     if (turn != null) 'turn': [turn!.latitude, turn!.longitude],

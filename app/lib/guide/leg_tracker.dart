@@ -1,7 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
+import '../geo/polyline.dart';
 import '../models/itinerary.dart';
-import '../util/polyline.dart';
 import 'boarding_detector.dart';
 import 'geo.dart' as geo;
 
@@ -209,8 +209,8 @@ class LegTracker {
     final ratio = total > 0 ? (alongMeters / total).clamp(0.0, 1.0) : 0.0;
     final departed = now.subtract(end.difference(start) * ratio);
     var board = start;
-    for (final d in current.nextDepartures) {
-      final time = DateTime.tryParse(d);
+    for (final departure in current.nextDepartures) {
+      final time = DateTime.tryParse(departure);
       if (time == null || time.isAfter(now)) continue;
       if (time.difference(departed).abs() < board.difference(departed).abs()) {
         board = time;
@@ -277,8 +277,8 @@ class LegTracker {
     shift = now.difference(start);
     if (!current.transitLeg) return;
     DateTime? board = riding ? start : null;
-    for (final d in current.nextDepartures) {
-      final time = DateTime.tryParse(d);
+    for (final departure in current.nextDepartures) {
+      final time = DateTime.tryParse(departure);
       if (time == null) continue;
       if (riding) {
         if (!time.isAfter(now) && time.isAfter(board!)) {
