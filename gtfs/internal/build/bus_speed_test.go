@@ -2,8 +2,9 @@ package build
 
 import "testing"
 
-func TestBusSectionKMH(t *testing.T) {
-	// A→B 3km/h 는 MinSectionSpeedKMH 미만이라 폴백 18km/h: 360m 72초 + 정차 38 = 110. B→C 5km/h 는 그대로: 500m 360초 + 38.
+func TestBusSectionSpeedKilometersPerHour(t *testing.T) {
+	// A→B 3km/h 는 MinSectionSpeedKilometersPerHour 미만이라 폴백 18km/h: 360m 72초 + 정차 38 = 110.
+	// B→C 5km/h 는 그대로: 500m 360초 + 38.
 	t.Run("speed_below_minimum_uses_fallback_minimum_kept", func(t *testing.T) {
 		bus := sampleRoute()
 		bus.Stops[1].SectionSpeed = "3"

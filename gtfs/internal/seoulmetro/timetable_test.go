@@ -46,7 +46,7 @@ func TestLoad(t *testing.T) {
 		want := Train{Line: "1", Day: "DAY", Code: "K1001", Direction: "DOWN", Destination: "인천", Stops: []StopTime{
 			{Code: "1001", Name: "서울역", Departure: "05:31:30"}, {Code: "1003", Name: "용산", Arrival: "05:34:00"}}}
 		if !reflect.DeepEqual(timetable.Trains[0], want) || timetable.NoTimeCount != 1 {
-			t.Errorf("Trains[0] = %+v, NNoTime = %d, want %+v, 1", timetable.Trains[0], timetable.NoTimeCount, want)
+			t.Errorf("Trains[0] = %+v, NoTimeCount = %d, want %+v, 1", timetable.Trains[0], timetable.NoTimeCount, want)
 		}
 	})
 	t.Run("express_one_sided_zero_time_dropped_as_passing", func(t *testing.T) {
@@ -54,7 +54,7 @@ func TestLoad(t *testing.T) {
 			Stops: []StopTime{{Code: "1001", Name: "서울역", Departure: "06:00:00"},
 				{Code: "1007", Name: "안양", Arrival: "06:20:00", Departure: "06:20:30"}}}
 		if !reflect.DeepEqual(timetable.Trains[1], want) || timetable.PassingCount != 1 {
-			t.Errorf("Trains[1] = %+v, NPassing = %d, want %+v, 1", timetable.Trains[1], timetable.PassingCount, want)
+			t.Errorf("Trains[1] = %+v, PassingCount = %d, want %+v, 1", timetable.Trains[1], timetable.PassingCount, want)
 		}
 	})
 	t.Run("missing_required_column_returns_error", func(t *testing.T) {

@@ -21,10 +21,10 @@ type Station struct {
 
 // Line 은 파일럿 route_id 의 노선 코드(RR_ACC1_S-1-<코드>-…, Timetable.Lines 의 키) 하나에 대응한다.
 type Line struct {
-	Operator string // 운영기관 코드(KR 코레일, AR 공항철도, DX 신분당 …)
-	Name     string // 레일포털 노선명(경의중앙 …)
-	Stations []Station
-	HasSat   bool // 토요일(dayCd 7) 시각표가 있는지. 없으면 휴일 시각표를 토·일에 쓴다
+	Operator    string // 운영기관 코드(KR 코레일, AR 공항철도, DX 신분당 …)
+	Name        string // 레일포털 노선명(경의중앙 …)
+	Stations    []Station
+	HasSaturday bool // 토요일(dayCd 7) 시각표가 있는지. 없으면 휴일 시각표를 토·일에 쓴다
 }
 
 // StopTime 의 시각은 "HH:MM:SS". 자정 이후(00~02시대)는 같은 운행일의 심야라 24 를 더해 "24:xx:xx" 로 둔다.
@@ -103,7 +103,7 @@ func (tt *Timetable) loadTrains(path string) error {
 			continue
 		}
 		if row["day"] == "7" {
-			line.HasSat = true
+			line.HasSaturday = true
 		}
 		key := trainKey{row["line"], row["day"], row["trn_no"]}
 		train := trains[key]

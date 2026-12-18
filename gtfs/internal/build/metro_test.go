@@ -12,7 +12,7 @@ import (
 // 파일럿에 없는 역은 정차만 빼고, 정차가 2개 미만이거나 시각이 역행하면 열차를 뺀다. 파일럿 1~9호선 trip 은 버리고
 // 나머지 노선(신분당선) trip 은 그대로 둔다.
 func TestMetroRows(t *testing.T) {
-	sub := &ktdb.Subway{
+	subway := &ktdb.Subway{
 		Routes: []ktdb.Row{{"route_id": "RR_ACC1_S-1-07-1D", "route_short_name": "7호선", "route_long_name": "7호선<하행>"},
 			{"route_id": "RR_ACC1_S-1-SB-1D", "route_short_name": "신분당선", "route_long_name": "신분당선<하행>"}},
 		Trips: []ktdb.Row{{"route_id": "RR_ACC1_S-1-07-1D", "trip_id": "P7"},
@@ -57,7 +57,7 @@ func TestMetroRows(t *testing.T) {
 			{Code: "4101", Departure: "23:31:00"}, {Code: "4103", Arrival: "24:02:10", Departure: "24:00:00"},
 			{Code: "4101", Arrival: "24:05:00"}}},
 	}}
-	out, _ := buildZip(t, inputs{subway: sub, metro: timetable})
+	out, _ := buildZip(t, inputs{subway: subway, metro: timetable})
 	t.Run("pilot_metro_trips_replaced_by_timetable_trains", func(t *testing.T) {
 		want := `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
 RR_ACC1_S-1-SB-1D,ALL,PSB,,0,,

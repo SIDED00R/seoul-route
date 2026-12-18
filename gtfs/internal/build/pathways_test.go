@@ -20,10 +20,10 @@ func TestStationPathways(t *testing.T) {
 	// 승강장 쌍마다 양방향 walkway. 환승 통과시간은 transfers.txt 값이 있으면 그 값(역방향 행이라도), 없으면
 	// 거리÷1.0m/s + 60초(서울 직선 178m → 238). 단일 승강장 역(역삼)은 없음.
 	t.Run("multi_platform_station_without_osm_entrances_gets_platform_entrances", func(t *testing.T) {
-		sub := &ktdb.Subway{Stops: []ktdb.Row{gangnamSB, gangnam2, yeoksam, seoul1, seoul4},
+		subway := &ktdb.Subway{Stops: []ktdb.Row{gangnamSB, gangnam2, yeoksam, seoul1, seoul4},
 			Transfers: []ktdb.Row{{"from_stop_id": "RS_2", "to_stop_id": "RS_1", "transfer_type": "2",
 				"min_transfer_time": "178"}}}
-		out, _ := buildZip(t, inputs{subway: sub})
+		out, _ := buildZip(t, inputs{subway: subway})
 		stops := `stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
 RS_2,강남(신분당선),37.4966,127.0283,,ST_강남
 RS_1,강남(2호선),37.4979,127.0276,,ST_강남
@@ -83,8 +83,8 @@ PWO_RS_2,RS_2,EN_RS_2,1,0,60
 			{Latitude: 37.5004, Longitude: 127.0360, Reference: "엘리베이터", Name: "역삼(엘리베이터)"}, // 숫자가 아닌 ref → name
 			{Latitude: 37.5010, Longitude: 127.0368, Reference: "", Name: "3"},              // ref 없음 → name 을 보지 않는다
 		}
-		sub := &ktdb.Subway{Stops: []ktdb.Row{gangnam2, gangnamSB, yeoksam, seoul1, seoul4}}
-		out, _ := buildZip(t, inputs{subway: sub, entrances: entrances})
+		subway := &ktdb.Subway{Stops: []ktdb.Row{gangnam2, gangnamSB, yeoksam, seoul1, seoul4}}
+		out, _ := buildZip(t, inputs{subway: subway, entrances: entrances})
 		stops := `stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
 RS_1,강남(2호선),37.4979,127.0276,,ST_강남
 RS_2,강남(신분당선),37.4966,127.0283,,ST_강남

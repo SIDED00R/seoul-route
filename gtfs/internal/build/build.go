@@ -43,8 +43,10 @@ type RouteReport struct {
 	NoBoardingStops     int // 가상·미정차라 승하차 불가로 둔 정차(방향마다 셈)
 	// NarrowedDirections: 정류장별 실제 첫차·막차에 맞춰 배차 운행 시간대를 좁힌 방향 수(busWindow)
 	NarrowedDirections int
-	SlowSections       int // 구간속도가 0 초과 MinSectionSpeedKMH 미만이라(결측 0 제외) FallbackSpeedKMH 로 계산한 구간
-	CappedSections     int // 구간속도가 노선 종류별 상한(bus_speed.go)을 넘어 상한으로 계산한 구간
+	// SlowSections: 구간속도가 0 초과 MinSectionSpeedKilometersPerHour 미만이라(결측 0 제외)
+	// FallbackSpeedKilometersPerHour 로 계산한 구간
+	SlowSections   int
+	CappedSections int // 구간속도가 노선 종류별 상한(bus_speed.go)을 넘어 상한으로 계산한 구간
 }
 
 type Report struct {
@@ -88,8 +90,9 @@ type Report struct {
 	LoopLinkCount                int // 순환 회차역(2호선 성수·6호선 응암)에서 이어 붙인 trip 쌍(block_id)
 	LoopBlockCount               int // 그 block_id 수
 	LoopUnpairedCount            int // 본선으로 회차역에 도착했지만 이어지는 출발이 없는 trip
-	BusSlowSectionCount          int // 구간속도가 0 초과 MinSectionSpeedKMH 미만이라(결측 0 제외) FallbackSpeedKMH 로 계산한 버스 구간
-	BusCappedSectionCount        int // 구간속도가 노선 종류별 상한을 넘어 상한으로 계산한 버스 구간(bus_speed.go)
+	// 구간속도가 0 초과 MinSectionSpeedKilometersPerHour 미만이라(결측 0 제외) FallbackSpeedKilometersPerHour 로 계산한 버스 구간
+	BusSlowSectionCount   int
+	BusCappedSectionCount int // 구간속도가 노선 종류별 상한을 넘어 상한으로 계산한 버스 구간(bus_speed.go)
 
 	EntranceStraightMeanMeters float64 // 출입구↔승강장 쌍 평균 직선거리(승강장 좌표까지, m)
 	EntranceWalkMeanMeters     float64 // 같은 쌍 평균 통로 거리(m). 직선 평균과 어긋나면 평균 걷기 상수를 다시 맞춘다
@@ -210,8 +213,8 @@ func writeAgencyAndCalendar(writer *writer, sources sources) {
 	if sources.useMetro || sources.useKRIC {
 		calendar = append(calendar, metroCalendar()...)
 	}
-	satsun := sources.useKRIC && kricNeedsSatSun(sources.kricTimetable)
-	if satsun {
+	needsSaturdaySunday := sources.useKRIC && kricNeedsSaturdaySunday(sources.kricTimetable)
+	if needsSaturdaySunday {
 		calendar = append(calendar, []string{"SATSUN", "0", "0", "0", "0", "0", "1", "1", ServiceStart, ServiceEnd})
 	}
 	writer.writeTable("calendar.txt",
@@ -219,14 +222,14 @@ func writeAgencyAndCalendar(writer *writer, sources sources) {
 			"start_date", "end_date"}, calendar)
 	if sources.useMetro || sources.useKRIC {
 		writer.writeTable("calendar_dates.txt", []string{"service_id", "date", "exception_type"},
-			holidayCalendarDates(satsun))
+			holidayCalendarDates(needsSaturdaySunday))
 	}
 }
 
 func addBuses(feed *feed, buses []BusRoute, report *Report) {
 	stops := map[string][]string{}
 	for _, bus := range buses {
-		result := busRoute(bus, feed.routes, &feed.trips, &feed.stopTimes, &feed.frequencies, &feed.shapes, stops)
+		result := addBusRoute(bus, feed.routes, &feed.trips, &feed.stopTimes, &feed.frequencies, &feed.shapes, stops)
 		report.Routes = append(report.Routes, result.report)
 		report.BusShapeCount += result.report.Shapes
 		report.BusNoShapeDirectionCount += result.report.NoShapeDirections
@@ -341,14 +344,14 @@ func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string,
 				Latitude: parseFloat(stop["stop_lat"]), Longitude: parseFloat(stop["stop_lon"])})
 		}
 	}
-	kricRows, kricTrains, kricStopTimes, statistics := kricRows(sources.kricTimetable, pilotStops, pilotNames)
+	kricRoutes, kricTrains, kricStopTimes, statistics := kricRows(sources.kricTimetable, pilotStops, pilotNames)
 	made := tripRoutes(kricTrains)
 	for _, code := range sortedLineCodes(sources.kricTimetable) {
 		if !made["K_"+code] {
 			return fmt.Errorf("레일포털 시각표에 노선 %s 의 열차가 없다(파일럿 trip 을 대체할 수 없음)", code)
 		}
 	}
-	feed.routes = append(feed.routes, kricRows...)
+	feed.routes = append(feed.routes, kricRoutes...)
 	feed.trips = append(feed.trips, kricTrains...)
 	feed.stopTimes = append(feed.stopTimes, kricStopTimes...)
 	report.KRICLineCount = len(sources.kricTimetable.Lines)
@@ -368,18 +371,18 @@ func addMetroTimetable(feed *feed, sources sources, report *Report) error {
 		stopByName[stop["stop_name"]] = stop["stop_id"]
 		stopName[stop["stop_id"]] = stop["stop_name"]
 	}
-	metroRows, metroTrains, metroStopTimes, metroStatistics := metroRows(sources.metro, stopIDs, stopByName)
+	metroRoutes, metroTrains, metroStopTimes, metroStatistics := metroRows(sources.metro, stopIDs, stopByName)
 	made := tripRoutes(metroTrains)
 	for _, row := range sources.subway.Routes {
 		if !metroReplacesRoute(row["route_id"]) {
 			continue
 		}
-		line := row["route_id"][len(metroPilotPfx) : len(metroPilotPfx)+1]
+		line := row["route_id"][len(metroPilotPrefix) : len(metroPilotPrefix)+1]
 		if !made["M_"+line] && !made["M_"+line+"_X"] {
 			return fmt.Errorf("서울교통공사 시각표에 %s호선 열차가 없다(파일럿 trip 을 대체할 수 없음)", line)
 		}
 	}
-	feed.routes = append(feed.routes, metroRows...)
+	feed.routes = append(feed.routes, metroRoutes...)
 	feed.trips = append(feed.trips, metroTrains...)
 	feed.stopTimes = append(feed.stopTimes, metroStopTimes...)
 	var statistics loopStatistics

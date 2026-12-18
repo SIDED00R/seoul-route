@@ -42,7 +42,7 @@ func TestLoad(t *testing.T) {
 				{Code: "K110", Name: "용산", Order: 1, Latitude: 37.5299, Longitude: 126.9648},
 				{Code: "K111", Name: "이촌", Order: 2, Latitude: 37.5225, Longitude: 126.9738},
 				{Code: "K112", Name: "서빙고", Order: 3, Latitude: 37.5196, Longitude: 126.9884}}},
-			"WS": {Operator: "UI", Name: "우이신설", HasSat: true, Stations: []Station{
+			"WS": {Operator: "UI", Name: "우이신설", HasSaturday: true, Stations: []Station{
 				{Code: "S110", Name: "북한산우이", Order: 1, Latitude: 37.663, Longitude: 127.012}}},
 		}
 		if !reflect.DeepEqual(got.Lines, want) {

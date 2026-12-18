@@ -15,11 +15,11 @@ func DistanceMeters(first, second Point) float64 {
 
 // Cumulative 는 점마다 첫 점부터 선을 따라간 누적 거리(m).
 func Cumulative(points []Point) []float64 {
-	cumulative := make([]float64, len(points))
+	cumulativeMeters := make([]float64, len(points))
 	for i := 1; i < len(points); i++ {
-		cumulative[i] = cumulative[i-1] + DistanceMeters(points[i-1], points[i])
+		cumulativeMeters[i] = cumulativeMeters[i-1] + DistanceMeters(points[i-1], points[i])
 	}
-	return cumulative
+	return cumulativeMeters
 }
 
 // Project 는 point 를 선분 first-second 에 내린 점까지의 거리(m)와 그 점의 선분 위 위치(0~1).

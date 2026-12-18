@@ -85,9 +85,9 @@ PWO_EN_ST_가나_3_RS_1,RS_1,EN_ST_가나_3,1,0,112
 	}
 	// 승강장이 둘인 역(환승역)은 같은 이름 노드가 있어도 승강장 좌표에서 잰다 — 노드가 다른 노선 승강장 쪽일 수 있다.
 	t.Run("transfer_station_measured_from_platform", func(t *testing.T) {
-		sub := &ktdb.Subway{Stops: []ktdb.Row{gana,
+		subway := &ktdb.Subway{Stops: []ktdb.Row{gana,
 			{"stop_id": "RS_2", "stop_name": "가나(7호선)", "stop_lat": "37.500000", "stop_lon": "127.002000"}}}
-		out, _ := buildZip(t, inputs{subway: sub, entrances: entrances[1:2],
+		out, _ := buildZip(t, inputs{subway: subway, entrances: entrances[1:2],
 			stations: []osm.Station{{Latitude: 37.500890, Longitude: 127.0, Name: "가나"}}})
 		want := `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
 PWI_EN_ST_가나_1_RS_1,EN_ST_가나_1,RS_1,1,0,224
@@ -106,7 +106,7 @@ PW_RS_1_RS_2,RS_1,RS_2,1,1,236
 // 진입 114·이탈 84(중전철이면 82 → 142·112).
 func TestEntranceWalkMeters(t *testing.T) {
 	t.Run("light_rail_platform_uses_shorter_platform", func(t *testing.T) {
-		sub := &ktdb.Subway{
+		subway := &ktdb.Subway{
 			Routes:    []ktdb.Row{{"route_id": "R1", "route_short_name": "우이신설경전철", "route_long_name": "우이신설경전철"}},
 			Trips:     []ktdb.Row{{"route_id": "R1", "trip_id": "T1"}},
 			StopTimes: []ktdb.Row{pilotStopTime("T1", "05:00:00", "RS_1", "1"), pilotStopTime("T1", "05:02:00", "RS_3", "2")},
@@ -116,7 +116,7 @@ func TestEntranceWalkMeters(t *testing.T) {
 			},
 		}
 		out, _ := buildZip(t,
-			inputs{subway: sub, entrances: []osm.Entrance{{Latitude: 37.50054, Longitude: 127.0, Reference: "1"}}})
+			inputs{subway: subway, entrances: []osm.Entrance{{Latitude: 37.50054, Longitude: 127.0, Reference: "1"}}})
 		want := `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
 PWI_EN_ST_가나_1_RS_1,EN_ST_가나_1,RS_1,1,0,114
 PWO_EN_ST_가나_1_RS_1,RS_1,EN_ST_가나_1,1,0,84

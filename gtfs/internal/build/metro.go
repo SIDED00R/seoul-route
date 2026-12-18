@@ -17,8 +17,8 @@ import (
 //   - 시각이 역행하는 열차(도착이 앞 정차 출발보다 이르거나 출발이 도착보다 이른 정차가 있는 열차)는 통째로 뺀다
 //     (NonMonotonic).
 const (
-	MetroAgencyID = "A_SEOULMETRO"
-	metroPilotPfx = "RR_ACC1_S-1-0" // 파일럿 1~9호선 route_id 접두("RR_ACC1_S-1-01-1D" …)
+	MetroAgencyID    = "A_SEOULMETRO"
+	metroPilotPrefix = "RR_ACC1_S-1-0" // 파일럿 1~9호선 route_id 접두("RR_ACC1_S-1-01-1D" …)
 )
 
 type metroStatistics struct {
@@ -31,10 +31,10 @@ type metroStatistics struct {
 
 // metroReplacesRoute 는 파일럿 route_id 가 시각표로 대체되는 1~9호선인지.
 func metroReplacesRoute(routeID string) bool {
-	if !strings.HasPrefix(routeID, metroPilotPfx) {
+	if !strings.HasPrefix(routeID, metroPilotPrefix) {
 		return false
 	}
-	rest := routeID[len(metroPilotPfx):]
+	rest := routeID[len(metroPilotPrefix):]
 	return len(rest) >= 2 && rest[0] >= '1' && rest[0] <= '9' && rest[1] == '-'
 }
 
@@ -50,7 +50,7 @@ func metroRows(timetable *seoulmetro.Timetable, stopIDs map[string]bool, stopByN
 			routeID += "_X"
 			name += "(급행)"
 		}
-		rows, monotonic := metroStopRows(train, stopIDs, stopByName, &statistics)
+		rows, monotonic := makeMetroStopRows(train, stopIDs, stopByName, &statistics)
 		if !monotonic {
 			statistics.NonMonotonic++
 			continue
@@ -80,9 +80,9 @@ func metroRows(timetable *seoulmetro.Timetable, stopIDs map[string]bool, stopByN
 	return routes, trips, stopTimes, statistics
 }
 
-// metroStopRows 는 열차 train 의 정차를 stop_times 행(trip_id 와 순번은 빈 칸)으로 바꾼다. 역 코드로 못 찾은 역은 이름으로
-// 찾고(stats.NameMatched), 그래도 없으면 뺀다(stats.SkippedStops). 시각이 역행하면 monotonic 이 false 다.
-func metroStopRows(train seoulmetro.Train, stopIDs map[string]bool, stopByName map[string]string,
+// makeMetroStopRows 는 열차 train 의 정차를 stop_times 행(trip_id 와 순번은 빈 칸)으로 바꾼다. 역 코드로 못 찾은 역은 이름으로
+// 찾고(statistics.NameMatched), 그래도 없으면 뺀다(statistics.SkippedStops). 시각이 역행하면 monotonic 이 false 다.
+func makeMetroStopRows(train seoulmetro.Train, stopIDs map[string]bool, stopByName map[string]string,
 	statistics *metroStatistics) (rows [][]string, monotonic bool) {
 	previousDeparture := ""
 	for _, stopTime := range train.Stops {

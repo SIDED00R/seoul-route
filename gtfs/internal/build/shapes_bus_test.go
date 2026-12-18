@@ -29,7 +29,7 @@ func busStop(sequence int, latitude, longitude float64, section int, turn bool) 
 	if turn {
 		flag = "Y"
 	}
-	return seoulbus.Stop{Seq: fmt.Sprint(sequence), StationID: fmt.Sprint(1000 + sequence),
+	return seoulbus.Stop{Sequence: fmt.Sprint(sequence), StationID: fmt.Sprint(1000 + sequence),
 		Name: fmt.Sprint("S", sequence), Latitude: fmt.Sprintf("%.6f", latitude), Longitude: fmt.Sprintf("%.6f", longitude),
 		SectionDistance: fmt.Sprint(section), SectionSpeed: "20", TurnaroundFlag: flag}
 }
@@ -201,7 +201,7 @@ func straightRoute(lastLatitude string, path []seoulbus.PathPoint) BusRoute {
 	bus := sampleRoute()
 	bus.Stops = []seoulbus.Stop{busStop(1, 37.500, 127.0, 0, false),
 		{
-			Seq:             "2",
+			Sequence:        "2",
 			StationID:       "1002",
 			Name:            "S2",
 			Latitude:        lastLatitude,

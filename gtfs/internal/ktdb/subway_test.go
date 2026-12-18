@@ -36,10 +36,10 @@ func writeFixture(t *testing.T) string {
 }
 
 func TestLoad(t *testing.T) {
-	bbox := BBox{MinLongitude: 126.70, MinLatitude: 37.38, MaxLongitude: 127.25, MaxLatitude: 37.75}
+	boundingBox := BoundingBox{MinLongitude: 126.70, MinLatitude: 37.38, MaxLongitude: 127.25, MaxLatitude: 37.75}
 	// BOM 이 붙은 헤더도 route_id 로 읽혀야 한다.
 	t.Run("bus_and_high_speed_routes_dropped", func(t *testing.T) {
-		subway, err := Load(writeFixture(t), bbox)
+		subway, err := Load(writeFixture(t), boundingBox)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -49,8 +49,8 @@ func TestLoad(t *testing.T) {
 			t.Errorf("Routes = %v, want %v", subway.Routes, want)
 		}
 	})
-	t.Run("trip_only_outside_bbox_dropped", func(t *testing.T) {
-		subway, err := Load(writeFixture(t), bbox)
+	t.Run("trip_only_outside_bounding_box_dropped", func(t *testing.T) {
+		subway, err := Load(writeFixture(t), boundingBox)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +68,7 @@ func TestLoad(t *testing.T) {
 		}
 	})
 	t.Run("transfer_to_dropped_stop_removed", func(t *testing.T) {
-		subway, err := Load(writeFixture(t), bbox)
+		subway, err := Load(writeFixture(t), boundingBox)
 		if err != nil {
 			t.Fatal(err)
 		}

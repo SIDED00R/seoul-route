@@ -13,7 +13,7 @@ import (
 // "옥수", "파주(두원대학)" ↔ "파주"), 동명이면 최근접, 이름이 없으면 300m 안 최근접(이촌 → 파일럿 "이촌역"), 그것도
 // 없으면 정차 제외.
 func TestKRICRows(t *testing.T) {
-	sub := &ktdb.Subway{
+	subway := &ktdb.Subway{
 		Routes: []ktdb.Row{{"route_id": "RR_ACC1_S-1-KJ-1D", "route_short_name": "경의중앙선", "route_long_name": "경의중앙선<하행>"},
 			{"route_id": "RR_ACC1_S-1-KJ-1U", "route_short_name": "경의중앙선", "route_long_name": "경의중앙선<상행>"},
 			{"route_id": "RR_ACC1_S-1-WS-1D", "route_long_name": "우이신설<하행>"}, // 이름이 없으면 시각표 노선 이름
@@ -49,7 +49,7 @@ func TestKRICRows(t *testing.T) {
 				{Code: "K334", Name: "파주(두원대학)", Order: 50, Latitude: 37.8330, Longitude: 126.7970},
 				{Code: "K999", Name: "없는역", Order: 60, Latitude: 37.9, Longitude: 126.9},
 			}},
-			"WS": {Operator: "UI", Name: "우이신설", HasSat: true, Stations: []kric.Station{
+			"WS": {Operator: "UI", Name: "우이신설", HasSaturday: true, Stations: []kric.Station{
 				{Code: "S110", Name: "북한산우이", Order: 1, Latitude: 37.663, Longitude: 127.012},
 				{Code: "S111", Name: "솔밭공원", Order: 2, Latitude: 37.658, Longitude: 127.013},
 			}},
@@ -74,7 +74,7 @@ func TestKRICRows(t *testing.T) {
 				{Code: "S110", Departure: "06:00:00"}, {Code: "S111", Arrival: "06:02:00"}}},
 		},
 	}
-	out, _ := buildZip(t, inputs{subway: sub, kric: timetable})
+	out, _ := buildZip(t, inputs{subway: subway, kric: timetable})
 	t.Run("pilot_line_trips_replaced_by_timetable_trains", func(t *testing.T) {
 		want := `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
 RR_ACC1_S-1-SB-1D,ALL,PSB,,0,,

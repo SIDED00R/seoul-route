@@ -18,7 +18,7 @@ type Route struct {
 
 // Stop 은 getStaionByRoute 의 한 행이다.
 type Stop struct {
-	Seq             string `json:"seq"`
+	Sequence        string `json:"seq"`
 	StationID       string `json:"station"` // 정류소 고유 ID
 	ARSID           string `json:"arsId"`
 	Name            string `json:"stationNm"`

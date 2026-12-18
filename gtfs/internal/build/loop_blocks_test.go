@@ -17,7 +17,7 @@ func loopTrain(line, day, code string, stops ...seoulmetro.StopTime) seoulmetro.
 }
 
 func TestLoopBlocks(t *testing.T) {
-	sub := &ktdb.Subway{Stops: []ktdb.Row{
+	subway := &ktdb.Subway{Stops: []ktdb.Row{
 		{"stop_id": "RS_ACC1_S-1-0209", "stop_name": "한양대(2호선)", "stop_lat": "37.5555", "stop_lon": "127.0436"},
 		{"stop_id": "RS_ACC1_S-1-0210", "stop_name": "뚝섬(2호선)", "stop_lat": "37.5474", "stop_lon": "127.0474"},
 		{"stop_id": "RS_ACC1_S-1-0211", "stop_name": "성수(2호선)", "stop_lat": "37.5446", "stop_lon": "127.0560"},
@@ -54,7 +54,7 @@ func TestLoopBlocks(t *testing.T) {
 		loopTrain("6", "DAY", "Q", at(eungam, "10:00:30"), at(yeokchon, "10:02:30")),
 	}}
 	t.Run("loop_station_arrival_and_next_departure_share_block", func(t *testing.T) {
-		out, _ := buildZip(t, inputs{subway: sub, metro: metro})
+		out, _ := buildZip(t, inputs{subway: subway, metro: metro})
 		want := `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
 M_2,WEEKDAY,M_2_DAY_A,성수,1,,B_M_2_DAY_A
 M_2,WEEKDAY,M_2_DAY_B,성수,1,,B_M_2_DAY_A

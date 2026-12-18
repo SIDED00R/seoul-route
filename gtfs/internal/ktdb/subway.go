@@ -28,22 +28,22 @@ type Subway struct {
 	CoordinateFixMissed []string
 }
 
-type BBox struct{ MinLongitude, MinLatitude, MaxLongitude, MaxLatitude float64 }
+type BoundingBox struct{ MinLongitude, MinLatitude, MaxLongitude, MaxLatitude float64 }
 
-func (b BBox) Contains(longitude, latitude float64) bool {
+func (b BoundingBox) Contains(longitude, latitude float64) bool {
 	return longitude >= b.MinLongitude && longitude <= b.MaxLongitude && latitude >= b.MinLatitude &&
 		latitude <= b.MaxLatitude
 }
 
 // Load 는 directory 의 파일럿 txt 를 읽어 route_type=="1"(도시철도) 이면서
 // bbox 안 정류장을 하나라도 지나는 trip 만 남긴다.
-func Load(directory string, bbox BBox) (*Subway, error) {
+func Load(directory string, boundingBox BoundingBox) (*Subway, error) {
 	subway := &Subway{}
 	keepRoutes, err := subway.readRoutes(directory)
 	if err != nil {
 		return nil, err
 	}
-	stopByID, inBox, err := subway.readStops(directory, bbox)
+	stopByID, inBox, err := subway.readStops(directory, boundingBox)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,8 @@ func (s *Subway) readRoutes(directory string) (map[string]bool, error) {
 }
 
 // readStops 는 좌표를 보정한 정류장을 stop_id 로 찾는 표와, bbox 안에 있는 stop_id 집합을 돌려준다.
-func (s *Subway) readStops(directory string, bbox BBox) (stopByID map[string]Row, inBox map[string]bool, err error) {
+func (s *Subway) readStops(directory string, boundingBox BoundingBox) (stopByID map[string]Row, inBox map[string]bool,
+	err error) {
 	stops, err := s.read(directory, "stops.txt")
 	if err != nil {
 		return nil, nil, err
@@ -119,7 +120,7 @@ func (s *Subway) readStops(directory string, bbox BBox) (stopByID map[string]Row
 		stopByID[row["stop_id"]] = row
 		longitude, err1 := strconv.ParseFloat(row["stop_lon"], 64)
 		latitude, err2 := strconv.ParseFloat(row["stop_lat"], 64)
-		if err1 == nil && err2 == nil && bbox.Contains(longitude, latitude) {
+		if err1 == nil && err2 == nil && boundingBox.Contains(longitude, latitude) {
 			inBox[row["stop_id"]] = true
 		}
 	}

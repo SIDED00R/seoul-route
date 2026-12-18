@@ -29,7 +29,7 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulmetro"
 )
 
-var seoulBBox = ktdb.BBox{
+var seoulBoundingBox = ktdb.BoundingBox{
 	MinLongitude: 126.70,
 	MinLatitude:  37.38,
 	MaxLongitude: 127.25,
@@ -193,13 +193,13 @@ func loadPilot(data string) (*ktdb.Subway, error) {
 		return nil, nil
 	}
 	fmt.Println("도시철도: 국가교통DB 파일럿 로드 중 (stop_times 1.4GB 2회 스캔)")
-	subway, err := ktdb.Load(pilot, seoulBBox)
+	subway, err := ktdb.Load(pilot, seoulBoundingBox)
 	if err != nil {
 		return nil, err
 	}
 	if len(subway.CoordinateFixMissed) > 0 {
 		fmt.Printf("경고: 파일럿 좌표 보정 %d개를 적용하지 않음 — 원본에 그 stop 이 없거나 좌표가 다르다"+
-			"(internal/ktdb/stop_coord_fixes.go): %v\n", len(subway.CoordinateFixMissed), subway.CoordinateFixMissed)
+			"(internal/ktdb/stop_coordinate_fixes.go): %v\n", len(subway.CoordinateFixMissed), subway.CoordinateFixMissed)
 	}
 	return subway, nil
 }
