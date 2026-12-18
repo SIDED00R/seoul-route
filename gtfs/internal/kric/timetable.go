@@ -65,10 +65,8 @@ func Load(stationsPath, timetablePath string) (*Timetable, error) {
 
 // loadStations 는 역 CSV 로 노선과 그 역들을 채운다. 역은 노선 안 순서로 정렬한다.
 func (tt *Timetable) loadStations(path string) error {
-	stationRows, err := readCSV(
-		path,
-		[]string{"line", "opr", "ln_cd", "ln_name", "stin_cd", "order", "name", "lat", "lon"},
-	)
+	stationRows, err := readCSV(path,
+		[]string{"line", "opr", "ln_cd", "ln_name", "stin_cd", "order", "name", "lat", "lon"})
 	if err != nil {
 		return err
 	}
@@ -81,10 +79,8 @@ func (tt *Timetable) loadStations(path string) error {
 		order, _ := strconv.Atoi(row["order"])
 		latitude, _ := strconv.ParseFloat(row["lat"], 64)
 		longitude, _ := strconv.ParseFloat(row["lon"], 64)
-		line.Stations = append(
-			line.Stations,
-			Station{Code: row["stin_cd"], Name: row["name"], Order: order, Latitude: latitude, Longitude: longitude},
-		)
+		line.Stations = append(line.Stations,
+			Station{Code: row["stin_cd"], Name: row["name"], Order: order, Latitude: latitude, Longitude: longitude})
 	}
 	for _, line := range tt.Lines {
 		sort.Slice(line.Stations, func(i, j int) bool { return line.Stations[i].Order < line.Stations[j].Order })

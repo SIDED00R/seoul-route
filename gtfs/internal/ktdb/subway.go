@@ -66,10 +66,8 @@ func Load(directory string, bbox BBox) (*Subway, error) {
 	if err != nil {
 		return nil, err
 	}
-	subway.Transfers = filter(
-		transfers,
-		func(row Row) bool { return usedStops[row["from_stop_id"]] && usedStops[row["to_stop_id"]] },
-	)
+	subway.Transfers = filter(transfers,
+		func(row Row) bool { return usedStops[row["from_stop_id"]] && usedStops[row["to_stop_id"]] })
 	if len(subway.Trips) == 0 {
 		return nil, fmt.Errorf("ktdb: bbox 안 도시철도 trip 이 없다 (%s)", directory)
 	}

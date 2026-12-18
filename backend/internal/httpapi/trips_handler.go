@@ -106,19 +106,10 @@ func traceInserts(tripID string, samples []traceSample, now time.Time) (*pgx.Bat
 			skipped++
 			continue
 		}
-		batch.Queue(
-			`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity, activity_raw, activity_conf)
+		batch.Queue(`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity, activity_raw, activity_conf)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
-			tripID,
-			sample.Timestamp,
-			sample.Latitude,
-			sample.Longitude,
-			sample.AccuracyMeters,
-			sample.Mode,
-			nullIfEmpty(sample.Activity),
-			nullIfEmpty(sample.ActivityRaw),
-			nullIfEmpty(sample.ActivityConfidence),
-		)
+			tripID, sample.Timestamp, sample.Latitude, sample.Longitude, sample.AccuracyMeters, sample.Mode,
+			nullIfEmpty(sample.Activity), nullIfEmpty(sample.ActivityRaw), nullIfEmpty(sample.ActivityConfidence))
 	}
 	return batch, skipped
 }

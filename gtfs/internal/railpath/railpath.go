@@ -48,13 +48,8 @@ func NewGraph(ways []osm.RailWay) *Graph {
 			fromNode, toNode := way.Nodes[i-1], way.Nodes[i]
 			previous := vertex(fromNode)
 			last := vertex(toNode)
-			first, second := geo.Point{
-				Latitude:  fromNode.Latitude,
-				Longitude: fromNode.Longitude,
-			}, geo.Point{
-				Latitude:  toNode.Latitude,
-				Longitude: toNode.Longitude,
-			}
+			first := geo.Point{Latitude: fromNode.Latitude, Longitude: fromNode.Longitude}
+			second := geo.Point{Latitude: toNode.Latitude, Longitude: toNode.Longitude}
 			count := int(math.Ceil(geo.DistanceMeters(first, second) / StepMeters))
 			for k := 1; k < count; k++ {
 				current := graph.add(geo.Lerp(first, second, float64(k)/float64(count)))
@@ -124,10 +119,8 @@ func (g *Graph) Path(first, second geo.Point) ([]geo.Point, bool) {
 	for i, point := range rev {
 		path[len(rev)-1-i] = point
 	}
-	if cumulative := geo.Cumulative(path); cumulative[len(cumulative)-1] > geo.DistanceMeters(
-		first,
-		second,
-	)*DetourFactor+DetourSlackMeters {
+	cumulative := geo.Cumulative(path)
+	if cumulative[len(cumulative)-1] > geo.DistanceMeters(first, second)*DetourFactor+DetourSlackMeters {
 		return nil, false
 	}
 	return path, true

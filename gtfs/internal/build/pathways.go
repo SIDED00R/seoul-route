@@ -119,18 +119,12 @@ func (b *pathwayBuilder) addOSMEntrances(parent string, kids []ktdb.Row, matched
 	for k, entrance := range matched {
 		entranceID := fmt.Sprintf("EN_%s_%d", parent, k+1)
 		name := entranceName(b.baseOf[parent], entrance)
-		b.entrances = append(
-			b.entrances,
-			[]string{entranceID, name, formatCoordinate(entrance.Latitude), formatCoordinate(entrance.Longitude), "2", parent},
-		)
+		b.entrances = append(b.entrances,
+			[]string{entranceID, name, formatCoordinate(entrance.Latitude), formatCoordinate(entrance.Longitude), "2", parent})
 		for _, child := range kids {
 			id := child["stop_id"]
-			meters := haversineMeters(
-				entrance.Latitude,
-				entrance.Longitude,
-				parseFloat(child["stop_lat"]),
-				parseFloat(child["stop_lon"]),
-			)
+			meters := haversineMeters(entrance.Latitude, entrance.Longitude, parseFloat(child["stop_lat"]),
+				parseFloat(child["stop_lon"]))
 			if meters > PathwayFallbackMaxMeters {
 				continue
 			}
@@ -157,10 +151,8 @@ func (b *pathwayBuilder) addPlatformEntrances(parent string, kids []ktdb.Row) {
 	b.stats.FallbackStns++
 	for _, row := range kids {
 		id, entranceID := row["stop_id"], "EN_"+row["stop_id"]
-		b.entrances = append(
-			b.entrances,
-			[]string{entranceID, row["stop_name"], row["stop_lat"], row["stop_lon"], "2", parent},
-		)
+		b.entrances = append(b.entrances,
+			[]string{entranceID, row["stop_name"], row["stop_lat"], row["stop_lon"], "2", parent})
 		b.pathways = append(b.pathways,
 			[]string{"PWI_" + id, entranceID, id, "1", "0", strconv.Itoa(EntrySeconds)},
 			[]string{"PWO_" + id, id, entranceID, "1", "0", strconv.Itoa(ExitSeconds)})

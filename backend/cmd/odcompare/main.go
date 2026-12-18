@@ -424,13 +424,8 @@ func writeDeltaSummary(builder *strings.Builder, deltas []float64, match int) {
 	fmt.Fprintf(builder, "- Δ 중앙값 %+.1f분 (사분위 %+.1f ~ %+.1f), |Δ| 중앙값 %.1f분\n", deltas[len(deltas)/2],
 		deltas[len(deltas)/4], deltas[len(deltas)*3/4], abs[len(abs)/2])
 	valid := len(deltas)
-	fmt.Fprintf(
-		builder,
-		"- ODsay 1순위 수단열이 우리 상위 3개 안: %d/%d (%.0f%%)\n\n",
-		match,
-		valid,
-		100*float64(match)/float64(valid),
-	)
+	fmt.Fprintf(builder, "- ODsay 1순위 수단열이 우리 상위 3개 안: %d/%d (%.0f%%)\n\n",
+		match, valid, 100*float64(match)/float64(valid))
 }
 
 func repoRoot() (string, error) {

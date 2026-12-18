@@ -34,10 +34,8 @@ func stationGroups(stops []ktdb.Row) (parents [][]string, parentOf map[string]st
 				id += "_" + strings.Repeat("2", i) // 동명이역: 두 번째 그룹부터 접미사
 			}
 			count := float64(len(cluster.ids))
-			parents = append(
-				parents,
-				[]string{id, base, formatCoordinate(cluster.latitude / count), formatCoordinate(cluster.longitude / count)},
-			)
+			parents = append(parents,
+				[]string{id, base, formatCoordinate(cluster.latitude / count), formatCoordinate(cluster.longitude / count)})
 			for _, stopID := range cluster.ids {
 				parentOf[stopID] = id
 			}

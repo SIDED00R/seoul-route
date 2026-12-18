@@ -324,16 +324,8 @@ func addPilotTrips(feed *feed, sources sources, report *Report) map[string]map[s
 			}
 			continue
 		}
-		feed.stopTimes = append(
-			feed.stopTimes,
-			[]string{
-				stopTime["trip_id"],
-				stopTime["arrival_time"],
-				stopTime["departure_time"],
-				stopTime["stop_id"],
-				stopTime["stop_sequence"],
-			},
-		)
+		feed.stopTimes = append(feed.stopTimes, []string{stopTime["trip_id"], stopTime["arrival_time"],
+			stopTime["departure_time"], stopTime["stop_id"], stopTime["stop_sequence"]})
 	}
 	report.PilotTripsReplacedCount = len(replaced)
 	return lineStopIDs
@@ -480,11 +472,8 @@ func writeTables(writer *writer, feed *feed) {
 		writer.writeTable("shapes.txt",
 			[]string{"shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence", "shape_dist_traveled"}, feed.shapes)
 	}
-	writer.writeTable(
-		"frequencies.txt",
-		[]string{"trip_id", "start_time", "end_time", "headway_secs", "exact_times"},
-		feed.frequencies,
-	)
+	writer.writeTable("frequencies.txt", []string{"trip_id", "start_time", "end_time", "headway_secs", "exact_times"},
+		feed.frequencies)
 	writer.writeTable("stops.txt",
 		[]string{"stop_id", "stop_name", "stop_lat", "stop_lon", "location_type", "parent_station"}, feed.stopRows)
 }
@@ -666,10 +655,8 @@ func (l *busLine) addDirection(direction busDirection) {
 		shapeDists = nil
 	}
 	*l.trips = append(*l.trips, []string{l.routeID, "ALL", tripID, direction.headsign, direction.id, shapeID})
-	*l.frequencies = append(
-		*l.frequencies,
-		[]string{tripID, formatTime(start), formatTime(end), strconv.Itoa(l.term * 60), "1"},
-	)
+	*l.frequencies = append(*l.frequencies,
+		[]string{tripID, formatTime(start), formatTime(end), strconv.Itoa(l.term * 60), "1"})
 	l.addStopTimes(tripID, inside, relative, shapeDists)
 }
 
@@ -710,19 +697,8 @@ func (l *busLine) addStopTimes(tripID string, inside, relative []int, shapeDists
 			pickupDropOff = "1"
 			l.report.NoBoardingStops++
 		}
-		*l.stopTimes = append(
-			*l.stopTimes,
-			[]string{
-				tripID,
-				formatTime(relative[position]),
-				formatTime(relative[position]),
-				stopID,
-				seq,
-				distance,
-				pickupDropOff,
-				pickupDropOff,
-			},
-		)
+		*l.stopTimes = append(*l.stopTimes, []string{tripID, formatTime(relative[position]),
+			formatTime(relative[position]), stopID, seq, distance, pickupDropOff, pickupDropOff})
 	}
 }
 

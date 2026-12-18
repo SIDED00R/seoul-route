@@ -85,14 +85,9 @@ func TestTripSpeeds(t *testing.T) {
 	t.Run("mismatched_activity_pairs_counted_apart", func(t *testing.T) {
 		started := time.Date(2026, 9, 15, 9, 0, 0, 0, time.UTC)
 		// 쌍 (0,1)~(9,10) 중 (9,10) 은 10 이 still 이라 빠진다. 남는 쌍: walk 구간 9개 + 빈 값 구간 9개 = 18.
-		samples := withActivities(
-			walkSamples(started, "walk", 1.4, 5, 31, 10),
-			activityRun{10, "walk"},
-			activityRun{3, "still"},
-			activityRun{2, "unknown"},
-			activityRun{10, ""},
-			activityRun{6, "vehicle"},
-		)
+		samples := withActivities(walkSamples(started, "walk", 1.4, 5, 31, 10),
+			activityRun{10, "walk"}, activityRun{3, "still"}, activityRun{2, "unknown"}, activityRun{10, ""},
+			activityRun{6, "vehicle"})
 		walk := TripSpeeds(samples)["walk"]
 		if !walk.OK || walk.Pairs != 18 || walk.Mismatch != 12 || math.Abs(walk.SpeedMPS-1.4) > 0.01 {
 			t.Fatalf("walk=%+v, want 1.4 m/s over 18 pairs with 12 mismatched", walk)

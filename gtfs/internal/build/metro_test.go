@@ -35,38 +35,27 @@ func TestMetroRows(t *testing.T) {
 	}
 	timetable := &seoulmetro.Timetable{Trains: []seoulmetro.Train{
 		{Line: "7", Day: "DAY", Code: "7006", Direction: "DOWN", Destination: "온수", Stops: []seoulmetro.StopTime{
-			{
-				Code:      "2731",
-				Departure: "05:39:00",
-			}, {Code: "2732", Arrival: "05:41:30", Departure: "05:41:50"}, {Code: "2733", Arrival: "05:43:20"}}},
+			{Code: "2731", Departure: "05:39:00"}, {Code: "2732", Arrival: "05:41:30", Departure: "05:41:50"},
+			{Code: "2733", Arrival: "05:43:20"}}},
 		// 9999 는 파일럿에 없는 역.
 		{Line: "9", Day: "END", Code: "9502", Direction: "UP", Express: true, Destination: "중앙보훈병원",
 			Stops: []seoulmetro.StopTime{
-				{
-					Code:      "4101",
-					Departure: "23:58:00",
-				}, {Code: "9999", Arrival: "24:01:00", Departure: "24:01:30"}, {Code: "4103", Arrival: "24:03:00"}}},
+				{Code: "4101", Departure: "23:58:00"}, {Code: "9999", Arrival: "24:01:00", Departure: "24:01:30"},
+				{Code: "4103", Arrival: "24:03:00"}}},
 		{Line: "2", Day: "SAT", Code: "2001", Direction: "IN", Stops: []seoulmetro.StopTime{
 			{Code: "0222", Departure: "06:00:00"}, {Code: "9998", Arrival: "06:02:00"}}},
 		// 까치산: 코드 0200 은 파일럿에 없지만 이름 "까치산(2호선)" 으로 찾는다.
 		{Line: "2", Day: "DAY", Code: "2300", Direction: "OUT", Destination: "까치산", Stops: []seoulmetro.StopTime{
-			{
-				Code:      "0222",
-				Arrival:   "07:00:00",
-				Departure: "07:00:30",
-			}, {Code: "0200", Name: "까치산", Arrival: "07:05:00", Departure: "07:05:00"}}},
+			{Code: "0222", Arrival: "07:00:00", Departure: "07:00:30"},
+			{Code: "0200", Name: "까치산", Arrival: "07:05:00", Departure: "07:05:00"}}},
 		// 둘째 정차 도착 < 첫 정차 출발.
 		{Line: "9", Day: "SAT", Code: "C9199", Direction: "DOWN", Destination: "동작", Stops: []seoulmetro.StopTime{
-			{
-				Code:      "4101",
-				Departure: "23:18:00",
-			}, {Code: "4103", Arrival: "23:10:00", Departure: "23:58:05"}, {Code: "4101", Arrival: "23:59:00"}}},
+			{Code: "4101", Departure: "23:18:00"}, {Code: "4103", Arrival: "23:10:00", Departure: "23:58:05"},
+			{Code: "4101", Arrival: "23:59:00"}}},
 		// 출발 < 도착인 정차(신논현 24:02:10 → 24:00:00).
 		{Line: "9", Day: "SAT", Code: "C9201", Direction: "DOWN", Destination: "신논현", Stops: []seoulmetro.StopTime{
-			{
-				Code:      "4101",
-				Departure: "23:31:00",
-			}, {Code: "4103", Arrival: "24:02:10", Departure: "24:00:00"}, {Code: "4101", Arrival: "24:05:00"}}},
+			{Code: "4101", Departure: "23:31:00"}, {Code: "4103", Arrival: "24:02:10", Departure: "24:00:00"},
+			{Code: "4101", Arrival: "24:05:00"}}},
 	}}
 	out, _ := buildZip(t, inputs{subway: sub, metro: timetable})
 	t.Run("pilot_metro_trips_replaced_by_timetable_trains", func(t *testing.T) {

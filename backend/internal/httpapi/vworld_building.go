@@ -123,10 +123,8 @@ func rankBuildings(out vworldBuildings, latitude, longitude float64) []nearBuild
 		if math.IsInf(meters, 1) { // 좌표를 읽지 못한 건물
 			continue
 		}
-		near = append(
-			near,
-			nearBuilding{strings.TrimSpace(feature.Properties.Name), strings.TrimSpace(feature.Properties.Detail), meters},
-		)
+		near = append(near,
+			nearBuilding{strings.TrimSpace(feature.Properties.Name), strings.TrimSpace(feature.Properties.Detail), meters})
 	}
 	sort.SliceStable(near, func(i, j int) bool { return near[i].distanceMeters < near[j].distanceMeters })
 	return near

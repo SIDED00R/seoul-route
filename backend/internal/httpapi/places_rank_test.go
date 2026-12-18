@@ -108,10 +108,8 @@ func TestRankPlaces(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			kakao := &kakaoSearch{main: testCase.main, stations: testCase.stations}
-			if got := searchPlaces(t, searchRouter(t, base, kakao, testCase.shops), token, testCase.query); !reflect.DeepEqual(
-				got,
-				testCase.want,
-			) {
+			got := searchPlaces(t, searchRouter(t, base, kakao, testCase.shops), token, testCase.query)
+			if !reflect.DeepEqual(got, testCase.want) {
 				t.Fatalf("got  %+v\nwant %+v", got, testCase.want)
 			}
 		})

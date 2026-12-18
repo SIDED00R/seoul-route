@@ -215,12 +215,8 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 				math.Abs(marks[last].longitude-station.Longitude) > deltaLongitude {
 				continue
 			}
-			if geo.DistanceMeters(
-				marks[last].latitude,
-				marks[last].longitude,
-				station.Latitude,
-				station.Longitude,
-			) <= SplitStationMeters {
+			meters := geo.DistanceMeters(marks[last].latitude, marks[last].longitude, station.Latitude, station.Longitude)
+			if meters <= SplitStationMeters {
 				best, bestSeconds = i, marks[last].seconds
 				break
 			}

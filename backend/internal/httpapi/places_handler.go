@@ -115,17 +115,14 @@ func placesFromDocs(docs []kakaoPlaceDoc) []Place {
 			addr = doc.Address
 		}
 		distance, _ := strconv.Atoi(doc.Distance)
-		places = append(
-			places,
-			Place{
-				Name:           doc.PlaceName,
-				Address:        addr,
-				Category:       doc.Category,
-				Latitude:       latitude,
-				Longitude:      longitude,
-				DistanceMeters: distance,
-			},
-		)
+		places = append(places, Place{
+			Name:           doc.PlaceName,
+			Address:        addr,
+			Category:       doc.Category,
+			Latitude:       latitude,
+			Longitude:      longitude,
+			DistanceMeters: distance,
+		})
 	}
 	return places
 }

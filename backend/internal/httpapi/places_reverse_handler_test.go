@@ -69,14 +69,8 @@ func TestHandlePlacesReverse(t *testing.T) {
 		var logs bytes.Buffer
 		server := freshServer(base)
 		server.KakaoKey, server.KakaoBase, server.Log = "k", "http://127.0.0.1:9", slog.New(slog.NewTextHandler(&logs, nil))
-		recorder, out := do(
-			t,
-			server.Router(),
-			http.MethodGet,
-			"/places/reverse?latitude=37.5662952&longitude=126.9779692",
-			"",
-			token,
-		)
+		recorder, out := do(t, server.Router(), http.MethodGet,
+			"/places/reverse?latitude=37.5662952&longitude=126.9779692", "", token)
 		if recorder.Code != http.StatusBadGateway {
 			t.Fatalf("code=%d body=%v, want 502", recorder.Code, out)
 		}
@@ -103,10 +97,8 @@ func TestHandlePlacesReverse(t *testing.T) {
 		{"unnamed_nearest_house_still_picks_same_complex_dong", kakaoWithName, vworldOK(house, complexShop),
 			"가나아파트 상가동"},
 		{"nearer_other_complex_dong_still_picks_same_complex_dong", kakaoWithName,
-			vworldOK(
-				bldFeature("다라아파트", "201동", buildingLatitude, buildingLongitude+0.00012, 0.00005),
-				complexShop,
-			), "가나아파트 상가동"},
+			vworldOK(bldFeature("다라아파트", "201동", buildingLatitude, buildingLongitude+0.00012, 0.00005), complexShop),
+			"가나아파트 상가동"},
 		// 카카오 이름이 없으면 가장 가까운 건물만 보고, 그 건물에 건물명이 없으면(상세 건물명 "1동" 만 있어도) 주소를 쓴다.
 		{"no_kakao_name_nearest_without_building_name_uses_address", kakaoNoName,
 			vworldOK(bldFeature("", "1동", buildingLatitude, buildingLongitude+0.00012, 0.00005), complexShop), "서울 가나구 가나로 1"},

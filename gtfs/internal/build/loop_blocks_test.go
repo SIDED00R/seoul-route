@@ -33,15 +33,8 @@ func TestLoopBlocks(t *testing.T) {
 	metro := &seoulmetro.Timetable{Trains: []seoulmetro.Train{
 		// A 뚝섬→성수 08:00:30 도착 → B 08:01:30 성수→건대입구(이어짐). C 08:02:00 도 같은 방향이지만 B 가 먼저라 짝 없음.
 		loopTrain("2", "DAY", "A", at(hanyang, "07:57:00"), at(ttukseom, "07:59:00"), at(seongsu, "08:00:30")),
-		loopTrain(
-			"2",
-			"DAY",
-			"B",
-			at(seongsu, "08:01:30"),
-			at(konkuk, "08:03:00"),
-			at(ttukseom, "09:29:00"),
-			at(seongsu, "09:30:30"),
-		),
+		loopTrain("2", "DAY", "B", at(seongsu, "08:01:30"), at(konkuk, "08:03:00"), at(ttukseom, "09:29:00"),
+			at(seongsu, "09:30:30")),
 		loopTrain("2", "DAY", "C", at(seongsu, "08:02:00"), at(konkuk, "08:03:30")),
 		// B 는 한 바퀴 돌아 09:30:30 성수 도착 → K 09:31:00(이어짐, A·B·K 가 한 block).
 		loopTrain("2", "DAY", "K", at(seongsu, "09:31:00"), at(konkuk, "09:32:30")),

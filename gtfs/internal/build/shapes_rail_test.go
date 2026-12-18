@@ -12,11 +12,8 @@ import (
 
 // 2호선 선로는 동쪽으로 불룩하게 휘어 있다(A 37.500 → 37.510,127.003 → C 37.520). 역 B 는 휜 꼭짓점에 있다.
 var railWays = []osm.RailWay{{Reference: "2", ID: 1, Nodes: []osm.RailNode{
-	{
-		ID:        1,
-		Latitude:  37.500,
-		Longitude: 127.000,
-	}, {ID: 2, Latitude: 37.510, Longitude: 127.003}, {ID: 3, Latitude: 37.520, Longitude: 127.000}}}}
+	{ID: 1, Latitude: 37.500, Longitude: 127.000}, {ID: 2, Latitude: 37.510, Longitude: 127.003},
+	{ID: 3, Latitude: 37.520, Longitude: 127.000}}}}
 
 // railSubway 는 역 A·B·C 와 선로가 없는 곳(추출 범위 밖)의 FAR, 모르는 노선 파일럿 trip 하나다. firstLongitude 는 A 의 경도.
 func railSubway(firstLongitude string) *ktdb.Subway {

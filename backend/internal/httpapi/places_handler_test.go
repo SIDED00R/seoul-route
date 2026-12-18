@@ -116,14 +116,8 @@ func TestHandlePlacesSearch(t *testing.T) {
 		server := freshServer(base)
 		server.KakaoKey, server.HTTP = "k", &http.Client{Transport: failingTransport{}}
 		server.Log = slog.New(slog.NewTextHandler(&logs, nil))
-		recorder, out := do(
-			t,
-			server.Router(),
-			http.MethodGet,
-			"/places/search?query=%EB%B9%84%EB%B0%80%EC%9E%A5%EC%86%8C",
-			"",
-			token,
-		)
+		recorder, out := do(t, server.Router(), http.MethodGet,
+			"/places/search?query=%EB%B9%84%EB%B0%80%EC%9E%A5%EC%86%8C", "", token)
 		if recorder.Code != http.StatusBadGateway {
 			t.Fatalf("code=%d body=%v, want 502", recorder.Code, out)
 		}

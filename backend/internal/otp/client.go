@@ -286,10 +286,8 @@ func (c *Client) Stations(ctx context.Context) ([]Station, error) {
 	}
 	stations := make([]Station, 0, len(out.Data.Stations))
 	for _, station := range out.Data.Stations {
-		stations = append(
-			stations,
-			Station{ID: station.GtfsID, Name: station.Name, Latitude: station.Latitude, Longitude: station.Longitude},
-		)
+		stations = append(stations,
+			Station{ID: station.GtfsID, Name: station.Name, Latitude: station.Latitude, Longitude: station.Longitude})
 	}
 	return stations, nil
 }

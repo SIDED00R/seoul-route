@@ -148,12 +148,8 @@ func TestBusRoute(t *testing.T) {
 	t.Run("route_without_turnaround_writes_one_frequency_trip", func(t *testing.T) {
 		out, report := buildZip(t, inputs{buses: []BusRoute{sampleRoute()}})
 		if report.BusRouteCount != 1 || report.BusStopCount != 3 || report.Routes[0].TravelSeconds != 212 {
-			t.Errorf(
-				"NBusRoutes, NBusStops, TravelSeconds =%d, %d, %d, want 1, 3, 212",
-				report.BusRouteCount,
-				report.BusStopCount,
-				report.Routes[0].TravelSeconds,
-			)
+			t.Errorf("NBusRoutes, NBusStops, TravelSeconds =%d, %d, %d, want 1, 3, 212",
+				report.BusRouteCount, report.BusStopCount, report.Routes[0].TravelSeconds)
 		}
 		// 헤더 이름 route_color·route_text_color 는 서버 routestyle 이 키로 읽는다.
 		routes := `route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
@@ -178,11 +174,9 @@ BS_106000101,A,37.586,127.095,,
 	// 하행 stop_times 는 회차지 0초 기준.
 	t.Run("turnaround_stop_splits_directions_and_delays_return_frequency", func(t *testing.T) {
 		bus := sampleRoute()
-		bus.Stops = append(
-			bus.Stops,
-			seoulbus.Stop{Seq: "4", StationID: "106000090", Name: "D", Longitude: "127.099", Latitude: "37.594",
-				SectionDistance: "360", SectionSpeed: "36"},
-		) // C→D 36+38 = 74 → 누적 286
+		// C→D 36+38 = 74 → 누적 286
+		bus.Stops = append(bus.Stops, seoulbus.Stop{Seq: "4", StationID: "106000090", Name: "D", Longitude: "127.099",
+			Latitude: "37.594", SectionDistance: "360", SectionSpeed: "36"})
 		bus.Stops[2].TurnaroundFlag = "Y" // C 가 회차
 		out, report := buildZip(t, inputs{buses: []BusRoute{bus}})
 		if report.Routes[0].TravelSeconds != 286 || report.Routes[0].DroppedDirections != 0 {

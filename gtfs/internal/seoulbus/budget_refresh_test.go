@@ -99,20 +99,18 @@ func TestRefreshWithinBudget(t *testing.T) {
 		writeOld(t, directory, "path_103.json", base.Add(1*time.Hour))
 		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{}}
 		out := refreshWithinBudget(t, directory, api, 2)
-		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 2, "getRoutePath": 2}; !reflect.DeepEqual(
-			api.calls, want) {
-			t.Errorf("calls = %v, want %v", api.calls, want)
+		wantCalls := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 2, "getRoutePath": 2}
+		if !reflect.DeepEqual(api.calls, wantCalls) {
+			t.Errorf("calls = %v, want %v", api.calls, wantCalls)
 		}
 		// 104 는 새 노선, 103 이 가장 오래됐다. 101·102 는 다음 실행 몫
 		got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_102.json"),
-			readCache(
-				directory,
-				"stops_103.json",
-			), readCache(directory, "stops_104.json"), readCache(directory, "path_101.json"),
-			readCache(directory, "path_102.json"), readCache(directory, "path_103.json"), readCache(directory, "path_104.json")}
-		if want := []string{oldBody, oldBody, newBody, newBody, oldBody, oldBody, newBody, newBody}; !reflect.DeepEqual(
-			got, want) {
-			t.Errorf("stops_101..104, path_101..104 = %q, want %q", got, want)
+			readCache(directory, "stops_103.json"), readCache(directory, "stops_104.json"),
+			readCache(directory, "path_101.json"), readCache(directory, "path_102.json"),
+			readCache(directory, "path_103.json"), readCache(directory, "path_104.json")}
+		wantBodies := []string{oldBody, oldBody, newBody, newBody, oldBody, oldBody, newBody, newBody}
+		if !reflect.DeepEqual(got, wantBodies) {
+			t.Errorf("stops_101..104, path_101..104 = %q, want %q", got, wantBodies)
 		}
 		if lines := failedLines.FindAllString(out, -1); lines != nil {
 			t.Errorf("failed lines = %q, want none", lines)
@@ -123,9 +121,9 @@ func TestRefreshWithinBudget(t *testing.T) {
 		directory := writeFourOld(t, base)
 		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{"getStaionByRoute/101": 1}}
 		out := refreshWithinBudget(t, directory, api, 4)
-		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 4, "getRoutePath": 4}; !reflect.DeepEqual(
-			api.calls, want) {
-			t.Errorf("calls = %v, want %v", api.calls, want)
+		wantCalls := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 4, "getRoutePath": 4}
+		if !reflect.DeepEqual(api.calls, wantCalls) {
+			t.Errorf("calls = %v, want %v", api.calls, wantCalls)
 		}
 		got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_102.json"),
 			readCache(directory, "stops_103.json"), readCache(directory, "stops_104.json")}
@@ -141,9 +139,9 @@ func TestRefreshWithinBudget(t *testing.T) {
 		directory := writeFourOld(t, base)
 		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{"getStaionByRoute/104": 1}}
 		out := refreshWithinBudget(t, directory, api, 4)
-		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 4, "getRoutePath": 4}; !reflect.DeepEqual(
-			api.calls, want) {
-			t.Errorf("calls = %v, want %v", api.calls, want)
+		wantCalls := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 4, "getRoutePath": 4}
+		if !reflect.DeepEqual(api.calls, wantCalls) {
+			t.Errorf("calls = %v, want %v", api.calls, wantCalls)
 		}
 		got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_102.json"),
 			readCache(directory, "stops_103.json"), readCache(directory, "stops_104.json")}
@@ -166,9 +164,9 @@ func TestRefreshWithinBudget(t *testing.T) {
 		}}
 		out := refreshWithinBudget(t, directory, api, 10)
 		// 4 + 다시 2, 4 + 다시 1
-		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 6, "getRoutePath": 5}; !reflect.DeepEqual(
-			api.calls, want) {
-			t.Errorf("calls = %v, want %v", api.calls, want)
+		wantCalls := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 6, "getRoutePath": 5}
+		if !reflect.DeepEqual(api.calls, wantCalls) {
+			t.Errorf("calls = %v, want %v", api.calls, wantCalls)
 		}
 		got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_103.json")}
 		if want := []string{newBody, oldBody}; !reflect.DeepEqual(got, want) {

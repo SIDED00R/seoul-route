@@ -52,8 +52,7 @@ func Apply(ctx context.Context, transaction DB, tripID, userID string, estimates
 		} else {
 			bikeV = &speedMPS
 		}
-		_, err := transaction.Exec(
-			ctx,
+		_, err := transaction.Exec(ctx,
 			`INSERT INTO speed_profiles(user_id, mode, n_trips, sum_speed_mps, speed_mps, updated_at)
 			VALUES ($1, $2, 1, $3, $4, now())
 			ON CONFLICT (user_id, mode) DO UPDATE SET n_trips = speed_profiles.n_trips + 1,
@@ -61,13 +60,7 @@ func Apply(ctx context.Context, transaction DB, tripID, userID string, estimates
 				speed_mps = ($5::float8 * $6::float8 + speed_profiles.sum_speed_mps + EXCLUDED.sum_speed_mps)
 					/ ($5::float8 + speed_profiles.n_trips + 1),
 				updated_at = now()`,
-			userID,
-			mode,
-			speedMPS,
-			Shrink(priors[mode], speedMPS, 1),
-			PriorTrips,
-			priors[mode],
-		)
+			userID, mode, speedMPS, Shrink(priors[mode], speedMPS, 1), PriorTrips, priors[mode])
 		if err != nil {
 			return false, err
 		}

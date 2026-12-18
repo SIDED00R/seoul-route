@@ -50,11 +50,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func stationInformation(snapshot *Snapshot) []map[string]any {
 	list := make([]map[string]any, 0, len(snapshot.Stations))
 	for _, station := range snapshot.Stations {
-		list = append(
-			list,
-			map[string]any{"station_id": station.ID, "name": station.Name, "lat": station.Latitude, "lon": station.Longitude,
-				"capacity": station.Capacity},
-		)
+		list = append(list, map[string]any{"station_id": station.ID, "name": station.Name, "lat": station.Latitude,
+			"lon": station.Longitude, "capacity": station.Capacity})
 	}
 	return list
 }

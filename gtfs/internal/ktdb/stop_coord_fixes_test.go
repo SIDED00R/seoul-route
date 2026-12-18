@@ -22,10 +22,8 @@ func loadDobong(t *testing.T, latitude, longitude string) *Subway {
 			t.Fatal(err)
 		}
 	}
-	subway, err := Load(
-		directory,
-		BBox{MinLongitude: 126.70, MinLatitude: 37.38, MaxLongitude: 127.25, MaxLatitude: 37.75},
-	)
+	bounds := BBox{MinLongitude: 126.70, MinLatitude: 37.38, MaxLongitude: 127.25, MaxLatitude: 37.75}
+	subway, err := Load(directory, bounds)
 	if err != nil {
 		t.Fatal(err)
 	}

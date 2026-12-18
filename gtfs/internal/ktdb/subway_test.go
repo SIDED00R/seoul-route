@@ -63,14 +63,8 @@ func TestLoad(t *testing.T) {
 		}
 		if !reflect.DeepEqual(subway.Trips, trips) || !reflect.DeepEqual(subway.StopTimes, stopTimes) ||
 			len(subway.Stops) != 2 {
-			t.Errorf(
-				"Trips = %v, StopTimes = %v, Stops = %v, want %v, %v, 2 stops",
-				subway.Trips,
-				subway.StopTimes,
-				subway.Stops,
-				trips,
-				stopTimes,
-			)
+			t.Errorf("Trips = %v, StopTimes = %v, Stops = %v, want %v, %v, 2 stops",
+				subway.Trips, subway.StopTimes, subway.Stops, trips, stopTimes)
 		}
 	})
 	t.Run("transfer_to_dropped_stop_removed", func(t *testing.T) {

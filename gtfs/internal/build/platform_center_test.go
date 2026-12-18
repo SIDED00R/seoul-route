@@ -76,10 +76,8 @@ PWO_EN_ST_가나_3_RS_1,RS_1,EN_ST_가나_3,1,0,112
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			out, _ := buildZip(
-				t,
-				inputs{subway: &ktdb.Subway{Stops: []ktdb.Row{gana}}, entrances: entrances, stations: testCase.stations},
-			)
+			out, _ := buildZip(t,
+				inputs{subway: &ktdb.Subway{Stops: []ktdb.Row{gana}}, entrances: entrances, stations: testCase.stations})
 			if got := zipText(t, out, "pathways.txt"); got != testCase.want {
 				t.Errorf("pathways = %q, want %q", got, testCase.want)
 			}
@@ -117,10 +115,8 @@ func TestEntranceWalkMeters(t *testing.T) {
 				{"stop_id": "RS_3", "stop_name": "다라", "stop_lat": "37.510000", "stop_lon": "127.000000"},
 			},
 		}
-		out, _ := buildZip(
-			t,
-			inputs{subway: sub, entrances: []osm.Entrance{{Latitude: 37.50054, Longitude: 127.0, Reference: "1"}}},
-		)
+		out, _ := buildZip(t,
+			inputs{subway: sub, entrances: []osm.Entrance{{Latitude: 37.50054, Longitude: 127.0, Reference: "1"}}})
 		want := `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
 PWI_EN_ST_가나_1_RS_1,EN_ST_가나_1,RS_1,1,0,114
 PWO_EN_ST_가나_1_RS_1,RS_1,EN_ST_가나_1,1,0,84
