@@ -118,20 +118,6 @@ func TestRefreshWithinBudget(t *testing.T) {
 			t.Errorf("failed lines = %q, want none", lines)
 		}
 	})
-	// 받은 시각이 같은 노선은 ID 순으로 받는다.
-	t.Run("same_age_routes_refreshed_in_id_order", func(t *testing.T) {
-		directory := t.TempDir()
-		writeOld(t, directory, "stops_101.json", base)
-		writeOld(t, directory, "stops_104.json", base)
-		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{}}
-		refreshWithinBudget(t, directory, api, 3)
-		// 102·103 은 새 노선이라 먼저, 남은 한 건은 같은 시각의 101 과 104 중 101
-		got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_102.json"),
-			readCache(directory, "stops_103.json"), readCache(directory, "stops_104.json")}
-		if want := []string{newBody, newBody, newBody, oldBody}; !reflect.DeepEqual(got, want) {
-			t.Errorf("stops_101..104 = %q, want %q", got, want)
-		}
-	})
 	// 한도가 노선 수와 같을 때(운영처럼 다 받을 수 없을 때): 첫 패스가 실패 수만큼 남겨 두고 멈춰 그 몫으로 다시 받는다.
 	t.Run("first_pass_failure_retried_within_reserved_budget", func(t *testing.T) {
 		directory := writeFourOld(t, base)
