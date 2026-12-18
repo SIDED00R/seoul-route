@@ -5,7 +5,7 @@ import 'guide/guide_overlay.dart';
 import 'screens/home_screen.dart';
 import 'settings/settings_store.dart';
 
-// 서울 길찾기 앱. 화면은 screens/, 서버 호출은 api/, 응답 모델은 models/ 에 둔다.
+// 서울 길찾기 앱. 화면은 screens/, 서버 호출은 api/, 경로 찾기 요청·결과는 route/, 장소는 place/ 에 둔다.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final settings = await SettingsStore().load();

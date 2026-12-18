@@ -6,7 +6,7 @@ import '../api/client.dart';
 import '../auth/login_expired_message.dart';
 import '../format/distance.dart';
 import '../location/last_known_location.dart';
-import '../models/place.dart';
+import '../place/place.dart';
 
 /// 장소 검색. 입력 후 400ms 뒤 서버(/places/search → 카카오)를 호출하고, 고르면 Place 를 돌려준다.
 /// 화면을 열 때 사용자 위치(locate)를 받기 시작해, 받은 뒤의 검색부터 함께 보낸다(가까운 곳·거리 표시).

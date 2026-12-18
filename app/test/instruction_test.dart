@@ -1,11 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:seoul_route/guide/instruction.dart';
-import 'package:seoul_route/models/fast_exit.dart';
-import 'package:seoul_route/models/itinerary.dart';
-import 'package:seoul_route/models/leg_detail.dart';
-import 'package:seoul_route/models/place.dart';
-import 'package:seoul_route/models/plan_request.dart';
+import 'package:seoul_route/place/place.dart';
+import 'package:seoul_route/route/fast_exit.dart';
+import 'package:seoul_route/route/itinerary.dart';
+import 'package:seoul_route/route/leg_detail.dart';
+import 'package:seoul_route/route/plan_request.dart';
 
 const _request = PlanRequest(
   origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),

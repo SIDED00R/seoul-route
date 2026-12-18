@@ -1,7 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
-import '../models/itinerary.dart';
-import '../models/leg_detail.dart';
+import '../route/itinerary.dart';
+import '../route/leg_detail.dart';
 import 'geo.dart';
 
 /// 대중교통 구간에서 "하차까지 몇 정거장 남았나"를 센다(하차역 포함이라 최소 1). 지상에서는 위치를 경로선에

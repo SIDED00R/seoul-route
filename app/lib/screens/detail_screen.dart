@@ -7,8 +7,8 @@ import '../format/leg_endpoint_name.dart';
 import '../geo/polyline.dart';
 import '../guide/active_guide.dart';
 import '../guide/replace_guide_confirm.dart';
-import '../models/itinerary.dart';
-import '../models/plan_request.dart';
+import '../route/itinerary.dart';
+import '../route/plan_request.dart';
 import '../widgets/mode_icon.dart';
 import 'guide_screen.dart';
 

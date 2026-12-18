@@ -6,7 +6,7 @@ import '../api/client.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_restore.dart';
 import '../location/current_location.dart';
-import '../models/place.dart';
+import '../place/place.dart';
 import '../platform/app_task.dart';
 import '../settings/settings_store.dart';
 import 'current_guide_tab.dart';

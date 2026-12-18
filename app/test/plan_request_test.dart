@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:seoul_route/models/place.dart';
-import 'package:seoul_route/models/plan_request.dart';
+import 'package:seoul_route/place/place.dart';
+import 'package:seoul_route/route/plan_request.dart';
 
 const _first = Place(
   name: 'A역',

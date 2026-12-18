@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../api/client.dart';
 import '../auth/login_expired_message.dart';
-import '../models/favorite_place.dart';
-import '../models/place.dart';
+import '../place/favorite_place.dart';
+import '../place/place.dart';
 import 'place_search_screen.dart';
 
 class FavoritePlacesScreen extends StatefulWidget {

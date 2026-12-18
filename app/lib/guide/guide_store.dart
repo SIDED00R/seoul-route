@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/itinerary.dart';
-import '../models/plan_request.dart';
+import '../route/itinerary.dart';
+import '../route/plan_request.dart';
 
 /// 진행 중인 안내 한 건. 이어받는 데 필요한 것만 담는다 — 서버 trip, 요청·여정 원본, 지금 구간과 밀린 시간.
 class GuideSnapshot {

@@ -1,7 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import '../geo/polyline.dart';
-import '../models/itinerary.dart';
+import '../route/itinerary.dart';
 import 'boarding_detector.dart';
 import 'geo.dart' as geo;
 

@@ -4,12 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/google_login.dart';
-import '../models/favorite_place.dart';
-import '../models/itinerary.dart';
-import '../models/place.dart';
-import '../models/plan_request.dart';
-import '../models/recent_route.dart';
-import '../models/trace_sample.dart';
+import '../guide/trace_sample.dart';
+import '../place/favorite_place.dart';
+import '../place/place.dart';
+import '../route/itinerary.dart';
+import '../route/plan_request.dart';
+import '../route/recent_route.dart';
 import '../settings/settings_store.dart';
 
 class ApiException implements Exception {

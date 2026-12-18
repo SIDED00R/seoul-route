@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:seoul_route/guide/step_tracker.dart';
-import 'package:seoul_route/models/leg_detail.dart';
+import 'package:seoul_route/route/leg_detail.dart';
 
 // 경도 0.0001도 ≈ 8.8m(위도 37.5), 위도 0.0001도 ≈ 11.1m.
 WalkStep makeStep(

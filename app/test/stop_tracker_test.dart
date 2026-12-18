@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'package:seoul_route/guide/stop_tracker.dart';
-import 'package:seoul_route/models/itinerary.dart';
-import 'package:seoul_route/models/leg_detail.dart';
+import 'package:seoul_route/route/itinerary.dart';
+import 'package:seoul_route/route/leg_detail.dart';
 
 // 남쪽 (37.5) 에서 북쪽 (37.504) 으로 가는 지하철 구간. 중간 정차 3곳(111m 간격), 09:00 출발.
 const start = '2026-09-18T09:00:00+09:00';

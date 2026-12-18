@@ -1,7 +1,7 @@
 import '../format/leg_endpoint_name.dart';
-import '../models/itinerary.dart';
-import '../models/leg_detail.dart';
-import '../models/plan_request.dart';
+import '../route/itinerary.dart';
+import '../route/leg_detail.dart';
+import '../route/plan_request.dart';
 
 /// 안내 카드에 넣을 문구. now 는 실시간 남은 거리·정거장 수가 들어가 매 위치마다 바뀐다. utterance 는 읽어 줄 문장이고
 /// cueKey 는 그 안내 시점의 이름(탑승·하차·몇 번째 회전)이다 — VoiceGuide 는 같은 cueKey 를 한 번만 읽는다.

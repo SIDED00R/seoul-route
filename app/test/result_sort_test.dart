@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:seoul_route/models/itinerary.dart';
-import 'package:seoul_route/models/result_sort.dart';
+import 'package:seoul_route/route/itinerary.dart';
+import 'package:seoul_route/route/result_sort.dart';
 
 /// 서버 응답 형식의 여정. 버스 한 구간의 노선 이름([route])으로 구분한다.
 Map<String, dynamic> _makeItineraryJson(

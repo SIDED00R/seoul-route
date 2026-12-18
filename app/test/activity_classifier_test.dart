@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/guide/activity_classifier.dart';
-import 'package:seoul_route/models/trace_sample.dart';
+import 'package:seoul_route/guide/trace_sample.dart';
 
 // 플러그인은 판정이 바뀔 때만 이벤트를 주므로 observe 는 바뀐 순간 한 번만 부르고, settle 은 확인할 시각에 부른다.
 DateTime makeTime(int seconds) =>

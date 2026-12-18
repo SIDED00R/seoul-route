@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:geolocator/geolocator.dart';
 
 import '../api/client.dart';
-import '../models/place.dart';
+import '../place/place.dart';
 
 /// 현재 위치를 못 받은 이유(화면에 그대로 보여 준다).
 class LocationException implements Exception {

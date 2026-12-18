@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../api/client.dart';
 import '../format/stay.dart';
-import '../models/itinerary.dart';
-import '../models/plan_request.dart';
-import '../models/result_sort.dart';
+import '../route/itinerary.dart';
+import '../route/plan_request.dart';
+import '../route/result_sort.dart';
 import '../widgets/mode_icon.dart';
 import 'detail_screen.dart';
 

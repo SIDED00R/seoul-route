@@ -8,10 +8,10 @@ import '../guide/active_guide.dart';
 import '../guide/activity_classifier.dart';
 import '../guide/geo.dart';
 import '../guide/guide_session.dart';
+import '../guide/trace_sample.dart';
 import '../guide/voice_guide.dart';
-import '../models/itinerary.dart';
-import '../models/plan_request.dart';
-import '../models/trace_sample.dart';
+import '../route/itinerary.dart';
+import '../route/plan_request.dart';
 import '../widgets/guide_card.dart';
 import '../widgets/mode_icon.dart';
 

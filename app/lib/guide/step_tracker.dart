@@ -1,6 +1,6 @@
 import 'package:latlong2/latlong.dart';
 
-import '../models/leg_detail.dart';
+import '../route/leg_detail.dart';
 import 'geo.dart';
 
 /// 도보·자전거 구간 안에서 "지금 몇 번째 안내 단계인가"를 정한다. 단계 i 의 선분은 steps[i] 시작점에서

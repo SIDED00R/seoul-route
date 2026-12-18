@@ -1,4 +1,4 @@
-import 'place.dart';
+import '../place/place.dart';
 import 'plan_request.dart';
 
 /// 서버에 쌓인 지난 검색 하나(GET /routes/recent). 저장해 둔 요청 그대로라 골라서 같은 검색을 다시 할 수 있다.

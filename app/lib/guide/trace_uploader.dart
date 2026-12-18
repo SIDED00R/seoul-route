@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import '../api/client.dart';
-import '../models/trace_sample.dart';
+import 'trace_sample.dart';
 
 /// 위치 샘플을 모아 배치로 올린다. 실패한 배치는 버리지 않고 다음 배치와 합쳐 다시 보낸다(서버가 (trip, timestamp) 중복을 무시하므로
 /// 같은 샘플이 두 번 가도 된다). flush() 는 남은 것을 전부 보내고 끝난다(종료 직전에 부른다).

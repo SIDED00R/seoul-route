@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../models/itinerary.dart';
+import '../route/itinerary.dart';
 
 /// leg 아이콘과 색(노선 색이 있으면 그 색, 없으면 수단별 기본색). 목록과 지도 폴리라인이 같은 색을 쓴다.
 IconData resolveModeIcon(Leg leg) {

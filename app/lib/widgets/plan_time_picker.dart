@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../models/plan_time.dart';
+import '../route/plan_time.dart';
 
 /// 길찾기 시각 조건 고르기. 출발·도착 시각을 고르면 기본값(출발 = 지금, 도착 = 1시간 뒤, 5분 단위 올림)이 들어가고,
 /// 시각 버튼을 누르면 날짜(오늘부터 30일)와 시각을 묻는다. arriveEnabled 가 false 면 도착 시각을 고를 수 없다.

@@ -1,4 +1,4 @@
-import 'place.dart';
+import '../place/place.dart';
 
 // 구간별 수단 고정. 값은 backend/internal/route/plan.go 의 SegmentMode 와 같다.
 enum SegmentMode {

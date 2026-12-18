@@ -1,8 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/guide/trace_sample.dart';
 import 'package:seoul_route/guide/trace_uploader.dart';
-import 'package:seoul_route/models/trace_sample.dart';
 
 /// 처음 failFirst 번은 실패하는 서버. 받은 배치를 기록한다.
 class FlakyApi extends ApiClient {

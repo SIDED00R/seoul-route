@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/api/client.dart';
-import 'package:seoul_route/models/plan_request.dart';
-import 'package:seoul_route/models/recent_route.dart';
+import 'package:seoul_route/route/plan_request.dart';
+import 'package:seoul_route/route/recent_route.dart';
 import 'package:seoul_route/screens/recent_routes_tab.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

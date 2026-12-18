@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:seoul_route/models/itinerary.dart';
+import 'package:seoul_route/route/itinerary.dart';
 
 const _walkLeg = <String, dynamic>{
   'mode': 'WALK',
