@@ -99,7 +99,10 @@ type ctxKey int
 
 const ctxUserID ctxKey = 1
 
-// requireAuth 는 Bearer JWT 를 검증하고, 탈퇴한 사용자는 거부한다.
+// renewedTokenHeader 는 만료가 다가온 토큰 대신 쓸 새 토큰을 싣는 응답 헤더다. 앱이 받아 저장한 토큰을 바꾼다.
+const renewedTokenHeader = "Renewed-Token"
+
+// requireAuth 는 Bearer JWT 를 검증하고, 탈퇴한 사용자는 거부한다. 만료가 다가온 토큰에는 새 토큰을 응답 헤더로 준다.
 func (s *Server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authorization := r.Header.Get("Authorization")
@@ -107,7 +110,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "Bearer 토큰 필요")
 			return
 		}
-		userID, err := s.JWT.Verify(strings.TrimPrefix(authorization, "Bearer "))
+		userID, expiresAt, err := s.JWT.Verify(strings.TrimPrefix(authorization, "Bearer "))
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "토큰 무효")
 			return
@@ -125,6 +128,12 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			}
 			writeError(w, http.StatusServiceUnavailable, "사용자 확인 실패")
 			return
+		}
+		renewed, err := s.JWT.Renew(userID, expiresAt)
+		if err != nil {
+			s.Log.Error("token renewal", "err", err)
+		} else if renewed != "" {
+			w.Header().Set(renewedTokenHeader, renewed)
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxUserID, userID)))
 	})

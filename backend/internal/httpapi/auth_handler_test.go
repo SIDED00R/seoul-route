@@ -46,7 +46,7 @@ func TestHandleAuthGoogle(t *testing.T) {
 		if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE google_sub = $1`, sub).Scan(&userID); err != nil {
 			t.Fatal(err)
 		}
-		tokenUser, err := server.JWT.Verify(out["token"].(string))
+		tokenUser, _, err := server.JWT.Verify(out["token"].(string))
 		if err != nil || tokenUser != userID || out["user_id"] != userID {
 			t.Fatalf("token user=%q err=%v body=%v, want user %s", tokenUser, err, out, userID)
 		}
