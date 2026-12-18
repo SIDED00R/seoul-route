@@ -16,9 +16,9 @@ Future<void> _openAndLogin(
   await tester.pumpWidget(
     MaterialApp(
       home: Builder(
-        builder: (ctx) => ElevatedButton(
+        builder: (buttonContext) => ElevatedButton(
           onPressed: () => Navigator.push<Settings>(
-            ctx,
+            buttonContext,
             MaterialPageRoute(
               builder: (_) => SettingsScreen(
                 initial: const Settings(

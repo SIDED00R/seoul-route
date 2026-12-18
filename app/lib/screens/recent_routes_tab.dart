@@ -92,16 +92,16 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
   Future<void> _clear() async {
     final yes = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('최근 경로를 모두 지울까요?'),
         content: const Text('계정에 저장된 지난 검색 기록이 사라집니다. 되돌릴 수 없습니다.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('취소'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('모두 지우기'),
           ),
         ],

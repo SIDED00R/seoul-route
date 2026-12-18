@@ -90,16 +90,16 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
   Future<void> _delete(FavoritePlace favorite) async {
     final yes = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text('${favorite.label} 삭제'),
         content: const Text('이 즐겨찾기를 삭제할까요?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('취소'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('삭제'),
           ),
         ],
