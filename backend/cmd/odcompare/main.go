@@ -76,7 +76,7 @@ func main() {
 	on := flag.String("on", "", "출발 날짜 YYYY-MM-DD(-at 과 함께). 비우면 오늘. 지하철 시간표가 요일별이라 평일 비교는 평일 날짜로")
 	reference := flag.String("ref", "", "이전 결과 json. 주면 ODsay 를 호출하지 않고 그 파일의 ODsay 값을 재사용한다(0콜)")
 	flag.Parse()
-	refRows := loadReferenceRows(*reference, *count)
+	referenceRows := loadReferenceRows(*reference, *count)
 	depart := parseDeparture(*at, *on)
 	settings, err := config.Load()
 	if err != nil {
@@ -95,7 +95,7 @@ func main() {
 		if i >= *count {
 			break
 		}
-		row := compare(ctx, planner, settings.ODsayKey, pair, depart, refRows)
+		row := compare(ctx, planner, settings.ODsayKey, pair, depart, referenceRows)
 		fmt.Printf("%-16s ours %5.1f분(+대기 %4.1f) %-32s | odsay %5.1f분 %-32s | Δ %+5.1f %s %s\n",
 			row.Name, row.OursMinutes, row.OursWaitMinutes, row.OursSignature,
 			row.OdsayMinutes, row.OdsaySignature, row.DeltaMinutes, mark(row.Top3Match), row.Err)
@@ -110,7 +110,7 @@ func main() {
 
 // loadReferenceRows 는 -ref 파일에서 오류 없는 행을 OD 이름으로 모은다. 파일이 없거나 선택한 OD 가 빠져 있으면 종료한다.
 func loadReferenceRows(path string, count int) map[string]row {
-	refRows := map[string]row{}
+	referenceRows := map[string]row{}
 	if path != "" {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -124,14 +124,14 @@ func loadReferenceRows(path string, count int) map[string]row {
 		}
 		for _, row := range rows {
 			if row.Err == "" {
-				refRows[row.Name] = row
+				referenceRows[row.Name] = row
 			}
 		}
 		// 참조 모드는 0콜이 약속이다. 선택한 OD 가 하나라도 빠져 있으면(-n 5 산출물, 오류 행) 호출로 폴백하지 않고 끝낸다.
 		var missing []string
 		for i, pair := range ods {
 			if i < count {
-				if _, ok := refRows[pair.Name]; !ok {
+				if _, ok := referenceRows[pair.Name]; !ok {
 					missing = append(missing, pair.Name)
 				}
 			}
@@ -141,7 +141,7 @@ func loadReferenceRows(path string, count int) map[string]row {
 			os.Exit(2)
 		}
 	}
-	return refRows
+	return referenceRows
 }
 
 // parseDeparture 는 -at·-on 을 출발 시각으로 바꾼다. -at 이 비면 nil(지금 출발)이다.
@@ -203,7 +203,7 @@ func newPlanner(ctx context.Context, settings config.Config) *route.Planner {
 
 // compare 는 OD 하나를 Planner 와 ODsay(또는 -ref 값)로 구해 한 행으로 만든다.
 func compare(
-	ctx context.Context, planner *route.Planner, odsayKey string, pair od, depart *time.Time, refRows map[string]row,
+	ctx context.Context, planner *route.Planner, odsayKey string, pair od, depart *time.Time, referenceRows map[string]row,
 ) row {
 	row := row{Name: pair.Name}
 	itineraries, err := planner.Plan(ctx, route.PlanRequest{
@@ -225,7 +225,7 @@ func compare(
 	}
 	var odsayMinutes float64
 	var odsaySignature string
-	if referenceRow, ok := refRows[pair.Name]; ok {
+	if referenceRow, ok := referenceRows[pair.Name]; ok {
 		odsayMinutes, odsaySignature, err = referenceRow.OdsayMinutes, referenceRow.OdsaySignature, nil
 	} else {
 		odsayMinutes, odsaySignature, err = queryODsay(ctx, odsayKey, pair)

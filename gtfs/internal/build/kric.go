@@ -19,7 +19,7 @@ import (
 //   - 시각이 역행하는 열차는 통째로 뺀다(NonMonotonic).
 const KRICNearestMeters = 300.0
 
-type kricStats struct {
+type kricStatistics struct {
 	Trips          int
 	SkippedStops   int
 	SkippedTrips   int
@@ -86,7 +86,7 @@ func kricNeedsSatSun(timetable *kric.Timetable) bool {
 // kricRows 는 routes·trips·stop_times 행을 만든다. pilotStops 는 노선 코드 → 그 노선 파일럿 trip 이 서는 stop 들,
 // pilotNames 는 노선 코드 → 파일럿 route_short_name(앱 표시용, 예 "경의중앙선").
 func kricRows(timetable *kric.Timetable, pilotStops map[string][]pilotStop, pilotNames map[string]string) (
-	routes, trips, stopTimes [][]string, stats kricStats) {
+	routes, trips, stopTimes [][]string, statistics kricStatistics) {
 	stopOf := map[string]map[string]string{}          // 노선 → 레일포털 역 코드 → 파일럿 stop_id
 	stationOf := map[string]map[string]kric.Station{} // 노선 → 역 코드 → 역
 	for _, code := range sortedLineCodes(timetable) {
@@ -97,14 +97,14 @@ func kricRows(timetable *kric.Timetable, pilotStops map[string][]pilotStop, pilo
 			if id, nearest, ok := matchPilotStop(station, pilotStops[code]); ok {
 				stopOf[code][station.Code] = id
 				if nearest {
-					stats.NearestMatched++
+					statistics.NearestMatched++
 				}
 			}
 		}
 		routes = append(routes, kricRouteRow(code, line, pilotNames[code]))
 	}
-	routeRows, rows := kricTripRows(timetable, stopOf, stationOf, &stats)
-	return routes, routeRows, rows, stats
+	routeRows, rows := kricTripRows(timetable, stopOf, stationOf, &statistics)
+	return routes, routeRows, rows, statistics
 }
 
 // kricRouteRow 는 노선 하나의 routes 행이다. 이름은 파일럿 이름 pilotName, 없으면 레일포털 노선 이름이다.
@@ -119,15 +119,15 @@ func kricRouteRow(code string, line *kric.Line, pilotName string) []string {
 
 // kricTripRows 는 열차마다 trips 행과 stop_times 행을 만든다. 시각이 역행하거나 정차가 2개 미만인 열차는 빼고 stats 에 센다.
 func kricTripRows(timetable *kric.Timetable, stopOf map[string]map[string]string,
-	stationOf map[string]map[string]kric.Station, stats *kricStats) (trips, stopTimes [][]string) {
+	stationOf map[string]map[string]kric.Station, statistics *kricStatistics) (trips, stopTimes [][]string) {
 	for _, train := range timetable.Trains {
-		rows, firstOrder, lastOrder, monotonic := kricStopRows(train, stopOf[train.Line], stationOf[train.Line], stats)
+		rows, firstOrder, lastOrder, monotonic := kricStopRows(train, stopOf[train.Line], stationOf[train.Line], statistics)
 		if !monotonic {
-			stats.NonMonotonic++
+			statistics.NonMonotonic++
 			continue
 		}
 		if len(rows) < 2 {
-			stats.SkippedTrips++
+			statistics.SkippedTrips++
 			continue
 		}
 		service := kricService(train.Day, timetable.Lines[train.Line].HasSat)
@@ -146,7 +146,7 @@ func kricTripRows(timetable *kric.Timetable, stopOf map[string]map[string]string
 			row[4] = formatInt(i + 1)
 			stopTimes = append(stopTimes, row)
 		}
-		stats.Trips++
+		statistics.Trips++
 	}
 	return trips, stopTimes
 }
@@ -154,12 +154,12 @@ func kricTripRows(timetable *kric.Timetable, stopOf map[string]map[string]string
 // kricStopRows 는 열차 train 의 정차를 stop_times 행(trip_id 와 순번은 빈 칸)으로 바꾸고 첫·끝 정차역의 노선 내 순서를
 // 돌려준다. stopOf 에 없는 역은 빼고 stats.SkippedStops 에 센다. 시각이 역행하면 monotonic 이 false 다.
 func kricStopRows(train kric.Train, stopOf map[string]string, stationOf map[string]kric.Station,
-	stats *kricStats) (rows [][]string, firstOrder, lastOrder int, monotonic bool) {
+	statistics *kricStatistics) (rows [][]string, firstOrder, lastOrder int, monotonic bool) {
 	previousDeparture := ""
 	for _, stopTime := range train.Stops {
 		id, ok := stopOf[stopTime.Code]
 		if !ok {
-			stats.SkippedStops++
+			statistics.SkippedStops++
 			continue
 		}
 		arrival, departure := stopTime.Arrival, stopTime.Departure

@@ -111,13 +111,13 @@ func (g *Graph) Path(first, second geo.Point) ([]geo.Point, bool) {
 	if goal < 0 {
 		return nil, false
 	}
-	var rev []geo.Point
+	var reversed []geo.Point
 	for vertex := goal; vertex >= 0; vertex = from[vertex] {
-		rev = append(rev, g.points[vertex])
+		reversed = append(reversed, g.points[vertex])
 	}
-	path := make([]geo.Point, len(rev))
-	for i, point := range rev {
-		path[len(rev)-1-i] = point
+	path := make([]geo.Point, len(reversed))
+	for i, point := range reversed {
+		path[len(reversed)-1-i] = point
 	}
 	cumulative := geo.Cumulative(path)
 	if cumulative[len(cumulative)-1] > geo.DistanceMeters(first, second)*DetourFactor+DetourSlackMeters {

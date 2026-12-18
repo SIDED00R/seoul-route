@@ -31,8 +31,8 @@ func (s *Server) kakaoBase() string {
 
 // kakaoGet 은 카카오 로컬 API 를 호출해 JSON 을 out 에 담는다. op 는 로그에 남길 이름이다.
 // url.Error 에는 검색어·좌표가 든 요청 URL 이 실리므로 껍질을 벗기고 원인만 남긴다.
-func (s *Server) kakaoGet(ctx context.Context, op, path string, params url.Values, out any) kakaoFail {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.kakaoBase()+path+"?"+params.Encode(), nil)
+func (s *Server) kakaoGet(ctx context.Context, operation, path string, parameters url.Values, out any) kakaoFail {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.kakaoBase()+path+"?"+parameters.Encode(), nil)
 	if err != nil {
 		return kakaoBadRequest
 	}
@@ -43,12 +43,12 @@ func (s *Server) kakaoGet(ctx context.Context, op, path string, params url.Value
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
 		}
-		s.Log.Warn(op, "err", err)
+		s.Log.Warn(operation, "err", err)
 		return kakaoCallFailed
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		s.Log.Warn(op, "status", response.StatusCode)
+		s.Log.Warn(operation, "status", response.StatusCode)
 		return kakaoCallFailed
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(out); err != nil {

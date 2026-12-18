@@ -155,7 +155,7 @@ func (s *Server) fetchLandmarkCategory(
 	category string,
 	latitude, longitude float64,
 ) landmarkResult {
-	params := url.Values{
+	parameters := url.Values{
 		"category_group_code": {category},
 		"x":                   {strconv.FormatFloat(longitude, 'f', 7, 64)},
 		"y":                   {strconv.FormatFloat(latitude, 'f', 7, 64)},
@@ -172,21 +172,23 @@ func (s *Server) fetchLandmarkCategory(
 			Distance string `json:"distance"`
 		} `json:"documents"`
 	}
-	if s.kakaoGet(ctx, "kakao landmark", "/v2/local/search/category.json", params, &out) != kakaoOK {
+	if s.kakaoGet(ctx, "kakao landmark", "/v2/local/search/category.json", parameters, &out) != kakaoOK {
 		return landmarkResult{}
 	}
 	if len(out.Documents) == 0 {
 		return landmarkResult{ok: true}
 	}
-	doc := out.Documents[0]
-	x, errX := strconv.ParseFloat(doc.X, 64)
-	y, errY := strconv.ParseFloat(doc.Y, 64)
-	distance, errD := strconv.Atoi(doc.Distance)
-	if doc.Name == "" || errX != nil || errY != nil || errD != nil || distance > landmarkRadiusMeters {
+	document := out.Documents[0]
+	x, errX := strconv.ParseFloat(document.X, 64)
+	y, errY := strconv.ParseFloat(document.Y, 64)
+	distance, errD := strconv.Atoi(document.Distance)
+	if document.Name == "" || errX != nil || errY != nil || errD != nil || distance > landmarkRadiusMeters {
 		return landmarkResult{ok: true}
 	}
 	return landmarkResult{
-		ok:    true,
-		value: &landmark{Name: doc.Name, Category: doc.Category, Latitude: y, Longitude: x, DistanceMeters: distance},
+		ok: true,
+		value: &landmark{
+			Name: document.Name, Category: document.Category, Latitude: y, Longitude: x, DistanceMeters: distance,
+		},
 	}
 }

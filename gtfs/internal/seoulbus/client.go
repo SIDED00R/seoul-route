@@ -20,19 +20,19 @@ const baseURL = "http://ws.bus.go.kr/api/rest/busRouteInfo"
 // ErrQuota 는 공공데이터포털 일일 한도 초과(reason 22) 또는 키 거부다. 호출자는 중단하고 다음 날 재개한다.
 var ErrQuota = errors.New("seoulbus: 일일 한도 초과 또는 키 거부")
 
-// Client 는 응답을 cacheDir 에 JSON 으로 저장하고, Refetch 가 아니면 캐시가 있을 때 API 를 부르지 않는다.
+// Client 는 응답을 cacheDirectory 에 JSON 으로 저장하고, Refetch 가 아니면 캐시가 있을 때 API 를 부르지 않는다.
 type Client struct {
-	Key      string
-	CacheDir string
-	HTTP     *http.Client
-	MinGap   time.Duration // 연속 호출 최소 간격
+	Key            string
+	CacheDirectory string
+	HTTP           *http.Client
+	MinGap         time.Duration // 연속 호출 최소 간격
 	// Refetch 면 캐시가 있어도 API 를 부르고, 성공한 응답으로만 캐시를 덮어쓴다(실패하면 이전 파일이 남는다).
 	Refetch bool
 	last    time.Time
 }
 
-func New(key, cacheDir string) *Client {
-	return &Client{Key: key, CacheDir: cacheDir, HTTP: &http.Client{Timeout: 60 * time.Second},
+func New(key, cacheDirectory string) *Client {
+	return &Client{Key: key, CacheDirectory: cacheDirectory, HTTP: &http.Client{Timeout: 60 * time.Second},
 		MinGap: 200 * time.Millisecond}
 }
 
@@ -71,13 +71,13 @@ func (c *Client) StopsByRoute(routeID string) ([]Stop, error) {
 
 // Cached 는 캐시 파일 존재 여부만 본다(fetch 진행률 계산용).
 func (c *Client) Cached(name string) bool {
-	_, err := os.Stat(filepath.Join(c.CacheDir, name))
+	_, err := os.Stat(filepath.Join(c.CacheDirectory, name))
 	return err == nil
 }
 
 // CachedAt 은 캐시 파일을 마지막으로 받은 시각이다. 없으면 false.
 func (c *Client) CachedAt(name string) (time.Time, bool) {
-	info, err := os.Stat(filepath.Join(c.CacheDir, name))
+	info, err := os.Stat(filepath.Join(c.CacheDirectory, name))
 	if err != nil {
 		return time.Time{}, false
 	}
@@ -85,7 +85,7 @@ func (c *Client) CachedAt(name string) (time.Time, bool) {
 }
 
 func (c *Client) get(op string, query url.Values, cacheName string, out any) error {
-	path := filepath.Join(c.CacheDir, cacheName)
+	path := filepath.Join(c.CacheDirectory, cacheName)
 	if data, err := os.ReadFile(path); err == nil && !c.Refetch {
 		return json.Unmarshal(data, out)
 	}
@@ -115,7 +115,7 @@ func (c *Client) get(op string, query url.Values, cacheName string, out any) err
 	if err := json.Unmarshal(body, out); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
-	if err := os.MkdirAll(c.CacheDir, 0o755); err != nil {
+	if err := os.MkdirAll(c.CacheDirectory, 0o755); err != nil {
 		return err
 	}
 	return writeAtomic(path, body)

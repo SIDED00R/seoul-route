@@ -232,7 +232,7 @@ func completeItineraries(beam []partial) []otp.Itinerary {
 			continue
 		}
 		out = append(out, otp.Itinerary{
-			Start: candidate.start, End: candidate.endStr, DurationSeconds: candidate.end.Sub(start).Seconds(),
+			Start: candidate.start, End: candidate.endText, DurationSeconds: candidate.end.Sub(start).Seconds(),
 			Transfers: candidate.transfers, WalkDistanceMeters: candidate.walk, Legs: candidate.legs,
 		})
 	}
@@ -304,7 +304,7 @@ func appendSegment(
 		legs:      append(append([]otp.Leg(nil), candidate.legs...), itinerary.Legs...),
 		start:     candidate.start,
 		end:       end,
-		endStr:    itinerary.End,
+		endText:   itinerary.End,
 		transfers: candidate.transfers + itinerary.Transfers,
 		walk:      candidate.walk + itinerary.WalkDistanceMeters,
 	}
@@ -329,7 +329,7 @@ type partial struct {
 	legs      []otp.Leg
 	start     string
 	end       time.Time
-	endStr    string
+	endText   string
 	transfers int
 	walk      float64
 }

@@ -81,27 +81,28 @@ func TestHandlePlacesReverse(t *testing.T) {
 
 	// 카카오 건물 이름은 단지 대표 동이다. 반경 안 같은 단지의 가장 가까운 VWorld 동으로 바꾸고, 주소는 카카오 그대로다.
 	// 이름이 다른 건물(카카오 자체 이름)은 카카오 이름을 두고, 카카오 이름이 없을 때만 VWorld 이름을 쓴다.
-	house := bldFeature("", "", buildingLatitude, buildingLongitude+0.00012, 0.00005)               // 서쪽 벽까지 약 6m
-	complexShop := bldFeature("가나아파트", "상가동", buildingLatitude, buildingLongitude-0.00018, 0.00005) // 동쪽 벽까지 약 11m
+	house := buildingFeature("", "", buildingLatitude, buildingLongitude+0.00012, 0.00005)               // 서쪽 벽까지 약 6m
+	complexShop := buildingFeature("가나아파트", "상가동", buildingLatitude, buildingLongitude-0.00018, 0.00005) // 동쪽 벽까지 약 11m
 	buildings := []struct {
 		name, kakao, vworld, want string
 	}{
 		{"other_complex_name_keeps_kakao_name", kakaoWithName,
-			vworldOK(bldFeature("가나종합단지", "전시동", buildingLatitude, buildingLongitude, 0.0003)), "가나아파트 105동"},
+			vworldOK(buildingFeature("가나종합단지", "전시동", buildingLatitude, buildingLongitude, 0.0003)), "가나아파트 105동"},
 		{"same_complex_without_dong_keeps_kakao_name", kakaoWithName,
-			vworldOK(bldFeature("가나아파트", "", buildingLatitude, buildingLongitude, 0.0003)), "가나아파트 105동"},
+			vworldOK(buildingFeature("가나아파트", "", buildingLatitude, buildingLongitude, 0.0003)), "가나아파트 105동"},
 		{"no_kakao_name_uses_vworld_building_and_dong", kakaoNoName,
-			vworldOK(bldFeature("가나종합단지", "전시동", buildingLatitude, buildingLongitude, 0.0003)), "가나종합단지 전시동"},
+			vworldOK(buildingFeature("가나종합단지", "전시동", buildingLatitude, buildingLongitude, 0.0003)), "가나종합단지 전시동"},
 		{"no_names_anywhere_uses_address", kakaoNoName, vworldOK(), "서울 가나구 가나로 1"},
 		// 단지 가장자리: 가장 가까운 건물은 단지 밖 이름 없는 집(약 6m), 같은 단지 상가동은 약 11m
 		{"unnamed_nearest_house_still_picks_same_complex_dong", kakaoWithName, vworldOK(house, complexShop),
 			"가나아파트 상가동"},
 		{"nearer_other_complex_dong_still_picks_same_complex_dong", kakaoWithName,
-			vworldOK(bldFeature("다라아파트", "201동", buildingLatitude, buildingLongitude+0.00012, 0.00005), complexShop),
+			vworldOK(buildingFeature("다라아파트", "201동", buildingLatitude, buildingLongitude+0.00012, 0.00005), complexShop),
 			"가나아파트 상가동"},
 		// 카카오 이름이 없으면 가장 가까운 건물만 보고, 그 건물에 건물명이 없으면(상세 건물명 "1동" 만 있어도) 주소를 쓴다.
 		{"no_kakao_name_nearest_without_building_name_uses_address", kakaoNoName,
-			vworldOK(bldFeature("", "1동", buildingLatitude, buildingLongitude+0.00012, 0.00005), complexShop), "서울 가나구 가나로 1"},
+			vworldOK(buildingFeature("", "1동", buildingLatitude, buildingLongitude+0.00012, 0.00005), complexShop),
+			"서울 가나구 가나로 1"},
 	}
 	for _, testCase := range buildings {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -116,7 +117,7 @@ func TestHandlePlacesReverse(t *testing.T) {
 
 	// 즐겨찾기 50m 안이면 즐겨찾기 장소 이름이 건물 이름보다 앞선다. 남의 즐겨찾기는 보지 않는다.
 	handler := reverseRouter(base, fixedServer(t, kakaoWithName, nil),
-		fixedServer(t, vworldOK(bldFeature("가나아파트", "101동", buildingLatitude, buildingLongitude, 0.0003)), nil), discard)
+		fixedServer(t, vworldOK(buildingFeature("가나아파트", "101동", buildingLatitude, buildingLongitude, 0.0003)), nil), discard)
 	other, _ := login(t, base.Router(), pool, "-other")
 	// 즐겨찾기는 요청점에서 북쪽으로 위도 0.0004°(약 44m)
 	createFavorite(t, handler, token, fmt.Sprintf(

@@ -101,7 +101,7 @@ func (s *Server) buildingsNear(ctx context.Context, latitude, longitude float64)
 }
 
 func (s *Server) buildingRequest(ctx context.Context, latitude, longitude float64) (*http.Request, error) {
-	params := url.Values{
+	parameters := url.Values{
 		"service": {"data"}, "request": {"GetFeature"}, "data": {"LT_C_SPBD"}, "key": {s.VWorldKey},
 		"format": {"json"}, "crs": {"EPSG:4326"}, "geometry": {"true"}, "size": {"30"},
 		"geomFilter": {
@@ -109,7 +109,7 @@ func (s *Server) buildingRequest(ctx context.Context, latitude, longitude float6
 		},
 		"buffer": {strconv.Itoa(buildingRadiusMeters)},
 	}
-	return http.NewRequestWithContext(ctx, http.MethodGet, s.vworldBase()+"/req/data?"+params.Encode(), nil)
+	return http.NewRequestWithContext(ctx, http.MethodGet, s.vworldBase()+"/req/data?"+parameters.Encode(), nil)
 }
 
 // rankBuildings 는 응답의 건물을 좌표에서 가까운 순으로 돌려준다. 좌표를 읽지 못한 건물은 뺀다.

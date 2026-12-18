@@ -21,7 +21,7 @@ const (
 	metroPilotPfx = "RR_ACC1_S-1-0" // 파일럿 1~9호선 route_id 접두("RR_ACC1_S-1-01-1D" …)
 )
 
-type metroStats struct {
+type metroStatistics struct {
 	Trips        int
 	SkippedStops int // 파일럿에 없는 역 코드·이름이라 뺀 정차
 	SkippedTrips int // 정차 2개 미만이라 뺀 열차
@@ -41,7 +41,7 @@ func metroReplacesRoute(routeID string) bool {
 // metroRows 는 routes·trips·stop_times 행을 만든다. stopIDs 는 파일럿 stop_id 집합, stopByName 은 파일럿 stop_name → stop_id.
 // 열차는 입력 순(호선·요일·코드)이라 결정적이다.
 func metroRows(timetable *seoulmetro.Timetable, stopIDs map[string]bool, stopByName map[string]string) (
-	routes, trips, stopTimes [][]string, stats metroStats) {
+	routes, trips, stopTimes [][]string, statistics metroStatistics) {
 	seenRoute := map[string]bool{}
 	for _, train := range timetable.Trains {
 		routeID := "M_" + train.Line
@@ -50,13 +50,13 @@ func metroRows(timetable *seoulmetro.Timetable, stopIDs map[string]bool, stopByN
 			routeID += "_X"
 			name += "(급행)"
 		}
-		rows, monotonic := metroStopRows(train, stopIDs, stopByName, &stats)
+		rows, monotonic := metroStopRows(train, stopIDs, stopByName, &statistics)
 		if !monotonic {
-			stats.NonMonotonic++
+			statistics.NonMonotonic++
 			continue
 		}
 		if len(rows) < 2 {
-			stats.SkippedTrips++
+			statistics.SkippedTrips++
 			continue
 		}
 		if !seenRoute[routeID] {
@@ -75,26 +75,26 @@ func metroRows(timetable *seoulmetro.Timetable, stopIDs map[string]bool, stopByN
 			row[4] = formatInt(i + 1)
 			stopTimes = append(stopTimes, row)
 		}
-		stats.Trips++
+		statistics.Trips++
 	}
-	return routes, trips, stopTimes, stats
+	return routes, trips, stopTimes, statistics
 }
 
 // metroStopRows 는 열차 train 의 정차를 stop_times 행(trip_id 와 순번은 빈 칸)으로 바꾼다. 역 코드로 못 찾은 역은 이름으로
 // 찾고(stats.NameMatched), 그래도 없으면 뺀다(stats.SkippedStops). 시각이 역행하면 monotonic 이 false 다.
 func metroStopRows(train seoulmetro.Train, stopIDs map[string]bool, stopByName map[string]string,
-	stats *metroStats) (rows [][]string, monotonic bool) {
+	statistics *metroStatistics) (rows [][]string, monotonic bool) {
 	previousDeparture := ""
 	for _, stopTime := range train.Stops {
 		id := "RS_ACC1_S-1-" + stopTime.Code
 		if !stopIDs[id] {
 			byName, ok := stopByName[stopTime.Name+"("+train.Line+"호선)"]
 			if !ok {
-				stats.SkippedStops++
+				statistics.SkippedStops++
 				continue
 			}
 			id = byName
-			stats.NameMatched++
+			statistics.NameMatched++
 		}
 		arrival, departure := stopTime.Arrival, stopTime.Departure
 		if arrival == "" {

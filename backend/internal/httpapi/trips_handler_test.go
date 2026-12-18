@@ -100,7 +100,7 @@ func TestHandleUploadTraces(t *testing.T) {
 		{"unknown_activity_returns_400", sampleStart + `"mode":"walk","activity":"driving"}]}`},
 		// 원시 판정은 값 목록을 검사하지 않지만 길이 상한은 있다.
 		{"overlong_activity_raw_returns_400",
-			fmt.Sprintf(sampleStart+`"mode":"walk","activity_raw":%q}]}`, strings.Repeat("A", MaxActivityRawLen+1))},
+			fmt.Sprintf(sampleStart+`"mode":"walk","activity_raw":%q}]}`, strings.Repeat("A", MaxActivityRawLength+1))},
 	}
 	for _, testCase := range invalid {
 		t.Run(testCase.name, func(t *testing.T) {

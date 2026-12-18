@@ -69,23 +69,23 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 	var stations kakaoKeywordResult
 	if needsStationBoost(query, main) {
 		ctx, cancel := context.WithTimeout(r.Context(), stationTimeout)
-		params := url.Values{"query": {query + "역"}, "category_group_code": {"SW8"}, "size": {"15"}, "rect": {rect}}
-		s.kakaoGet(ctx, "kakao search stations", "/v2/local/search/keyword.json", at.with(params), &stations)
+		parameters := url.Values{"query": {query + "역"}, "category_group_code": {"SW8"}, "size": {"15"}, "rect": {rect}}
+		s.kakaoGet(ctx, "kakao search stations", "/v2/local/search/keyword.json", at.with(parameters), &stations)
 		cancel()
 	}
-	docs := rankPlaces(query, main, stations.Documents, s.shopDocs(query, at, main))
-	writeJSON(w, http.StatusOK, map[string]any{"places": placesFromDocs(docs)})
+	documents := rankPlaces(query, main, stations.Documents, s.shopDocuments(query, at, main))
+	writeJSON(w, http.StatusOK, map[string]any{"places": placesFromDocuments(documents)})
 }
 
-// shopDocs 는 상가 이름 부분 일치를 카카오 문서 형태로 돌려준다. 카카오가 검색어를 다른 단어로 쪼개 읽었을 때만(입력 중인
+// shopDocuments 는 상가 이름 부분 일치를 카카오 문서 형태로 돌려준다. 카카오가 검색어를 다른 단어로 쪼개 읽었을 때만(입력 중인
 // 단어) 찾는다.
-func (s *Server) shopDocs(query string, at searchPoint, main kakaoKeywordResult) []kakaoPlaceDoc {
+func (s *Server) shopDocuments(query string, at searchPoint, main kakaoKeywordResult) []kakaoPlaceDocument {
 	if s.Shops == nil || kakaoUnderstood(query, main.Documents) {
 		return nil
 	}
-	var docs []kakaoPlaceDoc
+	var documents []kakaoPlaceDocument
 	for _, match := range s.Shops.Search(query, at.latitude, at.longitude, at.ok, shopMax) {
-		doc := kakaoPlaceDoc{
+		document := kakaoPlaceDocument{
 			ID:          "shop:" + match.ID,
 			PlaceName:   match.Name,
 			RoadAddress: match.Address,
@@ -94,31 +94,31 @@ func (s *Server) shopDocs(query string, at searchPoint, main kakaoKeywordResult)
 			Y:           strconv.FormatFloat(match.Latitude, 'f', 7, 64),
 		}
 		if at.ok {
-			doc.Distance = strconv.Itoa(int(math.Round(match.DistanceMeters)))
+			document.Distance = strconv.Itoa(int(math.Round(match.DistanceMeters)))
 		}
-		docs = append(docs, doc)
+		documents = append(documents, document)
 	}
-	return docs
+	return documents
 }
 
-// placesFromDocs 는 좌표를 읽을 수 있는 문서만 응답 형태로 바꾼다.
-func placesFromDocs(docs []kakaoPlaceDoc) []Place {
-	places := make([]Place, 0, len(docs))
-	for _, doc := range docs {
-		longitude, errX := strconv.ParseFloat(doc.X, 64)
-		latitude, errY := strconv.ParseFloat(doc.Y, 64)
+// placesFromDocuments 는 좌표를 읽을 수 있는 문서만 응답 형태로 바꾼다.
+func placesFromDocuments(documents []kakaoPlaceDocument) []Place {
+	places := make([]Place, 0, len(documents))
+	for _, document := range documents {
+		longitude, errX := strconv.ParseFloat(document.X, 64)
+		latitude, errY := strconv.ParseFloat(document.Y, 64)
 		if errX != nil || errY != nil {
 			continue
 		}
-		addr := doc.RoadAddress
-		if addr == "" {
-			addr = doc.Address
+		address := document.RoadAddress
+		if address == "" {
+			address = document.Address
 		}
-		distance, _ := strconv.Atoi(doc.Distance)
+		distance, _ := strconv.Atoi(document.Distance)
 		places = append(places, Place{
-			Name:           doc.PlaceName,
-			Address:        addr,
-			Category:       doc.Category,
+			Name:           document.PlaceName,
+			Address:        address,
+			Category:       document.Category,
 			Latitude:       latitude,
 			Longitude:      longitude,
 			DistanceMeters: distance,

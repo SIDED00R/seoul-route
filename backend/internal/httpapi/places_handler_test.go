@@ -97,7 +97,7 @@ func TestHandlePlacesSearch(t *testing.T) {
 		}
 	})
 	t.Run("station_search_queries_name_with_station_suffix", func(t *testing.T) {
-		kakao := &kakaoSearch{main: regionBody(kakaoDoc("m1", "가나공원", "")), stations: docsBody()}
+		kakao := &kakaoSearch{main: regionBody(kakaoDocument("m1", "가나공원", "")), stations: documentsBody()}
 		searchPlaces(t, searchRouter(t, base, kakao, nil), token, "query="+url.QueryEscape("가나"))
 		if len(kakao.stationQueries) != 1 || kakao.stationQueries[0].Get("query") != "가나역" {
 			t.Fatalf("역 검색 쿼리=%v, want query=가나역 한 번", kakao.stationQueries)
@@ -105,7 +105,7 @@ func TestHandlePlacesSearch(t *testing.T) {
 	})
 	// "…역" 으로 끝나면 카카오 본 검색이 역을 찾으므로 역 검색을 부르지 않는다.
 	t.Run("query_ending_with_station_suffix_skips_station_search", func(t *testing.T) {
-		kakao := &kakaoSearch{main: keywordBody("선릉역", kakaoDoc("m1", "서울선릉과정릉", "")), stations: docsBody()}
+		kakao := &kakaoSearch{main: keywordBody("선릉역", kakaoDocument("m1", "서울선릉과정릉", "")), stations: documentsBody()}
 		searchPlaces(t, searchRouter(t, base, kakao, nil), token, "query="+url.QueryEscape("선릉역"))
 		if len(kakao.stationQueries) != 0 {
 			t.Fatalf("역 검색 쿼리=%v, want 없음", kakao.stationQueries)

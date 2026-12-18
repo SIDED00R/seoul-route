@@ -426,7 +426,7 @@ type legTime struct {
 }
 
 // nearbyDepartures 는 기준 시각 ±3시간 안에서 소요시간이 비슷한 앞뒤 차만 돌려준다.
-func nearbyDepartures(legs []legTime, reference string, refDuration float64) []string {
+func nearbyDepartures(legs []legTime, reference string, referenceDuration float64) []string {
 	base, err := time.Parse(time.RFC3339, reference)
 	if err != nil {
 		return nil
@@ -437,7 +437,7 @@ func nearbyDepartures(legs []legTime, reference string, refDuration float64) []s
 		if err != nil {
 			continue
 		}
-		if refDuration > 0 && (leg.Duration < refDuration*0.5 || leg.Duration > refDuration*2) {
+		if referenceDuration > 0 && (leg.Duration < referenceDuration*0.5 || leg.Duration > referenceDuration*2) {
 			continue
 		}
 		if duration := parsed.Sub(base); duration > -3*time.Hour && duration < 3*time.Hour && duration != 0 {

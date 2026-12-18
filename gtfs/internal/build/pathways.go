@@ -40,11 +40,11 @@ const (
 	EntranceExitSeconds  = 30 // 승강장→실제 출입구
 )
 
-// pathwayStats 는 stationPathways 가 보고서용으로 센 수.
-type pathwayStats struct {
-	FarPairs         int // transfers 값 없이 PathwayFallbackMaxMeters 를 넘어 통로를 안 만든 승강장 쌍
-	RealEntranceStns int // OSM 출입구가 붙은 부모역
-	FallbackStns     int // OSM 출입구가 없어 승강장 좌표 출입구로 대신한 부모역(자식 2개 이상)
+// pathwayStatistics 는 stationPathways 가 보고서용으로 센 수.
+type pathwayStatistics struct {
+	FarPairs             int // transfers 값 없이 PathwayFallbackMaxMeters 를 넘어 통로를 안 만든 승강장 쌍
+	RealEntranceStations int // OSM 출입구가 붙은 부모역
+	FallbackStations     int // OSM 출입구가 없어 승강장 좌표 출입구로 대신한 부모역(자식 2개 이상)
 	// OSM 출입구가 붙은 역인데 PathwayFallbackMaxMeters 안에 출입구가 없어 통로를 못 받은 승강장. 0 이 아니면 그 승강장은
 	// 고립된다
 	NoEntrancePlatforms int
@@ -63,7 +63,7 @@ type pathwayStats struct {
 // OSM 역 노드(없으면 nil → 승강장 좌표), lightStops 는 경전철 승강장 stop_id. stop_id·출구 번호 정렬로 출력이 결정적이다.
 func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]string, transfers []ktdb.Row,
 	osmEntrances []osm.Entrance, stations []osm.Station,
-	lightStops map[string]bool) (entrances, pathways [][]string, stats pathwayStats) {
+	lightStops map[string]bool) (entrances, pathways [][]string, statistics pathwayStatistics) {
 	builder := pathwayBuilder{minTime: map[[2]string]int{}, baseOf: map[string]string{}, lightStops: lightStops}
 	for _, trip := range transfers {
 		if seconds, err := strconv.Atoi(trip["min_transfer_time"]); err == nil && seconds > 0 {
@@ -80,7 +80,8 @@ func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]s
 		builder.baseOf[parent[0]] = parent[1]
 	}
 	matched := matchEntrances(stops, parentOf, osmEntrances)
-	builder.centers, builder.stats.StationCenters = platformCenters(stops, parentOf, builder.baseOf, stations, matched)
+	builder.centers, builder.statistics.StationCenters =
+		platformCenters(stops, parentOf, builder.baseOf, stations, matched)
 	ids := make([]string, 0, len(byParent))
 	for parent := range byParent {
 		ids = append(ids, parent)
@@ -97,7 +98,7 @@ func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]s
 		}
 		builder.addTransfers(kids)
 	}
-	return builder.entrances, builder.pathways, builder.stats
+	return builder.entrances, builder.pathways, builder.statistics
 }
 
 // pathwayBuilder 는 stationPathways 가 부모역을 돌며 모으는 행과 같이 쓰는 조회표.
@@ -108,13 +109,13 @@ type pathwayBuilder struct {
 	lightStops map[string]bool
 
 	entrances, pathways [][]string
-	stats               pathwayStats
+	statistics          pathwayStatistics
 }
 
 // addOSMEntrances 는 부모역 parent 의 OSM 출입구마다 출입구 행과,
 // PathwayFallbackMaxMeters 안 승강장으로 가는 진입·이탈 통로를 넣는다.
 func (b *pathwayBuilder) addOSMEntrances(parent string, kids []ktdb.Row, matched []osm.Entrance) {
-	b.stats.RealEntranceStns++
+	b.statistics.RealEntranceStations++
 	linked := map[string]bool{}
 	for k, entrance := range matched {
 		entranceID := fmt.Sprintf("EN_%s_%d", parent, k+1)
@@ -130,9 +131,9 @@ func (b *pathwayBuilder) addOSMEntrances(parent string, kids []ktdb.Row, matched
 			}
 			linked[id] = true
 			walkMeters := entranceWalkMeters(entrance.Latitude, entrance.Longitude, b.centers[id], b.lightStops[id])
-			b.stats.StraightSumMeters += meters
-			b.stats.WalkSumMeters += walkMeters
-			b.stats.EntrancePairs++
+			b.statistics.StraightSumMeters += meters
+			b.statistics.WalkSumMeters += walkMeters
+			b.statistics.EntrancePairs++
 			walk := int(walkMeters / PathwayWalkMPS)
 			b.pathways = append(b.pathways,
 				[]string{"PWI_" + entranceID + "_" + id, entranceID, id, "1", "0", strconv.Itoa(EntranceEntrySeconds + walk)},
@@ -141,14 +142,14 @@ func (b *pathwayBuilder) addOSMEntrances(parent string, kids []ktdb.Row, matched
 	}
 	for _, child := range kids {
 		if !linked[child["stop_id"]] {
-			b.stats.NoEntrancePlatforms++
+			b.statistics.NoEntrancePlatforms++
 		}
 	}
 }
 
 // addPlatformEntrances 는 OSM 출입구가 없는 부모역 parent 의 승강장마다 승강장 좌표 출입구와 진입·이탈 통로를 넣는다.
 func (b *pathwayBuilder) addPlatformEntrances(parent string, kids []ktdb.Row) {
-	b.stats.FallbackStns++
+	b.statistics.FallbackStations++
 	for _, row := range kids {
 		id, entranceID := row["stop_id"], "EN_"+row["stop_id"]
 		b.entrances = append(b.entrances,
@@ -172,7 +173,7 @@ func (b *pathwayBuilder) addTransfers(kids []ktdb.Row) {
 				meters := haversineMeters(parseFloat(from["stop_lat"]), parseFloat(from["stop_lon"]),
 					parseFloat(to["stop_lat"]), parseFloat(to["stop_lon"]))
 				if meters > PathwayFallbackMaxMeters {
-					b.stats.FarPairs++
+					b.statistics.FarPairs++
 					continue
 				}
 				seconds = int(meters/PathwayWalkMPS) + PathwayStairSeconds
@@ -183,13 +184,13 @@ func (b *pathwayBuilder) addTransfers(kids []ktdb.Row) {
 	}
 }
 
-var exitRefRe = regexp.MustCompile(`^[0-9]+(-[0-9]+)?$`)
+var exitReferencePattern = regexp.MustCompile(`^[0-9]+(-[0-9]+)?$`)
 
 // entranceName: 출구 번호 형식("3", "5-1")이면 "<역명> N번 출구". 그 밖의 ref("엘리베이터", "한강진역 2번출구")는
 // OSM name 이 있으면 그대로, 없으면 "<역명> 출입구". ref 가 비면 name 을 보지 않고 "<역명> 출입구"(name 이 "3" 뿐인 노드 실재).
 func entranceName(base string, entrance osm.Entrance) string {
 	switch {
-	case exitRefRe.MatchString(entrance.Reference):
+	case exitReferencePattern.MatchString(entrance.Reference):
 		return base + " " + entrance.Reference + "번 출구"
 	case entrance.Reference != "" && entrance.Name != "":
 		return entrance.Name

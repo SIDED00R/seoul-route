@@ -13,8 +13,8 @@ import (
 // 서울 위도에서 경도 0.0001° ≈ 8.8m, 위도 0.0001° ≈ 11.1m.
 const buildingLatitude, buildingLongitude = 37.5000, 127.0000
 
-// bldFeature 는 (lat, lon) 을 가운데로 한 변 2*half(도) 정사각형 건물 하나의 GeoJSON feature 다.
-func bldFeature(name, detail string, latitude, longitude, half float64) string {
+// buildingFeature 는 (lat, lon) 을 가운데로 한 변 2*half(도) 정사각형 건물 하나의 GeoJSON feature 다.
+func buildingFeature(name, detail string, latitude, longitude, half float64) string {
 	ring := fmt.Sprintf("[[%[1]f,%[3]f],[%[2]f,%[3]f],[%[2]f,%[4]f],[%[1]f,%[4]f],[%[1]f,%[3]f]]",
 		longitude-half, longitude+half, latitude-half, latitude+half)
 	return fmt.Sprintf(`{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[%s]]},`+
@@ -41,18 +41,19 @@ func TestBuildingsNear(t *testing.T) {
 	token, _ := login(t, base.Router(), pool, "")
 	discard := slog.New(slog.DiscardHandler)
 	// 가운데 점을 품은 101동(벽까지 약 26m) · 101동과 겹치고 점은 안 품은 상가(벽까지 약 9m) · 동쪽 102동 · 서쪽 이름 없는 건물
-	in101 := bldFeature("가나아파트", "101동", buildingLatitude, buildingLongitude, 0.0003)
-	overlap := bldFeature("가나상가", "", buildingLatitude, buildingLongitude+0.0002, 0.0001)
-	near102 := bldFeature("가나아파트", "102동", buildingLatitude, buildingLongitude+0.0005, 0.0001) // 벽까지 약 35m
-	unnamedWest := bldFeature("", "", buildingLatitude, buildingLongitude-0.0003, 0.0001)      // 벽까지 약 18m
-	north := bldFeature("다라빌딩", "", buildingLatitude+0.0006, buildingLongitude, 0.0001)        // 벽까지 약 55m
+	in101 := buildingFeature("가나아파트", "101동", buildingLatitude, buildingLongitude, 0.0003)
+	overlap := buildingFeature("가나상가", "", buildingLatitude, buildingLongitude+0.0002, 0.0001)
+	near102 := buildingFeature("가나아파트", "102동", buildingLatitude, buildingLongitude+0.0005, 0.0001) // 벽까지 약 35m
+	unnamedWest := buildingFeature("", "", buildingLatitude, buildingLongitude-0.0003, 0.0001)      // 벽까지 약 18m
+	north := buildingFeature("다라빌딩", "", buildingLatitude+0.0006, buildingLongitude, 0.0001)        // 벽까지 약 55m
 	point := `{"type":"Feature","geometry":{"type":"Point","coordinates":[127,37.5]},"properties":{"buld_nm":"점"}}`
 	cases := []struct {
 		name, vworld, want string
 	}{
 		{"containing_building_comes_before_nearer_wall", vworldOK(overlap, in101), "가나아파트 101동"},
 		{"unnamed_nearest_building_keeps_its_place", vworldOK(north, near102, unnamedWest), "서울 가나구 가나로 1"},
-		{"names_trimmed", vworldOK(bldFeature(" 가나빌딩 ", " 1동 ", buildingLatitude, buildingLongitude, 0.0002)), "가나빌딩 1동"},
+		{"names_trimmed",
+			vworldOK(buildingFeature(" 가나빌딩 ", " 1동 ", buildingLatitude, buildingLongitude, 0.0002)), "가나빌딩 1동"},
 		{"non_polygon_building_skipped", vworldOK(point), "서울 가나구 가나로 1"},
 		{"polygon_geometry_read", vworldOK(`{"type":"Feature","geometry":{"type":"Polygon","coordinates":` +
 			`[[[126.9997,37.4997],[127.0003,37.4997],[127.0003,37.5003],[126.9997,37.5003],[126.9997,37.4997]]]},` +

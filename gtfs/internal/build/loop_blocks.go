@@ -32,7 +32,7 @@ var loopTurns = map[string]loopTurn{
 	"M_6": {"응암", map[string]string{"새절": "역촌"}},
 }
 
-type loopStats struct {
+type loopStatistics struct {
 	Links    int // 이어 붙인 trip 쌍
 	Blocks   int // block_id 수
 	Unpaired int // 본선으로 회차역에 도착했지만 이어지는 출발이 없는 trip
@@ -46,9 +46,9 @@ type loopEnd struct {
 // loopBlocks 는 loopTurns 에 있는 노선의 trip 중 회차역에서 이어지는 것에 block_id 를 붙인다. trips 는
 // [route_id, service_id, trip_id, …], stopTimes 는 [trip_id, arrival, departure, stop_id, …] 행(trip 안에서 정차 순),
 // stopName 은 stop_id → 역 이름("성수(2호선)"). 반환은 trip_id → block_id.
-func loopBlocks(trips, stopTimes [][]string, stopName map[string]string) (map[string]string, loopStats) {
+func loopBlocks(trips, stopTimes [][]string, stopName map[string]string) (map[string]string, loopStatistics) {
 	arrivals, departures := loopEnds(trips, stopTimes, stopName)
-	next, used, stats := linkLoopTrips(arrivals, departures)
+	next, used, statistics := linkLoopTrips(arrivals, departures)
 	blocks := map[string]string{}
 	var heads []string
 	for tripID := range next {
@@ -62,9 +62,9 @@ func loopBlocks(trips, stopTimes [][]string, stopName map[string]string) (map[st
 		for tripID := head; tripID != ""; tripID = next[tripID] {
 			blocks[tripID] = id
 		}
-		stats.Blocks++
+		statistics.Blocks++
 	}
-	return blocks, stats
+	return blocks, statistics
 }
 
 // loopEnds 는 회차역에서 끝나는 trip(도착)과 회차역에서 시작하는 trip(출발) 가운데 이웃 역이 loopTurns 와 맞는 것을
@@ -119,7 +119,9 @@ func sortLoopEnds(ends []loopEnd) {
 
 // linkLoopTrips 는 도착마다 같은 노선·요일에서 loopBlockMaxGapSeconds 안에 이어지는 첫 출발을 짝짓는다. next 는 도착
 // trip → 이어지는 출발 trip, used 는 앞 trip 에서 이어진 출발 trip 이다. 두 입력은 시각순이어야 한다.
-func linkLoopTrips(arrivals, departures []loopEnd) (next map[string]string, used map[string]bool, stats loopStats) {
+func linkLoopTrips(
+	arrivals, departures []loopEnd,
+) (next map[string]string, used map[string]bool, statistics loopStatistics) {
 	next = map[string]string{}
 	used = map[string]bool{}
 	for _, first := range arrivals {
@@ -135,15 +137,15 @@ func linkLoopTrips(arrivals, departures []loopEnd) (next map[string]string, used
 			if !used[departure.trip] && departure.route == first.route && departure.service == first.service &&
 				departure.via == want {
 				next[first.trip], used[departure.trip], found = departure.trip, true, true
-				stats.Links++
+				statistics.Links++
 				break
 			}
 		}
 		if !found {
-			stats.Unpaired++
+			statistics.Unpaired++
 		}
 	}
-	return next, used, stats
+	return next, used, statistics
 }
 
 // isLoopNext 는 name 이 회차역 뒤에 이어지는 다음 역(loopTurn.next 의 값)인지.

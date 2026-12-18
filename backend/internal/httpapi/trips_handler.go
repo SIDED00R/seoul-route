@@ -55,9 +55,9 @@ type traceSample struct {
 	ActivityConfidence string `json:"activity_confidence"`
 }
 
-// MaxActivityRawLen 은 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
+// MaxActivityRawLength 은 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
 // 20자를 넘지 않는다.
-const MaxActivityRawLen = 32
+const MaxActivityRawLength = 32
 
 // nullIfEmpty 는 빈 문자열을 NULL 로 넣는다(traces 의 선택 열은 NULL 이 "없음").
 func nullIfEmpty(value string) *string {
@@ -91,7 +91,7 @@ func (p traceSample) valid() bool {
 	if speed.MaxSpeed[p.Mode] == 0 && p.Mode != "transit" || p.Activity != "" && !speed.Activities[p.Activity] {
 		return false
 	}
-	return len(p.ActivityRaw) <= MaxActivityRawLen && len(p.ActivityConfidence) <= MaxActivityRawLen
+	return len(p.ActivityRaw) <= MaxActivityRawLength && len(p.ActivityConfidence) <= MaxActivityRawLength
 }
 
 // traceInserts 는 샘플을 INSERT 배치로 만든다. 서울 밖 좌표와 now 보다 MaxClockSkew 넘게 미래인 ts 는 그 샘플만

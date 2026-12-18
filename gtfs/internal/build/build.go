@@ -161,12 +161,12 @@ type sources struct {
 }
 
 // kricLine 은 routeID 가 레일포털 시각표로 대체되는 노선이면 그 노선 코드, 아니면 "".
-func (src sources) kricLine(routeID string) string {
-	if !src.useKRIC {
+func (s sources) kricLine(routeID string) string {
+	if !s.useKRIC {
 		return ""
 	}
 	code := kricLineOf(routeID)
-	if _, ok := src.kricTimetable.Lines[code]; !ok {
+	if _, ok := s.kricTimetable.Lines[code]; !ok {
 		return ""
 	}
 	return code
@@ -350,7 +350,7 @@ func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string,
 				Latitude: parseFloat(stop["stop_lat"]), Longitude: parseFloat(stop["stop_lon"])})
 		}
 	}
-	kricRows, kricTrains, kst, stats := kricRows(sources.kricTimetable, pilotStops, pilotNames)
+	kricRows, kricTrains, kricStopTimes, statistics := kricRows(sources.kricTimetable, pilotStops, pilotNames)
 	made := tripRoutes(kricTrains)
 	for _, code := range sortedLineCodes(sources.kricTimetable) {
 		if !made["K_"+code] {
@@ -359,11 +359,11 @@ func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string,
 	}
 	feed.routes = append(feed.routes, kricRows...)
 	feed.trips = append(feed.trips, kricTrains...)
-	feed.stopTimes = append(feed.stopTimes, kst...)
+	feed.stopTimes = append(feed.stopTimes, kricStopTimes...)
 	report.KRICLineCount = len(sources.kricTimetable.Lines)
-	report.KRICTripCount = stats.Trips
-	report.KRICSkippedStopCount, report.KRICSkippedTripCount = stats.SkippedStops, stats.SkippedTrips
-	report.KRICNearestMatchedCount, report.KRICNonMonotonicCount = stats.NearestMatched, stats.NonMonotonic
+	report.KRICTripCount = statistics.Trips
+	report.KRICSkippedStopCount, report.KRICSkippedTripCount = statistics.SkippedStops, statistics.SkippedTrips
+	report.KRICNearestMatchedCount, report.KRICNonMonotonicCount = statistics.NearestMatched, statistics.NonMonotonic
 	report.KRICDuplicateRowCount = sources.kricTimetable.DuplicateCount
 	return nil
 }
@@ -377,7 +377,7 @@ func addMetroTimetable(feed *feed, sources sources, report *Report) error {
 		stopByName[stop["stop_name"]] = stop["stop_id"]
 		stopName[stop["stop_id"]] = stop["stop_name"]
 	}
-	metroRows, metroTrains, metroStopTimes, metroStats := metroRows(sources.metro, stopIDs, stopByName)
+	metroRows, metroTrains, metroStopTimes, metroStatistics := metroRows(sources.metro, stopIDs, stopByName)
 	made := tripRoutes(metroTrains)
 	for _, row := range sources.subway.Routes {
 		if !metroReplacesRoute(row["route_id"]) {
@@ -391,12 +391,13 @@ func addMetroTimetable(feed *feed, sources sources, report *Report) error {
 	feed.routes = append(feed.routes, metroRows...)
 	feed.trips = append(feed.trips, metroTrains...)
 	feed.stopTimes = append(feed.stopTimes, metroStopTimes...)
-	var stats loopStats
-	feed.blocks, stats = loopBlocks(metroTrains, metroStopTimes, stopName)
-	report.LoopLinkCount, report.LoopBlockCount, report.LoopUnpairedCount = stats.Links, stats.Blocks, stats.Unpaired
-	report.MetroTripCount = metroStats.Trips
-	report.MetroSkippedStopCount, report.MetroSkippedTripCount = metroStats.SkippedStops, metroStats.SkippedTrips
-	report.MetroNameMatchedCount, report.MetroNonMonotonicCount = metroStats.NameMatched, metroStats.NonMonotonic
+	var statistics loopStatistics
+	feed.blocks, statistics = loopBlocks(metroTrains, metroStopTimes, stopName)
+	report.LoopLinkCount, report.LoopBlockCount = statistics.Links, statistics.Blocks
+	report.LoopUnpairedCount = statistics.Unpaired
+	report.MetroTripCount = metroStatistics.Trips
+	report.MetroSkippedStopCount, report.MetroSkippedTripCount = metroStatistics.SkippedStops, metroStatistics.SkippedTrips
+	report.MetroNameMatchedCount, report.MetroNonMonotonicCount = metroStatistics.NameMatched, metroStatistics.NonMonotonic
 	report.MetroPassingCount, report.MetroNoTimeCount = sources.metro.PassingCount, sources.metro.NoTimeCount
 	return nil
 }
@@ -419,7 +420,7 @@ func addStations(writer *writer, feed *feed, sources sources, report *Report) {
 	}
 	transferHeader := []string{"from_stop_id", "to_stop_id", "transfer_type", "min_transfer_time"}
 	writer.writeTable("transfers.txt", transferHeader, transferRows)
-	entranceRows, pathwayRows, stats := stationPathways(subway.Stops, parents, parentOf, subway.Transfers,
+	entranceRows, pathwayRows, statistics := stationPathways(subway.Stops, parents, parentOf, subway.Transfers,
 		sources.entrances, sources.stations, lightRailStops(subway))
 	feed.stopRows = append(feed.stopRows, entranceRows...)
 	writer.writeTable("pathways.txt", []string{"pathway_id", "from_stop_id", "to_stop_id", "pathway_mode",
@@ -427,14 +428,14 @@ func addStations(writer *writer, feed *feed, sources sources, report *Report) {
 	report.EntranceCount = len(entranceRows)
 	report.PathwayCount = len(pathwayRows)
 	report.UnpairedTransferCount = unpairedTransfers(subway.Transfers, parentOf)
-	report.FarPairCount = stats.FarPairs
-	report.RealEntranceStationCount = stats.RealEntranceStns
-	report.FallbackEntranceStationCount = stats.FallbackStns
-	report.NoEntrancePlatformCount = stats.NoEntrancePlatforms
-	report.StationCenterCount = stats.StationCenters
-	if stats.EntrancePairs > 0 {
-		report.EntranceStraightMeanMeters = stats.StraightSumMeters / float64(stats.EntrancePairs)
-		report.EntranceWalkMeanMeters = stats.WalkSumMeters / float64(stats.EntrancePairs)
+	report.FarPairCount = statistics.FarPairs
+	report.RealEntranceStationCount = statistics.RealEntranceStations
+	report.FallbackEntranceStationCount = statistics.FallbackStations
+	report.NoEntrancePlatformCount = statistics.NoEntrancePlatforms
+	report.StationCenterCount = statistics.StationCenters
+	if statistics.EntrancePairs > 0 {
+		report.EntranceStraightMeanMeters = statistics.StraightSumMeters / float64(statistics.EntrancePairs)
+		report.EntranceWalkMeanMeters = statistics.WalkSumMeters / float64(statistics.EntrancePairs)
 	}
 }
 
@@ -447,10 +448,10 @@ func addRailShapes(feed *feed, sources sources, report *Report) {
 	for _, stop := range sources.subway.Stops {
 		stopAt[stop["stop_id"]] = geo.Point{Latitude: parseFloat(stop["stop_lat"]), Longitude: parseFloat(stop["stop_lon"])}
 	}
-	railRows, stats := railShapes(sources.rail, feed.trips, feed.stopTimes, routeNames, stopAt)
+	railRows, statistics := railShapes(sources.rail, feed.trips, feed.stopTimes, routeNames, stopAt)
 	feed.shapes = append(feed.shapes, railRows...)
-	report.RailShapeCount, report.RailStraightHopCount = stats.Shapes, stats.StraightHops
-	report.RailNoShapeTripCount = stats.NoShapeTrips
+	report.RailShapeCount, report.RailStraightHopCount = statistics.Shapes, statistics.StraightHops
+	report.RailNoShapeTripCount = statistics.NoShapeTrips
 }
 
 func writeTables(writer *writer, feed *feed) {
@@ -521,15 +522,15 @@ func busRoute(bus BusRoute, routes [][]string, trips, stopTimes, frequencies, sh
 		line.pathCumulative = geo.Cumulative(line.pathPoints)
 		line.matches = matchBusStops(line.pathPoints, line.pathCumulative, bus.Stops)
 	}
-	dirs := busDirections(bus)
-	for _, direction := range dirs {
+	directions := busDirections(bus)
+	for _, direction := range directions {
 		line.addDirection(direction)
 	}
 	// 전 방향이 빠지면 노선 자체를 제외
 	switch {
-	case report.DroppedDirections == len(dirs):
+	case report.DroppedDirections == len(directions):
 		report.Skipped = "서울 bbox 안 정류장 2개 미만"
-	case report.DroppedDirections+report.NoServiceDirections == len(dirs):
+	case report.DroppedDirections+report.NoServiceDirections == len(directions):
 		report.Skipped = "정류장별 첫차·막차로 좁힌 운행 시간대 없음"
 	}
 	return busResult{routes, report}
