@@ -148,7 +148,6 @@ class _HomeScreenState extends State<HomeScreen> {
             api: api,
             locate: widget.locate,
             locateOnOpen: widget.locateOnOpen,
-            settingsStore: widget.settingsStore,
             preset: _preset,
             onOpenSettings: _openSettings,
           ),

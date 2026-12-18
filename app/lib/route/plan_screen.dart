@@ -30,7 +30,6 @@ class PlanScreen extends StatefulWidget {
     required this.api,
     this.locate = locateCurrentPlace,
     this.locateOnOpen,
-    this.settingsStore = const SettingsStore(),
     this.preset,
     this.onOpenSettings,
     this.now = DateTime.now,
@@ -40,7 +39,6 @@ class PlanScreen extends StatefulWidget {
 
   /// 서버 호출. 홈이 다른 탭과 함께 쓰는 것을 받는다(서버가 연장한 토큰을 이 객체가 들고 있다).
   final ApiClient api;
-  final SettingsStore settingsStore;
 
   /// 최근 경로에서 고른 검색. 바뀌면 입력을 그 값으로 채운다.
   final PlanScreenPreset? preset;
