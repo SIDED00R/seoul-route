@@ -37,8 +37,9 @@ class RecentRoute {
             ? List.filled(via.length + 1, SegmentMode.any)
             : modes,
         viaStayMinutes: [
-          for (final v in rawVia)
-            ((v as Map<String, dynamic>?)?['stay_minutes'] as num?)?.toInt() ??
+          for (final viaJson in rawVia)
+            ((viaJson as Map<String, dynamic>?)?['stay_minutes'] as num?)
+                    ?.toInt() ??
                 0,
         ],
       ),
@@ -51,7 +52,7 @@ class RecentRoute {
 
   /// "서울역 → 강남역". 이름이 없으면 좌표로 대신한다.
   String get label =>
-      '${_name(request.origin)} → ${_name(request.destination)}';
+      '${_describePlace(request.origin)} → ${_describePlace(request.destination)}';
 
   /// "경유 2곳 · 구간 수단 고정". 없으면 빈 문자열.
   String get note {
@@ -63,7 +64,7 @@ class RecentRoute {
     return parts.join(' · ');
   }
 
-  static String _name(Place place) => place.name.isNotEmpty
+  static String _describePlace(Place place) => place.name.isNotEmpty
       ? place.name
       : '${place.latitude.toStringAsFixed(4)}, ${place.longitude.toStringAsFixed(4)}';
 }

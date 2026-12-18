@@ -50,7 +50,7 @@ class _SummaryState extends State<_Summary> {
   @override
   void initState() {
     super.initState();
-    widget.session.addListener(_changed);
+    widget.session.addListener(_handleSessionChanged);
   }
 
   /// 안내를 갈아타면 이 상태는 그대로 남고 새 세션만 전달된다. 구독을 옮긴다.
@@ -58,17 +58,17 @@ class _SummaryState extends State<_Summary> {
   void didUpdateWidget(_Summary old) {
     super.didUpdateWidget(old);
     if (identical(old.session, widget.session)) return;
-    old.session.removeListener(_changed);
-    widget.session.addListener(_changed);
+    old.session.removeListener(_handleSessionChanged);
+    widget.session.addListener(_handleSessionChanged);
   }
 
   @override
   void dispose() {
-    widget.session.removeListener(_changed);
+    widget.session.removeListener(_handleSessionChanged);
     super.dispose();
   }
 
-  void _changed() {
+  void _handleSessionChanged() {
     if (!mounted) return;
     setState(() {});
     if (widget.session.ended) widget.onEnded?.call();
@@ -84,7 +84,7 @@ class _SummaryState extends State<_Summary> {
       children: [
         Card(
           child: ListTile(
-            leading: Icon(modeIcon(leg), color: modeColor(leg)),
+            leading: Icon(resolveModeIcon(leg), color: resolveModeColor(leg)),
             title: Text(
               session.instr.now,
               style: const TextStyle(fontWeight: FontWeight.bold),

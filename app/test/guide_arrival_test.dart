@@ -12,7 +12,7 @@ void main() {
   test('GuideSession on the last leg after 3 samples within the arrival '
       'radius ends the trip by itself', () async {
     final session = await startSession(oneLeg);
-    await push(atDestination(), count: 3);
+    await push(makePositionAtDestination(), count: 3);
 
     expect(api.ended, ['T1']);
     expect(session.ended, isTrue);
@@ -25,7 +25,7 @@ void main() {
     final listeningAtRequest = <bool>[];
     api.onEnd = () => listeningAtRequest.add(geo.controller.hasListener);
     await startSession(oneLeg);
-    await push(atDestination(), count: 3);
+    await push(makePositionAtDestination(), count: 3);
 
     expect(listeningAtRequest, [true]);
     expect(geo.controller.hasListener, isFalse);
@@ -36,7 +36,7 @@ void main() {
       'and does not send the end request again on later samples', () async {
     api.endFails = true;
     final session = await startSession(oneLeg);
-    await push(atDestination(), count: 8);
+    await push(makePositionAtDestination(), count: 8);
 
     expect(api.ended, ['T1']);
     expect(session.ended, isFalse);
@@ -46,11 +46,11 @@ void main() {
   test('GuideSession after moving legs by hand restarts the arrival '
       'count', () async {
     final session = await startSession(twoLegs);
-    await push(position(37.50095, 127.0)); // 마지막 구간으로
-    await push(atDestination(), count: 2);
-    session.previousLeg();
-    session.nextLeg();
-    await push(atDestination(), count: 2);
+    await push(makePosition(37.50095, 127.0)); // 마지막 구간으로
+    await push(makePositionAtDestination(), count: 2);
+    session.goToPreviousLeg();
+    session.goToNextLeg();
+    await push(makePositionAtDestination(), count: 2);
 
     expect(api.ended, isEmpty);
   });
@@ -60,8 +60,8 @@ void main() {
     api.endFails = true;
     api.planGate = Completer<PlanResult>();
     await startSession(oneLeg);
-    await push(atDestination(), count: 3);
-    await push(offRoute(), count: 6);
+    await push(makePositionAtDestination(), count: 3);
+    await push(makePositionOffRoute(), count: 6);
 
     expect(api.planCalls, 0);
   });
@@ -72,13 +72,13 @@ void main() {
     api.planGate = Completer<PlanResult>();
     api.endFails = true;
     final session = await startSession(oneLeg);
-    await push(offRoute(), count: 5);
-    await push(atDestination(), count: 3);
+    await push(makePositionOffRoute(), count: 5);
+    await push(makePositionAtDestination(), count: 3);
     api.planGate!.complete(
       PlanResult(
         itineraries: [
           Itinerary.fromJson(
-            itineraryJson([legJson(to: '다시 찾은 길', toLatitude: 37.502)]),
+            makeItineraryJson([makeLegJson(to: '다시 찾은 길', toLatitude: 37.502)]),
           ),
         ],
       ),
@@ -207,10 +207,10 @@ void main() {
     var now = DateTime(2026, 9, 20, 9, 5);
     api.endFails = true;
     final session = await startTicking(tester, twoLegs, () => now);
-    geo.controller.add(position(37.50095, 127.0)); // 마지막 구간으로
+    geo.controller.add(makePosition(37.50095, 127.0)); // 마지막 구간으로
     await settle(tester);
     await arrive(tester);
-    session.previousLeg();
+    session.goToPreviousLeg();
     now = DateTime(2026, 9, 20, 9, 5, 10);
     await tick(tester);
 
@@ -237,7 +237,7 @@ void main() {
       'corner does not advance the walk step', () async {
     final session = await startSession([
       {
-        ...legJson(to: '도착지', toLatitude: 37.5215),
+        ...makeLegJson(to: '도착지', toLatitude: 37.5215),
         'from_latitude': 37.52,
         'steps': [
           {
@@ -261,7 +261,7 @@ void main() {
         ],
       },
     ]);
-    await push(position(37.5209, 127.0, accuracy: 100)); // 첫 모퉁이(LEFT) 위
+    await push(makePosition(37.5209, 127.0, accuracy: 100)); // 첫 모퉁이(LEFT) 위
 
     expect(session.instr.cueKey, 'L0:T1');
   });

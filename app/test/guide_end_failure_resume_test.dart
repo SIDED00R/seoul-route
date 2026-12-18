@@ -37,14 +37,14 @@ class _Api extends ApiClient {
   @override
   Future<Map<String, dynamic>> endTrip(String tripId) async {
     ended.add(tripId);
-    final e = endError;
-    if (e != null) throw e;
+    final error = endError;
+    if (error != null) throw error;
     return const {};
   }
 }
 
 // 출발(37.5) → 중간(37.501) → 도착지(37.502). 0.001도 ≈ 111m.
-Map<String, dynamic> _legJson({
+Map<String, dynamic> _makeLegJson({
   required String to,
   required double fromLatitude,
   required double toLatitude,
@@ -69,8 +69,8 @@ final _itinerary = Itinerary.fromJson({
   'transfers': 0,
   'walk_distance_meters': 222,
   'legs': [
-    _legJson(to: '중간', fromLatitude: 37.5, toLatitude: 37.501),
-    _legJson(to: '도착지', fromLatitude: 37.501, toLatitude: 37.502),
+    _makeLegJson(to: '중간', fromLatitude: 37.5, toLatitude: 37.501),
+    _makeLegJson(to: '도착지', fromLatitude: 37.501, toLatitude: 37.502),
   ],
 });
 
@@ -114,7 +114,7 @@ void main() {
     messenger.setMockMethodCallHandler(permissionChannel, null);
   });
 
-  GuideSession newSession() {
+  GuideSession createSession() {
     final session = GuideSession(
       api: api,
       request: _request,
@@ -134,12 +134,12 @@ void main() {
 
   /// 안내를 시작하고, 사용자가 누른 종료가 실패한 뒤 위치 표본 하나를 받은 상태로 만든다.
   Future<void> failEndThenSample(WidgetTester tester) async {
-    final session = newSession();
+    final session = createSession();
     unawaited(session.start());
     await settle(tester);
     unawaited(session.end());
     await settle(tester);
-    geo.controller.add(position(37.5003, 127.0));
+    geo.controller.add(makePosition(37.5003, 127.0));
     await settle(tester);
   }
 
@@ -172,11 +172,11 @@ void main() {
 
   testWidgets('GuideSession end when the sample upload fails uploads the kept '
       'sample on the periodic upload', (tester) async {
-    final session = newSession();
+    final session = createSession();
     unawaited(session.start());
     await settle(tester);
     api.uploadFails = true;
-    geo.controller.add(position(37.5003, 127.0));
+    geo.controller.add(makePosition(37.5003, 127.0));
     await settle(tester);
     unawaited(session.end());
     await settle(tester);

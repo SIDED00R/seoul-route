@@ -6,7 +6,7 @@ import 'package:flutter/services.dart' show appFlavor;
 /// - dev: 서버 주소를 설정 화면에서 넣고(처음엔 비어 있다) 개발용 토큰을 붙여 넣을 수 있다.
 /// - prod: 서버 주소가 빌드에 박혀 바꿀 수 없고 Google 로그인만 된다. 실수로 운영 앱을 개발 서버에, 개발 앱을 운영 서버에
 ///   붙이는 일을 앱 쪽에서 막는다(서버 쪽은 AUTH_ALLOWED_EMAILS).
-abstract final class Env {
+abstract final class BuildEnvironment {
   /// flavor 이름. 테스트·flavor 없이 실행하면 null 이라 dev 로 본다.
   static const String flavor = appFlavor ?? 'dev';
 

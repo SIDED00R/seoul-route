@@ -60,7 +60,7 @@ class ApiClient {
     'Authorization': 'Bearer $_token',
   };
 
-  Future<Map<String, dynamic>> health() async {
+  Future<Map<String, dynamic>> fetchHealth() async {
     final response = await http
         .get(Uri.parse('$baseUrl/health'))
         .timeout(const Duration(seconds: 10));
@@ -68,7 +68,7 @@ class ApiClient {
   }
 
   /// 서버가 앱에 알려주는 Google 웹 클라이언트 ID(무인증). 서버에 미설정이면 빈 문자열.
-  Future<String> googleClientId() async {
+  Future<String> fetchGoogleClientId() async {
     final response = await http
         .get(Uri.parse('$baseUrl/auth/config'))
         .timeout(const Duration(seconds: 10));
@@ -88,7 +88,7 @@ class ApiClient {
     return LoginResult(token: json['token'] as String);
   }
 
-  Future<Map<String, dynamic>> me() async {
+  Future<Map<String, dynamic>> fetchMe() async {
     final response = await http
         .get(Uri.parse('$baseUrl/users/me'), headers: _headers)
         .timeout(const Duration(seconds: 10));
@@ -134,7 +134,10 @@ class ApiClient {
         .toList();
   }
 
-  Future<GuideLandmark?> landmark(double latitude, double longitude) async {
+  Future<GuideLandmark?> fetchLandmark(
+    double latitude,
+    double longitude,
+  ) async {
     final uri = Uri.parse('$baseUrl/places/landmark').replace(
       queryParameters: {'latitude': '$latitude', 'longitude': '$longitude'},
     );
@@ -149,7 +152,7 @@ class ApiClient {
         : GuideLandmark.fromJson(value as Map<String, dynamic>);
   }
 
-  Future<List<FavoritePlace>> favoritePlaces() async {
+  Future<List<FavoritePlace>> fetchFavoritePlaces() async {
     final json = await _decode(
       await http
           .get(Uri.parse('$baseUrl/users/me/favorites'), headers: _headers)
@@ -221,7 +224,7 @@ class ApiClient {
     return _decode(response);
   }
 
-  Future<Map<String, SpeedProfile>> mySpeed() async {
+  Future<Map<String, SpeedProfile>> fetchMySpeed() async {
     final response = await http
         .get(Uri.parse('$baseUrl/users/me/speed'), headers: _headers)
         .timeout(const Duration(seconds: 10));
@@ -234,7 +237,7 @@ class ApiClient {
   }
 
   /// 지난 검색 목록(새 것부터). 서버가 /routes/plan 성공 때마다 쌓는다.
-  Future<List<RecentRoute>> recentRoutes() async {
+  Future<List<RecentRoute>> fetchRecentRoutes() async {
     final response = await http
         .get(Uri.parse('$baseUrl/routes/recent'), headers: _headers)
         .timeout(const Duration(seconds: 10));

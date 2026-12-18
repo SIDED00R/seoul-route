@@ -18,7 +18,7 @@ class PlanTimePicker extends StatelessWidget {
   final bool arriveEnabled;
   final DateTime Function() now;
 
-  DateTime _default(PlanTimeKind kind) {
+  DateTime _computeDefaultTime(PlanTimeKind kind) {
     final time = now().add(
       kind == PlanTimeKind.arrive ? const Duration(hours: 1) : Duration.zero,
     );
@@ -35,7 +35,7 @@ class PlanTimePicker extends StatelessWidget {
   }
 
   Future<void> _pickAt(BuildContext context) async {
-    final base = value.at ?? _default(value.kind);
+    final base = value.at ?? _computeDefaultTime(value.kind);
     final today = now();
     final first = DateTime(today.year, today.month, today.day);
     final day = await showDatePicker(
@@ -72,7 +72,7 @@ class PlanTimePicker extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _kindSelector(),
+          _buildKindSelector(),
           if (value.kind != PlanTimeKind.now)
             TextButton.icon(
               onPressed: change == null ? null : () => _pickAt(context),
@@ -89,7 +89,7 @@ class PlanTimePicker extends StatelessWidget {
     );
   }
 
-  Widget _kindSelector() {
+  Widget _buildKindSelector() {
     final change = onChanged;
     return SegmentedButton<PlanTimeKind>(
       segments: [
@@ -108,7 +108,10 @@ class PlanTimePicker extends StatelessWidget {
           : (selected) => change(
               selected.first == PlanTimeKind.now
                   ? PlanTime.now
-                  : PlanTime(selected.first, _default(selected.first)),
+                  : PlanTime(
+                      selected.first,
+                      _computeDefaultTime(selected.first),
+                    ),
             ),
     );
   }

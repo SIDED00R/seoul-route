@@ -2,18 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../api/client.dart';
 import '../auth/google_login.dart';
-import '../env.dart';
+import '../build_environment.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_overlay.dart';
 import '../settings/settings_store.dart';
 
 /// 서버 주소와 토큰 입력. "연결 확인" 은 /health(무인증)와 /users/me·/users/me/speed(인증) 를 실제로 호출한다.
-/// prod flavor 는 서버 주소가 빌드에 고정돼 읽기 전용이고 개발용 토큰 칸이 없다(Env).
+/// prod flavor 는 서버 주소가 빌드에 고정돼 읽기 전용이고 개발용 토큰 칸이 없다(BuildEnvironment).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.initial,
-    this.login = _googleLogin,
+    this.login = _loginWithGoogle,
     this.settingsStore = const SettingsStore(),
   });
 
@@ -22,7 +22,7 @@ class SettingsScreen extends StatefulWidget {
   // Google 로그인 실행. 기본은 GoogleLogin(계정 선택창이 시스템 UI 라 테스트에서 바꿔 끼운다).
   final Future<LoginResult?> Function(ApiClient api) login;
 
-  static Future<LoginResult?> _googleLogin(ApiClient api) =>
+  static Future<LoginResult?> _loginWithGoogle(ApiClient api) =>
       GoogleLogin(api).signIn();
 
   @override
@@ -92,10 +92,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
-  Future<String> _serverSummary(ApiClient api) async {
-    final health = await api.health();
-    final me = await api.me();
-    final speeds = await api.mySpeed();
+  Future<String> _fetchServerSummary(ApiClient api) async {
+    final health = await api.fetchHealth();
+    final me = await api.fetchMe();
+    final speeds = await api.fetchMySpeed();
     return '서버 OK (db ${health['db']}, otp ${health['otp']}, 버전 ${health['version'] ?? '?'}) · 사용자 ${me['user_id']}\n'
         '내 속도 — 걷기 ${speeds['walk']?.label} · 자전거 ${speeds['bicycle']?.label}';
   }
@@ -121,7 +121,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // 실패 원인을 구분해 보여 준다: 주소에 닿지 않음 / 토큰 없음·만료 / 그 외. (허용목록 밖 계정은 로그인 때 403 —
     // 토큰이 발급되지 않아 여기서는 401 로 나타난다. 그 안내는 _loginGoogle 이 한다.)
     try {
-      final summary = await _serverSummary(api);
+      final summary = await _fetchServerSummary(api);
       if (!mounted) return;
       setState(() => _status = summary);
     } on ApiException catch (e) {
@@ -222,7 +222,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           // 개발용 토큰 붙여넣기는 dev 에만. prod 는 Google 로그인이 채운 토큰만 보이지 않게 들고 있다
           // (첫 실행 때 이전 앱이 남긴 토큰은 SettingsStore.load 가 버린다).
-          if (!Env.isProd) _buildTokenField(),
+          if (!BuildEnvironment.isProd) _buildTokenField(),
           const SizedBox(height: 8),
           ..._buildGuideOptions(),
           ..._buildBikePass(),
@@ -238,14 +238,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildServerField() {
     return TextField(
       controller: _url,
-      readOnly: Env.isProd,
+      readOnly: BuildEnvironment.isProd,
       decoration: InputDecoration(
         labelText: '서버 주소',
-        helperText: Env.isProd
+        helperText: BuildEnvironment.isProd
             ? '운영 빌드에 고정된 주소라 바꿀 수 없습니다'
             : '개발 스택 — 폰: http://<PC>.<tailnet>.ts.net:8082 · 에뮬레이터: http://10.0.2.2:8082 · '
                   'USB(adb reverse): http://127.0.0.1:8082',
-        errorText: Env.isProd && _url.text.isEmpty
+        errorText: BuildEnvironment.isProd && _url.text.isEmpty
             ? '빌드에 서버 주소가 없습니다(env.prod.json 의 API_BASE_URL)'
             : null,
       ),
@@ -289,25 +289,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
   }
 
-  // 미니 지도 진하기. 화면은 5~100%, 내부 알파는 Settings.overlayAlphaOf 로 0.04~0.8(100% = Android 터치 차단 상한).
+  // 미니 지도 진하기. 화면은 5~100%, 내부 알파는 Settings.toOverlayAlpha 로 0.04~0.8(100% = Android 터치 차단 상한).
   Widget _buildOpacitySlider() {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text('미니 지도 진하기 ${Settings.overlayPercentOf(_overlayOpacity)}%'),
+      title: Text('미니 지도 진하기 ${Settings.toOverlayPercent(_overlayOpacity)}%'),
       subtitle: Slider(
-        value: Settings.overlayPercentOf(_overlayOpacity).toDouble(),
+        value: Settings.toOverlayPercent(_overlayOpacity).toDouble(),
         min: Settings.minOverlayPercent.toDouble(),
         max: 100,
         divisions: 19,
-        label: '${Settings.overlayPercentOf(_overlayOpacity)}%',
+        label: '${Settings.toOverlayPercent(_overlayOpacity)}%',
         onChanged: _busy || !_overlayGuide
             ? null
             : (value) => setState(
-                () => _overlayOpacity = Settings.overlayAlphaOf(value),
+                () => _overlayOpacity = Settings.toOverlayAlpha(value),
               ),
         // 안내 중이면 떠 있는 창에 바로 반영된다(저장은 "저장" 버튼).
         onChangeEnd: (value) =>
-            GuideOverlayPlatform.setOpacity(Settings.overlayAlphaOf(value)),
+            GuideOverlayPlatform.setOpacity(Settings.toOverlayAlpha(value)),
       ),
     );
   }
@@ -322,8 +322,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       SegmentedButton<int>(
         segments: [
-          for (final m in Settings.bikeLimitChoices)
-            ButtonSegment(value: m, label: Text('${m ~/ 60}시간권')),
+          for (final limitMinutes in Settings.bikeLimitChoices)
+            ButtonSegment(
+              value: limitMinutes,
+              label: Text('${limitMinutes ~/ 60}시간권'),
+            ),
         ],
         selected: {_bikeLimitMinutes},
         showSelectedIcon: false,

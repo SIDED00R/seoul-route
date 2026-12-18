@@ -33,7 +33,7 @@ class StepTracker {
     while (moved) {
       moved = false;
       while (index + 1 < steps.length &&
-          distanceMeters(
+          measureDistanceMeters(
                 latitude,
                 longitude,
                 steps[index + 1].latitude,
@@ -45,9 +45,11 @@ class StepTracker {
       }
       // 모퉁이를 못 잡고 지나쳤을 때: 현재 단계 선분에서 벗어났고 뒤 단계 선분 위면 그 단계로 건너뛴다.
       if (!moved &&
-          _segmentDistance(latitude, longitude, index) >= offSegmentMeters) {
+          _measureSegmentDistance(latitude, longitude, index) >=
+              offSegmentMeters) {
         for (var j = index + 1; j < steps.length; j++) {
-          if (_segmentDistance(latitude, longitude, j) <= onSegmentMeters) {
+          if (_measureSegmentDistance(latitude, longitude, j) <=
+              onSegmentMeters) {
             index = j;
             moved = true;
             break;
@@ -59,10 +61,10 @@ class StepTracker {
   }
 
   /// 현재 단계가 끝나는 지점(다음 모퉁이, 마지막이면 구간 끝)까지 남은 거리. 단계 길이를 넘지 않게 자른다.
-  double remainMeters(double latitude, double longitude) {
+  double measureRemainingMeters(double latitude, double longitude) {
     if (steps.isEmpty) return 0;
-    final end = _segmentEnd(index);
-    final meters = distanceMeters(
+    final end = _findSegmentEnd(index);
+    final meters = measureDistanceMeters(
       latitude,
       longitude,
       end.latitude,
@@ -72,12 +74,12 @@ class StepTracker {
     return length > 0 && meters > length ? length : meters;
   }
 
-  LatLng _segmentEnd(int i) => i + 1 < steps.length
+  LatLng _findSegmentEnd(int i) => i + 1 < steps.length
       ? LatLng(steps[i + 1].latitude, steps[i + 1].longitude)
       : LatLng(endLatitude, endLongitude);
 
-  double _segmentDistance(double latitude, double longitude, int i) {
-    final end = _segmentEnd(i);
+  double _measureSegmentDistance(double latitude, double longitude, int i) {
+    final end = _findSegmentEnd(i);
     return projectOnPolyline(latitude, longitude, [
       LatLng(steps[i].latitude, steps[i].longitude),
       end,

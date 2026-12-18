@@ -17,7 +17,7 @@ const _request = PlanRequest(
   ),
 );
 
-Leg _leg(
+Leg _makeLeg(
   String mode, {
   bool transit = false,
   String route = '',
@@ -46,7 +46,7 @@ Leg _leg(
   fastExit: fastExit,
 );
 
-Itinerary _itinerary(List<Leg> legs) => Itinerary(
+Itinerary _makeItinerary(List<Leg> legs) => Itinerary(
   start: '',
   end: '',
   durationSeconds: 1800,
@@ -56,7 +56,7 @@ Itinerary _itinerary(List<Leg> legs) => Itinerary(
 );
 
 /// 하차역 설비가 [fastExit] 인 2호선 구간.
-Leg _line2(List<FastExitFacility> fastExit) => _leg(
+Leg _makeLine2Leg(List<FastExitFacility> fastExit) => _makeLeg(
   'SUBWAY',
   transit: true,
   route: '2호선',
@@ -74,8 +74,8 @@ const _exitAndTransfer = [
 void main() {
   test('buildInstruction on straight steps before a turn sums their '
       'distances', () {
-    final walk = _itinerary([
-      _leg(
+    final walk = _makeItinerary([
+      _makeLeg(
         'WALK',
         toName: '역',
         steps: const [
@@ -122,10 +122,10 @@ void main() {
       'passage facility', () {
     final instruction = buildInstruction(
       request: _request,
-      itinerary: _itinerary([
-        _line2(_exitAndTransfer),
-        _leg('WALK', toName: '잠실'),
-        _leg('SUBWAY', transit: true, route: '8호선', headsign: '모란'),
+      itinerary: _makeItinerary([
+        _makeLine2Leg(_exitAndTransfer),
+        _makeLeg('WALK', toName: '잠실'),
+        _makeLeg('SUBWAY', transit: true, route: '8호선', headsign: '모란'),
       ]),
       legIndex: 0,
       remainingStops: 2,
@@ -137,10 +137,10 @@ void main() {
   test('buildInstruction with a bus next picks the exit side facility', () {
     final instruction = buildInstruction(
       request: _request,
-      itinerary: _itinerary([
-        _line2(_exitAndTransfer),
-        _leg('WALK'),
-        _leg('BUS', transit: true, route: '402'),
+      itinerary: _makeItinerary([
+        _makeLine2Leg(_exitAndTransfer),
+        _makeLeg('WALK'),
+        _makeLeg('BUS', transit: true, route: '402'),
       ]),
       legIndex: 0,
       remainingStops: 2,
@@ -156,11 +156,11 @@ void main() {
       'facility', () {
     final instruction = buildInstruction(
       request: _request,
-      itinerary: _itinerary([
-        _line2(const [
+      itinerary: _makeItinerary([
+        _makeLine2Leg(const [
           FastExitFacility(name: '환승통로 에스컬레이터', doors: ['1-1']),
         ]),
-        _leg('WALK'),
+        _makeLeg('WALK'),
       ]),
       legIndex: 0,
       remainingStops: 2,

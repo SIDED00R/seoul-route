@@ -31,8 +31,11 @@ class ViaStayPicker extends StatelessWidget {
         DropdownButton<int>(
           value: minutes,
           items: [
-            for (final m in values)
-              DropdownMenuItem(value: m, child: Text(formatStay(m))),
+            for (final optionMinutes in values)
+              DropdownMenuItem(
+                value: optionMinutes,
+                child: Text(formatStay(optionMinutes)),
+              ),
             const DropdownMenuItem(value: _custom, child: Text('직접 입력…')),
           ],
           onChanged: change == null

@@ -21,7 +21,7 @@ void main() {
 
   test('GuideSession on a leg advance saves the new leg index', () async {
     await startSession(twoLegs);
-    await push(position(37.50095, 127.0));
+    await push(makePosition(37.50095, 127.0));
 
     expect((await store.load())?.legIndex, 1);
   });
@@ -46,7 +46,7 @@ void main() {
   test('restoreGuide with a saved guide resumes at the saved leg without '
       'starting a new trip', () async {
     await startSession(twoLegs);
-    await push(position(37.50095, 127.0)); // 둘째 구간으로
+    await push(makePosition(37.50095, 127.0)); // 둘째 구간으로
     final saved = await store.load();
     killProcess();
     final resumed = await restoreGuide(api, store: store);
@@ -101,7 +101,7 @@ void main() {
     final other = GuideSession(
       api: api,
       request: guideRequest,
-      itinerary: Itinerary.fromJson(itineraryJson(oneLeg)),
+      itinerary: Itinerary.fromJson(makeItineraryJson(oneLeg)),
       speak: (_) async {},
       store: store,
     );

@@ -39,29 +39,30 @@ class PlanRequest {
   final bool originOnBoard;
 
   /// i 번째 경유지 체류(분).
-  int stayMinutesAt(int i) => i < viaStayMinutes.length ? viaStayMinutes[i] : 0;
+  int readStayMinutes(int i) =>
+      i < viaStayMinutes.length ? viaStayMinutes[i] : 0;
 
   /// 경유지 체류 합(분).
   int get totalStayMinutes =>
-      [for (var i = 0; i < via.length; i++) stayMinutesAt(i)]
+      [for (var i = 0; i < via.length; i++) readStayMinutes(i)]
           .fold(0, (total, minutes) => total + minutes);
 
   // name 은 서버가 "…역" 이면 근처 같은 이름 역(GTFS 부모역)으로 앵커링하는 데 쓴다.
-  static Map<String, dynamic> _pointJson(Place place) => {
+  static Map<String, dynamic> _encodePoint(Place place) => {
     'latitude': place.latitude,
     'longitude': place.longitude,
     'name': place.name,
   };
 
   Map<String, dynamic> toJson() => {
-    'origin': {..._pointJson(origin), if (originOnBoard) 'on_board': true},
-    'destination': _pointJson(destination),
+    'origin': {..._encodePoint(origin), if (originOnBoard) 'on_board': true},
+    'destination': _encodePoint(destination),
     if (via.isNotEmpty)
       'via': [
         for (var i = 0; i < via.length; i++)
           {
-            ..._pointJson(via[i]),
-            if (stayMinutesAt(i) > 0) 'stay_minutes': stayMinutesAt(i),
+            ..._encodePoint(via[i]),
+            if (readStayMinutes(i) > 0) 'stay_minutes': readStayMinutes(i),
           },
       ],
     if (segmentModes.any((mode) => mode != SegmentMode.any))
@@ -72,7 +73,7 @@ class PlanRequest {
     if (arrive != null) 'arrive': arrive!.toUtc().toIso8601String(),
   };
 
-  /// toJson 을 되돌린다(디스크에 남긴 안내를 되살릴 때). _pointJson 이 이름·좌표만 싣기 때문에 주소는 빈 값이 된다 —
+  /// toJson 을 되돌린다(디스크에 남긴 안내를 되살릴 때). _encodePoint 가 이름·좌표만 싣기 때문에 주소는 빈 값이 된다 —
   /// 안내 문구는 이름만 쓴다. segment_modes 가 없으면 전 구간 any 로 본다(toJson 이 그때 생략한다).
   factory PlanRequest.fromJson(Map<String, dynamic> json) {
     final rawVia = (json['via'] as List<dynamic>?) ?? const [];
@@ -91,8 +92,10 @@ class PlanRequest {
       via: via,
       segmentModes: modes ?? List.filled(via.length + 1, SegmentMode.any),
       viaStayMinutes: [
-        for (final v in rawVia)
-          ((v as Map<String, dynamic>)['stay_minutes'] as num?)?.toInt() ?? 0,
+        for (final viaJson in rawVia)
+          ((viaJson as Map<String, dynamic>)['stay_minutes'] as num?)
+                  ?.toInt() ??
+              0,
       ],
       bikeLimitMinutes: (json['bike_limit_minutes'] as num?)?.toInt() ?? 0,
       depart: DateTime.tryParse((json['depart'] as String?) ?? '')?.toLocal(),

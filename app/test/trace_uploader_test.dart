@@ -25,7 +25,7 @@ class FlakyApi extends ApiClient {
 }
 
 /// 09:00:00 에서 seconds 초 뒤의 표본.
-TraceSample sampleAt(int seconds) => TraceSample(
+TraceSample makeSampleAt(int seconds) => TraceSample(
   timestamp: DateTime.utc(2026, 9, 13, 9, 0, seconds),
   latitude: 37.55,
   longitude: 126.97,
@@ -36,7 +36,7 @@ TraceSample sampleAt(int seconds) => TraceSample(
 /// 5초 간격 표본 count 개를 from 번째부터 넣는다.
 void addEveryFiveSeconds(TraceUploader up, int count, {int from = 0}) {
   for (var i = from; i < from + count; i++) {
-    up.add(sampleAt(i * 5));
+    up.add(makeSampleAt(i * 5));
   }
 }
 
@@ -46,12 +46,12 @@ void main() {
     () async {
       final api = FlakyApi();
       final up = TraceUploader(api: api, tripId: 'T', batchSize: 100);
-      up.add(sampleAt(0));
-      up.add(sampleAt(2));
-      up.add(sampleAt(4));
-      up.add(sampleAt(5));
-      up.add(sampleAt(6));
-      up.add(sampleAt(10));
+      up.add(makeSampleAt(0));
+      up.add(makeSampleAt(2));
+      up.add(makeSampleAt(4));
+      up.add(makeSampleAt(5));
+      up.add(makeSampleAt(6));
+      up.add(makeSampleAt(10));
       await up.flush();
 
       expect(api.batches.single.map((sample) => sample.timestamp), [
@@ -69,7 +69,7 @@ void main() {
     final up = TraceUploader(api: api, tripId: 'T', batchSize: 3);
     addEveryFiveSeconds(up, 3);
     await Future.delayed(const Duration(milliseconds: 50)); // 첫 전송 실패
-    up.add(sampleAt(15)); // 실패분 3 + 새 1 = 4 ≥ 3 → 재전송
+    up.add(makeSampleAt(15)); // 실패분 3 + 새 1 = 4 ≥ 3 → 재전송
     await Future.delayed(const Duration(milliseconds: 50));
 
     expect(api.batches.single.map((sample) => sample.timestamp), [
@@ -142,7 +142,7 @@ void main() {
     final api = FlakyApi();
     final up = TraceUploader(api: api, tripId: 'T', batchSize: 2);
     addEveryFiveSeconds(up, 2); // 전송 시작(10ms)
-    up.add(sampleAt(10)); // 전송 중 도착
+    up.add(makeSampleAt(10)); // 전송 중 도착
     await Future.delayed(const Duration(milliseconds: 50));
     await up.flush();
 

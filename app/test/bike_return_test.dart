@@ -19,18 +19,18 @@ void main() {
     longitude: 127.0,
     stationMeters: stationMeters,
     routeMeters: routeMeters,
-    speedMps: speed,
+    speedMetersPerSecond: speed,
     accuracyMeters: accuracy,
     at: start.add(Duration(seconds: seconds)),
   );
 
-  /// fromSeconds 부터 untilSeconds 초까지 2초마다 북쪽으로 실제 mps 로 움직이는 표본을 넣고 각 결과를 돌려준다(위치는 0초 기준).
+  /// fromSeconds 부터 untilSeconds 초까지 2초마다 북쪽으로 실제 metersPerSecond 로 움직이는 표본을 넣고 각 결과를 돌려준다(위치는 0초 기준).
   /// speed 는 보고 속도.
   List<bool> walk(
     BikeReturnDetector detector,
     int untilSeconds, {
     int fromSeconds = 0,
-    double mps = 1.2,
+    double metersPerSecond = 1.2,
     double speed = 1.2,
     double stationMeters = 400,
     double routeMeters = 180,
@@ -39,7 +39,7 @@ void main() {
       feed(
         detector,
         seconds,
-        latitude: 37.5 + seconds * mps / 111195,
+        latitude: 37.5 + seconds * metersPerSecond / 111195,
         speed: speed,
         stationMeters: stationMeters,
         routeMeters: routeMeters,
@@ -103,7 +103,7 @@ void main() {
     'returns false',
     () {
       expect(
-        walk(BikeReturnDetector(), 180, mps: 2.0, speed: 0),
+        walk(BikeReturnDetector(), 180, metersPerSecond: 2.0, speed: 0),
         everyElement(isFalse),
       );
     },

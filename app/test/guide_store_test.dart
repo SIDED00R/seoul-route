@@ -7,7 +7,7 @@ import 'package:seoul_route/models/place.dart';
 import 'package:seoul_route/models/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Map<String, dynamic> _legJson(
+Map<String, dynamic> _makeLegJson(
   String to,
   double toLatitude, {
   String polyline = 'abc',
@@ -37,7 +37,7 @@ Map<String, dynamic> _legJson(
   ],
 };
 
-Map<String, dynamic> _itineraryJson(List<Map<String, dynamic>> legs) => {
+Map<String, dynamic> _makeItineraryJson(List<Map<String, dynamic>> legs) => {
   'start': '2026-09-20T09:00:00+09:00',
   'end': '2026-09-20T09:05:00+09:00',
   'duration_seconds': 300,
@@ -72,14 +72,14 @@ GuideSnapshot _snap(
   String polyline = 'abc',
 }) {
   final legs = [
-    _legJson('경유', 37.501, polyline: polyline),
-    _legJson('도착지', 37.502, polyline: polyline),
+    _makeLegJson('경유', 37.501, polyline: polyline),
+    _makeLegJson('도착지', 37.502, polyline: polyline),
   ];
   return GuideSnapshot(
     tripId: 'T1',
     request: _request,
-    itinerary: Itinerary.fromJson(_itineraryJson(legs)),
-    legs: [for (final l in legs) Leg.fromJson(l)],
+    itinerary: Itinerary.fromJson(_makeItineraryJson(legs)),
+    legs: [for (final legJson in legs) Leg.fromJson(legJson)],
     legIndex: 1,
     shift: const Duration(seconds: 95),
     startedAt: DateTime.parse(startedAt),

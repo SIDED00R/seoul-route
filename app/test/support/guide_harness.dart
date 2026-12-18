@@ -58,7 +58,7 @@ class ReplanApi extends ApiClient {
   }
 }
 
-Position position(
+Position makePosition(
   double latitude,
   double longitude, {
   double accuracy = 8,

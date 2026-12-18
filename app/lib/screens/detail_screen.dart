@@ -84,16 +84,16 @@ class DetailScreen extends StatelessWidget {
   }
 
   /// 구간의 경로선. 서버가 선을 주지 않은 구간은 양 끝을 잇는다.
-  List<LatLng> _points(Leg leg) => leg.polyline.isEmpty
+  List<LatLng> _resolvePoints(Leg leg) => leg.polyline.isEmpty
       ? [
           LatLng(leg.fromLatitude, leg.fromLongitude),
           LatLng(leg.toLatitude, leg.toLongitude),
         ]
       : decodePolyline(leg.polyline);
 
-  Polyline _polyline(Leg leg, List<LatLng> points) => Polyline(
+  Polyline _buildPolyline(Leg leg, List<LatLng> points) => Polyline(
     points: points,
-    color: modeColor(leg),
+    color: resolveModeColor(leg),
     strokeWidth: leg.mode == 'WALK' ? 4 : 6,
     pattern: leg.mode == 'WALK'
         ? const StrokePattern.dotted()
@@ -101,28 +101,32 @@ class DetailScreen extends StatelessWidget {
   );
 
   /// 출발지·경유지·도착지와 따릉이 대여·반납 대여소.
-  List<Marker> _markers() {
+  List<Marker> _buildMarkers() {
     return [
-      _marker(
+      _buildMarker(
         LatLng(request.origin.latitude, request.origin.longitude),
         Icons.trip_origin,
         Colors.green,
       ),
-      for (final v in request.via)
-        _marker(LatLng(v.latitude, v.longitude), Icons.flag, Colors.orange),
-      _marker(
+      for (final via in request.via)
+        _buildMarker(
+          LatLng(via.latitude, via.longitude),
+          Icons.flag,
+          Colors.orange,
+        ),
+      _buildMarker(
         LatLng(request.destination.latitude, request.destination.longitude),
         Icons.place,
         Colors.red,
       ),
       for (final leg in itinerary.legs)
         if (leg.rentedBike) ...[
-          _marker(
+          _buildMarker(
             LatLng(leg.fromLatitude, leg.fromLongitude),
             Icons.pedal_bike,
             Colors.green.shade900,
           ),
-          _marker(
+          _buildMarker(
             LatLng(leg.toLatitude, leg.toLongitude),
             Icons.local_parking,
             Colors.green.shade900,
@@ -132,7 +136,7 @@ class DetailScreen extends StatelessWidget {
   }
 
   Widget _buildMap() {
-    final legPoints = [for (final leg in itinerary.legs) _points(leg)];
+    final legPoints = [for (final leg in itinerary.legs) _resolvePoints(leg)];
     final all = legPoints.expand((points) => points).toList();
     if (all.isEmpty) {
       all.addAll([
@@ -142,7 +146,7 @@ class DetailScreen extends StatelessWidget {
     }
     final polylines = [
       for (var i = 0; i < legPoints.length; i++)
-        _polyline(itinerary.legs[i], legPoints[i]),
+        _buildPolyline(itinerary.legs[i], legPoints[i]),
     ];
     return FlutterMap(
       options: MapOptions(
@@ -161,7 +165,7 @@ class DetailScreen extends StatelessWidget {
           retinaMode: true,
         ),
         PolylineLayer(polylines: polylines),
-        MarkerLayer(markers: _markers()),
+        MarkerLayer(markers: _buildMarkers()),
         const RichAttributionWidget(
           attributions: [
             TextSourceAttribution('© VWorld(국토교통부) · OSM · 서울시 따릉이'),
@@ -181,10 +185,10 @@ class DetailScreen extends StatelessWidget {
   }
 
   Widget _buildLegTile(Leg leg) {
-    final notes = _legNotes(leg);
+    final notes = _buildLegNotes(leg);
     return ListTile(
       dense: true,
-      leading: Icon(modeIcon(leg), color: modeColor(leg)),
+      leading: Icon(resolveModeIcon(leg), color: resolveModeColor(leg)),
       title: Text(
         '${leg.label} · ${(leg.durationSeconds / 60).round()}분'
         '${leg.selfPowered ? ' · ${(leg.distanceMeters / 1000).toStringAsFixed(1)}km' : ''}',
@@ -193,8 +197,8 @@ class DetailScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${_name(leg.fromName, leg.fromLatitude, leg.fromLongitude)} ${leg.startClock} → '
-            '${_name(leg.toName, leg.toLatitude, leg.toLongitude)} ${leg.endClock}',
+            '${_resolveName(leg.fromName, leg.fromLatitude, leg.fromLongitude)} ${leg.startClock} → '
+            '${_resolveName(leg.toName, leg.toLatitude, leg.toLongitude)} ${leg.endClock}',
           ),
           ...notes,
         ],
@@ -204,7 +208,7 @@ class DetailScreen extends StatelessWidget {
   }
 
   /// 구간 아래에 덧붙는 줄. 해당하는 정보가 있는 것만 나온다.
-  List<Widget> _legNotes(Leg leg) {
+  List<Widget> _buildLegNotes(Leg leg) {
     return [
       // 대중교통: 방면·정거장 수
       if (leg.rideLabel != null) Text(leg.rideLabel!),
@@ -229,10 +233,10 @@ class DetailScreen extends StatelessWidget {
     ];
   }
 
-  String _name(String name, double latitude, double longitude) =>
+  String _resolveName(String name, double latitude, double longitude) =>
       resolveLegEndpointName(request, name, latitude, longitude);
 
-  Marker _marker(LatLng point, IconData icon, Color color) => Marker(
+  Marker _buildMarker(LatLng point, IconData icon, Color color) => Marker(
     point: point,
     width: 32,
     height: 32,

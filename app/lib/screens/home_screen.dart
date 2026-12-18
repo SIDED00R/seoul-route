@@ -20,8 +20,8 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.settings,
-    this.locate = currentPlace,
-    this.locateOnOpen = quietCurrentPlace,
+    this.locate = locateCurrentPlace,
+    this.locateOnOpen = locateCurrentPlaceQuietly,
     this.settingsStore = const SettingsStore(),
     this.initialTab = 2,
     this.restore = restoreGuide,
@@ -117,11 +117,11 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         child: child!,
       ),
-      child: _home(api),
+      child: _buildHome(api),
     );
   }
 
-  Widget _home(ApiClient api) {
+  Widget _buildHome(ApiClient api) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('서울 길찾기'),
@@ -154,11 +154,11 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: _navigationBar(),
+      bottomNavigationBar: _buildNavigationBar(),
     );
   }
 
-  Widget _navigationBar() => ValueListenableBuilder(
+  Widget _buildNavigationBar() => ValueListenableBuilder(
     valueListenable: ActiveGuide.instance.session,
     builder: (context, session, _) => NavigationBar(
       selectedIndex: _tab,

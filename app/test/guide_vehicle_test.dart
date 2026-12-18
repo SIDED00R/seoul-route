@@ -57,11 +57,11 @@ void main() {
     Future<GuideSession> rideUntilDecayed() async {
       final emit = mockActivity();
       final session = await startSession(subwayThenWalk, clock: () => clock);
-      await push(position(37.5005, 127.0));
+      await push(makePosition(37.5005, 127.0));
       emit('STILL');
       await pumpEventQueue();
       clock = start.add(const Duration(minutes: 3));
-      await push(position(37.5005, 127.0));
+      await push(makePosition(37.5005, 127.0));
       return session;
     }
 
@@ -70,11 +70,14 @@ void main() {
       final emit = mockActivity();
       final session = await startTicking(tester, [
         {
-          ...subwayJson(37.501),
+          ...makeSubwayJson(37.501),
           'start': start.add(const Duration(minutes: 1)).toIso8601String(),
           'end': start.add(const Duration(minutes: 4)).toIso8601String(),
         },
-        {...legJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
+        {
+          ...makeLegJson(to: '도착지', toLatitude: 37.502),
+          'from_latitude': 37.501,
+        },
       ], () => clock);
       await tick(tester);
       emit('STILL');
@@ -88,7 +91,7 @@ void main() {
         'advance at the subway end by position', () async {
       final session = await rideUntilDecayed();
       clock = start.add(const Duration(minutes: 4));
-      await push(position(37.50095, 127.0)); // 지하철 끝점에서 약 6m
+      await push(makePosition(37.50095, 127.0)); // 지하철 끝점에서 약 6m
 
       expect(session.activity, 'unknown');
       expect(session.tracker.index, 0);
@@ -98,7 +101,7 @@ void main() {
         'advances at the subway end by position', () async {
       final session = await rideUntilDecayed();
       clock = start.add(const Duration(minutes: 5, seconds: 10));
-      await push(position(37.50095, 127.0));
+      await push(makePosition(37.50095, 127.0));
 
       expect(session.tracker.index, 1);
     });
@@ -133,9 +136,9 @@ void main() {
     test('GuideSession 30 seconds after the vehicle activity decays does not '
         'end at the destination on the last walk', () async {
       final session = await rideUntilDecayed();
-      session.nextLeg(); // 손으로 마지막 도보 구간으로 넘겼다
+      session.goToNextLeg(); // 손으로 마지막 도보 구간으로 넘겼다
       clock = start.add(const Duration(minutes: 3, seconds: 30));
-      await push(atDestination(), count: 3);
+      await push(makePositionAtDestination(), count: 3);
 
       expect(session.activity, 'unknown');
       expect(api.ended, isEmpty);
@@ -144,9 +147,9 @@ void main() {
     test('GuideSession over 2 minutes after the vehicle activity decays ends '
         'at the destination on the last walk', () async {
       final session = await rideUntilDecayed();
-      session.nextLeg();
+      session.goToNextLeg();
       clock = start.add(const Duration(minutes: 5, seconds: 10));
-      await push(atDestination(), count: 3);
+      await push(makePositionAtDestination(), count: 3);
 
       expect(api.ended, ['T1']);
     });
@@ -154,7 +157,7 @@ void main() {
     test('GuideSession in a vehicle at the subway end does not advance to '
         'the walk leg', () async {
       final session = await ride(subwayThenWalk);
-      await push(position(37.50095, 127.0)); // 지하철 끝점에서 약 6m
+      await push(makePosition(37.50095, 127.0)); // 지하철 끝점에서 약 6m
 
       expect(session.activity, 'vehicle');
       expect(session.tracker.index, 0);
@@ -164,20 +167,23 @@ void main() {
         'replan for positions off the walking route', () async {
       // 지하철(37.50→37.52) → 도보(→37.5215 대여소) → 따릉이(→37.53)
       final session = await ride([
-        subwayJson(37.52),
-        {...legJson(to: '대여소', toLatitude: 37.5215), 'from_latitude': 37.52},
+        makeSubwayJson(37.52),
         {
-          ...legJson(to: '도착지', toLatitude: 37.53),
+          ...makeLegJson(to: '대여소', toLatitude: 37.5215),
+          'from_latitude': 37.52,
+        },
+        {
+          ...makeLegJson(to: '도착지', toLatitude: 37.53),
           'from_latitude': 37.5215,
           'mode': 'BICYCLE',
           'rented_bike': true,
         },
       ]);
-      session.nextLeg(); // 열차 안에서 손으로 도보 구간으로 넘겼다
+      session.goToNextLeg(); // 열차 안에서 손으로 도보 구간으로 넘겼다
       // 따릉이 경로선 위로 튄 위치(도보 경로선에서 약 400m)
-      await push(position(37.525, 127.0, accuracy: 49), count: 5);
+      await push(makePosition(37.525, 127.0, accuracy: 49), count: 5);
       // 지하철 선 위(도보 경로선에서 약 560m)
-      await push(position(37.515, 127.0, accuracy: 30), count: 5);
+      await push(makePosition(37.515, 127.0, accuracy: 30), count: 5);
 
       expect(session.activity, 'vehicle');
       expect(session.tracker.index, 1);
@@ -187,8 +193,8 @@ void main() {
     test('GuideSession in a vehicle on the last walk after a subway does not '
         'end at the destination', () async {
       final session = await ride(subwayThenWalk);
-      session.nextLeg();
-      await push(atDestination(), count: 3);
+      session.goToNextLeg();
+      await push(makePositionAtDestination(), count: 3);
 
       expect(session.activity, 'vehicle');
       expect(api.ended, isEmpty);
@@ -197,9 +203,9 @@ void main() {
     test('GuideSession in a vehicle on the walk after a subway does not '
         'advance the walk step at the next corner', () async {
       final session = await ride([
-        subwayJson(37.52),
+        makeSubwayJson(37.52),
         {
-          ...legJson(to: '도착지', toLatitude: 37.5215),
+          ...makeLegJson(to: '도착지', toLatitude: 37.5215),
           'from_latitude': 37.52,
           'steps': [
             {
@@ -223,8 +229,8 @@ void main() {
           ],
         },
       ]);
-      session.nextLeg();
-      await push(position(37.5209, 127.0)); // 첫 모퉁이(LEFT) 위
+      session.goToNextLeg();
+      await push(makePosition(37.5209, 127.0)); // 첫 모퉁이(LEFT) 위
 
       expect(session.activity, 'vehicle');
       expect(session.instr.cueKey, 'L1:T1');

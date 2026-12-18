@@ -15,7 +15,7 @@ class PlaceSearchScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.title,
-    this.locate = lastKnownLocation,
+    this.locate = readLastKnownLocation,
   });
 
   final ApiClient api;
@@ -97,7 +97,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
           Expanded(
             child: ListView.builder(
               itemCount: _results.length,
-              itemBuilder: (context, i) => _resultTile(_results[i]),
+              itemBuilder: (context, i) => _buildResultTile(_results[i]),
             ),
           ),
         ],
@@ -129,7 +129,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
     ),
   );
 
-  Widget _resultTile(Place place) => ListTile(
+  Widget _buildResultTile(Place place) => ListTile(
     title: Text(place.name),
     subtitle: Text(
       [

@@ -16,7 +16,7 @@ void main() {
 
   group('경유지 체류(이슈 #130)', () {
     // 09:00~09:05 경유지(코엑스, 37.501)까지 도보 → 체류 30분 → 09:35~09:40 도착지(37.502)까지 도보.
-    DateTime at(int minute) => DateTime(2026, 9, 20, 9, minute);
+    DateTime makeTime(int minute) => DateTime(2026, 9, 20, 9, minute);
     Map<String, dynamic> walk(
       String to,
       double fromLatitude,
@@ -34,21 +34,23 @@ void main() {
       'from_longitude': 127.0,
       'to_latitude': toLatitude,
       'to_longitude': 127.0,
-      'start': at(from).toIso8601String(),
-      'end': at(until).toIso8601String(),
+      'start': makeTime(from).toIso8601String(),
+      'end': makeTime(until).toIso8601String(),
       if (stay) 'stay_via': 1,
       if (stay) 'stay_seconds': 1800,
     };
-    Itinerary viaItinerary(List<Map<String, dynamic>> legs, int endMinutes) =>
-        Itinerary.fromJson({
-          'start': at(0).toIso8601String(),
-          'end': at(endMinutes).toIso8601String(),
-          'duration_seconds': endMinutes * 60,
-          'transfers': 0,
-          'walk_distance_meters': 222,
-          'legs': legs,
-        });
-    final itinerary = viaItinerary([
+    Itinerary makeViaItinerary(
+      List<Map<String, dynamic>> legs,
+      int endMinutes,
+    ) => Itinerary.fromJson({
+      'start': makeTime(0).toIso8601String(),
+      'end': makeTime(endMinutes).toIso8601String(),
+      'duration_seconds': endMinutes * 60,
+      'transfers': 0,
+      'walk_distance_meters': 222,
+      'legs': legs,
+    });
+    final itinerary = makeViaItinerary([
       walk('코엑스', 37.5, 37.501, 0, 5, stay: true),
       walk('도착지', 37.501, 37.502, 35, 40),
     ], 40);
@@ -68,7 +70,7 @@ void main() {
     late DateTime clock;
 
     Future<GuideSession> startAt(int minute, {Itinerary? route}) async {
-      clock = at(minute);
+      clock = makeTime(minute);
       final session = GuideSession(
         api: api,
         request: viaRequest,
@@ -85,15 +87,15 @@ void main() {
     /// 계획(09:05)보다 5분 늦은 09:10 에 경유지에 닿는다.
     Future<GuideSession> stayAtVia({Itinerary? route}) async {
       final session = await startAt(10, route: route);
-      await push(position(37.501, 127.0));
+      await push(makePosition(37.501, 127.0));
       return session;
     }
 
     /// 09:11 부터 1분마다 도보 경로선에서 약 170m 떨어진(도착지 반경 밖) 자리 표본을 여섯 개 넣는다.
     Future<void> lookAround() async {
       for (var i = 0; i < 6; i++) {
-        clock = at(11 + i);
-        await push(position(37.5035, 127.0));
+        clock = makeTime(11 + i);
+        await push(makePosition(37.5035, 127.0));
       }
     }
 
@@ -120,13 +122,13 @@ void main() {
     test('GuideSession while staying at the end of the next leg does not '
         'advance the leg', () async {
       final session = await stayAtVia(
-        route: viaItinerary([
+        route: makeViaItinerary([
           walk('코엑스', 37.5, 37.501, 0, 5, stay: true),
           walk('중간', 37.501, 37.502, 35, 40),
           walk('도착지', 37.502, 37.503, 40, 45),
         ], 45),
       );
-      await push(position(37.502, 127.0));
+      await push(makePosition(37.502, 127.0));
 
       expect(session.staying, isTrue);
       expect(session.tracker.index, 1);
@@ -134,8 +136,8 @@ void main() {
 
     test('GuideSession at the stay end time ends the stay', () async {
       final session = await stayAtVia();
-      clock = at(40);
-      await push(position(37.501, 127.0));
+      clock = makeTime(40);
+      await push(makePosition(37.501, 127.0));
 
       expect(session.staying, isFalse);
     });
@@ -144,7 +146,7 @@ void main() {
     test('GuideSession endStay ends the stay and measures the arrival from '
         'the departure now', () async {
       final session = await stayAtVia();
-      clock = at(20);
+      clock = makeTime(20);
       session.endStay();
 
       expect(session.staying, isFalse);
@@ -154,7 +156,7 @@ void main() {
     test('GuideSession resumed from a guide saved during a stay keeps '
         'staying until the saved time', () async {
       await stayAtVia();
-      final saved = await store.load(now: at(10));
+      final saved = await store.load(now: makeTime(10));
       final resumed = GuideSession.resume(
         saved!,
         api: api,
@@ -172,32 +174,35 @@ void main() {
         'stay at the new leg end and saves the stay mark', () async {
       api.planGate = Completer<PlanResult>();
       final session = await startAt(3);
-      await push(position(37.5005, 127.0015), count: 5); // 첫 도보 경로선에서 약 130m
+      await push(
+        makePosition(37.5005, 127.0015),
+        count: 5,
+      ); // 첫 도보 경로선에서 약 130m
       api.planGate!.complete(
         PlanResult(
           itineraries: [
-            viaItinerary([walk('코엑스', 37.5005, 37.501, 3, 6)], 6),
+            makeViaItinerary([walk('코엑스', 37.5005, 37.501, 3, 6)], 6),
           ],
         ),
       );
       await pumpEventQueue();
-      clock = at(10);
-      await push(position(37.501, 127.0));
+      clock = makeTime(10);
+      await push(makePosition(37.501, 127.0));
 
       expect(api.planCalls, 1);
       expect(session.staying, isTrue);
-      expect((await store.load(now: at(10)))!.legs.first.stayVia, 1);
+      expect((await store.load(now: makeTime(10)))!.legs.first.stayVia, 1);
     });
 
     test('GuideSession while staying near the destination does not end the '
         'trip', () async {
       final session = await stayAtVia(
-        route: viaItinerary([
+        route: makeViaItinerary([
           walk('코엑스', 37.5, 37.501, 0, 5, stay: true),
           walk('도착지', 37.501, 37.5012, 35, 36),
         ], 36),
       );
-      await push(position(37.5012, 127.0), count: 3); // 경유지에서 약 22m 인 도착지
+      await push(makePosition(37.5012, 127.0), count: 3); // 경유지에서 약 22m 인 도착지
 
       expect(session.staying, isTrue);
       expect(api.ended, isEmpty);
@@ -206,7 +211,7 @@ void main() {
     test('GuideSession resumed after the saved stay time has passed ends '
         'the stay on start', () async {
       await stayAtVia();
-      final saved = (await store.load(now: at(10)))!;
+      final saved = (await store.load(now: makeTime(10)))!;
       // resume 은 기기 시계를 쓰므로 체류 끝을 지금보다 과거로 둔다.
       final resumed = GuideSession.resume(
         GuideSnapshot(
@@ -231,7 +236,7 @@ void main() {
 
     test('GuideSession prevLeg while staying ends the stay', () async {
       final session = await stayAtVia();
-      session.previousLeg();
+      session.goToPreviousLeg();
 
       expect(session.staying, isFalse);
       expect(session.tracker.index, 0);

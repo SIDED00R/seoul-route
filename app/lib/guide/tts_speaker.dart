@@ -8,9 +8,9 @@ import 'voice_guide.dart';
 /// 읽는 동안 다른 앱 소리를 줄이는 오디오 포커스는 SpeechFocus 가 남은 발화 수로 잡고 놓는다.
 class TtsSpeaker {
   TtsSpeaker._(this._tts) {
-    _tts.setCompletionHandler(_focus.ended);
-    _tts.setCancelHandler(_focus.ended);
-    _tts.setErrorHandler((_) => _focus.ended());
+    _tts.setCompletionHandler(_focus.endUtterance);
+    _tts.setCancelHandler(_focus.endUtterance);
+    _tts.setErrorHandler((_) => _focus.endUtterance());
   }
 
   final FlutterTts _tts;
@@ -38,11 +38,13 @@ class TtsSpeaker {
   }
 
   Speak get speak => (text) async {
-    _focus.began(); // began 은 기다리지 않는다 — _tts.speak 가 부른 순서대로 큐에 들어간다
+    _focus.beginUtterance(); // beginUtterance 는 기다리지 않는다 —_tts.speak 가 부른 순서대로 큐에 들어간다
     try {
-      if (await _tts.speak(text) != 1) _focus.ended(); // 큐에 넣지 못하면 끝 콜백이 오지 않는다
+      if (await _tts.speak(text) != 1) {
+        _focus.endUtterance(); // 큐에 넣지 못하면 끝 콜백이 오지 않는다
+      }
     } catch (_) {
-      _focus.ended(); // 한 문장을 못 읽어도 안내는 이어간다
+      _focus.endUtterance(); // 한 문장을 못 읽어도 안내는 이어간다
     }
   };
 

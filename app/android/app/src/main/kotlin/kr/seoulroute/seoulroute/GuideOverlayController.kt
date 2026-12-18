@@ -46,7 +46,7 @@ class GuideOverlayController(private val applicationContext: Context) {
         }
     }
 
-    /** 창 불투명도. 떠 있으면 바로 다시 그린다. 값은 기기 터치 상한으로 자른다(touchSafeAlpha). */
+    /** 창 불투명도. 떠 있으면 바로 다시 그린다. 값은 기기 터치 상한으로 자른다(computeTouchSafeAlpha). */
     fun setOpacity(value: Float) {
         opacity = value.coerceIn(0.04f, 1f) // 하한 = 앱 Settings.minOverlayOpacity(화면 5%)
         controls?.setOpacity(opacity)
@@ -54,7 +54,7 @@ class GuideOverlayController(private val applicationContext: Context) {
         val manager = windowManager ?: return
         if (!showing) return
         val layoutParams = flutterView.layoutParams as? WindowManager.LayoutParams ?: return
-        layoutParams.alpha = touchSafeAlpha()
+        layoutParams.alpha = computeTouchSafeAlpha()
         try {
             manager.updateViewLayout(flutterView, layoutParams)
         } catch (_: IllegalArgumentException) {
@@ -63,7 +63,7 @@ class GuideOverlayController(private val applicationContext: Context) {
     }
 
     /** Android 12+ 는 다른 앱을 가리는 non-touchable 창의 불투명도가 상한(보통 0.8)을 넘으면 뒤 앱 터치를 막는다. */
-    private fun touchSafeAlpha(): Float {
+    private fun computeTouchSafeAlpha(): Float {
         val maxAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val input = applicationContext.getSystemService(Context.INPUT_SERVICE) as InputManager
             input.maximumObscuringOpacityForTouch
@@ -142,7 +142,7 @@ class GuideOverlayController(private val applicationContext: Context) {
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.START
-        alpha = touchSafeAlpha()
+        alpha = computeTouchSafeAlpha()
     }
 
     fun hide() {

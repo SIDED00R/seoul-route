@@ -45,7 +45,7 @@ void main() {
   test('currentPlace with a station building name keeps the coordinates and '
       'puts the station after the first word', () async {
     GeolocatorPlatform.instance = FakeGeolocator();
-    final place = await currentPlace(StationNamingApi());
+    final place = await locateCurrentPlace(StationNamingApi());
 
     expect(place.name, '현재 위치 · 서울역');
     expect(place.latitude, 37.5547);

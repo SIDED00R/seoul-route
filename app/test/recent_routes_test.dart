@@ -16,7 +16,7 @@ class _Api extends ApiClient {
   int cleared = 0;
 
   @override
-  Future<List<RecentRoute>> recentRoutes() async {
+  Future<List<RecentRoute>> fetchRecentRoutes() async {
     if (delay > Duration.zero) await Future<void>.delayed(delay);
     return routes.map(RecentRoute.fromJson).toList();
   }
@@ -27,7 +27,7 @@ class _Api extends ApiClient {
   }
 }
 
-Map<String, dynamic> _row(String from, String to) => {
+Map<String, dynamic> _makeRow(String from, String to) => {
   'request': {
     'origin': {'latitude': 37.5547, 'longitude': 126.9707, 'name': from},
     'destination': {'latitude': 37.4979, 'longitude': 127.0276, 'name': to},
@@ -35,7 +35,7 @@ Map<String, dynamic> _row(String from, String to) => {
   'searched_at': '2026-09-28T08:16:00Z',
 };
 
-Widget _tab(_Api api) => MaterialApp(
+Widget _buildTab(_Api api) => MaterialApp(
   home: Scaffold(
     body: RecentRoutesTab(api: api, ready: true, onPick: (_) {}),
   ),
@@ -112,8 +112,8 @@ void main() {
   testWidgets('RecentRoutesTab clear all when cancelled sends no delete', (
     tester,
   ) async {
-    final api = _Api(routes: [_row('서울역', '강남역')]);
-    await tester.pumpWidget(_tab(api));
+    final api = _Api(routes: [_makeRow('서울역', '강남역')]);
+    await tester.pumpWidget(_buildTab(api));
     await tester.pumpAndSettle();
     await tester.tap(find.text('최근 경로 모두 지우기'));
     await tester.pumpAndSettle();
@@ -126,8 +126,8 @@ void main() {
   testWidgets('RecentRoutesTab clear all when confirmed sends one delete', (
     tester,
   ) async {
-    final api = _Api(routes: [_row('서울역', '강남역')]);
-    await tester.pumpWidget(_tab(api));
+    final api = _Api(routes: [_makeRow('서울역', '강남역')]);
+    await tester.pumpWidget(_buildTab(api));
     await tester.pumpAndSettle();
     await tester.tap(find.text('최근 경로 모두 지우기'));
     await tester.pumpAndSettle();
@@ -139,12 +139,12 @@ void main() {
 
   testWidgets('RecentRoutesTab with another account hides the previous '
       'account routes before the new ones load', (tester) async {
-    await tester.pumpWidget(_tab(_Api(routes: [_row('서울역', '강남역')])));
+    await tester.pumpWidget(_buildTab(_Api(routes: [_makeRow('서울역', '강남역')])));
     await tester.pumpAndSettle();
     await tester.pumpWidget(
-      _tab(
+      _buildTab(
         _Api(
-          routes: [_row('이태원', '홍대입구')],
+          routes: [_makeRow('이태원', '홍대입구')],
           delay: const Duration(milliseconds: 300),
           token: 'other',
         ),
@@ -162,16 +162,16 @@ void main() {
   testWidgets('RecentRoutesTab with another account ignores a late response '
       'for the previous account', (tester) async {
     await tester.pumpWidget(
-      _tab(
+      _buildTab(
         _Api(
-          routes: [_row('서울역', '강남역')],
+          routes: [_makeRow('서울역', '강남역')],
           delay: const Duration(milliseconds: 300),
         ),
       ),
     );
     await tester.pump(); // 조회를 걸어 둔 채로
     await tester.pumpWidget(
-      _tab(_Api(routes: [_row('이태원', '홍대입구')], token: 'other')),
+      _buildTab(_Api(routes: [_makeRow('이태원', '홍대입구')], token: 'other')),
     );
     await tester.pumpAndSettle(const Duration(milliseconds: 500));
 

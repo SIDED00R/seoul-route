@@ -68,8 +68,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
     padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
     child: SegmentedButton<ResultSort>(
       segments: [
-        for (final s in ResultSort.values)
-          ButtonSegment(value: s, label: Text(s.label)),
+        for (final sort in ResultSort.values)
+          ButtonSegment(value: sort, label: Text(sort.label)),
       ],
       selected: {_sort},
       showSelectedIcon: false,
@@ -93,12 +93,12 @@ class _ResultsScreenState extends State<ResultsScreen> {
             ),
           );
         }
-        return _tile(context, itineraries[i], i + 1);
+        return _buildTile(context, itineraries[i], i + 1);
       },
     );
   }
 
-  Widget _tile(BuildContext context, Itinerary itinerary, int rank) {
+  Widget _buildTile(BuildContext context, Itinerary itinerary, int rank) {
     return ListTile(
       leading: CircleAvatar(child: Text('$rank')),
       title: Text(
@@ -122,8 +122,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
             itinerary.crossingLabel,
             itinerary.replannedLabel,
           ])
-            if (label != null) _badge(label),
-          for (final leg in itinerary.legs) _legChip(leg),
+            if (label != null) _buildBadge(label),
+          for (final leg in itinerary.legs) _buildLegChip(leg),
         ],
       ),
       onTap: () => Navigator.push(
@@ -140,7 +140,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
     );
   }
 
-  Widget _badge(String label) => Chip(
+  Widget _buildBadge(String label) => Chip(
     label: Text(label, style: const TextStyle(fontSize: 12)),
     backgroundColor: Colors.teal.shade50,
     padding: EdgeInsets.zero,
@@ -148,17 +148,21 @@ class _ResultsScreenState extends State<ResultsScreen> {
   );
 
   /// 노선 색이 있으면 칩을 그 색으로 칠한다(2호선 초록처럼). 없으면 기본 흰 칩에 수단 색 아이콘.
-  Widget _legChip(Leg leg) => Chip(
+  Widget _buildLegChip(Leg leg) => Chip(
     avatar: Icon(
-      modeIcon(leg),
+      resolveModeIcon(leg),
       size: 16,
-      color: leg.color.isEmpty ? modeColor(leg) : legTextColor(leg),
+      color: leg.color.isEmpty
+          ? resolveModeColor(leg)
+          : resolveLegTextColor(leg),
     ),
     label: Text(
       '${leg.label} ${(leg.durationSeconds / 60).round()}분',
-      style: leg.color.isEmpty ? null : TextStyle(color: legTextColor(leg)),
+      style: leg.color.isEmpty
+          ? null
+          : TextStyle(color: resolveLegTextColor(leg)),
     ),
-    backgroundColor: leg.color.isEmpty ? null : modeColor(leg),
+    backgroundColor: leg.color.isEmpty ? null : resolveModeColor(leg),
     padding: EdgeInsets.zero,
     visualDensity: VisualDensity.compact,
   );

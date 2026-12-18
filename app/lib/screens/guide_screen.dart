@@ -111,7 +111,7 @@ class _GuideScreenState extends State<GuideScreen> {
         context: context,
         builder: (_) => AlertDialog(
           title: const Text('안내 종료'),
-          content: Text(_summary(result)),
+          content: Text(_summarizeResult(result)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -125,10 +125,10 @@ class _GuideScreenState extends State<GuideScreen> {
   }
 
   /// 종료 응답 요약: 이번 안내의 수단별 속도(채택 여부)와 갱신된 내 속도.
-  String _summary(Map<String, dynamic> result) {
+  String _summarizeResult(Map<String, dynamic> result) {
     final trip = (result['trip'] as Map<String, dynamic>?) ?? const {};
     final profile = (result['profile'] as Map<String, dynamic>?) ?? const {};
-    String line(String mode, String name) {
+    String formatLine(String mode, String name) {
       final tripJson = (trip[mode] as Map<String, dynamic>?) ?? const {};
       final speed = tripJson['speed_mps'];
       final usedText = tripJson['used'] == true ? '반영' : '표본 부족·미반영';
@@ -144,7 +144,7 @@ class _GuideScreenState extends State<GuideScreen> {
       return '$name: $tripText$mismatchText$profileText';
     }
 
-    return '샘플 ${result['samples']}개\n${line('walk', '걷기')}\n${line('bicycle', '자전거')}';
+    return '샘플 ${result['samples']}개\n${formatLine('walk', '걷기')}\n${formatLine('bicycle', '자전거')}';
   }
 
   @override
@@ -168,8 +168,8 @@ class _GuideScreenState extends State<GuideScreen> {
       body: Column(
         children: [
           GuideCard(
-            icon: modeIcon(leg),
-            color: modeColor(leg),
+            icon: resolveModeIcon(leg),
+            color: resolveModeColor(leg),
             arrival: session.arrival,
             remainMinutes: session.remainMinutes,
             now: session.instr.now,
@@ -194,7 +194,7 @@ class _GuideScreenState extends State<GuideScreen> {
     // 끝까지 남은 거리는 걷거나 타고 가는 구간에서만 쓸모가 있다.
     final remainMeters = here == null || !leg.selfPowered
         ? null
-        : distanceMeters(
+        : measureDistanceMeters(
             here.latitude,
             here.longitude,
             leg.toLatitude,
@@ -243,7 +243,7 @@ class _GuideScreenState extends State<GuideScreen> {
   }
 
   /// 구간마다 한 줄. 지금 구간만 진하고 굵다.
-  List<Polyline> _polylines() {
+  List<Polyline> _buildPolylines() {
     final tracker = _session.tracker;
     final legs = tracker.legs; // 경로 이탈 재탐색으로 갈아 낀 구간을 그린다
     final polylines = <Polyline>[];
@@ -255,8 +255,8 @@ class _GuideScreenState extends State<GuideScreen> {
         Polyline(
           points: points,
           color: isCurrent
-              ? modeColor(leg)
-              : modeColor(leg).withValues(alpha: 0.35),
+              ? resolveModeColor(leg)
+              : resolveModeColor(leg).withValues(alpha: 0.35),
           strokeWidth: isCurrent ? 8 : 4,
           pattern: leg.mode == 'WALK'
               ? const StrokePattern.dotted()
@@ -291,8 +291,8 @@ class _GuideScreenState extends State<GuideScreen> {
           userAgentPackageName: 'kr.seoulroute.seoul_route',
           retinaMode: true,
         ),
-        PolylineLayer(polylines: _polylines()),
-        MarkerLayer(markers: _markers(leg, here)),
+        PolylineLayer(polylines: _buildPolylines()),
+        MarkerLayer(markers: _buildMarkers(leg, here)),
         const RichAttributionWidget(
           attributions: [
             TextSourceAttribution('© VWorld(국토교통부) · OSM · 서울시 따릉이'),
@@ -303,7 +303,7 @@ class _GuideScreenState extends State<GuideScreen> {
   }
 
   /// 구간 끝 깃발과, 위치를 알 때 내 위치.
-  List<Marker> _markers(Leg leg, LatLng? here) {
+  List<Marker> _buildMarkers(Leg leg, LatLng? here) {
     return [
       Marker(
         point: LatLng(leg.toLatitude, leg.toLongitude),
@@ -340,7 +340,7 @@ class _GuideScreenState extends State<GuideScreen> {
   Widget _buildLegSummary(Leg leg, double? remainMeters) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(modeIcon(leg), color: modeColor(leg)),
+      leading: Icon(resolveModeIcon(leg), color: resolveModeColor(leg)),
       title: Text('${leg.label} · ${(leg.durationSeconds / 60).round()}분'),
       subtitle: Text(
         '${resolveLegEndpointName(widget.request, leg.fromName, leg.fromLatitude, leg.fromLongitude)} → '
@@ -359,14 +359,14 @@ class _GuideScreenState extends State<GuideScreen> {
       children: [
         OutlinedButton(
           onPressed: tracker.index > 0 && !session.ending && !session.ended
-              ? session.previousLeg
+              ? session.goToPreviousLeg
               : null,
           child: const Text('이전 구간'),
         ),
         const SizedBox(width: 8),
         OutlinedButton(
           onPressed: !tracker.isLast && !session.ending && !session.ended
-              ? session.nextLeg
+              ? session.goToNextLeg
               : null,
           child: const Text('다음 구간'),
         ),

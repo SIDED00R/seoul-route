@@ -33,10 +33,10 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
       _error = '';
     });
     try {
-      final values = await widget.api.favoritePlaces();
+      final values = await widget.api.fetchFavoritePlaces();
       if (mounted) setState(() => _favorites = values);
     } catch (e) {
-      if (mounted) setState(() => _error = _failureMessage('불러오기', e));
+      if (mounted) setState(() => _error = _formatFailureMessage('불러오기', e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -50,12 +50,12 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
       ),
     );
     if (place == null || !mounted) return;
-    final draft = await _editDialog(place: place);
+    final draft = await _showEditDialog(place: place);
     if (draft == null) return;
     await _save(draft);
   }
 
-  Future<FavoritePlace?> _editDialog({
+  Future<FavoritePlace?> _showEditDialog({
     FavoritePlace? current,
     required Place place,
   }) => showDialog<FavoritePlace>(
@@ -76,14 +76,17 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
       }
       await _load();
     } catch (e) {
-      if (mounted) setState(() => _error = _failureMessage('저장', e));
+      if (mounted) setState(() => _error = _formatFailureMessage('저장', e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _edit(FavoritePlace favorite) async {
-    final changed = await _editDialog(current: favorite, place: favorite.place);
+    final changed = await _showEditDialog(
+      current: favorite,
+      place: favorite.place,
+    );
     if (changed != null) await _save(changed);
   }
 
@@ -114,14 +117,14 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
       await widget.api.deleteFavoritePlace(favorite.id);
       await _load();
     } catch (e) {
-      if (mounted) setState(() => _error = _failureMessage('삭제', e));
+      if (mounted) setState(() => _error = _formatFailureMessage('삭제', e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   /// 실패 안내 문구. 서버가 401 을 주면 loginExpiredMessage 를 쓴다.
-  static String _failureMessage(String action, Object error) =>
+  static String _formatFailureMessage(String action, Object error) =>
       error is ApiException && error.status == 401
       ? loginExpiredMessage
       : '$action 실패: $error';
@@ -160,14 +163,14 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
               ),
             ),
           for (final favorite in _favorites ?? const <FavoritePlace>[])
-            _favoriteTile(favorite),
+            _buildFavoriteTile(favorite),
         ],
       ),
     ),
   );
 
-  Widget _favoriteTile(FavoritePlace favorite) => ListTile(
-    leading: Icon(_icon(favorite.kind)),
+  Widget _buildFavoriteTile(FavoritePlace favorite) => ListTile(
+    leading: Icon(_pickIcon(favorite.kind)),
     title: Text(favorite.label),
     subtitle: Text('${favorite.place.name}\n${favorite.place.address}'),
     isThreeLine: favorite.place.address.isNotEmpty,
@@ -179,7 +182,7 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
     ),
   );
 
-  static IconData _icon(FavoriteKind kind) => switch (kind) {
+  static IconData _pickIcon(FavoriteKind kind) => switch (kind) {
     FavoriteKind.home => Icons.home,
     FavoriteKind.work => Icons.business,
     FavoriteKind.custom => Icons.star,
@@ -225,7 +228,7 @@ class _FavoriteEditDialogState extends State<_FavoriteEditDialog> {
         Text(widget.place.name, style: Theme.of(context).textTheme.titleMedium),
         if (widget.place.address.isNotEmpty) Text(widget.place.address),
         const SizedBox(height: 16),
-        _kindField(),
+        _buildKindField(),
         const SizedBox(height: 12),
         TextField(
           controller: _label,
@@ -244,7 +247,7 @@ class _FavoriteEditDialogState extends State<_FavoriteEditDialog> {
     ],
   );
 
-  Widget _kindField() => DropdownButtonFormField<FavoriteKind>(
+  Widget _buildKindField() => DropdownButtonFormField<FavoriteKind>(
     initialValue: _kind,
     decoration: const InputDecoration(labelText: '종류'),
     items: [

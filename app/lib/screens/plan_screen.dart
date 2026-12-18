@@ -28,7 +28,7 @@ class PlanScreen extends StatefulWidget {
     super.key,
     required this.settings,
     required this.api,
-    this.locate = currentPlace,
+    this.locate = locateCurrentPlace,
     this.locateOnOpen,
     this.settingsStore = const SettingsStore(),
     this.preset,
@@ -52,7 +52,7 @@ class PlanScreen extends StatefulWidget {
   final Future<Place> Function(ApiClient api) locate;
 
   /// 화면을 열 때(설정이 나중에 채워지면 그때) 출발지를 채울 현재 위치. null 이면 채우지 않는다(홈은 권한을 묻지 않는
-  /// currentPlace 를 준다).
+  /// locateCurrentPlace 를 준다).
   final Future<Place> Function(ApiClient api)? locateOnOpen;
 
   /// 지금 시각. 출발·도착 시각의 기본값과 지난 시각 검사에 쓴다. 테스트가 바꾼다.
@@ -86,13 +86,15 @@ class _PlanScreenState extends State<PlanScreen> {
     if (widget.settings.ready) _loadFavorites();
     final locate = widget.locateOnOpen;
     if (locate != null && widget.settings.ready && _origin == null) {
-      _autoLocate(locate);
+      _locateAutomatically(locate);
     }
   }
 
   /// 출발지가 비어 있으면 현재 위치로 채운다. 실패하면 조용히 비워 두고, 받는 동안 사용자가 출발지를 골랐거나 경로를
   /// 찾는 중이면 늦게 온 위치로 덮지 않는다.
-  Future<void> _autoLocate(Future<Place> Function(ApiClient api) locate) async {
+  Future<void> _locateAutomatically(
+    Future<Place> Function(ApiClient api) locate,
+  ) async {
     _autoLocating = true;
     try {
       final place = await locate(widget.api);
@@ -126,7 +128,7 @@ class _PlanScreenState extends State<PlanScreen> {
         widget.settings.ready &&
         _origin == null &&
         !_autoLocating) {
-      _autoLocate(locate);
+      _locateAutomatically(locate);
     }
   }
 
@@ -144,7 +146,7 @@ class _PlanScreenState extends State<PlanScreen> {
         ..clear()
         ..addAll([
           for (var i = 0; i < preset.request.via.length; i++)
-            preset.request.stayMinutesAt(i),
+            preset.request.readStayMinutes(i),
         ]);
       _modes
         ..clear()
@@ -198,7 +200,7 @@ class _PlanScreenState extends State<PlanScreen> {
       });
     }
     try {
-      final values = await api.favoritePlaces();
+      final values = await api.fetchFavoritePlaces();
       if (mounted && generation == _favoritesLoadGeneration) {
         setState(() {
           _favorites = values;
@@ -325,11 +327,11 @@ class _PlanScreenState extends State<PlanScreen> {
               ),
             ),
           _buildOriginTile(),
-          _segmentMode(0),
+          _buildSegmentMode(0),
           for (var i = 0; i < _via.length; i++) ..._buildVia(i),
           if (_via.length < maxVia) _buildAddVia(),
           _buildDestinationTile(),
-          if (widget.settings.ready) _favoriteDestinations(),
+          if (widget.settings.ready) _buildFavoriteDestinations(),
           PlanTimePicker(
             value: _time,
             arriveEnabled: _arriveAllowed,
@@ -401,7 +403,7 @@ class _PlanScreenState extends State<PlanScreen> {
               : (minutes) => setState(() => _viaStay[i] = minutes),
         ),
       ),
-      _segmentMode(i + 1),
+      _buildSegmentMode(i + 1),
     ];
   }
 
@@ -484,7 +486,7 @@ class _PlanScreenState extends State<PlanScreen> {
     onTap: onTap,
   );
 
-  Widget _favoriteDestinations() => Padding(
+  Widget _buildFavoriteDestinations() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -511,7 +513,7 @@ class _PlanScreenState extends State<PlanScreen> {
             children: [
               for (final favorite in _favorites ?? const <FavoritePlace>[])
                 ActionChip(
-                  avatar: Icon(_favoriteIcon(favorite.kind), size: 18),
+                  avatar: Icon(_pickFavoriteIcon(favorite.kind), size: 18),
                   label: Text(favorite.label),
                   onPressed: _busy
                       ? null
@@ -528,14 +530,14 @@ class _PlanScreenState extends State<PlanScreen> {
     ),
   );
 
-  static IconData _favoriteIcon(FavoriteKind kind) => switch (kind) {
+  static IconData _pickFavoriteIcon(FavoriteKind kind) => switch (kind) {
     FavoriteKind.home => Icons.home,
     FavoriteKind.work => Icons.business,
     FavoriteKind.custom => Icons.star,
   };
 
   /// 구간 i(출발→경유1 이 0)의 수단 고정 선택.
-  Widget _segmentMode(int i) => Padding(
+  Widget _buildSegmentMode(int i) => Padding(
     padding: const EdgeInsets.only(left: 16, right: 16, bottom: 8),
     child: Row(
       children: [
@@ -549,8 +551,8 @@ class _PlanScreenState extends State<PlanScreen> {
         Expanded(
           child: SegmentedButton<SegmentMode>(
             segments: [
-              for (final m in SegmentMode.values)
-                ButtonSegment(value: m, label: Text(m.label)),
+              for (final mode in SegmentMode.values)
+                ButtonSegment(value: mode, label: Text(mode.label)),
             ],
             selected: {_modes[i]},
             showSelectedIcon: false,

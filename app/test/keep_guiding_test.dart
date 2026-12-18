@@ -34,12 +34,12 @@ class _UploadFailingApi extends ApiClient {
 }
 
 final _base = DateTime.now();
-String _minuteText(int minutes) =>
+String _formatMinuteText(int minutes) =>
     _base.add(Duration(minutes: minutes)).toIso8601String();
 
-Itinerary _itin(double toLatitude) => Itinerary(
-  start: _minuteText(0),
-  end: _minuteText(5),
+Itinerary _makeItinerary(double toLatitude) => Itinerary(
+  start: _formatMinuteText(0),
+  end: _formatMinuteText(5),
   durationSeconds: 300,
   transfers: 0,
   walkDistanceMeters: 222,
@@ -58,8 +58,8 @@ Itinerary _itin(double toLatitude) => Itinerary(
       rentedBike: false,
       transitLeg: false,
       polyline: '',
-      start: _minuteText(0),
-      end: _minuteText(5),
+      start: _formatMinuteText(0),
+      end: _formatMinuteText(5),
     ),
   ],
 );
@@ -132,7 +132,7 @@ void main() {
           body: GuideScreen(
             api: api,
             request: _request,
-            itinerary: _itin(37.502),
+            itinerary: _makeItinerary(37.502),
             speak: (_) async {},
           ),
         ),
@@ -140,14 +140,14 @@ void main() {
     );
     await _settle(tester);
     final running = ActiveGuide.instance.current;
-    geolocator.controller.add(position(37.5005, 127.0)); // 올리지 못할 샘플 하나
+    geolocator.controller.add(makePosition(37.5005, 127.0)); // 올리지 못할 샘플 하나
     await _settle(tester);
     await tester.pumpWidget(
       MaterialApp(
         home: DetailScreen(
           api: api,
           request: _request,
-          itinerary: _itin(37.503),
+          itinerary: _makeItinerary(37.503),
           index: 0,
         ),
       ),

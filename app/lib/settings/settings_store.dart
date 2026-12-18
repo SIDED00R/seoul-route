@@ -1,9 +1,9 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../env.dart';
+import '../build_environment.dart';
 
-// 서버 주소는 SharedPreferences에(prod flavor 는 빌드에 박힌 Env.fixedBaseUrl 만 쓴다), Google 로그인 또는 devtoken으로
+// 서버 주소는 SharedPreferences에(prod flavor 는 빌드에 박힌 BuildEnvironment.fixedBaseUrl 만 쓴다), Google 로그인 또는 devtoken으로
 // 발급한 JWT는 보안 저장소에 둔다.
 class Settings {
   const Settings({
@@ -35,11 +35,11 @@ class Settings {
   static const minOverlayPercent = 5;
 
   /// 알파 → 화면 퍼센트(0.8 을 100 으로).
-  static int overlayPercentOf(double alpha) =>
+  static int toOverlayPercent(double alpha) =>
       (alpha / maxOverlayOpacity * 100).round();
 
   /// 화면 퍼센트 → 알파.
-  static double overlayAlphaOf(num percent) =>
+  static double toOverlayAlpha(num percent) =>
       percent / 100 * maxOverlayOpacity;
 
   // dev flavor 는 서버 주소를 비워 두고 사용자가 넣게 한다. 비어 있으면 홈이 "먼저 설정하세요"를 띄운다.
@@ -90,7 +90,8 @@ class SettingsStore {
     // prod 첫 실행 1회: flavor 가 없던 시절의 앱이 같은 패키지에 남긴 토큰(붙여 넣은 devtoken 일 수 있다)을 버린다.
     // prod 는 Google 로그인만 허용하므로 출처를 모르는 토큰은 쓰지 않는다. 홈이 "먼저 설정하세요" 를 띄워 재로그인을 이끈다.
     // 레거시 평문 토큰 수입(위) 뒤에 둬야 지운 직후 되살아나지 않는다.
-    if (Env.isProd && !(preferences.getBool(_prodTokenPurgedKey) ?? false)) {
+    if (BuildEnvironment.isProd &&
+        !(preferences.getBool(_prodTokenPurgedKey) ?? false)) {
       await tokenStorage.delete();
       token = null;
       await preferences.setBool(_prodTokenPurgedKey, true);
@@ -98,14 +99,16 @@ class SettingsStore {
     await _moveLegacyBikeLimit(preferences);
     return Settings(
       // prod 는 저장값을 무시하고 빌드에 박힌 주소만 쓴다(설정 화면에서도 못 바꾼다).
-      baseUrl: Env.isProd
-          ? Env.fixedBaseUrl
+      baseUrl: BuildEnvironment.isProd
+          ? BuildEnvironment.fixedBaseUrl
           : (preferences.getString(_baseUrlKey) ?? Settings.defaultBaseUrl),
       token: token ?? '',
       voiceGuide: preferences.getBool(_voiceGuideKey) ?? true,
       overlayGuide: preferences.getBool(_overlayGuideKey) ?? false,
       overlayOpacity: _clampOpacity(preferences.getDouble(_overlayOpacityKey)),
-      bikeLimitMinutes: _bikeLimit(preferences.getInt(_bikeLimitMinutesKey)),
+      bikeLimitMinutes: _normalizeBikeLimit(
+        preferences.getInt(_bikeLimitMinutesKey),
+      ),
     );
   }
 
@@ -121,7 +124,8 @@ class SettingsStore {
     await preferences.remove(_legacyBikeLimitKey);
   }
 
-  static int _bikeLimit(int? value) => Settings.bikeLimitChoices.contains(value)
+  static int _normalizeBikeLimit(int? value) =>
+      Settings.bikeLimitChoices.contains(value)
       ? value!
       : Settings.defaultBikeLimitMinutes;
 
@@ -189,7 +193,7 @@ class SettingsStore {
     );
     await preferences.setInt(
       _bikeLimitMinutesKey,
-      _bikeLimit(settings.bikeLimitMinutes),
+      _normalizeBikeLimit(settings.bikeLimitMinutes),
     );
     final token = settings.token.trim();
     if (token.isEmpty) {

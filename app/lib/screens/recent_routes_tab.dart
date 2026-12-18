@@ -66,7 +66,7 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
       _error = '';
     });
     try {
-      final routes = await api.recentRoutes();
+      final routes = await api.fetchRecentRoutes();
       if (mounted && generation == _loadGeneration) {
         setState(() => _routes = routes);
       }
@@ -159,20 +159,21 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
                 textAlign: TextAlign.center,
               ),
             ),
-          for (final r in routes ?? const <RecentRoute>[]) _routeTile(r),
+          for (final route in routes ?? const <RecentRoute>[])
+            _buildRouteTile(route),
           if (routes != null && routes.isNotEmpty) _clearButton(),
         ],
       ),
     );
   }
 
-  Widget _routeTile(RecentRoute route) => ListTile(
+  Widget _buildRouteTile(RecentRoute route) => ListTile(
     leading: const Icon(Icons.history),
     title: Text(route.label),
     subtitle: Text(
       [
         if (route.note.isNotEmpty) route.note,
-        if (route.searchedAt != null) _when(route.searchedAt!),
+        if (route.searchedAt != null) _formatWhen(route.searchedAt!),
       ].join(' · '),
     ),
     trailing: const Icon(Icons.chevron_right),
@@ -189,7 +190,7 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
   );
 
   /// "방금 · 12분 전 · 3시간 전 · 09-17". 정확한 시각은 필요 없고 얼마나 지났는지만 본다.
-  static String _when(DateTime time) {
+  static String _formatWhen(DateTime time) {
     final elapsed = DateTime.now().difference(time);
     if (elapsed.inMinutes < 1) return '방금';
     if (elapsed.inMinutes < 60) return '${elapsed.inMinutes}분 전';

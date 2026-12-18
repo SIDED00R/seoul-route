@@ -67,9 +67,9 @@ class LegTracker {
   bool get isLast => index >= legs.length - 1;
 
   /// 샘플에 붙일 수단. 도보 walk, 자전거(따릉이 포함) bicycle, 그 밖의 탑승 구간은 transit(속도 학습에서 제외).
-  String get mode => modeOf(current);
+  String get mode => classifyMode(current);
 
-  static String modeOf(Leg leg) {
+  static String classifyMode(Leg leg) {
     switch (leg.mode) {
       case 'WALK':
         return 'walk';
@@ -81,7 +81,7 @@ class LegTracker {
   }
 
   /// 위치를 넣고 구간이 바뀌었으면 true. 마지막 구간 끝에 닿아도 index 는 마지막에 머문다.
-  /// activity 는 폰 활동 인식의 보류용 활동(ActivityClassifier.ridingView)이다.
+  /// activity 는 폰 활동 인식의 보류용 활동(ActivityClassifier.resolveRidingActivity)이다.
   bool update(
     double latitude,
     double longitude, {
@@ -94,18 +94,18 @@ class LegTracker {
     final good = accuracyMeters <= maxAccuracyMeters;
     if (good) _lastGoodFix = time;
     if (good &&
-        geo.distanceMeters(
+        geo.measureDistanceMeters(
               latitude,
               longitude,
               current.toLatitude,
               current.toLongitude,
             ) <=
             arriveRadiusMeters) {
-      if (_holdRiding(index + 1, activity)) return false;
+      if (_shouldHoldRiding(index + 1, activity)) return false;
       _goto(index + 1, time);
       return true;
     }
-    final boardedAlongMeters = _boardedAlongMeters(
+    final boardedAlongMeters = _measureBoardedAlongMeters(
       latitude,
       longitude,
       accuracyMeters,
@@ -113,16 +113,16 @@ class LegTracker {
     );
     if (boardedAlongMeters != null) {
       _goto(index + 1, time);
-      shift = _boardedShift(time, boardedAlongMeters);
+      shift = _computeBoardedShift(time, boardedAlongMeters);
       _boarded = true;
       return true;
     }
-    final target = good ? _legOnRoute(latitude, longitude) : -1;
+    final target = good ? _findLegOnRoute(latitude, longitude) : -1;
     if (target < 0) {
       _hits = 0;
       return tick(time, activity: activity);
     }
-    if (_holdRiding(target, activity)) {
+    if (_shouldHoldRiding(target, activity)) {
       _hits = 0;
       return false;
     }
@@ -141,20 +141,20 @@ class LegTracker {
     if (last != null && now.difference(last) < blindAfter) return false;
     final end = DateTime.tryParse(current.end);
     if (end == null || now.isBefore(end.add(shift))) return false;
-    if (_holdRiding(index + 1, activity)) return false;
+    if (_shouldHoldRiding(index + 1, activity)) return false;
     _goto(index + 1, now);
     return true;
   }
 
   /// 아직 탈것 안(activity == 'vehicle')이고 지금이 대중교통 구간이나 그 바로 뒤 구간(내려서 걷는 구간)이다.
-  bool riding(String activity) =>
+  bool isRiding(String activity) =>
       activity == 'vehicle' &&
       (current.transitLeg || (index > 0 && legs[index - 1].transitLeg));
 
-  /// riding 인데 대중교통이 아닌 구간으로 넘기려 하면 true. 대중교통으로, 또는 다음이 대중교통인 도보(환승 도보)로
+  /// isRiding 인데 대중교통이 아닌 구간으로 넘기려 하면 true. 대중교통으로, 또는 다음이 대중교통인 도보(환승 도보)로
   /// 넘기는 것은 막지 않는다.
-  bool _holdRiding(int target, String activity) =>
-      riding(activity) &&
+  bool _shouldHoldRiding(int target, String activity) =>
+      isRiding(activity) &&
       target < legs.length &&
       !legs[target].transitLeg &&
       !(legs[target].mode == 'WALK' &&
@@ -175,7 +175,7 @@ class LegTracker {
 
   /// 지하철·철도를 타러 가는 도보 구간에서 다음 구간 열차를 이미 타고 가는 것으로 판정됐으면 판정 자리의 그 경로선 위
   /// 진행 거리, 아니면 null.
-  double? _boardedAlongMeters(
+  double? _measureBoardedAlongMeters(
     double latitude,
     double longitude,
     double accuracyMeters,
@@ -201,11 +201,11 @@ class LegTracker {
   /// 이미 타고 가는 것으로 판정한 지금 구간의 밀린 시간. 판정 자리(alongMeters)까지 계획상 걸리는 시간(경로선 길이 비율 ×
   /// 계획 출발~도착)만큼 앞을 그 차의 출발로 보고, 계획 출발과 다음 차 중 이미 떠난 차에서 그 시각에 가장 가까운 차를
   /// 고른다. 계획보다 이른 차면 0 이다(서버가 첫 탑승 출발을 실시간으로 늦추면 다음 차 목록이 계획 출발보다 이를 수 있다).
-  Duration _boardedShift(DateTime now, double alongMeters) {
+  Duration _computeBoardedShift(DateTime now, double alongMeters) {
     final start = DateTime.tryParse(current.start);
     final end = DateTime.tryParse(current.end);
     if (start == null || end == null) return Duration.zero;
-    final total = _lengthMeters(currentPoints);
+    final total = _measureLengthMeters(currentPoints);
     final ratio = total > 0 ? (alongMeters / total).clamp(0.0, 1.0) : 0.0;
     final departed = now.subtract(end.difference(start) * ratio);
     var board = start;
@@ -220,10 +220,10 @@ class LegTracker {
     return late.isNegative ? Duration.zero : late;
   }
 
-  static double _lengthMeters(List<LatLng> points) {
+  static double _measureLengthMeters(List<LatLng> points) {
     var meters = 0.0;
     for (var i = 0; i + 1 < points.length; i++) {
-      meters += geo.distanceMeters(
+      meters += geo.measureDistanceMeters(
         points[i].latitude,
         points[i].longitude,
         points[i + 1].latitude,
@@ -236,7 +236,7 @@ class LegTracker {
   /// 위치가 뒤 구간 경로선 위에 있으면 그 구간 번호, 아니면 -1. 바로 다음 구간은 수단을 가리지 않는다. 그보다 뒤는
   /// 현재 구간이 지하일 수 있는 구간(대중교통·역 안 환승 통로)일 때만, 지상 구간(도보·자전거)에 한해 본다 —
   /// 지하에서 구간이 밀려 있다가 지상으로 나왔을 때 한 번에 따라잡는다.
-  int _legOnRoute(double latitude, double longitude) {
+  int _findLegOnRoute(double latitude, double longitude) {
     final offCurrent =
         current.transitLeg ||
         geo
@@ -300,11 +300,11 @@ class LegTracker {
     shift = board.difference(start);
   }
 
-  void next({DateTime? now}) {
+  void goToNext({DateTime? now}) {
     if (!isLast) _goto(index + 1, now ?? DateTime.now(), manual: true);
   }
 
-  void previous({DateTime? now}) {
+  void goToPrevious({DateTime? now}) {
     if (index > 0) _goto(index - 1, now ?? DateTime.now(), manual: true);
   }
 

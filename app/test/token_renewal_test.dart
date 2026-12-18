@@ -20,7 +20,7 @@ Future<void> _getMe(MemoryTokenStorage storage, Map<String, String> headers) =>
         baseUrl: 'http://server',
         token: 'OLD',
         tokenStorage: storage,
-      ).me(),
+      ).fetchMe(),
       () => MockClient(
         (_) async => http.Response('{"user_id":"u"}', 200, headers: headers),
       ),
@@ -104,8 +104,8 @@ void main() {
       );
       await http.runWithClient(
         () async {
-          await api.me();
-          await api.me();
+          await api.fetchMe();
+          await api.fetchMe();
         },
         () => MockClient((request) async {
           authorizations.add(request.headers['authorization']);
@@ -127,7 +127,7 @@ void main() {
       );
       final tileHeaders = api.tileHeaders;
       await http.runWithClient(
-        api.me,
+        api.fetchMe,
         () => MockClient((_) async => _makeRenewedResponse()),
       );
 
@@ -218,7 +218,7 @@ void main() {
       tokenStorage: storage,
     );
     final request = http.runWithClient(
-      api.me,
+      api.fetchMe,
       () => MockClient((_) => response.future),
     );
     await SettingsStore(tokenStorage: storage)
@@ -241,8 +241,8 @@ void main() {
       http.Response(_responseBody, 200, headers: {'renewed-token': 'NEW2'}),
     ];
     await http.runWithClient(() async {
-      await api.me();
-      await api.me();
+      await api.fetchMe();
+      await api.fetchMe();
     }, () => MockClient((_) async => responses.removeAt(0)));
 
     expect(storage.token, 'NEW2');
@@ -256,7 +256,7 @@ void main() {
       tokenStorage: _FailingTokenStorage(),
     );
     final me = await http.runWithClient(
-      api.me,
+      api.fetchMe,
       () => MockClient((_) async => _makeRenewedResponse()),
     );
 

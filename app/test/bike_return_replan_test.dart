@@ -15,10 +15,10 @@ import 'support/guide_harness.dart';
 import 'support/polyline_encode.dart';
 
 final _base = DateTime.now();
-String _minuteText(int minutes) =>
+String _formatMinuteText(int minutes) =>
     _base.add(Duration(minutes: minutes)).toIso8601String();
 
-Leg _leg(
+Leg _makeLeg(
   String mode,
   String from,
   String to,
@@ -45,22 +45,22 @@ Leg _leg(
     LatLng(fromLatitude, 127.0),
     LatLng(toLatitude, 127.0),
   ]),
-  start: _minuteText(start),
-  end: _minuteText(end),
+  start: _formatMinuteText(start),
+  end: _formatMinuteText(end),
 );
 
 // 도보(37.5→37.501) → 따릉이(→37.505 대여소) → 도보(→37.506 정류장) → 버스(→37.52 도착지). 위도 0.001도 ≈ 111m.
 final _itinerary = Itinerary(
-  start: _minuteText(0),
-  end: _minuteText(30),
+  start: _formatMinuteText(0),
+  end: _formatMinuteText(30),
   durationSeconds: 1800,
   transfers: 0,
   walkDistanceMeters: 222,
   legs: [
-    _leg('WALK', '출발', '대여소A', 37.5, 37.501, 0, 2),
-    _leg('BICYCLE', '대여소A', '대여소B', 37.501, 37.505, 2, 8, rented: true),
-    _leg('WALK', '대여소B', '정류장', 37.505, 37.506, 8, 10),
-    _leg('BUS', '정류장', '도착지', 37.506, 37.52, 10, 30, transit: true),
+    _makeLeg('WALK', '출발', '대여소A', 37.5, 37.501, 0, 2),
+    _makeLeg('BICYCLE', '대여소A', '대여소B', 37.501, 37.505, 2, 8, rented: true),
+    _makeLeg('WALK', '대여소B', '정류장', 37.505, 37.506, 8, 10),
+    _makeLeg('BUS', '정류장', '도착지', 37.506, 37.52, 10, 30, transit: true),
   ],
 );
 
@@ -72,8 +72,8 @@ final _fresh = encodePolyline([
 final _freshReply = PlanResult(
   itineraries: [
     Itinerary(
-      start: _minuteText(5),
-      end: _minuteText(12),
+      start: _formatMinuteText(5),
+      end: _formatMinuteText(12),
       durationSeconds: 420,
       transfers: 0,
       walkDistanceMeters: 500,
@@ -92,8 +92,8 @@ final _freshReply = PlanResult(
           rentedBike: false,
           transitLeg: false,
           polyline: _fresh,
-          start: _minuteText(5),
-          end: _minuteText(12),
+          start: _formatMinuteText(5),
+          end: _formatMinuteText(12),
         ),
       ],
     ),
@@ -154,8 +154,8 @@ void main() {
       ),
     );
     await settle(tester);
-    await push(tester, position(37.5, 127.0));
-    await push(tester, position(37.501, 127.0));
+    await push(tester, makePosition(37.5, 127.0));
+    await push(tester, makePosition(37.501, 127.0));
     return ActiveGuide.instance.current!;
   }
 
@@ -176,7 +176,7 @@ void main() {
     for (var i = 0; i < count; i++) {
       await push(
         tester,
-        position(originLatitude + i * 2.4 / 111195, longitude, speed: 1.2),
+        makePosition(originLatitude + i * 2.4 / 111195, longitude, speed: 1.2),
       );
     }
   }
@@ -185,7 +185,7 @@ void main() {
       'bike leg and the walk after it with a walk from here', (tester) async {
     api.reply = _freshReply;
     final session = await pumpOnBike(tester);
-    await push(tester, position(37.502, 127.002));
+    await push(tester, makePosition(37.502, 127.002));
     await session.returnBikeElsewhere();
     await tester.pumpAndSettle();
 

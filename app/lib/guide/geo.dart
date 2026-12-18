@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:latlong2/latlong.dart';
 
 /// 두 좌표 사이 거리(m, 하버사인).
-double distanceMeters(
+double measureDistanceMeters(
   double latitude1,
   double longitude1,
   double latitude2,
@@ -42,15 +42,16 @@ Projection projectOnPolyline(
   if (points.isEmpty) {
     return const Projection(distanceMeters: double.infinity, alongMeters: 0);
   }
-  const mPerDeg = 111195.0;
-  final metersPerLongitudeDegree = mPerDeg * cos(latitude * pi / 180),
-      metersPerLatitudeDegree = mPerDeg;
-  double x(LatLng point) => point.longitude * metersPerLongitudeDegree;
-  double y(LatLng point) => point.latitude * metersPerLatitudeDegree;
+  const metersPerDegree = 111195.0;
+  final metersPerLongitudeDegree = metersPerDegree * cos(latitude * pi / 180),
+      metersPerLatitudeDegree = metersPerDegree;
+  double projectX(LatLng point) => point.longitude * metersPerLongitudeDegree;
+  double projectY(LatLng point) => point.latitude * metersPerLatitudeDegree;
   final pointX = longitude * metersPerLongitudeDegree,
       pointY = latitude * metersPerLatitudeDegree;
   if (points.length == 1) {
-    final deltaX = pointX - x(points[0]), deltaY = pointY - y(points[0]);
+    final deltaX = pointX - projectX(points[0]),
+        deltaY = pointY - projectY(points[0]);
     return Projection(
       distanceMeters: sqrt(deltaX * deltaX + deltaY * deltaY),
       alongMeters: 0,
@@ -58,8 +59,8 @@ Projection projectOnPolyline(
   }
   var best = double.infinity, bestAlong = 0.0, along = 0.0;
   for (var i = 0; i + 1 < points.length; i++) {
-    final firstX = x(points[i]), firstY = y(points[i]);
-    final secondX = x(points[i + 1]), by = y(points[i + 1]);
+    final firstX = projectX(points[i]), firstY = projectY(points[i]);
+    final secondX = projectX(points[i + 1]), by = projectY(points[i + 1]);
     final vectorX = secondX - firstX, vectorY = by - firstY;
     final segmentLength = sqrt(vectorX * vectorX + vectorY * vectorY);
     var fraction = 0.0;
