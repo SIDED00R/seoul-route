@@ -1,6 +1,6 @@
-import '../format/clock.dart';
-import '../format/stay.dart';
+import '../route/clock.dart';
 import '../route/plan_request.dart';
+import '../route/stay.dart';
 import 'instruction.dart';
 
 /// 경유지 체류 중 안내 문구. after 는 체류가 끝나면 이어 할 안내(경유지 다음 구간의 안내)다.

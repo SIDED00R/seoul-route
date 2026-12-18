@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
-import '../format/stay.dart';
 import 'detail_screen.dart';
 import 'itinerary.dart';
 import 'mode_icon.dart';
 import 'plan_request.dart';
 import 'result_sort.dart';
+import 'stay.dart';
 
 /// 경로 후보 목록. 처음에는 최소시간순으로 보여 주고, 위의 전환으로 서버 순서(추천순)로 바꿔 볼 수 있다.
 class ResultsScreen extends StatefulWidget {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../format/clock.dart';
+import '../route/clock.dart';
 
 /// 안내 화면 맨 위 카드: 도착 예정과 남은 시간, 지금 할 일, 다음 할 일.
 class GuideCard extends StatelessWidget {

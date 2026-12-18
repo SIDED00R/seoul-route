@@ -1,4 +1,4 @@
-import '../format/clock.dart';
+import 'clock.dart';
 
 /// 길찾기 시각 조건: 지금 출발, 이 시각에 출발, 이 시각까지 도착.
 enum PlanTimeKind {

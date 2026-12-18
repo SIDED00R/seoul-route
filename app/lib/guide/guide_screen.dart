@@ -3,8 +3,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api_client.dart';
-import '../format/leg_endpoint_name.dart';
 import '../route/itinerary.dart';
+import '../route/leg_endpoint_name.dart';
 import '../route/mode_icon.dart';
 import '../route/plan_request.dart';
 import 'active_guide.dart';

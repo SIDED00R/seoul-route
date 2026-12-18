@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../format/clock.dart';
-import '../format/leg_endpoint_name.dart';
+import '../route/clock.dart';
+import '../route/leg_endpoint_name.dart';
 import '../route/mode_icon.dart';
 import 'active_guide.dart';
 import 'guide_screen.dart';

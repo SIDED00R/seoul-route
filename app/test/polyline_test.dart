@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:seoul_route/geo/polyline.dart';
+import 'package:seoul_route/route/polyline.dart';
 
 void main() {
   // https://developers.google.com/maps/documentation/utilities/polylinealgorithm 의 예제

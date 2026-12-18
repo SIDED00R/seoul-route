@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../format/stay.dart';
+import 'stay.dart';
 
 /// 경유지에서 머무는 시간 선택. 자주 쓰는 값은 목록에서 한 번에 고르고, 그 밖의 값은 "직접 입력"으로 분 단위로 넣는다.
 class ViaStayPicker extends StatelessWidget {

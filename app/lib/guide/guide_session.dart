@@ -6,8 +6,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api_client.dart';
-import '../format/clock.dart';
 import '../place/place.dart';
+import '../route/clock.dart';
 import '../route/itinerary.dart';
 import '../route/leg_detail.dart';
 import '../route/plan_request.dart';

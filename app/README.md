@@ -13,20 +13,20 @@ flutter test
 flutter run --flavor dev
 ```
 
-## 개발계·운영 분리 (flavor)
+## 개발계와 운영 분리 (flavor)
 
 앱은 Android product flavor 두 개로 빌드합니다. `--flavor`를 빼면 Gradle이 빌드를 거부합니다.
 
 | | `dev` | `prod` |
 |---|---|---|
-| 패키지 · 이름 | `kr.seoulroute.seoul_route.dev` · 서울 길찾기 Dev | `kr.seoulroute.seoul_route` · 서울 길찾기 |
+| 패키지와 이름 | `kr.seoulroute.seoul_route.dev`, 서울 길찾기 Dev | `kr.seoulroute.seoul_route`, 서울 길찾기 |
 | 붙는 서버 | 개발 스택(`deploy/compose.dev.yml`, 8082). 설정 화면에서 바꿀 수 있음 | 빌드에 박힌 `API_BASE_URL`(운영 스택 8081). 설정 화면은 읽기 전용 |
 | 인증 | Google 로그인 또는 devtoken 붙여넣기 | Google 로그인만. 첫 실행 때 이전 앱이 남긴 토큰을 버리므로 한 번 다시 로그인한다 |
 | 실행 | `flutter run --flavor dev` | `flutter build apk --flavor prod --dart-define-from-file=env.prod.json` |
 
 두 앱은 패키지가 달라 한 폰에 같이 설치됩니다. `env.prod.json`은 `env.prod.json.example`을 복사해 운영 API 주소(Tailscale 호스트명 URL)를 넣고, 커밋하지 않습니다. `API_BASE_URL` 없이 prod를 빌드하면 설정 화면이 "빌드에 서버 주소가 없습니다"라고 알립니다.
 
-dev flavor 의 API 주소(처음엔 비어 있어 홈이 입력을 요구합니다. "연결 확인"은 실패 원인을 주소 미도달·토큰 없음으로 구분해 보여 주고, 허용목록 밖 계정은 Google 로그인 단계에서 알려 줍니다):
+dev flavor 의 API 주소(처음엔 비어 있어 홈이 입력을 요구합니다. "연결 확인"은 실패 원인을 주소 미도달과 토큰 없음으로 구분해 보여 주고, 허용목록 밖 계정은 Google 로그인 단계에서 알려 줍니다):
 
 | 환경 | API 주소 |
 |---|---|
@@ -62,41 +62,40 @@ Google 로그인 없이 개발할 때는 `backend`에서 `go run ./cmd/devtoken 
 | 알림 | 안내 포그라운드 서비스 표시 |
 | 활동 인식 | 수단과 맞지 않는 샘플 제외 |
 | wake lock | 안내 위치 스트림 유지 |
-| 다른 앱 위에 표시 | 다른 앱 사용 중 미니 지도·안내 표시(선택). 본체는 터치를 통과시키고 진하기 손잡이만 터치를 받음 |
+| 다른 앱 위에 표시 | 다른 앱 사용 중 미니 지도와 안내 표시(선택). 본체는 터치를 통과시키고 진하기 손잡이만 터치를 받음 |
 
-알림·활동 인식·다른 앱 위에 표시 권한을 거부해도 안내는 계속되지만 관련 표시·필터가 빠집니다. 위치 권한이나 위치 서비스가 없으면 안내를 시작할 수 없습니다. 오버레이는 설정에서 켜고 저장하며(안내 중이면 그 안내에 바로 반영), 안내 중 앱을 떠나면 나타나고 앱으로 돌아오면 자동으로 숨습니다. 진하기 손잡이(32dp, 펼치면 슬라이더 띠)를 뺀 오버레이 본문은 터치를 통과시켜 아래 앱을 그대로 조작할 수 있습니다. 손잡이는 처음엔 오른쪽 위에 있고, 길게 눌러 끌면 원하는 자리로 옮겨지며 그 자리를 기억합니다.
+알림, 활동 인식, 다른 앱 위에 표시 권한을 거부해도 안내는 계속되지만 관련 표시와 필터가 빠집니다. 위치 권한이나 위치 서비스가 없으면 안내를 시작할 수 없습니다. 오버레이는 설정에서 켜고 저장하며(안내 중이면 그 안내에 바로 반영), 안내 중 앱을 떠나면 나타나고 앱으로 돌아오면 자동으로 숨습니다. 진하기 손잡이(32dp, 펼치면 슬라이더 띠)를 뺀 오버레이 본문은 터치를 통과시켜 아래 앱을 그대로 조작할 수 있습니다. 손잡이는 처음엔 오른쪽 위에 있고, 길게 눌러 끌면 원하는 자리로 옮겨지며 그 자리를 기억합니다.
 
 ## 구조
 
 ```text
-lib/home_screen.dart   홈(최근 경로, 현재 경로, 길찾기 탭과 설정 열기)
-lib/api_client.dart    서버 HTTP 호출
-lib/app_task.dart      안내 중 뒤로가기 때 앱을 뒤로 보내는 Android 채널
+lib/home_screen.dart        홈(최근 경로, 현재 경로, 길찾기 탭과 설정 열기)
+lib/api_client.dart         서버 HTTP 호출
+lib/app_task.dart           안내 중 뒤로가기 때 앱을 뒤로 보내는 Android 채널
+lib/build_environment.dart  빌드 때 정해지는 flavor 와 서버 주소
 lib/auth/       Google 로그인
-lib/format/     시각·거리·체류·구간 끝 이름 표시 문구
-lib/geo/        OTP 경로선(encoded polyline) 풀기
 lib/guide/      안내 세션, 위치 추적, 구간 추적, 정차 추적, 음성, 궤적 업로드, 안내 화면, 현재 경로 탭
 lib/location/   현재 위치 선택
-lib/place/      장소 검색 결과와 검색 화면, 자주 가는 곳과 그 화면
-lib/route/      경로 찾기 요청과 시각 조건, 경로 결과와 정렬, 지난 검색, 길찾기 화면, 결과 화면, 상세 화면, 최근 경로 탭
+lib/place/      장소 검색 결과와 검색 화면, 자주 가는 곳과 그 화면, 직선거리 표시 문구
+lib/route/      경로 찾기 요청과 시각 조건, 경로 결과와 정렬, 지난 검색, 길찾기 화면, 결과 화면, 상세 화면, 최근 경로 탭, OTP 경로선(encoded polyline) 풀기, 표시 문구(시각, 체류, 구간 끝 이름)
 lib/settings/   API 주소와 JWT 저장, 설정 화면
-test/           모델·화면·안내 회귀 테스트
+test/           모델, 화면, 안내 회귀 테스트
 ```
 
 폴더는 도메인으로 나누고, 그 도메인의 화면과 위젯도 같은 폴더에 둡니다.
 
 ## 실행 검증
 
-prod flavor 전용 테스트(첫 실행 토큰 폐기·고정 주소)는 기본 `flutter test`에서 skip되므로 따로 돌립니다.
+prod flavor 전용 테스트(첫 실행 토큰 폐기, 고정 주소)는 기본 `flutter test`에서 skip되므로 따로 돌립니다.
 
 ```powershell
 flutter test --flavor prod --dart-define=API_BASE_URL=http://prod.example:8081 test/prod_flavor_test.dart
 ```
 
 1. 설정 화면에서 `/health`, `/users/me`, `/users/me/speed` 연결 확인
-2. 장소 검색 → 경로 목록 → 지도 상세 진입
-3. 안내 시작 후 위치·알림·활동 권한 확인
-4. 오버레이를 켠 경우 홈으로 이동해 미니 지도 표시·터치 통과·앱 복귀 시 숨김 확인
+2. 장소를 검색하고 경로 목록에서 지도 상세로 진입
+3. 안내 시작 후 위치, 알림, 활동 권한 확인
+4. 오버레이를 켠 경우 홈으로 이동해 미니 지도 표시, 터치 통과, 앱 복귀 시 숨김 확인
 5. 화면을 끄거나 홈으로 이동한 뒤에도 샘플 업로드 확인
 6. 안내 종료 후 남은 샘플 전송과 속도 프로파일 확인
 7. `flutter run`과 `adb logcat -s flutter:E AndroidRuntime:E`에서 예외 확인
