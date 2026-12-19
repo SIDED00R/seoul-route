@@ -125,10 +125,10 @@ def probe_subway(key):
     # 2022-09 TAGO 개편 후 경로는 /1613000/SubwayInfo, 오퍼레이션명은 대문자 Get… 이다.
     # 구 경로(SubwayInfoService/getKwrd…)는 NO_OPENAPI_SERVICE_ERROR(12) 를 낸다(실측 2026-09-12).
     base_url = "https://apis.data.go.kr/1613000/SubwayInfo"
-    station_id = search_subway_stations(key, base_url)
-    if station_id is None:
+    station = search_subway_stations(key, base_url)
+    if station is None:
         return
-    probe_subway_timetable(key, base_url, station_id)
+    probe_subway_timetable(key, base_url, station["subwayStationId"])
 
 
 def search_subway_stations(key, base_url):
@@ -152,7 +152,7 @@ def search_subway_stations(key, base_url):
     print(f"  필드: {sorted(items[0].keys())}  ← 좌표 없음: 역 좌표는 별도 소스 필요")
     for item in items[:5]:
         print(f"   - {item}")
-    return items[0]["subwayStationId"]
+    return items[0]
 
 
 def probe_subway_timetable(key, base_url, station_id):
