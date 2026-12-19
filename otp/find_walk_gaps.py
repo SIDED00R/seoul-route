@@ -83,12 +83,7 @@ def is_inside_structure(graph: foot_graph.FootGraph, node_id: int) -> bool:
     return False
 
 
-def find_candidates(ctx: Ctx, bounding_box) -> dict[tuple, list[tuple[int, int, float]]]:
-    """후보 표지 → 간선 [(a, b, 길이)…]. R 은 ("R", way id), L 은 ("L", 막다른 끝, 이을 노드).
-
-    L 은 램프·간선도로(NO_LINK_HIGHWAY)와 다리·터널 중간으로 잇지 않고, 담장·철로·물·고속도로(link_barriers.HARD)를
-    가로지르는 것도 뺀다.
-    """
+def _find_reopen_candidates(ctx: Ctx, bounding_box) -> dict[tuple, list[tuple[int, int, float]]]:
     graph = ctx.graph
     out: dict[tuple, list[tuple[int, int, float]]] = {}
     for way in ctx.blocked:
@@ -98,6 +93,17 @@ def find_candidates(ctx: Ctx, bounding_box) -> dict[tuple, list[tuple[int, int, 
                 for start, end in zip(way.nodes, way.nodes[1:], strict=False)
                 if start != end
             ]
+    return out
+
+
+def find_candidates(ctx: Ctx, bounding_box) -> dict[tuple, list[tuple[int, int, float]]]:
+    """후보 표지 → 간선 [(a, b, 길이)…]. R 은 ("R", way id), L 은 ("L", 막다른 끝, 이을 노드).
+
+    L 은 램프·간선도로(NO_LINK_HIGHWAY)와 다리·터널 중간으로 잇지 않고, 담장·철로·물·고속도로(link_barriers.HARD)를
+    가로지르는 것도 뺀다.
+    """
+    graph = ctx.graph
+    out = _find_reopen_candidates(ctx, bounding_box)
     for i in range(int(bounding_box[1] / foot_graph.CELL_DEGREES), int(bounding_box[3] / foot_graph.CELL_DEGREES) + 1):
         for j in range(
             int(bounding_box[0] / foot_graph.CELL_DEGREES), int(bounding_box[2] / foot_graph.CELL_DEGREES) + 1

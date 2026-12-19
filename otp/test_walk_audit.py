@@ -196,6 +196,64 @@ class BarrierTest(unittest.TestCase):
         self.assertEqual(link_barriers.classify_barrier({"highway": "footway"}), "")
 
 
+def add_dead_end_gap_areas(nodes: dict[int, tuple[float, float]], ways: list[tuple[int, list[int], dict]]) -> None:
+    # B·C·E·G·H: o(x) ─ 끝(x+200) … 틈 … (x+200+gap) ─ d(x+500)
+    for base, gap, destination_tags in [
+        (5000, 15, FOOT),
+        (10000, 15, {"highway": "primary_link"}),
+        (20000, 15, FOOT),
+        (30000, 45, FOOT),
+        (35000, 15, None),
+    ]:
+        origin, dead_end, link_target, destination = base * 10, base * 10 + 1, base * 10 + 2, base * 10 + 3
+        nodes |= {
+            origin: offset_from_origin(base, 0),
+            dead_end: offset_from_origin(base + 200, 0),
+            link_target: offset_from_origin(base + 200 + gap, 0),
+            destination: offset_from_origin(base + 500, 0),
+        }
+        ways.append((origin, [origin, dead_end], FOOT))
+        if destination_tags is None:  # H: link_target 이 다리 way 의 중간 노드
+            nodes[destination + 1] = offset_from_origin(base + 200 + gap, -100)
+            ways.append(
+                (
+                    destination,
+                    [destination + 1, link_target, destination],
+                    {"highway": "footway", "bridge": "yes", "layer": "1"},
+                )
+            )
+        else:
+            ways.append((destination, [link_target, destination], destination_tags))
+
+
+def add_fixed_shape_areas(nodes: dict[int, tuple[float, float]], ways: list[tuple[int, list[int], dict]]) -> None:
+    nodes |= {290001: offset_from_origin(20207, -50), 290002: offset_from_origin(20207, 50)}  # E 의 담장
+    ways.append((290001, [290001, 290002], {"barrier": "fence"}))
+    nodes |= {390001: offset_from_origin(30220, -200), 390002: offset_from_origin(30220, 200)}  # G 의 도로
+    ways.append((390001, [390001, 390002], {"highway": "secondary"}))
+    nodes |= {
+        250000: offset_from_origin(25000, 0),
+        250001: offset_from_origin(25500, 0),
+        250002: offset_from_origin(25000, 3000),
+        250003: offset_from_origin(25500, 3000),
+    }
+    ways += [(250000, [250000, 250001], {"highway": "cycleway"}), (250001, [250000, 250002, 250003, 250001], FOOT)]
+    nodes |= {
+        400000: offset_from_origin(40000, 0),
+        400001: offset_from_origin(40250, 0),
+        400002: offset_from_origin(40500, 0),
+        400003: offset_from_origin(40125, 80),
+        400004: offset_from_origin(40250, 3000),
+        400005: offset_from_origin(40500, 3000),
+    }
+    ways += [
+        (400000, [400000, 400001], {"highway": "footway", "foot": "no"}),
+        (400001, [400000, 400003, 400001], FOOT),
+        (400002, [400001, 400002], {"highway": "footway", "foot": "no"}),
+        (400003, [400001, 400004, 400005, 400002], FOOT),
+    ]
+
+
 class GapTest(unittest.TestCase):
     """구역마다 원점에서 동쪽으로 수 km 떨어져 서로 영향이 없다.
 
@@ -227,58 +285,8 @@ class GapTest(unittest.TestCase):
             (11, [1, 3, 4, 2], FOOT),
             (40, [300, 301], {"highway": "service", "access": "private"}),
         ]
-        # B·C·E·G·H: o(x) ─ 끝(x+200) … 틈 … (x+200+gap) ─ d(x+500)
-        for base, gap, destination_tags in [
-            (5000, 15, FOOT),
-            (10000, 15, {"highway": "primary_link"}),
-            (20000, 15, FOOT),
-            (30000, 45, FOOT),
-            (35000, 15, None),
-        ]:
-            origin, dead_end, link_target, destination = base * 10, base * 10 + 1, base * 10 + 2, base * 10 + 3
-            nodes |= {
-                origin: offset_from_origin(base, 0),
-                dead_end: offset_from_origin(base + 200, 0),
-                link_target: offset_from_origin(base + 200 + gap, 0),
-                destination: offset_from_origin(base + 500, 0),
-            }
-            ways.append((origin, [origin, dead_end], FOOT))
-            if destination_tags is None:  # H: link_target 이 다리 way 의 중간 노드
-                nodes[destination + 1] = offset_from_origin(base + 200 + gap, -100)
-                ways.append(
-                    (
-                        destination,
-                        [destination + 1, link_target, destination],
-                        {"highway": "footway", "bridge": "yes", "layer": "1"},
-                    )
-                )
-            else:
-                ways.append((destination, [link_target, destination], destination_tags))
-        nodes |= {290001: offset_from_origin(20207, -50), 290002: offset_from_origin(20207, 50)}  # E 의 담장
-        ways.append((290001, [290001, 290002], {"barrier": "fence"}))
-        nodes |= {390001: offset_from_origin(30220, -200), 390002: offset_from_origin(30220, 200)}  # G 의 도로
-        ways.append((390001, [390001, 390002], {"highway": "secondary"}))
-        nodes |= {
-            250000: offset_from_origin(25000, 0),
-            250001: offset_from_origin(25500, 0),
-            250002: offset_from_origin(25000, 3000),
-            250003: offset_from_origin(25500, 3000),
-        }
-        ways += [(250000, [250000, 250001], {"highway": "cycleway"}), (250001, [250000, 250002, 250003, 250001], FOOT)]
-        nodes |= {
-            400000: offset_from_origin(40000, 0),
-            400001: offset_from_origin(40250, 0),
-            400002: offset_from_origin(40500, 0),
-            400003: offset_from_origin(40125, 80),
-            400004: offset_from_origin(40250, 3000),
-            400005: offset_from_origin(40500, 3000),
-        }
-        ways += [
-            (400000, [400000, 400001], {"highway": "footway", "foot": "no"}),
-            (400001, [400000, 400003, 400001], FOOT),
-            (400002, [400001, 400002], {"highway": "footway", "foot": "no"}),
-            (400003, [400001, 400004, 400005, 400002], FOOT),
-        ]
+        add_dead_end_gap_areas(nodes, ways)
+        add_fixed_shape_areas(nodes, ways)
         write_pbf(pbf, nodes, ways)
         cls.nodes = nodes
         cls.ctx = find_walk_gaps.make_ctx(foot_graph.load(pbf), link_barriers.load(pbf))
