@@ -7,22 +7,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:seoul_route/guide/active_guide.dart';
+import 'package:seoul_route/guide/guide_screen.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/guide/guide_store.dart';
-import 'package:seoul_route/models/itinerary.dart';
-import 'package:seoul_route/models/place.dart';
-import 'package:seoul_route/models/plan_request.dart';
-import 'package:seoul_route/screens/guide_screen.dart';
+import 'package:seoul_route/place/place.dart';
+import 'package:seoul_route/route/itinerary.dart';
+import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/guide_harness.dart';
 import 'support/polyline_encode.dart';
 
 final _base = DateTime.now();
-String _minuteText(int minutes) =>
+String _formatMinuteText(int minutes) =>
     _base.add(Duration(minutes: minutes)).toIso8601String();
 
-Leg _leg(
+Leg _makeLeg(
   String mode,
   double fromLatitude,
   double fromLongitude,
@@ -50,13 +50,13 @@ Leg _leg(
     LatLng(fromLatitude, fromLongitude),
     LatLng(toLatitude, toLongitude),
   ]),
-  start: _minuteText(start),
-  end: _minuteText(end),
+  start: _formatMinuteText(start),
+  end: _formatMinuteText(end),
 );
 
-Itinerary _itineraryOf(List<Leg> legs, int endMinutes) => Itinerary(
-  start: _minuteText(0),
-  end: _minuteText(endMinutes),
+Itinerary _makeItinerary(List<Leg> legs, int endMinutes) => Itinerary(
+  start: _formatMinuteText(0),
+  end: _formatMinuteText(endMinutes),
   durationSeconds: endMinutes * 60.0,
   transfers: 0,
   walkDistanceMeters: 0,
@@ -64,22 +64,22 @@ Itinerary _itineraryOf(List<Leg> legs, int endMinutes) => Itinerary(
 );
 
 // 합성 좌표. 지하철은 37.5 를 따라 동쪽으로 약 4.4km(탑승 127.0 → 하차 127.05), 내려서 북쪽 도착지까지 걷는다.
-final _itinerary = _itineraryOf([
-  _leg('SUBWAY', 37.5, 127.0, 37.5, 127.05, 0, 12, route: '2호선'),
-  _leg('WALK', 37.5, 127.05, 37.502, 127.05, 12, 15),
+final _itinerary = _makeItinerary([
+  _makeLeg('SUBWAY', 37.5, 127.0, 37.5, 127.05, 0, 12, route: '2호선'),
+  _makeLeg('WALK', 37.5, 127.05, 37.502, 127.05, 12, 15),
 ], 15);
 
 /// 첫 도보(남쪽에서 출입구 37.4995 까지) → 승강장(37.5,127.0)에서 동쪽으로 가는 지하철 또는 버스 → 도보.
-Itinerary _walkToBoard(String mode) => _itineraryOf([
-  _leg('WALK', 37.497, 127.0, 37.4995, 127.0, 0, 5),
-  _leg(mode, 37.5, 127.0, 37.5, 127.05, 5, 17, route: '2호선'),
-  _leg('WALK', 37.5, 127.05, 37.502, 127.05, 17, 20),
+Itinerary _walkToBoard(String mode) => _makeItinerary([
+  _makeLeg('WALK', 37.497, 127.0, 37.4995, 127.0, 0, 5),
+  _makeLeg(mode, 37.5, 127.0, 37.5, 127.05, 5, 17, route: '2호선'),
+  _makeLeg('WALK', 37.5, 127.05, 37.502, 127.05, 17, 20),
 ], 20);
 
 /// 서버 응답처럼 출발 이름이 "Origin" 인, 중간 역에서 도착지까지 걷는 여정(도착 40분).
 PlanResult _walkFromMidStation() => PlanResult(
   itineraries: [
-    _itineraryOf([
+    _makeItinerary([
       Leg.fromJson({
         'mode': 'WALK',
         'duration_seconds': 2040,
@@ -94,8 +94,8 @@ PlanResult _walkFromMidStation() => PlanResult(
           const LatLng(37.5, 127.0214),
           const LatLng(37.502, 127.05),
         ]),
-        'start': _minuteText(6),
-        'end': _minuteText(40),
+        'start': _formatMinuteText(6),
+        'end': _formatMinuteText(40),
       }),
     ], 40),
   ],
@@ -111,11 +111,12 @@ const _request = PlanRequest(
   ),
 );
 
+late FakeGeolocator geo;
+late ReplanApi api;
+late DateTime clock;
+
 void main() {
   const channel = MethodChannel('seoul_route/notification_permission');
-  late FakeGeolocator geo;
-  late ReplanApi api;
-  late DateTime clock;
 
   setUp(() {
     ActiveGuide.instance.clear();
@@ -134,66 +135,82 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  Future<GuideSession> start(
-    WidgetTester tester, {
-    Itinerary? itinerary,
-    PlanRequest request = _request,
-  }) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: GuideScreen(
-          api: api,
-          request: request,
-          itinerary: itinerary ?? _itinerary,
-          speak: (_) async {},
-          clock: () => clock,
-        ),
+  _registerGetOffElsewhereReplanTests();
+  _registerReplannedSaveTests();
+  _registerViaRequestTests();
+  _registerFarFromLineReplanTests();
+  _registerPastAlightingStationTests();
+  _registerResumedWalkTests();
+  _registerGoToNextLegTests();
+  _registerGoToPreviousLegTests();
+  _registerUnplannedTrainAfterNextLegTests();
+  _registerFirstWalkUnplannedTrainTests();
+  _registerStayViaRidingTests();
+  _registerBusWalkTests();
+  _registerStationPassageTests();
+}
+
+Future<GuideSession> start(
+  WidgetTester tester, {
+  Itinerary? itinerary,
+  PlanRequest request = _request,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: GuideScreen(
+        api: api,
+        request: request,
+        itinerary: itinerary ?? _itinerary,
+        speak: (_) async {},
+        clock: () => clock,
       ),
-    );
-    await settle(tester);
-    return ActiveGuide.instance.current!;
-  }
+    ),
+  );
+  await settle(tester);
+  return ActiveGuide.instance.current!;
+}
 
-  /// sec 초 뒤 위치를 넣는다.
-  Future<void> at(
-    WidgetTester tester,
-    int seconds,
-    double latitude,
-    double longitude,
-  ) async {
-    clock = _base.add(Duration(seconds: seconds));
-    geo.controller.add(position(latitude, longitude));
-    await settle(tester);
-  }
+/// sec 초 뒤 위치를 넣는다.
+Future<void> feedPositionAt(
+  WidgetTester tester,
+  int seconds,
+  double latitude,
+  double longitude,
+) async {
+  clock = _base.add(Duration(seconds: seconds));
+  geo.controller.add(makePosition(latitude, longitude));
+  await settle(tester);
+}
 
-  /// 중간 역(탑승역에서 약 1.8km)에서 내려 20초마다 동쪽으로 25m 씩 걷는다(지하철 바로 위 길).
-  Future<void> walkAfterAlighting(WidgetTester tester) async {
-    for (var i = 0; i <= 5; i++) {
-      await at(tester, 300 + i * 20, 37.5, 127.02 + i * 0.000284);
-    }
-    await tester.pumpAndSettle();
+/// 중간 역(탑승역에서 약 1.8km)에서 내려 20초마다 동쪽으로 25m 씩 걷는다(지하철 바로 위 길).
+Future<void> walkAfterAlighting(WidgetTester tester) async {
+  for (var i = 0; i <= 5; i++) {
+    await feedPositionAt(tester, 300 + i * 20, 37.5, 127.02 + i * 0.000284);
   }
+  await tester.pumpAndSettle();
+}
 
-  /// 같은 자리 표본을 6초마다 count 번 넣는다.
-  Future<void> stayAt(
-    WidgetTester tester,
-    int fromSeconds,
-    double latitude,
-    double longitude, {
-    required int count,
-  }) async {
-    for (var i = 0; i < count; i++) {
-      await at(tester, fromSeconds + i * 6, latitude, longitude);
-    }
-    await tester.pumpAndSettle();
+/// 같은 자리 표본을 6초마다 count 번 넣는다.
+Future<void> stayAt(
+  WidgetTester tester,
+  int fromSeconds,
+  double latitude,
+  double longitude, {
+  required int count,
+}) async {
+  for (var i = 0; i < count; i++) {
+    await feedPositionAt(tester, fromSeconds + i * 6, latitude, longitude);
   }
+  await tester.pumpAndSettle();
+}
 
-  Future<void> close(WidgetTester tester) async {
-    ActiveGuide.instance.clear();
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 10));
-  }
+Future<void> close(WidgetTester tester) async {
+  ActiveGuide.instance.clear();
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(seconds: 10));
+}
 
+void _registerGetOffElsewhereReplanTests() {
   testWidgets('GuideSession on a subway leg after getting off at another '
       'station and walking replans from here and keeps the ridden leg', (
     tester,
@@ -211,11 +228,13 @@ void main() {
     // 서버가 준 "Origin" 을 안내 요청 지점 이름으로 바꿔 보여 주지 않는다.
     expect(session.tracker.current.fromName, '현재 위치');
     expect(session.tracker.shift, Duration.zero);
-    expect(session.arrival, DateTime.parse(_minuteText(40)));
+    expect(session.arrival, DateTime.parse(_formatMinuteText(40)));
 
     await close(tester);
   });
+}
 
+void _registerReplannedSaveTests() {
   // 앱이 죽었다 다시 켜져도 다시 찾은 여정으로 이어받는다.
   testWidgets('GuideSession on a subway leg after replanning the rest of the '
       'trip saves the replanned legs and arrival', (tester) async {
@@ -228,14 +247,16 @@ void main() {
     ) as Map;
     expect(
       DateTime.parse(saved['eta'] as String),
-      DateTime.parse(_minuteText(40)),
+      DateTime.parse(_formatMinuteText(40)),
     );
     expect(((saved['legs'] as List).last as Map)['from_name'], '현재 위치');
     expect(saved['leg_index'], 1);
 
     await close(tester);
   });
+}
 
+void _registerViaRequestTests() {
   testWidgets('GuideSession on a subway leg with a via in the request does '
       'not replan', (tester) async {
     await start(
@@ -264,49 +285,72 @@ void main() {
 
     await close(tester);
   });
+}
 
+void _registerFarFromLineReplanTests() {
   testWidgets('GuideSession on a subway leg far from the route line at train '
       'speed replans as on board and picks the itinerary boarding there', (
     tester,
   ) async {
-    api.reply = PlanResult(
-      itineraries: [
-        _itineraryOf([_leg('WALK', 37.507, 127.02, 37.502, 127.05, 5, 30)], 30),
-        _itineraryOf([
-          _leg('SUBWAY', 37.507, 127.02, 37.503, 127.05, 5, 15, route: '5호선'),
-          _leg('WALK', 37.503, 127.05, 37.502, 127.05, 15, 17),
-        ], 17),
-      ],
-    );
+    api.reply = _buildBoardingHereReplan();
     final session = await start(tester);
-    await at(tester, 60, 37.5, 127.01); // 경로선 위(탑승역 근처)
-    await at(tester, 180, 37.507, 127.02); // 북동쪽 1.2km 역, 경로선에서 약 780m
-    await at(tester, 186, 37.507, 127.02); // 같은 역에서 한 번 더
+    await feedPositionAt(tester, 60, 37.5, 127.01); // 경로선 위(탑승역 근처)
+    await feedPositionAt(
+      tester,
+      180,
+      37.507,
+      127.02,
+    ); // 북동쪽 1.2km 역, 경로선에서 약 780m
+    await feedPositionAt(tester, 186, 37.507, 127.02); // 같은 역에서 한 번 더
     await tester.pumpAndSettle();
 
     expect(api.plans.single.originOnBoard, isTrue);
     expect(session.tracker.current.route, '5호선');
     expect(session.tracker.legs.length, 2);
     expect(session.tracker.index, 0); // 계획한 지하철 구간부터 갈아 끼운다
-    expect(session.arrival, DateTime.parse(_minuteText(17)));
+    expect(session.arrival, DateTime.parse(_formatMinuteText(17)));
 
     await close(tester);
   });
+}
 
+PlanResult _buildBoardingHereReplan() => PlanResult(
+  itineraries: [
+    _makeItinerary([
+      _makeLeg('WALK', 37.507, 127.02, 37.502, 127.05, 5, 30),
+    ], 30),
+    _makeItinerary([
+      _makeLeg('SUBWAY', 37.507, 127.02, 37.503, 127.05, 5, 15, route: '5호선'),
+      _makeLeg('WALK', 37.503, 127.05, 37.502, 127.05, 15, 17),
+    ], 17),
+  ],
+);
+
+void _registerPastAlightingStationTests() {
   testWidgets('GuideSession on the walk after a subway while the train keeps '
       'going past the alighting station replans as on board', (tester) async {
     api.reply = PlanResult(
       itineraries: [
-        _itineraryOf([
-          _leg('SUBWAY', 37.5, 127.062, 37.5, 127.05, 5, 7, route: '2호선'),
-          _leg('WALK', 37.5, 127.05, 37.502, 127.05, 7, 10),
+        _makeItinerary([
+          _makeLeg('SUBWAY', 37.5, 127.062, 37.5, 127.05, 5, 7, route: '2호선'),
+          _makeLeg('WALK', 37.5, 127.05, 37.502, 127.05, 7, 10),
         ], 10),
       ],
     );
     final session = await start(tester);
-    await at(tester, 600, 37.5, 127.0499); // 하차역 정차(40m 안) — 내려서 걷는 구간으로 넘어간다
-    await at(tester, 690, 37.5, 127.062); // 내리지 않고 다음 역(동쪽 약 1km)까지 갔다
-    await at(tester, 696, 37.5, 127.062);
+    await feedPositionAt(
+      tester,
+      600,
+      37.5,
+      127.0499,
+    ); // 하차역 정차(40m 안) — 내려서 걷는 구간으로 넘어간다
+    await feedPositionAt(
+      tester,
+      690,
+      37.5,
+      127.062,
+    ); // 내리지 않고 다음 역(동쪽 약 1km)까지 갔다
+    await feedPositionAt(tester, 696, 37.5, 127.062);
     await tester.pumpAndSettle();
 
     expect(api.plans.single.originOnBoard, isTrue);
@@ -319,7 +363,9 @@ void main() {
 
     await close(tester);
   });
+}
 
+void _registerResumedWalkTests() {
   testWidgets('GuideSession resumed on the walk after a subway while walking '
       'far from the planned route replans on foot, not as on board', (
     tester,
@@ -349,22 +395,24 @@ void main() {
 
     await close(tester);
   });
+}
 
-  testWidgets('GuideSession moved to a subway leg by nextLeg far from the '
+void _registerGoToNextLegTests() {
+  testWidgets('GuideSession moved to a subway leg by goToNextLeg far from the '
       'station does not take samples there for another train', (tester) async {
     final session = await start(
       tester,
-      itinerary: _itineraryOf([
-        _leg('WALK', 37.49, 127.0, 37.5, 127.0, 0, 13),
-        _leg('SUBWAY', 37.5, 127.0, 37.5, 127.05, 13, 22, route: '2호선'),
-        _leg('WALK', 37.5, 127.05, 37.502, 127.05, 22, 25),
+      itinerary: _makeItinerary([
+        _makeLeg('WALK', 37.49, 127.0, 37.5, 127.0, 0, 13),
+        _makeLeg('SUBWAY', 37.5, 127.0, 37.5, 127.05, 13, 22, route: '2호선'),
+        _makeLeg('WALK', 37.5, 127.05, 37.502, 127.05, 22, 25),
       ], 25),
     );
-    await at(tester, 10, 37.49, 127.0); // 역에서 약 1.1km, 첫 도보 구간 시작점
-    session.nextLeg();
+    await feedPositionAt(tester, 10, 37.49, 127.0); // 역에서 약 1.1km, 첫 도보 구간 시작점
+    session.goToNextLeg();
     await settle(tester);
-    await at(tester, 12, 37.49, 127.0);
-    await at(tester, 14, 37.49, 127.0);
+    await feedPositionAt(tester, 12, 37.49, 127.0);
+    await feedPositionAt(tester, 14, 37.49, 127.0);
     await tester.pumpAndSettle();
 
     expect(session.tracker.current.mode, 'SUBWAY');
@@ -372,19 +420,26 @@ void main() {
 
     await close(tester);
   });
+}
 
-  testWidgets('GuideSession moved back to a subway leg by prevLeg far from '
-      'the station does not take samples there for another train', (
+void _registerGoToPreviousLegTests() {
+  testWidgets('GuideSession moved back to a subway leg by goToPreviousLeg '
+      'far from the station does not take samples there for another train', (
     tester,
   ) async {
     final session = await start(tester);
-    session.nextLeg(); // 내려서 걷는 구간으로
+    session.goToNextLeg(); // 내려서 걷는 구간으로
     await settle(tester);
-    await at(tester, 600, 37.507, 127.05); // 탑승역에서 약 4.4km, 계획 경로에서 약 560m
-    session.previousLeg();
+    await feedPositionAt(
+      tester,
+      600,
+      37.507,
+      127.05,
+    ); // 탑승역에서 약 4.4km, 계획 경로에서 약 560m
+    session.goToPreviousLeg();
     await settle(tester);
-    await at(tester, 602, 37.507, 127.05);
-    await at(tester, 604, 37.507, 127.05);
+    await feedPositionAt(tester, 602, 37.507, 127.05);
+    await feedPositionAt(tester, 604, 37.507, 127.05);
     await tester.pumpAndSettle();
 
     expect(session.tracker.current.mode, 'SUBWAY');
@@ -392,26 +447,27 @@ void main() {
 
     await close(tester);
   });
+}
 
-  testWidgets('GuideSession moved to a subway leg by nextLeg far from the '
+void _registerUnplannedTrainAfterNextLegTests() {
+  testWidgets('GuideSession moved to a subway leg by goToNextLeg far from the '
       'station replans as on board when an unplanned train carries it away', (
     tester,
   ) async {
-    api.reply = PlanResult(
-      itineraries: [
-        _itineraryOf([
-          _leg('SUBWAY', 37.49, 126.98, 37.503, 127.05, 5, 25, route: '7호선'),
-        ], 25),
-      ],
-    );
+    api.reply = _buildSevenLineReplan();
     final session = await start(tester, itinerary: _walkToBoard('SUBWAY'));
-    await at(tester, 10, 37.49, 127.0); // 승강장에서 약 1.1km
-    session.nextLeg();
+    await feedPositionAt(tester, 10, 37.49, 127.0); // 승강장에서 약 1.1km
+    session.goToNextLeg();
     await settle(tester);
-    await at(tester, 12, 37.49, 127.0);
-    await at(tester, 14, 37.49, 127.0);
-    await at(tester, 200, 37.49, 126.98); // 3분 뒤 서쪽 1.8km(계획 지하철 경로선에서 2km)
-    await at(tester, 202, 37.49, 126.98);
+    await feedPositionAt(tester, 12, 37.49, 127.0);
+    await feedPositionAt(tester, 14, 37.49, 127.0);
+    await feedPositionAt(
+      tester,
+      200,
+      37.49,
+      126.98,
+    ); // 3분 뒤 서쪽 1.8km(계획 지하철 경로선에서 2km)
+    await feedPositionAt(tester, 202, 37.49, 126.98);
     await tester.pumpAndSettle();
 
     expect(api.plans.single.originOnBoard, isTrue);
@@ -419,23 +475,31 @@ void main() {
 
     await close(tester);
   });
+}
 
+PlanResult _buildSevenLineReplan() => PlanResult(
+  itineraries: [
+    _makeItinerary([
+      _makeLeg('SUBWAY', 37.49, 126.98, 37.503, 127.05, 5, 25, route: '7호선'),
+    ], 25),
+  ],
+);
+
+void _registerFirstWalkUnplannedTrainTests() {
   testWidgets('GuideSession on the first walk to a subway when an unplanned '
       'train carries it away replans as on board from the walk', (
     tester,
   ) async {
-    api.reply = PlanResult(
-      itineraries: [
-        _itineraryOf([
-          _leg('SUBWAY', 37.509, 127.0, 37.503, 127.05, 5, 15, route: '5호선'),
-          _leg('WALK', 37.503, 127.05, 37.502, 127.05, 15, 17),
-        ], 17),
-      ],
-    );
+    api.reply = _buildFiveLineReplan();
     final session = await start(tester, itinerary: _walkToBoard('SUBWAY'));
-    await at(tester, 10, 37.497, 127.0); // 첫 도보 시작점
-    await at(tester, 130, 37.509, 127.0); // 북쪽 1.3km 역, 계획 경로(도보·지하철)에서 약 1km
-    await at(tester, 132, 37.509, 127.0);
+    await feedPositionAt(tester, 10, 37.497, 127.0); // 첫 도보 시작점
+    await feedPositionAt(
+      tester,
+      130,
+      37.509,
+      127.0,
+    ); // 북쪽 1.3km 역, 계획 경로(도보·지하철)에서 약 1km
+    await feedPositionAt(tester, 132, 37.509, 127.0);
     await tester.pumpAndSettle();
 
     expect(api.plans.single.originOnBoard, isTrue);
@@ -445,58 +509,30 @@ void main() {
 
     await close(tester);
   });
+}
 
+PlanResult _buildFiveLineReplan() => PlanResult(
+  itineraries: [
+    _makeItinerary([
+      _makeLeg('SUBWAY', 37.509, 127.0, 37.503, 127.05, 5, 15, route: '5호선'),
+      _makeLeg('WALK', 37.503, 127.05, 37.502, 127.05, 15, 17),
+    ], 17),
+  ],
+);
+
+void _registerStayViaRidingTests() {
   testWidgets('GuideSession on the walk to a stay via when already riding '
       'the next subway advances to the subway leg without staying', (
     tester,
   ) async {
     final session = await start(
       tester,
-      request: const PlanRequest(
-        origin: Place(
-          name: '출발',
-          address: '',
-          latitude: 37.497,
-          longitude: 127.0,
-        ),
-        destination: Place(
-          name: '도착지',
-          address: '',
-          latitude: 37.502,
-          longitude: 127.05,
-        ),
-        via: [
-          Place(name: '경유역', address: '', latitude: 37.5, longitude: 127.0),
-        ],
-        viaStayMinutes: [30],
-      ),
-      itinerary: _itineraryOf([
-        Leg.fromJson({
-          'mode': 'WALK',
-          'duration_seconds': 120,
-          'distance_meters': 280,
-          'from_name': '출발',
-          'to_name': '경유역',
-          'from_latitude': 37.497,
-          'from_longitude': 127.0,
-          'to_latitude': 37.4995,
-          'to_longitude': 127.0,
-          'polyline': encodePolyline([
-            const LatLng(37.497, 127.0),
-            const LatLng(37.4995, 127.0),
-          ]),
-          'start': _minuteText(0),
-          'end': _minuteText(2),
-          'stay_via': 1,
-          'stay_seconds': 1800,
-        }),
-        _leg('SUBWAY', 37.5, 127.0, 37.5, 127.05, 2, 17, route: '2호선'),
-        _leg('WALK', 37.5, 127.05, 37.502, 127.05, 17, 20),
-      ], 20),
+      request: _buildStayViaRequest(),
+      itinerary: _buildStayViaItinerary(),
     );
-    await at(tester, 10, 37.5, 127.0); // 승강장 — 도보 끝(경유지)에서 55m
-    await at(tester, 150, 37.50045, 127.016);
-    await at(tester, 152, 37.50045, 127.016);
+    await feedPositionAt(tester, 10, 37.5, 127.0); // 승강장 — 도보 끝(경유지)에서 55m
+    await feedPositionAt(tester, 150, 37.50045, 127.016);
+    await feedPositionAt(tester, 152, 37.50045, 127.016);
     await tester.pumpAndSettle();
 
     expect(session.tracker.index, 1);
@@ -504,13 +540,51 @@ void main() {
 
     await close(tester);
   });
+}
 
+PlanRequest _buildStayViaRequest() => const PlanRequest(
+  origin: Place(name: '출발', address: '', latitude: 37.497, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.05,
+  ),
+  via: [Place(name: '경유역', address: '', latitude: 37.5, longitude: 127.0)],
+  viaStayMinutes: [30],
+);
+
+Itinerary _buildStayViaItinerary() => _makeItinerary([
+  Leg.fromJson({
+    'mode': 'WALK',
+    'duration_seconds': 120,
+    'distance_meters': 280,
+    'from_name': '출발',
+    'to_name': '경유역',
+    'from_latitude': 37.497,
+    'from_longitude': 127.0,
+    'to_latitude': 37.4995,
+    'to_longitude': 127.0,
+    'polyline': encodePolyline([
+      const LatLng(37.497, 127.0),
+      const LatLng(37.4995, 127.0),
+    ]),
+    'start': _formatMinuteText(0),
+    'end': _formatMinuteText(2),
+    'stay_via': 1,
+    'stay_seconds': 1800,
+  }),
+  _makeLeg('SUBWAY', 37.5, 127.0, 37.5, 127.05, 2, 17, route: '2호선'),
+  _makeLeg('WALK', 37.5, 127.05, 37.502, 127.05, 17, 20),
+], 20);
+
+void _registerBusWalkTests() {
   testWidgets('GuideSession on the walk to a bus when moving away fast does '
       'not replan as on board', (tester) async {
     final session = await start(tester, itinerary: _walkToBoard('BUS'));
-    await at(tester, 10, 37.497, 127.0);
-    await at(tester, 130, 37.509, 127.0);
-    await at(tester, 132, 37.509, 127.0);
+    await feedPositionAt(tester, 10, 37.497, 127.0);
+    await feedPositionAt(tester, 130, 37.509, 127.0);
+    await feedPositionAt(tester, 132, 37.509, 127.0);
     await tester.pumpAndSettle();
 
     expect(api.plans, isEmpty);
@@ -523,16 +597,16 @@ void main() {
       'carries it away does not replan as on board', (tester) async {
     final session = await start(
       tester,
-      itinerary: _itineraryOf([
-        _leg('BUS', 37.497, 126.98, 37.497, 127.0, 0, 0, route: '버스'),
+      itinerary: _makeItinerary([
+        _makeLeg('BUS', 37.497, 126.98, 37.497, 127.0, 0, 0, route: '버스'),
         ..._walkToBoard('SUBWAY').legs,
       ], 20),
     );
-    await at(tester, 5, 37.497, 127.0); // 하차 정류장 — 도보로 넘어간다
+    await feedPositionAt(tester, 5, 37.497, 127.0); // 하차 정류장 — 도보로 넘어간다
     // 내리지 않은 버스가 남쪽으로 약 7m/s — 도보·지하철 경로선에서 500m 넘게 벗어난다
-    await at(tester, 70, 37.4925, 127.0);
-    await at(tester, 72, 37.49237, 127.0);
-    await at(tester, 74, 37.49224, 127.0);
+    await feedPositionAt(tester, 70, 37.4925, 127.0);
+    await feedPositionAt(tester, 72, 37.49237, 127.0);
+    await feedPositionAt(tester, 74, 37.49224, 127.0);
     await tester.pumpAndSettle();
 
     expect(session.tracker.index, 1);
@@ -540,19 +614,30 @@ void main() {
 
     await close(tester);
   });
+}
 
+void _registerStationPassageTests() {
   // 통로에서 동쪽으로 약 120m 떨어진 자리가 6초마다 여덟 번(도보 이탈 기준은 60m 5회).
   testWidgets('GuideSession in a station transfer passage with positions '
       '120 m off the passage does not replan', (tester) async {
     final session = await start(
       tester,
-      itinerary: _itineraryOf([
-        _leg('SUBWAY', 37.5, 127.0, 37.5, 127.02, 0, 8, route: '4호선'),
-        _leg('WALK', 37.5, 127.02, 37.5009, 127.02, 8, 11, inStation: true),
-        _leg('SUBWAY', 37.5009, 127.02, 37.5009, 127.06, 11, 20, route: '2호선'),
+      itinerary: _makeItinerary([
+        _makeLeg('SUBWAY', 37.5, 127.0, 37.5, 127.02, 0, 8, route: '4호선'),
+        _makeLeg('WALK', 37.5, 127.02, 37.5009, 127.02, 8, 11, inStation: true),
+        _makeLeg(
+          'SUBWAY',
+          37.5009,
+          127.02,
+          37.5009,
+          127.06,
+          11,
+          20,
+          route: '2호선',
+        ),
       ], 20),
     );
-    await at(tester, 480, 37.5, 127.0199); // 환승역 도착 — 환승 통로로 넘어간다
+    await feedPositionAt(tester, 480, 37.5, 127.0199); // 환승역 도착 — 환승 통로로 넘어간다
     await stayAt(tester, 486, 37.5004, 127.0214, count: 8);
 
     expect(session.tracker.current.inStation, isTrue);

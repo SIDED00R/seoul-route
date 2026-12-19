@@ -15,16 +15,16 @@ enum TransitDeviation { none, walkedAway, otherTrain }
 ///
 /// walkedAway — 지상 GNSS 로 보이는 표본(gnssAccuracyMeters 이하)으로 창을 연다(지하 와이파이 흔들림은 창에 들지 않는다).
 /// 아래를 만족한 채 walkDuration·walkMovedMeters·walkFixes 를 넘기면 판정한다. [BikeReturnDetector] 와 같은 창 방식이다.
-/// - 정확도 stepAccuracyMeters 이하 표본끼리 위치 오차를 빼고도 stepMps 넘게 움직이지 않았다(넘으면 창을 지운다 — 고가
+/// - 정확도 stepAccuracyMeters 이하 표본끼리 위치 오차를 빼고도 stepMetersPerSecond 넘게 움직이지 않았다(넘으면 창을 지운다 — 고가
 ///   구간에서 출발하는 열차). 걸음 검사 기준 표본과 stepGap 안의 표본은 walkedAway 에서 건너뛴다
 /// - 탑승역·계획 하차역 둘 다에서 stopClearMeters 밖(그 안은 출입구↔승강장 도보라 기존 구간 넘김이 맡는다. 출입구는 승강장
 ///   350m 안의 것만 잇는다 — gtfs pathways)
-/// - 창 시작점에서 걷는 속도(walkMps × 경과 + 위치 튐 여유 jitterMeters)를 넘게 오지 않았다. 판정 때는 여유 없이 걷는
+/// - 창 시작점에서 걷는 속도(walkMetersPerSecond × 경과 + 위치 튐 여유 jitterMeters)를 넘게 오지 않았다. 판정 때는 여유 없이 걷는
 ///   속도 이하여야 한다
 /// - 탈것 안(riding)이 아니다
 ///
 /// otherTrain — 믿을 만한 표본(trainAccuracyMeters 이하) 중 계획 경로(지하철·철도·역 안 구간들과 지금 구간)에서 offLineMeters 넘게
-/// 떨어졌고 기준점에서 그 자리까지 위치 오차(두 표본 정확도 합, 탑승역은 0)를 빼고도 평균 trainMps 넘게 온 표본이
+/// 떨어졌고 기준점에서 그 자리까지 위치 오차(두 표본 정확도 합, 탑승역은 0)를 빼고도 평균 trainMetersPerSecond 넘게 온 표본이
 /// trainHits 개 연속이면 판정한다. 기준점은 계획 경로
 /// offLineMeters 안에 마지막으로 잡힌 표본이고, 아직 없으면 구간에 들어온 때의 탑승역이다(탑승역 없이 시작했으면 첫 믿을 만한
 /// 표본). 걸어서는 그 속도로 경로에서 멀어질 수 없다. 지난 역 자리가 다시 찍히는 튐과 구간이 늦게 따라와 뒤 계획 구간 위에
@@ -34,14 +34,14 @@ enum TransitDeviation { none, walkedAway, otherTrain }
 class TransitDeviationDetector {
   static const gnssAccuracyMeters = 8.0;
   static const stepAccuracyMeters = 30.0;
-  static const stepMps = 3.0;
+  static const stepMetersPerSecond = 3.0;
 
   /// 걸음 검사 표본 간격 하한. 위치 오차 여유가 간격과 무관하게 고정이라 위치 요청 간격(2초)으로 재면 문턱이 정확도
   /// 8m 기준 11m/s 까지 올라 출발하는 열차를 놓친다. 임계값을 잡은 저장 궤적과 같은 간격(TraceUploader 5초 솎음, 간격
   /// 중앙값 6초 — 2026-11-04)으로 맞춘다. 궤적이 모이면 재보정한다.
   static const stepGap = Duration(seconds: 5);
   static const stopClearMeters = 400.0;
-  static const walkMps = 1.8;
+  static const walkMetersPerSecond = 1.8;
   static const jitterMeters = 30.0;
   static const walkMovedMeters = 100.0;
   static const walkDuration = Duration(seconds: 60);
@@ -49,7 +49,7 @@ class TransitDeviationDetector {
 
   static const trainAccuracyMeters = 50.0;
   static const offLineMeters = 400.0;
-  static const trainMps = 3.0;
+  static const trainMetersPerSecond = 3.0;
   static const trainHits = 2;
 
   DateTime? _since;
@@ -99,7 +99,7 @@ class TransitDeviationDetector {
     required bool watchWalk,
   }) {
     if (watchWalk &&
-        _walkedAway(
+        _hasWalkedAway(
           latitude,
           longitude,
           accuracyMeters,
@@ -111,14 +111,14 @@ class TransitDeviationDetector {
       _clear(latitude, longitude, accuracyMeters, at);
       return TransitDeviation.walkedAway;
     }
-    if (_otherTrain(latitude, longitude, accuracyMeters, at, pathMeters)) {
+    if (_isOnOtherTrain(latitude, longitude, accuracyMeters, at, pathMeters)) {
       _clear(latitude, longitude, accuracyMeters, at);
       return TransitDeviation.otherTrain;
     }
     return TransitDeviation.none;
   }
 
-  bool _walkedAway(
+  bool _hasWalkedAway(
     double latitude,
     double longitude,
     double accuracyMeters,
@@ -134,16 +134,12 @@ class TransitDeviationDetector {
         at.difference(stepAt) < stepGap) {
       return false;
     }
-    final jumped =
-        stepAt != null &&
-        at.isAfter(stepAt) &&
-        geo.distanceMeters(_stepLatitude, _stepLongitude, latitude, longitude) -
-                (_stepAccuracy + accuracyMeters) >
-            stepMps * at.difference(stepAt).inMilliseconds / 1000;
-    _stepAt = at;
-    _stepLatitude = latitude;
-    _stepLongitude = longitude;
-    _stepAccuracy = accuracyMeters;
+    final jumped = _recordStepAndDetectJump(
+      latitude,
+      longitude,
+      accuracyMeters,
+      at,
+    );
     if (jumped) {
       _since = null;
       return false;
@@ -155,19 +151,48 @@ class TransitDeviationDetector {
       _since = null;
       return false;
     }
+    return _hasWalkedFromOrigin(latitude, longitude, at);
+  }
+
+  bool _recordStepAndDetectJump(
+    double latitude,
+    double longitude,
+    double accuracyMeters,
+    DateTime at,
+  ) {
+    final stepAt = _stepAt;
+    final jumped =
+        stepAt != null &&
+        at.isAfter(stepAt) &&
+        geo.measureDistanceMeters(
+                  _stepLatitude,
+                  _stepLongitude,
+                  latitude,
+                  longitude,
+                ) -
+                (_stepAccuracy + accuracyMeters) >
+            stepMetersPerSecond * at.difference(stepAt).inMilliseconds / 1000;
+    _stepAt = at;
+    _stepLatitude = latitude;
+    _stepLongitude = longitude;
+    _stepAccuracy = accuracyMeters;
+    return jumped;
+  }
+
+  bool _hasWalkedFromOrigin(double latitude, double longitude, DateTime at) {
     final since = _since;
     final seconds = since == null
         ? 0
         : at.difference(since).inMilliseconds / 1000;
     final moved = since == null
         ? 0
-        : geo.distanceMeters(
+        : geo.measureDistanceMeters(
             _originLatitude,
             _originLongitude,
             latitude,
             longitude,
           );
-    if (since == null || moved > walkMps * seconds + jitterMeters) {
+    if (since == null || moved > walkMetersPerSecond * seconds + jitterMeters) {
       _since = at;
       _originLatitude = latitude;
       _originLongitude = longitude;
@@ -177,11 +202,11 @@ class TransitDeviationDetector {
     _fixes++;
     return seconds >= walkDuration.inSeconds &&
         moved >= walkMovedMeters &&
-        moved <= walkMps * seconds &&
+        moved <= walkMetersPerSecond * seconds &&
         _fixes >= walkFixes;
   }
 
-  bool _otherTrain(
+  bool _isOnOtherTrain(
     double latitude,
     double longitude,
     double accuracyMeters,
@@ -200,14 +225,14 @@ class TransitDeviationDetector {
     }
     final seconds = at.difference(referenceAt).inMilliseconds / 1000;
     final moved =
-        geo.distanceMeters(
+        geo.measureDistanceMeters(
           _referenceLatitude,
           _referenceLongitude,
           latitude,
           longitude,
         ) -
         (_referenceAccuracy + accuracyMeters);
-    if (seconds <= 0 || moved / seconds < trainMps) {
+    if (seconds <= 0 || moved / seconds < trainMetersPerSecond) {
       _offHits = 0;
       return false;
     }

@@ -17,7 +17,7 @@ import (
 
 type fakeBusAPI struct {
 	calls map[string]int // 조회 이름 → 호출 수
-	fail  map[string]int // "op/노선" → 앞으로 401 을 낼 횟수(-1 이면 계속)
+	fail  map[string]int // "operation/노선" → 앞으로 401 을 낼 횟수(-1 이면 계속)
 }
 
 const (
@@ -30,11 +30,11 @@ func reply(status int, body string) *http.Response {
 }
 
 func (f *fakeBusAPI) RoundTrip(r *http.Request) (*http.Response, error) {
-	op := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-	f.calls[op]++
+	operation := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+	f.calls[operation]++
 	query := r.URL.Query()
 	body := `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[]}}`
-	switch op {
+	switch operation {
 	case "getBusRouteList":
 		if query.Get("strSrch") == "1" {
 			body = `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[` +
@@ -42,7 +42,7 @@ func (f *fakeBusAPI) RoundTrip(r *http.Request) (*http.Response, error) {
 				`{"busRouteId":"103","busRouteNm":"C"},{"busRouteId":"104","busRouteNm":"D"}]}}`
 		}
 	case "getStaionByRoute", "getRoutePath":
-		key := op + "/" + query.Get("busRouteId")
+		key := operation + "/" + query.Get("busRouteId")
 		if count := f.fail[key]; count != 0 {
 			f.fail[key] = count - 1
 			return reply(401, `{"status":401}`), nil
@@ -90,98 +90,112 @@ func TestRefreshWithinBudget(t *testing.T) {
 	base := time.Now().Add(-30 * 24 * time.Hour)
 	// 한도가 노선 수보다 작으면 새 노선 → 오래 받은 노선 순으로 기능마다 한도만큼만 부르고, 나머지는 이전 파일 그대로다.
 	t.Run("budget_below_route_count_refreshes_new_then_oldest", func(t *testing.T) {
-		directory := t.TempDir()
-		writeOld(t, directory, "stops_101.json", base.Add(2*time.Hour))
-		writeOld(t, directory, "stops_102.json", base.Add(3*time.Hour))
-		writeOld(t, directory, "stops_103.json", base.Add(1*time.Hour))
-		writeOld(t, directory, "path_101.json", base.Add(2*time.Hour))
-		writeOld(t, directory, "path_102.json", base.Add(3*time.Hour))
-		writeOld(t, directory, "path_103.json", base.Add(1*time.Hour))
-		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{}}
-		out := refreshWithinBudget(t, directory, api, 2)
-		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 2, "getRoutePath": 2}; !reflect.DeepEqual(
-			api.calls, want) {
-			t.Errorf("calls = %v, want %v", api.calls, want)
-		}
-		// 104 는 새 노선, 103 이 가장 오래됐다. 101·102 는 다음 실행 몫
-		got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_102.json"),
-			readCache(
-				directory,
-				"stops_103.json",
-			), readCache(directory, "stops_104.json"), readCache(directory, "path_101.json"),
-			readCache(directory, "path_102.json"), readCache(directory, "path_103.json"), readCache(directory, "path_104.json")}
-		if want := []string{oldBody, oldBody, newBody, newBody, oldBody, oldBody, newBody, newBody}; !reflect.DeepEqual(
-			got, want) {
-			t.Errorf("stops_101..104, path_101..104 = %q, want %q", got, want)
-		}
-		if lines := failedLines.FindAllString(out, -1); lines != nil {
-			t.Errorf("failed lines = %q, want none", lines)
-		}
+		checkRefreshBelowRouteCountNewThenOldest(t, base)
 	})
 	// 한도가 노선 수와 같을 때(운영처럼 다 받을 수 없을 때): 첫 패스가 실패 수만큼 남겨 두고 멈춰 그 몫으로 다시 받는다.
 	t.Run("first_pass_failure_retried_within_reserved_budget", func(t *testing.T) {
-		directory := writeFourOld(t, base)
-		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{"getStaionByRoute/101": 1}}
-		out := refreshWithinBudget(t, directory, api, 4)
-		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 4, "getRoutePath": 4}; !reflect.DeepEqual(
-			api.calls, want) {
-			t.Errorf("calls = %v, want %v", api.calls, want)
-		}
-		got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_102.json"),
-			readCache(directory, "stops_103.json"), readCache(directory, "stops_104.json")}
-		if want := []string{newBody, newBody, newBody, oldBody}; !reflect.DeepEqual(got, want) {
-			t.Errorf("stops_101..104 = %q, want %q", got, want)
-		}
-		if lines := failedLines.FindAllString(out, -1); lines != nil {
-			t.Errorf("failed lines = %q, want none", lines)
-		}
+		checkRefreshFirstPassFailureRetried(t, base)
 	})
 	// 맨 뒤 노선의 마지막 호출이 실패하면 남은 몫이 없어 다시 받지 않고 한도를 넘지 않는다.
 	t.Run("last_call_failure_not_retried_over_budget", func(t *testing.T) {
-		directory := writeFourOld(t, base)
-		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{"getStaionByRoute/104": 1}}
-		out := refreshWithinBudget(t, directory, api, 4)
-		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 4, "getRoutePath": 4}; !reflect.DeepEqual(
-			api.calls, want) {
-			t.Errorf("calls = %v, want %v", api.calls, want)
-		}
-		got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_102.json"),
-			readCache(directory, "stops_103.json"), readCache(directory, "stops_104.json")}
-		if want := []string{newBody, newBody, newBody, oldBody}; !reflect.DeepEqual(got, want) {
-			t.Errorf("stops_101..104 = %q, want %q", got, want)
-		}
-		want := []string{`  D(104): getStaionByRoute: HTTP 401 {"status":401}`}
-		if lines := failedLines.FindAllString(out, -1); !reflect.DeepEqual(lines, want) {
-			t.Errorf("failed lines = %q, want %q", lines, want)
-		}
+		checkRefreshLastCallFailureNotRetried(t, base)
 	})
 	// 실패한 노선은 남은 건수 안에서 한 번 더 받는다. 두 번 다 실패한 노선만 refresh-data.ps1 이 세는 줄로 남고 이전 파일을 쓴다.
 	t.Run("budget_above_route_count_retries_failures_once", func(t *testing.T) {
-		directory := t.TempDir()
-		writeOld(t, directory, "stops_103.json", base)
-		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{
-			"getStaionByRoute/101": 1,  // 한 번 실패 후 성공
-			"getStaionByRoute/103": -1, // 계속 실패
-			"getRoutePath/102":     -1,
-		}}
-		out := refreshWithinBudget(t, directory, api, 10)
-		// 4 + 다시 2, 4 + 다시 1
-		if want := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 6, "getRoutePath": 5}; !reflect.DeepEqual(
-			api.calls, want) {
-			t.Errorf("calls = %v, want %v", api.calls, want)
-		}
-		got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_103.json")}
-		if want := []string{newBody, oldBody}; !reflect.DeepEqual(got, want) {
-			t.Errorf("stops_101, stops_103 = %q, want %q", got, want)
-		}
-		want := []string{
-			`  C(103): getStaionByRoute: HTTP 401 {"status":401}`,
-			`  B(102) 경로: getRoutePath: HTTP 401 {"status":401}`,
-		}
-		if lines := failedLines.FindAllString(out, -1); !reflect.DeepEqual(lines, want) {
-			t.Errorf("failed lines = %q, want %q", lines, want)
-		}
+		checkRefreshAboveRouteCountRetriesFailuresOnce(t, base)
 	})
+}
+
+func checkRefreshBelowRouteCountNewThenOldest(t *testing.T, base time.Time) {
+	directory := t.TempDir()
+	writeOld(t, directory, "stops_101.json", base.Add(2*time.Hour))
+	writeOld(t, directory, "stops_102.json", base.Add(3*time.Hour))
+	writeOld(t, directory, "stops_103.json", base.Add(1*time.Hour))
+	writeOld(t, directory, "path_101.json", base.Add(2*time.Hour))
+	writeOld(t, directory, "path_102.json", base.Add(3*time.Hour))
+	writeOld(t, directory, "path_103.json", base.Add(1*time.Hour))
+	api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{}}
+	out := refreshWithinBudget(t, directory, api, 2)
+	wantCalls := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 2, "getRoutePath": 2}
+	if !reflect.DeepEqual(api.calls, wantCalls) {
+		t.Errorf("calls = %v, want %v", api.calls, wantCalls)
+	}
+	// 104 는 새 노선, 103 이 가장 오래됐다. 101·102 는 다음 실행 몫
+	got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_102.json"),
+		readCache(directory, "stops_103.json"), readCache(directory, "stops_104.json"),
+		readCache(directory, "path_101.json"), readCache(directory, "path_102.json"),
+		readCache(directory, "path_103.json"), readCache(directory, "path_104.json")}
+	wantBodies := []string{oldBody, oldBody, newBody, newBody, oldBody, oldBody, newBody, newBody}
+	if !reflect.DeepEqual(got, wantBodies) {
+		t.Errorf("stops_101..104, path_101..104 = %q, want %q", got, wantBodies)
+	}
+	if lines := failedLines.FindAllString(out, -1); lines != nil {
+		t.Errorf("failed lines = %q, want none", lines)
+	}
+}
+
+func checkRefreshFirstPassFailureRetried(t *testing.T, base time.Time) {
+	directory := writeFourOld(t, base)
+	api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{"getStaionByRoute/101": 1}}
+	out := refreshWithinBudget(t, directory, api, 4)
+	wantCalls := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 4, "getRoutePath": 4}
+	if !reflect.DeepEqual(api.calls, wantCalls) {
+		t.Errorf("calls = %v, want %v", api.calls, wantCalls)
+	}
+	got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_102.json"),
+		readCache(directory, "stops_103.json"), readCache(directory, "stops_104.json")}
+	if want := []string{newBody, newBody, newBody, oldBody}; !reflect.DeepEqual(got, want) {
+		t.Errorf("stops_101..104 = %q, want %q", got, want)
+	}
+	if lines := failedLines.FindAllString(out, -1); lines != nil {
+		t.Errorf("failed lines = %q, want none", lines)
+	}
+}
+
+func checkRefreshLastCallFailureNotRetried(t *testing.T, base time.Time) {
+	directory := writeFourOld(t, base)
+	api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{"getStaionByRoute/104": 1}}
+	out := refreshWithinBudget(t, directory, api, 4)
+	wantCalls := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 4, "getRoutePath": 4}
+	if !reflect.DeepEqual(api.calls, wantCalls) {
+		t.Errorf("calls = %v, want %v", api.calls, wantCalls)
+	}
+	got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_102.json"),
+		readCache(directory, "stops_103.json"), readCache(directory, "stops_104.json")}
+	if want := []string{newBody, newBody, newBody, oldBody}; !reflect.DeepEqual(got, want) {
+		t.Errorf("stops_101..104 = %q, want %q", got, want)
+	}
+	want := []string{`  D(104): getStaionByRoute: HTTP 401 {"status":401}`}
+	if lines := failedLines.FindAllString(out, -1); !reflect.DeepEqual(lines, want) {
+		t.Errorf("failed lines = %q, want %q", lines, want)
+	}
+}
+
+func checkRefreshAboveRouteCountRetriesFailuresOnce(t *testing.T, base time.Time) {
+	directory := t.TempDir()
+	writeOld(t, directory, "stops_103.json", base)
+	api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{
+		"getStaionByRoute/101": 1,  // 한 번 실패 후 성공
+		"getStaionByRoute/103": -1, // 계속 실패
+		"getRoutePath/102":     -1,
+	}}
+	out := refreshWithinBudget(t, directory, api, 10)
+	// 4 + 다시 2, 4 + 다시 1
+	wantCalls := map[string]int{"getBusRouteList": 10, "getStaionByRoute": 6, "getRoutePath": 5}
+	if !reflect.DeepEqual(api.calls, wantCalls) {
+		t.Errorf("calls = %v, want %v", api.calls, wantCalls)
+	}
+	got := []string{readCache(directory, "stops_101.json"), readCache(directory, "stops_103.json")}
+	if want := []string{newBody, oldBody}; !reflect.DeepEqual(got, want) {
+		t.Errorf("stops_101, stops_103 = %q, want %q", got, want)
+	}
+	want := []string{
+		`  C(103): getStaionByRoute: HTTP 401 {"status":401}`,
+		`  B(102) 경로: getRoutePath: HTTP 401 {"status":401}`,
+	}
+	if lines := failedLines.FindAllString(out, -1); !reflect.DeepEqual(lines, want) {
+		t.Errorf("failed lines = %q, want %q", lines, want)
+	}
 }
 
 // writeFourOld 는 노선 101~104 의 정류장·경로 캐시를 101 이 가장 오래되게 만든다.

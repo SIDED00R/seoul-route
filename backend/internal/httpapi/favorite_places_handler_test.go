@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -37,62 +39,85 @@ func TestHandleCreateFavoritePlace(t *testing.T) {
 	handler := server.Router()
 
 	t.Run("created_place_is_listed", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "")
-		id := createFavorite(t, handler, token, favoriteHome)
-		if list := listFavorites(t, handler, token); len(list) != 1 || list[0].(map[string]any)["id"] != id {
-			t.Fatalf("목록=%v, want id %s 하나", list, id)
-		}
+		checkCreateFavoritePlaceCreatedPlaceIsListed(t, handler, pool)
 	})
 	t.Run("second_home_returns_409", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "")
-		createFavorite(t, handler, token, favoriteHome)
-		if recorder, out := do(t, handler, http.MethodPost, "/users/me/favorites", favoriteHome, token); recorder.Code !=
-			http.StatusConflict {
-			t.Fatalf("code=%d body=%v, want 409", recorder.Code, out)
-		}
+		checkCreateFavoritePlaceSecondHomeReturns409(t, handler, pool)
 	})
-	invalid := []struct {
-		name, body string
-	}{
-		{"unknown_kind_returns_400", `{"kind":"auto","label":"장소","place":{"name":"A","latitude":37.5,"longitude":127}}`},
-		{"empty_label_returns_400", `{"kind":"custom","label":"","place":{"name":"A","latitude":37.5,"longitude":127}}`},
-		{"outside_seoul_returns_400", `{"kind":"custom","label":"장소","place":{"name":"A","latitude":35.1,"longitude":129}}`},
-	}
-	for _, testCase := range invalid {
+	for _, testCase := range invalidFavoriteCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			token, _ := login(t, handler, pool, "")
-			if recorder, out := do(t, handler, http.MethodPost, "/users/me/favorites", testCase.body, token); recorder.Code !=
-				http.StatusBadRequest {
-				t.Fatalf("code=%d body=%v, want 400", recorder.Code, out)
-			}
+			checkCreateFavoritePlaceInvalid(t, handler, pool, testCase)
 		})
 	}
 	// 인증을 지난 뒤 탈퇴가 끝나면 저장은 사용자 행 잠금을 기다렸다가 탈퇴한 사용자로 판정해야 한다.
 	t.Run("account_deleted_while_waiting_saves_nothing", func(t *testing.T) {
-		token, userID := login(t, handler, pool, "")
-		transaction := beginAccountDeletion(t, pool, userID)
-		done := make(chan int, 1)
-		go func() {
-			recorder, _ := do(t, handler, http.MethodPost, "/users/me/favorites", favoriteCustom, token)
-			done <- recorder.Code
-		}()
-		time.Sleep(200 * time.Millisecond)
-		if len(done) != 0 {
-			t.Fatalf("탈퇴 잠금을 기다리지 않고 끝났다: code=%d", <-done)
-		}
-		if err := transaction.Commit(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		code := <-done
-		var count int
-		if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM favorite_places WHERE user_id = $1`,
-			userID).Scan(&count); err != nil {
-			t.Fatal(err)
-		}
-		if code != http.StatusUnauthorized || count != 0 {
-			t.Fatalf("code=%d favorites=%d, want 401 0", code, count)
-		}
+		checkCreateFavoritePlaceAccountDeletedWhileWaitingSavesNothing(t, handler, pool)
 	})
+}
+
+func checkCreateFavoritePlaceCreatedPlaceIsListed(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "")
+	id := createFavorite(t, handler, token, favoriteHome)
+	if list := listFavorites(t, handler, token); len(list) != 1 || list[0].(map[string]any)["id"] != id {
+		t.Fatalf("목록=%v, want id %s 하나", list, id)
+	}
+}
+
+func checkCreateFavoritePlaceSecondHomeReturns409(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "")
+	createFavorite(t, handler, token, favoriteHome)
+	if recorder, out := do(t, handler, http.MethodPost, "/users/me/favorites", favoriteHome, token); recorder.Code !=
+		http.StatusConflict {
+		t.Fatalf("code=%d body=%v, want 409", recorder.Code, out)
+	}
+}
+
+type invalidFavoriteCase struct {
+	name, body string
+}
+
+var invalidFavoriteCases = []invalidFavoriteCase{
+	{"unknown_kind_returns_400", `{"kind":"auto","label":"장소","place":{"name":"A","latitude":37.5,"longitude":127}}`},
+	{"empty_label_returns_400", `{"kind":"custom","label":"","place":{"name":"A","latitude":37.5,"longitude":127}}`},
+	{"outside_seoul_returns_400", `{"kind":"custom","label":"장소","place":{"name":"A","latitude":35.1,"longitude":129}}`},
+}
+
+func checkCreateFavoritePlaceInvalid(
+	t *testing.T, handler http.Handler, pool *pgxpool.Pool, testCase invalidFavoriteCase,
+) {
+	token, _ := login(t, handler, pool, "")
+	if recorder, out := do(t, handler, http.MethodPost, "/users/me/favorites", testCase.body, token); recorder.Code !=
+		http.StatusBadRequest {
+		t.Fatalf("code=%d body=%v, want 400", recorder.Code, out)
+	}
+}
+
+func checkCreateFavoritePlaceAccountDeletedWhileWaitingSavesNothing(
+	t *testing.T, handler http.Handler, pool *pgxpool.Pool,
+) {
+	token, userID := login(t, handler, pool, "")
+	transaction := beginAccountDeletion(t, pool, userID)
+	done := make(chan int, 1)
+	go func() {
+		recorder, _ := do(t, handler, http.MethodPost, "/users/me/favorites", favoriteCustom, token)
+		done <- recorder.Code
+	}()
+	time.Sleep(200 * time.Millisecond)
+	if len(done) != 0 {
+		t.Fatalf("탈퇴 잠금을 기다리지 않고 끝났다: code=%d", <-done)
+	}
+	if err := transaction.Commit(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	code := <-done
+	var count int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM favorite_places WHERE user_id = $1`,
+		userID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if code != http.StatusUnauthorized || count != 0 {
+		t.Fatalf("code=%d favorites=%d, want 401 0", code, count)
+	}
 }
 
 func TestHandleUpdateFavoritePlace(t *testing.T) {

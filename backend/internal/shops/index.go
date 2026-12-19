@@ -82,10 +82,8 @@ func Load(path string) (*Index, error) {
 		if record[2] != "" {
 			name += " " + record[2]
 		}
-		list = append(
-			list,
-			Shop{ID: record[0], Name: name, Category: record[3], Address: record[4], Latitude: latitude, Longitude: longitude},
-		)
+		list = append(list,
+			Shop{ID: record[0], Name: name, Category: record[3], Address: record[4], Latitude: latitude, Longitude: longitude})
 	}
 	return New(list), nil
 }

@@ -17,10 +17,11 @@ func platformSubwayOTP() *fakeOTP {
 	}}
 }
 
-func TestApplyStationSlack(t *testing.T) {
+type planAtFunc func(t *testing.T, fake *fakeOTP, request PlanRequest) otp.Itinerary
+
+func newStationSlackPlanAt() planAtFunc {
 	now := func() time.Time { return time.Date(2026, 9, 14, 14, 0, 0, 0, kst) }
-	seoulStationName := Point{Latitude: 37.55407, Longitude: 126.97070, Name: "서울역"}
-	planAt := func(t *testing.T, fake *fakeOTP, request PlanRequest) otp.Itinerary {
+	return func(t *testing.T, fake *fakeOTP, request PlanRequest) otp.Itinerary {
 		t.Helper()
 		planner := &Planner{OTP: fake, Now: now}
 		planner.SetStations(
@@ -32,95 +33,131 @@ func TestApplyStationSlack(t *testing.T) {
 		}
 		return itineraries[0]
 	}
+}
+
+func TestApplyStationSlack(t *testing.T) {
+	seoulStationName := Point{Latitude: 37.55407, Longitude: 126.97070, Name: "서울역"}
+	planAt := newStationSlackPlanAt()
 
 	t.Run("anchored_origin_platform_boarding_starts_entry_earlier", func(t *testing.T) {
-		got := planAt(t, platformSubwayOTP(), PlanRequest{Origin: seoulStationName, Destination: gangnam})
-		if got.Start != "2026-09-14T14:03:00+09:00" || got.End != "2026-09-14T14:35:00+09:00" ||
-			got.DurationSeconds != 1920 || got.Legs[0].Start != "2026-09-14T14:05:00+09:00" {
-			t.Errorf("Start, End, DurationSeconds, leg Start = %s, %s, %v, %s, "+
-				"want 2026-09-14T14:03:00+09:00, 2026-09-14T14:35:00+09:00, 1920, 2026-09-14T14:05:00+09:00",
-				got.Start, got.End, got.DurationSeconds, got.Legs[0].Start)
-		}
+		checkApplyStationSlackOriginPlatformBoardingStartsEarlier(t, planAt, seoulStationName)
 	})
 
 	t.Run("anchored_destination_platform_alighting_ends_exit_later", func(t *testing.T) {
-		got := planAt(t, platformSubwayOTP(), PlanRequest{Origin: gangnam, Destination: seoulStationName})
-		if got.End != "2026-09-14T14:36:00+09:00" || got.DurationSeconds != 1860 {
-			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:36:00+09:00, 1860", got.End, got.DurationSeconds)
-		}
+		checkApplyStationSlackDestinationPlatformAlightingEndsLater(t, planAt, seoulStationName)
 	})
 
 	t.Run("anchored_destination_walking_out_unchanged", func(t *testing.T) {
-		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
-			return []otp.Itinerary{itineraryBetween("2026-09-14T14:05:00+09:00", "2026-09-14T14:38:00+09:00",
-				otp.Leg{Mode: "BUS", Route: "401", TransitLeg: true, Start: "2026-09-14T14:05:00+09:00",
-					End: "2026-09-14T14:35:00+09:00"},
-				otp.Leg{Mode: "WALK", ToName: "서울 9-1번 출구", Start: "2026-09-14T14:35:00+09:00",
-					End: "2026-09-14T14:38:00+09:00"})}, nil
-		}}
-		got := planAt(t, fake, PlanRequest{Origin: gangnam, Destination: seoulStationName})
-		if got.End != "2026-09-14T14:38:00+09:00" || got.DurationSeconds != 1980 {
-			t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:38:00+09:00, 1980", got.End, got.DurationSeconds)
-		}
+		checkApplyStationSlackDestinationWalkingOutUnchanged(t, planAt, seoulStationName)
 	})
 
 	t.Run("anchored_origin_walking_to_bus_unchanged", func(t *testing.T) {
-		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
-			return []otp.Itinerary{itineraryBetween("2026-09-14T14:02:00+09:00", "2026-09-14T14:40:00+09:00",
-				otp.Leg{Mode: "WALK", FromName: "서울 4번 출구", Start: "2026-09-14T14:02:00+09:00",
-					End: "2026-09-14T14:08:00+09:00"},
-				otp.Leg{Mode: "BUS", Route: "401", TransitLeg: true, Start: "2026-09-14T14:10:00+09:00",
-					End: "2026-09-14T14:40:00+09:00"})}, nil
-		}}
-		got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: gangnam})
-		if got.Start != "2026-09-14T14:02:00+09:00" || got.DurationSeconds != 2280 {
-			t.Errorf("Start, Duration = %s, %v, want 2026-09-14T14:02:00+09:00, 2280", got.Start, got.DurationSeconds)
-		}
+		checkApplyStationSlackOriginWalkingToBusUnchanged(t, planAt, seoulStationName)
 	})
 
 	t.Run("anchored_origin_without_transit_shifted_to_request_time", func(t *testing.T) {
-		// OTP 요청 시각이 진입 2분만큼 밀려 14:02 에 걷기 시작하는 여정이 오면, 지금(14:00) 출발로 되돌린다.
-		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
-			return []otp.Itinerary{itineraryBetween("2026-09-14T14:02:00+09:00", "2026-09-14T14:32:00+09:00",
-				otp.Leg{Mode: "WALK", FromName: "서울 9번 출구", Start: "2026-09-14T14:02:00+09:00",
-					End: "2026-09-14T14:05:00+09:00"},
-				otp.Leg{Mode: "BICYCLE", Start: "2026-09-14T14:05:00+09:00", End: "2026-09-14T14:32:00+09:00"})}, nil
-		}}
-		got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: gangnam})
-		if got.Start != "2026-09-14T14:00:00+09:00" || got.End != "2026-09-14T14:30:00+09:00" ||
-			got.DurationSeconds != 1800 || got.Legs[0].Start != "2026-09-14T14:00:00+09:00" ||
-			got.Legs[1].End != "2026-09-14T14:30:00+09:00" {
-			t.Errorf("itinerary = %+v, want every time two minutes earlier", got)
-		}
+		checkApplyStationSlackOriginWithoutTransitShifted(t, planAt, seoulStationName)
 	})
 
 	t.Run("arrive_by_anchored_origin_without_transit_unchanged", func(t *testing.T) {
-		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
-			return []otp.Itinerary{itineraryBetween("2026-09-14T14:40:00+09:00", "2026-09-14T15:00:00+09:00",
-				otp.Leg{Mode: "WALK", Start: "2026-09-14T14:40:00+09:00", End: "2026-09-14T15:00:00+09:00"})}, nil
-		}}
-		arrive := time.Date(2026, 9, 14, 15, 0, 0, 0, kst)
-		got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: gangnam, Arrive: &arrive})
-		if got.Start != "2026-09-14T14:40:00+09:00" || got.End != "2026-09-14T15:00:00+09:00" ||
-			got.Legs[0].Start != "2026-09-14T14:40:00+09:00" {
-			t.Errorf("itinerary = %+v, want times unchanged", got)
-		}
+		checkApplyStationSlackArriveByOriginWithoutTransitUnchanged(t, planAt, seoulStationName)
 	})
 
 	t.Run("walk_locked_segment_not_anchored", func(t *testing.T) {
-		// 도보 고정 구간은 역이라도 좌표로 찾으므로 대중교통 없는 후보도 앞당기지 않는다.
-		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
-			return []otp.Itinerary{itineraryBetween("2026-09-14T14:05:00+09:00", "2026-09-14T14:35:00+09:00",
-				otp.Leg{Mode: "WALK", Start: "2026-09-14T14:05:00+09:00", End: "2026-09-14T14:35:00+09:00"})}, nil
-		}}
-		destination := Point{Latitude: 37.4979, Longitude: 127.0276, Name: "강남역 2호선"}
-		got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: destination,
-			Modes: []SegmentMode{ModeWalk}})
-		if got.Start != "2026-09-14T14:05:00+09:00" || got.End != "2026-09-14T14:35:00+09:00" || got.DurationSeconds != 1800 {
-			t.Errorf("Start, End, Duration = %s, %s, %v, want 2026-09-14T14:05:00+09:00, 2026-09-14T14:35:00+09:00, 1800",
-				got.Start, got.End, got.DurationSeconds)
-		}
+		checkApplyStationSlackWalkLockedSegmentNotAnchored(t, planAt, seoulStationName)
 	})
+}
+
+func checkApplyStationSlackOriginPlatformBoardingStartsEarlier(t *testing.T, planAt planAtFunc,
+	seoulStationName Point) {
+	got := planAt(t, platformSubwayOTP(), PlanRequest{Origin: seoulStationName, Destination: gangnam})
+	if got.Start != "2026-09-14T14:03:00+09:00" || got.End != "2026-09-14T14:35:00+09:00" ||
+		got.DurationSeconds != 1920 || got.Legs[0].Start != "2026-09-14T14:05:00+09:00" {
+		t.Errorf("Start, End, DurationSeconds, leg Start = %s, %s, %v, %s, "+
+			"want 2026-09-14T14:03:00+09:00, 2026-09-14T14:35:00+09:00, 1920, 2026-09-14T14:05:00+09:00",
+			got.Start, got.End, got.DurationSeconds, got.Legs[0].Start)
+	}
+}
+
+func checkApplyStationSlackDestinationPlatformAlightingEndsLater(t *testing.T, planAt planAtFunc,
+	seoulStationName Point) {
+	got := planAt(t, platformSubwayOTP(), PlanRequest{Origin: gangnam, Destination: seoulStationName})
+	if got.End != "2026-09-14T14:36:00+09:00" || got.DurationSeconds != 1860 {
+		t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:36:00+09:00, 1860", got.End, got.DurationSeconds)
+	}
+}
+
+func checkApplyStationSlackDestinationWalkingOutUnchanged(t *testing.T, planAt planAtFunc, seoulStationName Point) {
+	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+		return []otp.Itinerary{itineraryBetween("2026-09-14T14:05:00+09:00", "2026-09-14T14:38:00+09:00",
+			otp.Leg{Mode: "BUS", Route: "401", TransitLeg: true, Start: "2026-09-14T14:05:00+09:00",
+				End: "2026-09-14T14:35:00+09:00"},
+			otp.Leg{Mode: "WALK", ToName: "서울 9-1번 출구", Start: "2026-09-14T14:35:00+09:00",
+				End: "2026-09-14T14:38:00+09:00"})}, nil
+	}}
+	got := planAt(t, fake, PlanRequest{Origin: gangnam, Destination: seoulStationName})
+	if got.End != "2026-09-14T14:38:00+09:00" || got.DurationSeconds != 1980 {
+		t.Errorf("End, Duration = %s, %v, want 2026-09-14T14:38:00+09:00, 1980", got.End, got.DurationSeconds)
+	}
+}
+
+func checkApplyStationSlackOriginWalkingToBusUnchanged(t *testing.T, planAt planAtFunc, seoulStationName Point) {
+	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+		return []otp.Itinerary{itineraryBetween("2026-09-14T14:02:00+09:00", "2026-09-14T14:40:00+09:00",
+			otp.Leg{Mode: "WALK", FromName: "서울 4번 출구", Start: "2026-09-14T14:02:00+09:00",
+				End: "2026-09-14T14:08:00+09:00"},
+			otp.Leg{Mode: "BUS", Route: "401", TransitLeg: true, Start: "2026-09-14T14:10:00+09:00",
+				End: "2026-09-14T14:40:00+09:00"})}, nil
+	}}
+	got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: gangnam})
+	if got.Start != "2026-09-14T14:02:00+09:00" || got.DurationSeconds != 2280 {
+		t.Errorf("Start, Duration = %s, %v, want 2026-09-14T14:02:00+09:00, 2280", got.Start, got.DurationSeconds)
+	}
+}
+
+func checkApplyStationSlackOriginWithoutTransitShifted(t *testing.T, planAt planAtFunc, seoulStationName Point) {
+	// OTP 요청 시각이 진입 2분만큼 밀려 14:02 에 걷기 시작하는 여정이 오면, 지금(14:00) 출발로 되돌린다.
+	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+		return []otp.Itinerary{itineraryBetween("2026-09-14T14:02:00+09:00", "2026-09-14T14:32:00+09:00",
+			otp.Leg{Mode: "WALK", FromName: "서울 9번 출구", Start: "2026-09-14T14:02:00+09:00",
+				End: "2026-09-14T14:05:00+09:00"},
+			otp.Leg{Mode: "BICYCLE", Start: "2026-09-14T14:05:00+09:00", End: "2026-09-14T14:32:00+09:00"})}, nil
+	}}
+	got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: gangnam})
+	if got.Start != "2026-09-14T14:00:00+09:00" || got.End != "2026-09-14T14:30:00+09:00" ||
+		got.DurationSeconds != 1800 || got.Legs[0].Start != "2026-09-14T14:00:00+09:00" ||
+		got.Legs[1].End != "2026-09-14T14:30:00+09:00" {
+		t.Errorf("itinerary = %+v, want every time two minutes earlier", got)
+	}
+}
+
+func checkApplyStationSlackArriveByOriginWithoutTransitUnchanged(t *testing.T, planAt planAtFunc,
+	seoulStationName Point) {
+	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+		return []otp.Itinerary{itineraryBetween("2026-09-14T14:40:00+09:00", "2026-09-14T15:00:00+09:00",
+			otp.Leg{Mode: "WALK", Start: "2026-09-14T14:40:00+09:00", End: "2026-09-14T15:00:00+09:00"})}, nil
+	}}
+	arrive := time.Date(2026, 9, 14, 15, 0, 0, 0, kst)
+	got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: gangnam, Arrive: &arrive})
+	if got.Start != "2026-09-14T14:40:00+09:00" || got.End != "2026-09-14T15:00:00+09:00" ||
+		got.Legs[0].Start != "2026-09-14T14:40:00+09:00" {
+		t.Errorf("itinerary = %+v, want times unchanged", got)
+	}
+}
+
+func checkApplyStationSlackWalkLockedSegmentNotAnchored(t *testing.T, planAt planAtFunc, seoulStationName Point) {
+	// 도보 고정 구간은 역이라도 좌표로 찾으므로 대중교통 없는 후보도 앞당기지 않는다.
+	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+		return []otp.Itinerary{itineraryBetween("2026-09-14T14:05:00+09:00", "2026-09-14T14:35:00+09:00",
+			otp.Leg{Mode: "WALK", Start: "2026-09-14T14:05:00+09:00", End: "2026-09-14T14:35:00+09:00"})}, nil
+	}}
+	destination := Point{Latitude: 37.4979, Longitude: 127.0276, Name: "강남역 2호선"}
+	got := planAt(t, fake, PlanRequest{Origin: seoulStationName, Destination: destination,
+		Modes: []SegmentMode{ModeWalk}})
+	if got.Start != "2026-09-14T14:05:00+09:00" || got.End != "2026-09-14T14:35:00+09:00" || got.DurationSeconds != 1800 {
+		t.Errorf("Start, End, Duration = %s, %s, %v, want 2026-09-14T14:05:00+09:00, 2026-09-14T14:35:00+09:00, 1800",
+			got.Start, got.End, got.DurationSeconds)
+	}
 }
 
 func TestEntryDepart(t *testing.T) {

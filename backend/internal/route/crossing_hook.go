@@ -35,7 +35,7 @@ func walksOrBikes(leg otp.Leg) bool { return leg.Mode == "WALK" || leg.Mode == "
 
 // addCrossingWaits 는 여정의 도보·자전거 leg 에 대기를 더하고, 재탐색이 필요한 leg 인덱스(탑승 직전 leg, 없으면 −1)와
 // 그 탑승 앞에 연속된 도보·자전거 leg 들의 대기 합을 돌려준다.
-func addCrossingWaits(itinerary *otp.Itinerary, crossings Crossings, waitPer float64) (int, float64) {
+func addCrossingWaits(itinerary *otp.Itinerary, crossings Crossings, waitSecondsPerCrossing float64) (int, float64) {
 	needReplan, needWait, waitSeconds := -1, 0.0, 0.0
 	lastTransit := -1
 	for i, leg := range itinerary.Legs {
@@ -51,7 +51,7 @@ func addCrossingWaits(itinerary *otp.Itinerary, crossings Crossings, waitPer flo
 		}
 		if leg.Crossings == 0 && !leg.InStation {
 			if count := crossings.Count(leg.Polyline); count > 0 {
-				wait := float64(count) * waitPer
+				wait := float64(count) * waitSecondsPerCrossing
 				leg.Crossings, leg.CrossingWaitSeconds = count, wait
 				leg.DurationSeconds += wait
 				itinerary.DurationSeconds += wait
@@ -84,24 +84,19 @@ func slackSeconds(walkEnd, boardStart string) (float64, bool) {
 }
 
 // applyCrossings 는 전 후보에 대기를 더하고, 탑승을 놓치는 후보 중 점수순 상위 ReplanMax 개를 다시 탐색한다.
-// 재탐색 결과가 다른 후보의 열등 복제면 뺀 목록을 돌려준다. destAnchored 는 Plan 이 applyStationSlack 에 준 값과 같다.
-func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerary, request PlanRequest, waitPer float64,
-	destAnchored bool) []otp.Itinerary {
+// 재탐색 결과가 다른 후보의 열등 복제면 뺀 목록을 돌려준다. destinationAnchored 는 Plan 이 applyStationSlack 에 준 값과
+// 같다.
+func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerary, request PlanRequest,
+	waitSecondsPerCrossing float64, destinationAnchored bool) []otp.Itinerary {
 	replanAt := make([]int, len(itineraries))
 	replanWait := make([]float64, len(itineraries))
-	end0 := make([]string, len(itineraries))
+	endsBeforeWait := make([]string, len(itineraries))
 	for i := range itineraries {
-		end0[i] = itineraries[i].End
-		replanAt[i], replanWait[i] = addCrossingWaits(&itineraries[i], p.Crossings, waitPer)
+		endsBeforeWait[i] = itineraries[i].End
+		replanAt[i], replanWait[i] = addCrossingWaits(&itineraries[i], p.Crossings, waitSecondsPerCrossing)
 	}
 	if request.Arrive != nil { // 재탐색 대신 일찍 출발한다(arrive_by.go)
-		out := itineraries[:0]
-		for i := range itineraries {
-			if arriveCrossings(&itineraries[i], replanAt[i], replanWait[i], end0[i]) {
-				out = append(out, itineraries[i])
-			}
-		}
-		return out
+		return applyArriveCrossings(itineraries, replanAt, replanWait, endsBeforeWait)
 	}
 	if len(request.Via) > 0 {
 		return itineraries
@@ -121,7 +116,8 @@ func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerar
 			continue
 		}
 		done++
-		if tail, ok := p.replanFrom(ctx, itineraries[i], replanAt[i], replanWait[i], request, waitPer, destAnchored); ok {
+		if tail, ok := p.replanFrom(ctx, itineraries[i], replanAt[i], replanWait[i], request, waitSecondsPerCrossing,
+			destinationAnchored); ok {
 			itineraries[i] = tail
 		}
 	}
@@ -182,7 +178,7 @@ func nextStops(legs []otp.Leg) string {
 // replanFrom 은 leg k(탑승 직전 도보) 까지를 살리고, 그 도착 지점에서 누적 대기(wait)만큼 늦은 시각에 목적지까지
 // 다시 탐색해 이어 붙인다.
 func (p *Planner) replanFrom(ctx context.Context, itinerary otp.Itinerary, k int, wait float64, planRequest PlanRequest,
-	waitPer float64, destAnchored bool) (otp.Itinerary, bool) {
+	waitSecondsPerCrossing float64, destinationAnchored bool) (otp.Itinerary, bool) {
 	walk := itinerary.Legs[k]
 	end, err := time.Parse(time.RFC3339, walk.End)
 	if err != nil {
@@ -192,17 +188,15 @@ func (p *Planner) replanFrom(ctx context.Context, itinerary otp.Itinerary, k int
 	// 재탐색 구간은 도보 접근 + 대중교통만.
 	// 출발은 놓친 탑승 정류장 ID(있으면)로.
 	request := otp.Request{
-		Origin:     otp.Coord{Latitude: walk.ToLatitude, Longitude: walk.ToLongitude},
-		OriginStop: itinerary.Legs[k+1].FromStopID,
-		Destination: coord(
-			planRequest.Destination,
-		),
-		DestStop:     p.anchor(planRequest.Destination),
-		Modes:        modesFor(ModeTransit),
-		WalkSpeedMPS: planRequest.WalkSpeedMPS,
-		BikeSpeedMPS: planRequest.BikeSpeedMPS,
-		Depart:       &depart,
-		First:        DefaultFirst,
+		Origin:                   otp.Coordinate{Latitude: walk.ToLatitude, Longitude: walk.ToLongitude},
+		OriginStop:               itinerary.Legs[k+1].FromStopID,
+		Destination:              otpCoordinate(planRequest.Destination),
+		DestinationStop:          p.anchor(planRequest.Destination),
+		Modes:                    modesFor(ModeTransit),
+		WalkSpeedMetersPerSecond: planRequest.WalkSpeedMetersPerSecond,
+		BikeSpeedMetersPerSecond: planRequest.BikeSpeedMetersPerSecond,
+		Depart:                   &depart,
+		First:                    DefaultFirst,
 	}
 	candidates, err := p.OTP.Plan(ctx, request)
 	if err != nil || len(candidates) == 0 {
@@ -215,16 +209,16 @@ func (p *Planner) replanFrom(ctx context.Context, itinerary otp.Itinerary, k int
 		}
 	}
 	// 뒤 구간 도보 leg 의 대기도 더한다(재탐색은 다시 하지 않는다).
-	addCrossingWaits(&best, p.Crossings, waitPer)
-	return joinReplanned(itinerary, k, best, destAnchored), true
+	addCrossingWaits(&best, p.Crossings, waitSecondsPerCrossing)
+	return joinReplanned(itinerary, k, best, destinationAnchored), true
 }
 
 // joinReplanned 는 itinerary 의 leg k 까지에 재탐색 결과 best 를 이어 붙이고 도착 시각·소요·대기·도보 거리·환승을 다시 센다.
-func joinReplanned(itinerary otp.Itinerary, k int, best otp.Itinerary, destAnchored bool) otp.Itinerary {
+func joinReplanned(itinerary otp.Itinerary, k int, best otp.Itinerary, destinationAnchored bool) otp.Itinerary {
 	out := itinerary
 	out.Legs = append(append([]otp.Leg(nil), itinerary.Legs[:k+1]...), best.Legs...)
 	out.End = best.End
-	if destAnchored && alightsStationLast(best) {
+	if destinationAnchored && alightsStationLast(best) {
 		if end, err := time.Parse(time.RFC3339, best.End); err == nil {
 			out.End = end.Add(time.Duration(StationExitSeconds) * time.Second).Format(time.RFC3339)
 		}

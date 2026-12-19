@@ -3,14 +3,14 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/guide/guide_store.dart';
-import 'package:seoul_route/models/itinerary.dart';
-import 'package:seoul_route/models/place.dart';
-import 'package:seoul_route/models/plan_request.dart';
-import 'package:seoul_route/models/trace_sample.dart';
+import 'package:seoul_route/guide/trace_sample.dart';
+import 'package:seoul_route/place/place.dart';
+import 'package:seoul_route/route/itinerary.dart';
+import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/guide_harness.dart';
@@ -37,14 +37,14 @@ class _Api extends ApiClient {
   @override
   Future<Map<String, dynamic>> endTrip(String tripId) async {
     ended.add(tripId);
-    final e = endError;
-    if (e != null) throw e;
+    final error = endError;
+    if (error != null) throw error;
     return const {};
   }
 }
 
 // 출발(37.5) → 중간(37.501) → 도착지(37.502). 0.001도 ≈ 111m.
-Map<String, dynamic> _legJson({
+Map<String, dynamic> _makeLegJson({
   required String to,
   required double fromLatitude,
   required double toLatitude,
@@ -69,8 +69,8 @@ final _itinerary = Itinerary.fromJson({
   'transfers': 0,
   'walk_distance_meters': 222,
   'legs': [
-    _legJson(to: '중간', fromLatitude: 37.5, toLatitude: 37.501),
-    _legJson(to: '도착지', fromLatitude: 37.501, toLatitude: 37.502),
+    _makeLegJson(to: '중간', fromLatitude: 37.5, toLatitude: 37.501),
+    _makeLegJson(to: '도착지', fromLatitude: 37.501, toLatitude: 37.502),
   ],
 });
 
@@ -84,6 +84,9 @@ const _request = PlanRequest(
   ),
 );
 
+late FakeGeolocator geo;
+late _Api _api;
+
 // 종료가 실패해 이어지는 안내의 주기 업로드.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -91,8 +94,6 @@ void main() {
   const permissionChannel = MethodChannel(
     'seoul_route/notification_permission',
   );
-  late FakeGeolocator geo;
-  late _Api api;
 
   setUp(() {
     ActiveGuide.instance.clear();
@@ -103,7 +104,7 @@ void main() {
     messenger.setMockMethodCallHandler(permissionChannel, (_) async => true);
     geo = FakeGeolocator();
     GeolocatorPlatform.instance = geo;
-    api = _Api();
+    _api = _Api();
   });
 
   tearDown(() {
@@ -114,44 +115,49 @@ void main() {
     messenger.setMockMethodCallHandler(permissionChannel, null);
   });
 
-  GuideSession newSession() {
-    final session = GuideSession(
-      api: api,
-      request: _request,
-      itinerary: _itinerary,
-      speak: (_) async {},
-      store: const GuideStore(),
-    );
-    ActiveGuide.instance.set(session);
-    return session;
-  }
+  _registerEndErrorTests();
+  _registerUploadFailureTests();
+}
 
-  Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 10; i++) {
-      await tester.pump();
-    }
-  }
+GuideSession createSession() {
+  final session = GuideSession(
+    api: _api,
+    request: _request,
+    itinerary: _itinerary,
+    speak: (_) async {},
+    store: const GuideStore(),
+  );
+  ActiveGuide.instance.set(session);
+  return session;
+}
 
-  /// 안내를 시작하고, 사용자가 누른 종료가 실패한 뒤 위치 표본 하나를 받은 상태로 만든다.
-  Future<void> failEndThenSample(WidgetTester tester) async {
-    final session = newSession();
-    unawaited(session.start());
-    await settle(tester);
-    unawaited(session.end());
-    await settle(tester);
-    geo.controller.add(position(37.5003, 127.0));
-    await settle(tester);
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump();
   }
+}
 
+/// 안내를 시작하고, 사용자가 누른 종료가 실패한 뒤 위치 표본 하나를 받은 상태로 만든다.
+Future<void> failEndThenSample(WidgetTester tester) async {
+  final session = createSession();
+  unawaited(session.start());
+  await settle(tester);
+  unawaited(session.end());
+  await settle(tester);
+  geo.controller.add(makePosition(37.5003, 127.0));
+  await settle(tester);
+}
+
+void _registerEndErrorTests() {
   // 주기 업로드는 세션을 만든 영역의 타이머라 testWidgets 의 가짜 시계로 흘린다.
   testWidgets('GuideSession end when the server answers the end with an error '
       'uploads later samples on the periodic upload', (tester) async {
-    api.endError = ApiException(503, '서버 없음');
+    _api.endError = ApiException(503, '서버 없음');
     await failEndThenSample(tester);
     await tester.pump(const Duration(seconds: 31));
     await settle(tester);
 
-    expect(api.uploaded.length, 1);
+    expect(_api.uploaded.length, 1);
 
     ActiveGuide.instance.clear();
     await tester.pump(GuideSession.tickInterval);
@@ -159,32 +165,34 @@ void main() {
 
   testWidgets('GuideSession end when the end request loses the connection '
       'uploads later samples on the periodic upload', (tester) async {
-    api.endError = Exception('연결 끊김');
+    _api.endError = Exception('연결 끊김');
     await failEndThenSample(tester);
     await tester.pump(const Duration(seconds: 31));
     await settle(tester);
 
-    expect(api.uploaded.length, 1);
+    expect(_api.uploaded.length, 1);
 
     ActiveGuide.instance.clear();
     await tester.pump(GuideSession.tickInterval);
   });
+}
 
+void _registerUploadFailureTests() {
   testWidgets('GuideSession end when the sample upload fails uploads the kept '
       'sample on the periodic upload', (tester) async {
-    final session = newSession();
+    final session = createSession();
     unawaited(session.start());
     await settle(tester);
-    api.uploadFails = true;
-    geo.controller.add(position(37.5003, 127.0));
+    _api.uploadFails = true;
+    geo.controller.add(makePosition(37.5003, 127.0));
     await settle(tester);
     unawaited(session.end());
     await settle(tester);
-    api.uploadFails = false;
+    _api.uploadFails = false;
     await tester.pump(const Duration(seconds: 31));
     await settle(tester);
 
-    expect(api.uploaded.length, 1);
+    expect(_api.uploaded.length, 1);
 
     ActiveGuide.instance.clear();
     await tester.pump(GuideSession.tickInterval);

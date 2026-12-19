@@ -64,55 +64,61 @@ func TestByArrival(t *testing.T) {
 }
 
 func TestArriveCrossings(t *testing.T) {
-	t.Run("walk_only_departs_earlier_by_wait", func(t *testing.T) {
-		index, polylineByName := crossingIndex(map[string]int{"w": 2})
-		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSeconds: 30}, func() []otp.Itinerary {
-			return []otp.Itinerary{itineraryBetween("2026-10-05T08:40:00+09:00", "2026-10-05T09:00:00+09:00",
-				otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], DurationSeconds: 1200,
-					Start: "2026-10-05T08:40:00+09:00", End: "2026-10-05T09:00:00+09:00"})}
-		})
-		if err != nil || len(itineraries) != 1 || itineraries[0].Start != "2026-10-05T08:39:00+09:00" ||
-			itineraries[0].End != "2026-10-05T09:00:00+09:00" {
-			t.Errorf("itineraries = %+v, err = %v, want 08:39~09:00", itineraries, err)
-		}
-	})
+	t.Run("walk_only_departs_earlier_by_wait", checkArriveCrossingsWalkOnlyDepartsEarlier)
 
-	t.Run("missed_first_boarding_departs_earlier_by_overflow", func(t *testing.T) {
-		// 대기 120초, 탑승까지 여유 60초 → 60초 일찍 출발
-		index, polylineByName := crossingIndex(map[string]int{"w": 4})
-		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSeconds: 30}, func() []otp.Itinerary {
-			return []otp.Itinerary{itineraryBetween("2026-10-05T08:30:00+09:00", "2026-10-05T08:58:00+09:00",
-				otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], Start: "2026-10-05T08:30:00+09:00",
-					End: "2026-10-05T08:40:00+09:00"},
-				ride("402", "2026-10-05T08:41:00+09:00", "2026-10-05T08:55:00+09:00"),
-				otp.Leg{Mode: "WALK", Start: "2026-10-05T08:55:00+09:00", End: "2026-10-05T08:58:00+09:00"})}
-		})
-		if err != nil || len(itineraries) != 1 || itineraries[0].Start != "2026-10-05T08:29:00+09:00" ||
-			itineraries[0].End != "2026-10-05T08:58:00+09:00" {
-			t.Errorf("itineraries = %+v, err = %v, want 08:29~08:58", itineraries, err)
-		}
-	})
+	t.Run("missed_first_boarding_departs_earlier_by_overflow", checkArriveCrossingsMissedFirstBoarding)
 
-	t.Run("missed_transfer_drops_later_keeps_earlier", func(t *testing.T) {
-		// 늦은 여정은 환승 도보 대기 120초가 여유 60초를 넘겨 빠지고, 여유 8분인 이른 여정이 남는다.
-		index, polylineByName := crossingIndex(map[string]int{"w": 4})
-		walk := func(start, end string) otp.Leg {
-			return otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], Start: start, End: end}
-		}
-		itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSeconds: 30}, func() []otp.Itinerary {
-			return []otp.Itinerary{
-				itineraryBetween("2026-10-05T08:20:00+09:00", "2026-10-05T08:58:00+09:00",
-					ride("402", "2026-10-05T08:20:00+09:00", "2026-10-05T08:35:00+09:00"),
-					walk("2026-10-05T08:35:00+09:00", "2026-10-05T08:37:00+09:00"),
-					ride("740", "2026-10-05T08:38:00+09:00", "2026-10-05T08:58:00+09:00")),
-				itineraryBetween("2026-10-05T08:10:00+09:00", "2026-10-05T08:50:00+09:00",
-					ride("402", "2026-10-05T08:10:00+09:00", "2026-10-05T08:25:00+09:00"),
-					walk("2026-10-05T08:25:00+09:00", "2026-10-05T08:27:00+09:00"),
-					ride("740", "2026-10-05T08:35:00+09:00", "2026-10-05T08:50:00+09:00")),
-			}
-		})
-		if err != nil || len(itineraries) != 1 || itineraries[0].Start != "2026-10-05T08:10:00+09:00" {
-			t.Errorf("itineraries = %+v, err = %v, want one starting 2026-10-05T08:10:00+09:00", itineraries, err)
+	t.Run("missed_transfer_drops_later_keeps_earlier", checkArriveCrossingsMissedTransferDropsLater)
+}
+
+func checkArriveCrossingsWalkOnlyDepartsEarlier(t *testing.T) {
+	index, polylineByName := crossingIndex(map[string]int{"w": 2})
+	itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSeconds: 30}, func() []otp.Itinerary {
+		return []otp.Itinerary{itineraryBetween("2026-10-05T08:40:00+09:00", "2026-10-05T09:00:00+09:00",
+			otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], DurationSeconds: 1200,
+				Start: "2026-10-05T08:40:00+09:00", End: "2026-10-05T09:00:00+09:00"})}
+	})
+	if err != nil || len(itineraries) != 1 || itineraries[0].Start != "2026-10-05T08:39:00+09:00" ||
+		itineraries[0].End != "2026-10-05T09:00:00+09:00" {
+		t.Errorf("itineraries = %+v, err = %v, want 08:39~09:00", itineraries, err)
+	}
+}
+
+func checkArriveCrossingsMissedFirstBoarding(t *testing.T) {
+	// 대기 120초, 탑승까지 여유 60초 → 60초 일찍 출발
+	index, polylineByName := crossingIndex(map[string]int{"w": 4})
+	itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSeconds: 30}, func() []otp.Itinerary {
+		return []otp.Itinerary{itineraryBetween("2026-10-05T08:30:00+09:00", "2026-10-05T08:58:00+09:00",
+			otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], Start: "2026-10-05T08:30:00+09:00",
+				End: "2026-10-05T08:40:00+09:00"},
+			ride("402", "2026-10-05T08:41:00+09:00", "2026-10-05T08:55:00+09:00"),
+			otp.Leg{Mode: "WALK", Start: "2026-10-05T08:55:00+09:00", End: "2026-10-05T08:58:00+09:00"})}
+	})
+	if err != nil || len(itineraries) != 1 || itineraries[0].Start != "2026-10-05T08:29:00+09:00" ||
+		itineraries[0].End != "2026-10-05T08:58:00+09:00" {
+		t.Errorf("itineraries = %+v, err = %v, want 08:29~08:58", itineraries, err)
+	}
+}
+
+func checkArriveCrossingsMissedTransferDropsLater(t *testing.T) {
+	// 늦은 여정은 환승 도보 대기 120초가 여유 60초를 넘겨 빠지고, 여유 8분인 이른 여정이 남는다.
+	index, polylineByName := crossingIndex(map[string]int{"w": 4})
+	walk := func(start, end string) otp.Leg {
+		return otp.Leg{Mode: "WALK", Polyline: polylineByName["w"], Start: start, End: end}
+	}
+	itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSeconds: 30}, func() []otp.Itinerary {
+		return []otp.Itinerary{
+			itineraryBetween("2026-10-05T08:20:00+09:00", "2026-10-05T08:58:00+09:00",
+				ride("402", "2026-10-05T08:20:00+09:00", "2026-10-05T08:35:00+09:00"),
+				walk("2026-10-05T08:35:00+09:00", "2026-10-05T08:37:00+09:00"),
+				ride("740", "2026-10-05T08:38:00+09:00", "2026-10-05T08:58:00+09:00")),
+			itineraryBetween("2026-10-05T08:10:00+09:00", "2026-10-05T08:50:00+09:00",
+				ride("402", "2026-10-05T08:10:00+09:00", "2026-10-05T08:25:00+09:00"),
+				walk("2026-10-05T08:25:00+09:00", "2026-10-05T08:27:00+09:00"),
+				ride("740", "2026-10-05T08:35:00+09:00", "2026-10-05T08:50:00+09:00")),
 		}
 	})
+	if err != nil || len(itineraries) != 1 || itineraries[0].Start != "2026-10-05T08:10:00+09:00" {
+		t.Errorf("itineraries = %+v, err = %v, want one starting 2026-10-05T08:10:00+09:00", itineraries, err)
+	}
 }

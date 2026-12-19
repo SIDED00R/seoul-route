@@ -1,11 +1,11 @@
-import '../models/plan_request.dart';
-import '../util/hhmm.dart';
-import '../util/stay_label.dart';
+import '../route/clock.dart';
+import '../route/plan_request.dart';
+import '../route/stay.dart';
 import 'instruction.dart';
 
 /// 경유지 체류 중 안내 문구. after 는 체류가 끝나면 이어 할 안내(경유지 다음 구간의 안내)다.
 /// 음성은 체류에 들어올 때 한 번 읽는다(cueKey 'L{legIndex}:stay').
-Instruction stayInstruction({
+Instruction buildStayInstruction({
   required PlanRequest request,
   required int stayVia,
   required double staySeconds,
@@ -23,16 +23,16 @@ Instruction stayInstruction({
   final at = until.toLocal();
   final spokenAt = at.minute == 0 ? '${at.hour}시' : '${at.hour}시 ${at.minute}분';
   return Instruction(
-    now: '$name에서 머무는 중 · ${hhmm(at)} 출발 · $leftMinutes분 남음',
+    now: '$name에서 머무는 중 · ${formatClock(at)} 출발 · $leftMinutes분 남음',
     next: after.now,
     utterance:
-        '$name에 도착했습니다. ${stayLabel((staySeconds / 60).round())} 머무른 뒤 $spokenAt에 출발합니다',
+        '$name에 도착했습니다. ${formatStay((staySeconds / 60).round())} 머무른 뒤 $spokenAt에 출발합니다',
     cueKey: 'L$legIndex:stay',
   );
 }
 
 /// 체류가 끝났을 때 한 번 읽을 안내. after 의 안내 시점(cueKey)으로 읽어 같은 안내를 다시 읽지 않게 한다.
-Instruction stayOverInstruction(Instruction after) => Instruction(
+Instruction buildStayOverInstruction(Instruction after) => Instruction(
   now: after.now,
   next: after.next,
   utterance: after.utterance == null

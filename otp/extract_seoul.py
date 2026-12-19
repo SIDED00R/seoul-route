@@ -15,64 +15,68 @@ import time
 
 import osmium
 
-SRC = os.path.join(os.path.dirname(__file__), "data", "south-korea-latest.osm.pbf")
-DST = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
-MIN_LON, MIN_LAT, MAX_LON, MAX_LAT = 126.70, 37.38, 127.25, 37.75
+SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "south-korea-latest.osm.pbf")
+OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
+MIN_LONGITUDE, MIN_LATITUDE, MAX_LONGITUDE, MAX_LATITUDE = 126.70, 37.38, 127.25, 37.75
 
 
-def log(msg: str) -> None:
-    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+def log(message: str) -> None:
+    print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)
 
 
 def main() -> int:
-    if not os.path.exists(SRC):
-        print(f"입력 없음: {SRC}", file=sys.stderr)
+    if not os.path.exists(SOURCE_PATH):
+        print(f"입력 없음: {SOURCE_PATH}", file=sys.stderr)
         return 1
-    if os.path.exists(DST):
-        os.remove(DST)
+    if os.path.exists(OUTPUT_PATH):
+        os.remove(OUTPUT_PATH)
 
     keep_nodes: set[int] = set()
-    for n in osmium.FileProcessor(SRC, osmium.osm.NODE):
-        loc = n.location
-        if loc.valid() and MIN_LON <= loc.lon <= MAX_LON and MIN_LAT <= loc.lat <= MAX_LAT:
-            keep_nodes.add(n.id)
+    for node in osmium.FileProcessor(SOURCE_PATH, osmium.osm.NODE):
+        location = node.location
+        if (
+            location.valid()
+            and MIN_LONGITUDE <= location.lon <= MAX_LONGITUDE
+            and MIN_LATITUDE <= location.lat <= MAX_LATITUDE
+        ):
+            keep_nodes.add(node.id)
     log(f"1/4 bbox 노드 {len(keep_nodes):,}")
 
     keep_ways: set[int] = set()
     need_nodes: set[int] = set()
-    for w in osmium.FileProcessor(SRC, osmium.osm.WAY):
-        refs = [nr.ref for nr in w.nodes]
-        if any(r in keep_nodes for r in refs):
-            keep_ways.add(w.id)
-            need_nodes.update(refs)
+    for way in osmium.FileProcessor(SOURCE_PATH, osmium.osm.WAY):
+        node_ids = [node_reference.ref for node_reference in way.nodes]
+        if any(node_id in keep_nodes for node_id in node_ids):
+            keep_ways.add(way.id)
+            need_nodes.update(node_ids)
     keep_nodes |= need_nodes
     log(f"2/4 way {len(keep_ways):,}, 노드 합계 {len(keep_nodes):,}")
 
-    keep_rels: set[int] = set()
-    for r in osmium.FileProcessor(SRC, osmium.osm.RELATION):
-        for m in r.members:
-            if (m.type == "n" and m.ref in keep_nodes) or (m.type == "w" and m.ref in keep_ways):
-                keep_rels.add(r.id)
+    keep_relations: set[int] = set()
+    for relation in osmium.FileProcessor(SOURCE_PATH, osmium.osm.RELATION):
+        for member in relation.members:
+            if (member.type == "n" and member.ref in keep_nodes) or (member.type == "w" and member.ref in keep_ways):
+                keep_relations.add(relation.id)
                 break
-    log(f"3/4 relation {len(keep_rels):,}")
-    log(f"4/4 완료 {DST}: {write_kept(keep_nodes, keep_ways, keep_rels)}")
+    log(f"3/4 relation {len(keep_relations):,}")
+    log(f"4/4 완료 {OUTPUT_PATH}: {write_kept(keep_nodes, keep_ways, keep_relations)}")
     return 0
 
 
-def write_kept(keep_nodes: set[int], keep_ways: set[int], keep_rels: set[int]) -> dict[str, int]:
-    """채택한 노드·way·relation 만 DST 에 쓰고 종류별로 쓴 개수를 돌려준다."""
+def write_kept(keep_nodes: set[int], keep_ways: set[int], keep_relations: set[int]) -> dict[str, int]:
+    """채택한 노드·way·relation 만 OUTPUT_PATH 에 쓰고 종류별로 쓴 개수를 돌려준다."""
     written = {"node": 0, "way": 0, "relation": 0}
-    with osmium.SimpleWriter(DST) as writer:
-        for o in osmium.FileProcessor(SRC):
-            if o.is_node():
-                t, keep = "node", o.id in keep_nodes
-            elif o.is_way():
-                t, keep = "way", o.id in keep_ways
+    with osmium.SimpleWriter(OUTPUT_PATH) as writer:
+        for osm_object in osmium.FileProcessor(SOURCE_PATH):
+            if osm_object.is_node():
+                kind, keep = "node", osm_object.id in keep_nodes
+            elif osm_object.is_way():
+                kind, keep = "way", osm_object.id in keep_ways
             else:
-                t, keep = "relation", o.id in keep_rels
+                kind, keep = "relation", osm_object.id in keep_relations
             if keep:
-                writer.add(o)
-                written[t] += 1
+                writer.add(osm_object)
+                written[kind] += 1
     return written
 
 

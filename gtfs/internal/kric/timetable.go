@@ -21,10 +21,10 @@ type Station struct {
 
 // Line 은 파일럿 route_id 의 노선 코드(RR_ACC1_S-1-<코드>-…, Timetable.Lines 의 키) 하나에 대응한다.
 type Line struct {
-	Operator string // 운영기관 코드(KR 코레일, AR 공항철도, DX 신분당 …)
-	Name     string // 레일포털 노선명(경의중앙 …)
-	Stations []Station
-	HasSat   bool // 토요일(dayCd 7) 시각표가 있는지. 없으면 휴일 시각표를 토·일에 쓴다
+	Operator    string // 운영기관 코드(KR 코레일, AR 공항철도, DX 신분당 …)
+	Name        string // 레일포털 노선명(경의중앙 …)
+	Stations    []Station
+	HasSaturday bool // 토요일(dayCd 7) 시각표가 있는지. 없으면 휴일 시각표를 토·일에 쓴다
 }
 
 // StopTime 의 시각은 "HH:MM:SS". 자정 이후(00~02시대)는 같은 운행일의 심야라 24 를 더해 "24:xx:xx" 로 둔다.
@@ -65,10 +65,8 @@ func Load(stationsPath, timetablePath string) (*Timetable, error) {
 
 // loadStations 는 역 CSV 로 노선과 그 역들을 채운다. 역은 노선 안 순서로 정렬한다.
 func (tt *Timetable) loadStations(path string) error {
-	stationRows, err := readCSV(
-		path,
-		[]string{"line", "opr", "ln_cd", "ln_name", "stin_cd", "order", "name", "lat", "lon"},
-	)
+	stationRows, err := readCSV(path,
+		[]string{"line", "opr", "ln_cd", "ln_name", "stin_cd", "order", "name", "lat", "lon"})
 	if err != nil {
 		return err
 	}
@@ -81,10 +79,8 @@ func (tt *Timetable) loadStations(path string) error {
 		order, _ := strconv.Atoi(row["order"])
 		latitude, _ := strconv.ParseFloat(row["lat"], 64)
 		longitude, _ := strconv.ParseFloat(row["lon"], 64)
-		line.Stations = append(
-			line.Stations,
-			Station{Code: row["stin_cd"], Name: row["name"], Order: order, Latitude: latitude, Longitude: longitude},
-		)
+		line.Stations = append(line.Stations,
+			Station{Code: row["stin_cd"], Name: row["name"], Order: order, Latitude: latitude, Longitude: longitude})
 	}
 	for _, line := range tt.Lines {
 		sort.Slice(line.Stations, func(i, j int) bool { return line.Stations[i].Order < line.Stations[j].Order })
@@ -107,7 +103,7 @@ func (tt *Timetable) loadTrains(path string) error {
 			continue
 		}
 		if row["day"] == "7" {
-			line.HasSat = true
+			line.HasSaturday = true
 		}
 		key := trainKey{row["line"], row["day"], row["trn_no"]}
 		train := trains[key]
@@ -122,7 +118,7 @@ func (tt *Timetable) loadTrains(path string) error {
 			continue
 		}
 		seen[key][row["stin_cd"]] = true
-		stopTime := StopTime{Code: row["stin_cd"], Arrival: hhmmss(row["arv"]), Departure: hhmmss(row["dep"])}
+		stopTime := StopTime{Code: row["stin_cd"], Arrival: formatGTFSTime(row["arv"]), Departure: formatGTFSTime(row["dep"])}
 		train.Stops = append(train.Stops, stopTime)
 	}
 	sortTrainKeys(order)
@@ -150,8 +146,8 @@ func sortTrainKeys(order []trainKey) {
 	})
 }
 
-// hhmmss: "050100" → "05:01:00", "" → "", "001730"(자정 이후) → "24:17:30".
-func hhmmss(text string) string {
+// formatGTFSTime: "050100" → "05:01:00", "" → "", "001730"(자정 이후) → "24:17:30".
+func formatGTFSTime(text string) string {
 	if len(text) != 6 {
 		return ""
 	}

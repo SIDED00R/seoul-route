@@ -12,78 +12,110 @@ RAILWAY = {"rail", "subway", "light_rail", "narrow_gauge", "monorail", "tram", "
 WATERWAY = {"river", "stream", "canal", "ditch", "drain", "riverbank"}
 HARD_HIGHWAY = {"motorway", "motorway_link", "trunk", "trunk_link"}
 ROAD_HIGHWAY = {"primary", "primary_link", "secondary", "secondary_link", "tertiary", "tertiary_link"}
-CELL = 0.002
+CELL_DEGREES = 0.002
 
 
-def kind(tags) -> str:
+def classify_barrier(tags) -> str:
     if tags.get("bridge", "no") != "no" or tags.get("tunnel", "no") != "no" or tags.get("covered") == "yes":
         return ""
     if tags.get("barrier") in BARRIER or tags.get("railway") in RAILWAY or tags.get("waterway") in WATERWAY:
         return HARD
     if tags.get("natural") == "water":
         return HARD
-    h = tags.get("highway")
-    if h in HARD_HIGHWAY:
+    highway = tags.get("highway")
+    if highway in HARD_HIGHWAY:
         return HARD
-    if h in ROAD_HIGHWAY:
+    if highway in ROAD_HIGHWAY:
         return ROAD
     return ""
 
 
-Seg = tuple[float, float, float, float, str, int]  # lat1, lon1, lat2, lon2, 종류, way id
+Segment = tuple[float, float, float, float, str, int]  # lat1, lon1, lat2, lon2, 종류, way id
 
 
 class BarrierIndex:
     def __init__(self) -> None:
-        self.grid: dict[tuple[int, int], list[Seg]] = {}
+        self.grid: dict[tuple[int, int], list[Segment]] = {}
 
-    def add(self, way_id: int, k: str, locs: list[tuple[float, float]]) -> None:
-        for (a, b), (c, d) in zip(locs, locs[1:], strict=False):
-            seg = (a, b, c, d, k, way_id)
-            for i in range(int(min(a, c) / CELL), int(max(a, c) / CELL) + 1):
-                for j in range(int(min(b, d) / CELL), int(max(b, d) / CELL) + 1):
-                    self.grid.setdefault((i, j), []).append(seg)
+    def add(self, way_id: int, barrier_kind: str, locations: list[tuple[float, float]]) -> None:
+        for (start_latitude, start_longitude), (end_latitude, end_longitude) in zip(
+            locations, locations[1:], strict=False
+        ):
+            segment = (start_latitude, start_longitude, end_latitude, end_longitude, barrier_kind, way_id)
+            for i in range(
+                int(min(start_latitude, end_latitude) / CELL_DEGREES),
+                int(max(start_latitude, end_latitude) / CELL_DEGREES) + 1,
+            ):
+                for j in range(
+                    int(min(start_longitude, end_longitude) / CELL_DEGREES),
+                    int(max(start_longitude, end_longitude) / CELL_DEGREES) + 1,
+                ):
+                    self.grid.setdefault((i, j), []).append(segment)
 
-    def crossings(self, p: tuple[float, float], q: tuple[float, float], skip_ways: set[int] = frozenset()) -> set[str]:
-        """선분 p→q 가 가로지르는 장벽 종류. skip_ways(이을 양끝의 way)는 보지 않는다."""
+    def find_crossings(
+        self, link_start: tuple[float, float], link_end: tuple[float, float], skip_ways: set[int] = frozenset()
+    ) -> set[str]:
+        """선분 link_start→link_end 가 가로지르는 장벽 종류. skip_ways(이을 양끝의 way)는 보지 않는다."""
         out: set[str] = set()
         seen: set[int] = set()
-        for i in range(int(min(p[0], q[0]) / CELL), int(max(p[0], q[0]) / CELL) + 1):
-            for j in range(int(min(p[1], q[1]) / CELL), int(max(p[1], q[1]) / CELL) + 1):
-                for s in self.grid.get((i, j), ()):
-                    if s[5] in skip_ways or id(s) in seen:
+        for i in range(
+            int(min(link_start[0], link_end[0]) / CELL_DEGREES), int(max(link_start[0], link_end[0]) / CELL_DEGREES) + 1
+        ):
+            for j in range(
+                int(min(link_start[1], link_end[1]) / CELL_DEGREES),
+                int(max(link_start[1], link_end[1]) / CELL_DEGREES) + 1,
+            ):
+                for segment in self.grid.get((i, j), ()):
+                    if segment[5] in skip_ways or id(segment) in seen:
                         continue
-                    seen.add(id(s))
-                    if intersects(p, q, (s[0], s[1]), (s[2], s[3])):
-                        out.add(s[4])
+                    seen.add(id(segment))
+                    if intersects(link_start, link_end, (segment[0], segment[1]), (segment[2], segment[3])):
+                        out.add(segment[4])
         return out
 
 
-def _orient(a, b, c) -> float:
-    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+def _orient(first, second, third) -> float:
+    return (second[0] - first[0]) * (third[1] - first[1]) - (second[1] - first[1]) * (third[0] - first[0])
 
 
-def intersects(p, q, r, s) -> bool:
-    """연결 pq 가 장벽 선분 rs 를 가로지르는지. pq 끝점이 rs 에 닿기만 하는 것은 교차가 아니고, rs 끝점 하나만(장벽
-    way 의 중간 꼭짓점일 수 있다) pq 안쪽에 놓이면 교차다. rs 가 pq 와 한 직선 위에 겹치면 교차가 아니다."""
-    d1, d2 = _orient(r, s, p), _orient(r, s, q)
-    d3, d4 = _orient(p, q, r), _orient(p, q, s)
-    eps = 1e-14
-    on_r, on_s = abs(d3) <= eps, abs(d4) <= eps
-    return (d1 > eps and d2 < -eps or d1 < -eps and d2 > eps) and (
-        d3 > eps and d4 < -eps or d3 < -eps and d4 > eps or on_r != on_s
+def intersects(link_start, link_end, barrier_start, barrier_end) -> bool:
+    """연결(link_start→link_end)이 장벽 선분(barrier_start→barrier_end)을 가로지르는지. 연결 끝점이 장벽 선분에 닿기만
+    하는 것은 교차가 아니고, 장벽 끝점 하나만(장벽 way 의 중간 꼭짓점일 수 있다) 연결 안쪽에 놓이면 교차다. 장벽 선분이
+    연결과 한 직선 위에 겹치면 교차가 아니다."""
+    link_start_side, link_end_side = (
+        _orient(barrier_start, barrier_end, link_start),
+        _orient(barrier_start, barrier_end, link_end),
+    )
+    barrier_start_side, barrier_end_side = (
+        _orient(link_start, link_end, barrier_start),
+        _orient(link_start, link_end, barrier_end),
+    )
+    epsilon = 1e-14
+    barrier_start_on_link, barrier_end_on_link = abs(barrier_start_side) <= epsilon, abs(barrier_end_side) <= epsilon
+    return (
+        link_start_side > epsilon and link_end_side < -epsilon or link_start_side < -epsilon and link_end_side > epsilon
+    ) and (
+        barrier_start_side > epsilon
+        and barrier_end_side < -epsilon
+        or barrier_start_side < -epsilon
+        and barrier_end_side > epsilon
+        or barrier_start_on_link != barrier_end_on_link
     )
 
 
 def load(pbf: str) -> BarrierIndex:
-    idx = BarrierIndex()
-    for o in osmium.FileProcessor(pbf).with_locations():
-        if not o.is_way():
+    index = BarrierIndex()
+    for osm_object in osmium.FileProcessor(pbf).with_locations():
+        if not osm_object.is_way():
             continue
-        k = kind(o.tags)
-        if not k:
+        barrier_kind = classify_barrier(osm_object.tags)
+        if not barrier_kind:
             continue
-        locs = [(n.location.lat, n.location.lon) for n in o.nodes if n.location.valid()]
-        if len(locs) >= 2:
-            idx.add(o.id, k, locs)
-    return idx
+        locations = [
+            (node_reference.location.lat, node_reference.location.lon)
+            for node_reference in osm_object.nodes
+            if node_reference.location.valid()
+        ]
+        if len(locations) >= 2:
+            index.add(osm_object.id, barrier_kind, locations)
+    return index

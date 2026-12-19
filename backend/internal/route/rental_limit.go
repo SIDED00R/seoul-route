@@ -173,8 +173,11 @@ func (p *Planner) splitRental(ctx context.Context, request PlanRequest, from, to
 // fastestBike 는 from→to 를 따릉이 수단으로 탐색해 대여가 limit 초 안인 후보 중 가장 일찍 도착하는 것.
 func (p *Planner) fastestBike(ctx context.Context, request PlanRequest, from, to Point, depart *time.Time,
 	limit float64) (otp.Itinerary, bool) {
-	itineraries, err := p.OTP.Plan(ctx, otp.Request{Origin: coord(from), Destination: coord(to), Modes: modesFor(ModeBike),
-		WalkSpeedMPS: request.WalkSpeedMPS, BikeSpeedMPS: request.BikeSpeedMPS, Depart: depart, First: DefaultFirst})
+	itineraries, err := p.OTP.Plan(ctx, otp.Request{
+		Origin: otpCoordinate(from), Destination: otpCoordinate(to), Modes: modesFor(ModeBike),
+		WalkSpeedMetersPerSecond: request.WalkSpeedMetersPerSecond,
+		BikeSpeedMetersPerSecond: request.BikeSpeedMetersPerSecond, Depart: depart, First: DefaultFirst,
+	})
 	if err != nil {
 		return otp.Itinerary{}, false
 	}
@@ -199,26 +202,22 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 	if p.Bikes == nil {
 		return Point{}, false
 	}
-	snap, _ := p.Bikes.Current() // 대여소 위치만 쓰므로 오래된 스냅샷이어도 된다
-	if snap == nil {
+	snapshot, _ := p.Bikes.Current() // 대여소 위치만 쓰므로 오래된 스냅샷이어도 된다
+	if snapshot == nil {
 		return Point{}, false
 	}
 	marks := p.rentalMarks(legs, run, limit)
 	// SplitStationMeters 를 위경도 차로 거칠게 먼저 거른다(서울 위도에서 위도 0.002° ≈ 222m, 경도 0.0025° ≈ 221m).
-	const deltaLatitude, deltaLongitude = 0.002, 0.0025
+	const deltaLatitudeDegrees, deltaLongitudeDegrees = 0.002, 0.0025
 	best, bestSeconds := -1, limit/2
-	for i, station := range snap.Stations {
+	for i, station := range snapshot.Stations {
 		for last := len(marks) - 1; last >= 0 && marks[last].seconds > bestSeconds; last-- {
-			if math.Abs(marks[last].latitude-station.Latitude) > deltaLatitude ||
-				math.Abs(marks[last].longitude-station.Longitude) > deltaLongitude {
+			if math.Abs(marks[last].latitude-station.Latitude) > deltaLatitudeDegrees ||
+				math.Abs(marks[last].longitude-station.Longitude) > deltaLongitudeDegrees {
 				continue
 			}
-			if geo.DistanceMeters(
-				marks[last].latitude,
-				marks[last].longitude,
-				station.Latitude,
-				station.Longitude,
-			) <= SplitStationMeters {
+			meters := geo.DistanceMeters(marks[last].latitude, marks[last].longitude, station.Latitude, station.Longitude)
+			if meters <= SplitStationMeters {
 				best, bestSeconds = i, marks[last].seconds
 				break
 			}
@@ -227,7 +226,7 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 	if best < 0 {
 		return Point{}, false
 	}
-	station := snap.Stations[best]
+	station := snapshot.Stations[best]
 	return Point{Latitude: station.Latitude, Longitude: station.Longitude, Name: station.Name}, true
 }
 

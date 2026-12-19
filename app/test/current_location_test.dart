@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/location/current_location.dart';
 
 /// 위치 권한·서비스는 켜진 것으로 보고 고정 좌표를 돌려준다.
@@ -42,10 +42,10 @@ class StationNamingApi extends ApiClient {
 
 void main() {
   // 서버는 첫 낱말이 "…역" 인 출발지 이름만 근처 역으로 앵커링한다. 현재 위치는 좌표 출발이어야 한다.
-  test('currentPlace with a station building name keeps the coordinates and '
-      'puts the station after the first word', () async {
+  test('locateCurrentPlace with a station building name keeps the coordinates '
+      'and puts the station after the first word', () async {
     GeolocatorPlatform.instance = FakeGeolocator();
-    final place = await currentPlace(StationNamingApi());
+    final place = await locateCurrentPlace(StationNamingApi());
 
     expect(place.name, '현재 위치 · 서울역');
     expect(place.latitude, 37.5547);

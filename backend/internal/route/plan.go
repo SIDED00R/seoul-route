@@ -16,8 +16,8 @@ import (
 // 학습한 이동 속도를 OTP 라우팅 속도로 변환하는 계수다.
 const (
 	MinLongitude, MinLatitude, MaxLongitude, MaxLatitude = 126.70, 37.38, 127.25, 37.75
-	DefaultWalk                                          = 1.23
-	DefaultBike                                          = 5.0
+	DefaultWalkSpeedMetersPerSecond                      = 1.23
+	DefaultBikeSpeedMetersPerSecond                      = 5.0
 	walkEffective                                        = 0.973
 	bikeEffective                                        = 0.89
 	BeamWidth                                            = 3
@@ -54,9 +54,9 @@ type PlanRequest struct {
 	Depart      *time.Time    `json:"depart"`
 	Arrive      *time.Time    `json:"arrive"` // 이 시각까지 도착. 규칙은 arrive_by.go
 	// BikeLimitMinutes 는 따릉이 이용권의 대여 1회 한도(60 = 1시간권, 120 = 2시간권, 0 = 제한 없음).
-	BikeLimitMinutes int     `json:"bike_limit_minutes"`
-	WalkSpeedMPS     float64 `json:"-"`
-	BikeSpeedMPS     float64 `json:"-"`
+	BikeLimitMinutes         int     `json:"bike_limit_minutes"`
+	WalkSpeedMetersPerSecond float64 `json:"-"`
+	BikeSpeedMetersPerSecond float64 `json:"-"`
 }
 
 type Planner struct {
@@ -96,11 +96,11 @@ func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerar
 	if request.Origin.OnBoard && p.anchor(request.Origin) == "" {
 		return nil, fmt.Errorf("%w: 열차 안 출발지 %dm 안에 역이 없습니다", otp.ErrNoRoute, OnBoardRadiusMeters)
 	}
-	if request.WalkSpeedMPS <= 0 {
-		request.WalkSpeedMPS = DefaultWalk
+	if request.WalkSpeedMetersPerSecond <= 0 {
+		request.WalkSpeedMetersPerSecond = DefaultWalkSpeedMetersPerSecond
 	}
-	if request.BikeSpeedMPS <= 0 {
-		request.BikeSpeedMPS = DefaultBike
+	if request.BikeSpeedMetersPerSecond <= 0 {
+		request.BikeSpeedMetersPerSecond = DefaultBikeSpeedMetersPerSecond
 	}
 
 	itineraries, err := p.search(ctx, request)
@@ -128,11 +128,11 @@ func (p *Planner) search(ctx context.Context, request PlanRequest) ([]otp.Itiner
 	}
 	switch {
 	case locked:
-		return p.segmented(ctx, request)
+		return p.planSegmented(ctx, request)
 	case len(request.Via) == 0:
-		return p.single(ctx, request)
+		return p.planSingle(ctx, request)
 	case hasStay(request.Via):
-		return p.segmented(ctx, request)
+		return p.planSegmented(ctx, request)
 	default:
 		return p.viaBoth(ctx, request)
 	}
@@ -146,7 +146,7 @@ func (p *Planner) applyTimes(
 		itineraries = dedupe(itineraries, false)
 	}
 	now := p.now()
-	destAnchored := anchorsSegment(request.Modes[len(request.Modes)-1]) && p.anchor(request.Destination) != ""
+	destinationAnchored := anchorsSegment(request.Modes[len(request.Modes)-1]) && p.anchor(request.Destination) != ""
 	var base *time.Time // 출발 시각 요청의 기준 시각. 도착 시각 요청은 nil
 	if request.Arrive == nil {
 		start := now
@@ -156,14 +156,14 @@ func (p *Planner) applyTimes(
 		base = &start
 	}
 	originAnchored := anchorsSegment(request.Modes[0]) && p.anchor(request.Origin) != "" && entersStation(request.Origin)
-	applyStationSlack(itineraries, originAnchored, destAnchored, base)
+	applyStationSlack(itineraries, originAnchored, destinationAnchored, base)
 	timed := request.Depart
 	if request.Arrive != nil {
 		timed = request.Arrive
 	}
 	setDepartIn(itineraries, timed, now)
 	if p.Crossings != nil {
-		itineraries = p.applyCrossings(ctx, itineraries, request, p.CrossingSeconds, destAnchored)
+		itineraries = p.applyCrossings(ctx, itineraries, request, p.CrossingSeconds, destinationAnchored)
 	}
 	if request.Arrive != nil {
 		if itineraries = dedupe(byArrival(itineraries, *request.Arrive), true); len(itineraries) == 0 {

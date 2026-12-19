@@ -101,7 +101,7 @@ func (s *Server) buildingsNear(ctx context.Context, latitude, longitude float64)
 }
 
 func (s *Server) buildingRequest(ctx context.Context, latitude, longitude float64) (*http.Request, error) {
-	params := url.Values{
+	parameters := url.Values{
 		"service": {"data"}, "request": {"GetFeature"}, "data": {"LT_C_SPBD"}, "key": {s.VWorldKey},
 		"format": {"json"}, "crs": {"EPSG:4326"}, "geometry": {"true"}, "size": {"30"},
 		"geomFilter": {
@@ -109,7 +109,7 @@ func (s *Server) buildingRequest(ctx context.Context, latitude, longitude float6
 		},
 		"buffer": {strconv.Itoa(buildingRadiusMeters)},
 	}
-	return http.NewRequestWithContext(ctx, http.MethodGet, s.vworldBase()+"/req/data?"+params.Encode(), nil)
+	return http.NewRequestWithContext(ctx, http.MethodGet, s.vworldBase()+"/req/data?"+parameters.Encode(), nil)
 }
 
 // rankBuildings 는 응답의 건물을 좌표에서 가까운 순으로 돌려준다. 좌표를 읽지 못한 건물은 뺀다.
@@ -123,18 +123,16 @@ func rankBuildings(out vworldBuildings, latitude, longitude float64) []nearBuild
 		if math.IsInf(meters, 1) { // 좌표를 읽지 못한 건물
 			continue
 		}
-		near = append(
-			near,
-			nearBuilding{strings.TrimSpace(feature.Properties.Name), strings.TrimSpace(feature.Properties.Detail), meters},
-		)
+		near = append(near,
+			nearBuilding{strings.TrimSpace(feature.Properties.Name), strings.TrimSpace(feature.Properties.Detail), meters})
 	}
 	sort.SliceStable(near, func(i, j int) bool { return near[i].distanceMeters < near[j].distanceMeters })
 	return near
 }
 
 // polygons 는 GeoJSON Polygon·MultiPolygon 좌표를 다각형 목록으로 읽는다. 다른 형식이나 깨진 좌표면 nil.
-func polygons(typ string, raw json.RawMessage) [][][][2]float64 {
-	switch typ {
+func polygons(geometryType string, raw json.RawMessage) [][][][2]float64 {
+	switch geometryType {
 	case "Polygon":
 		var polygon [][][2]float64
 		if json.Unmarshal(raw, &polygon) == nil {

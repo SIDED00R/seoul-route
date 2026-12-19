@@ -55,99 +55,127 @@ func sample() *Index {
 func TestIndexLookup(t *testing.T) {
 	index := sample()
 
-	// 낙성대를 지나 사당에 내리면 방배 방면(상행) 승강장이다. 설비 순서는 에스컬레이터·계단·엘리베이터, 칸은 앞에서부터.
 	t.Run("prev_stop_on_down_side_returns_up_side_facilities_in_order", func(t *testing.T) {
-		want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"3-3", "8-1"}}} // 엘리베이터는 안 싣는다
-		if got := index.Lookup("2호선", "사당(2호선)", "낙성대"); !reflect.DeepEqual(got, want) {
-			t.Errorf("got %+v, want %+v", got, want)
-		}
+		checkIndexLookupPreviousStopOnDownSideReturnsUpSideFacilitiesInOrder(t, index)
 	})
 	t.Run("prev_stop_on_up_side_returns_down_side_facilities", func(t *testing.T) {
-		want := []Facility{{"계단", []string{"5-2"}}}
-		if got := index.Lookup("2호선", "사당", "방배"); !reflect.DeepEqual(got, want) {
-			t.Errorf("got %+v, want %+v", got, want)
-		}
+		checkIndexLookupPreviousStopOnUpSideReturnsDownSideFacilities(t, index)
 	})
-	// 두 문 사이 표기는 그대로 싣고 첫 칸-문으로 줄 세운다.
 	t.Run("between_doors_notation_sorted_by_first_door", func(t *testing.T) {
-		want := []Facility{{"계단", []string{"3-2,3-3 사이", "10-2"}}}
-		if got := index.Lookup("3호선", "충무로", "동대입구"); !reflect.DeepEqual(got, want) {
-			t.Errorf("got %+v, want %+v", got, want)
-		}
+		checkIndexLookupBetweenDoorsNotationSortedByFirstDoor(t, index)
 	})
-	// API 는 "서울역", GTFS 는 "서울(1호선)".
 	t.Run("station_suffix_yeok_matches_gtfs_name", func(t *testing.T) {
-		want := []Facility{{"에스컬레이터", []string{"2-3"}}}
-		if got := index.Lookup("1호선", "서울(1호선)", "시청(1호선)"); !reflect.DeepEqual(got, want) {
-			t.Errorf("got %+v, want %+v", got, want)
-		}
+		checkIndexLookupStationSuffixYeokMatchesGTFSName(t, index)
 	})
-	// API 는 새 이름 "자양", GTFS 는 옛 이름 "뚝섬유원지".
 	t.Run("renamed_station_matches_old_gtfs_name", func(t *testing.T) {
-		want := []Facility{{"계단", []string{"6-1"}}}
-		if got := index.Lookup("7호선", "건대입구(7호선)", "뚝섬유원지"); !reflect.DeepEqual(got, want) {
-			t.Errorf("got %+v, want %+v", got, want)
-		}
+		checkIndexLookupRenamedStationMatchesOldGTFSName(t, index)
 	})
 	t.Run("prev_stop_matching_no_direction_returns_nil", func(t *testing.T) {
-		if got := index.Lookup("2호선", "사당", "교대"); got != nil {
-			t.Errorf("got %+v, want nil", got)
-		}
+		checkIndexLookupPreviousStopMatchingNoDirectionReturnsNil(t, index)
 	})
-	// 방면이 비어 있는 행이 있어도 직전 정차역을 모르면 방향을 정하지 않는다.
-	t.Run("empty_prev_stop_returns_nil", func(t *testing.T) {
-		blankToward := NewIndex([]Row{
-			{Line: "2호선", Station: "사당", Side: "상행", Toward: "", Door: "3-3", Facility: "계단"},
-			{Line: "2호선", Station: "사당", Side: "하행", Toward: "낙성대", Door: "5-2", Facility: "계단"},
-		}, nil)
-		if got := blankToward.Lookup("2호선", "사당", ""); got != nil {
-			t.Errorf("got %+v, want nil", got)
-		}
-	})
+	t.Run("empty_prev_stop_returns_nil", checkIndexLookupEmptyPreviousStopReturnsNil)
+	t.Run("down_and_unknown_escalators_dropped", checkIndexLookupDownAndUnknownEscalatorsDropped)
+	t.Run("transfer_passage_facilities_grouped_separately", checkIndexLookupTransferPassageFacilitiesGroupedSeparately)
+}
 
-	// 에스컬레이터는 올라가는 것만 싣는다. 방향을 모르면 싣지 않는다.
-	t.Run("down_and_unknown_escalators_dropped", func(t *testing.T) {
-		rows := []Row{
-			{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "1-1", Facility: "에스컬레이터",
-				ElevatorNumber: "DOWN"},
-			{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "3-3", Facility: "에스컬레이터",
-				ElevatorNumber: "UP"},
-			{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "7-2", Facility: "에스컬레이터",
-				ElevatorNumber: "없는번호"},
-			{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "5-2", Facility: "계단"},
-			{Line: "4호선", Station: "사당", Side: "상행", Toward: "총신대입구", Door: "9-1", Facility: "계단"},
-		}
-		escalators := NewIndex(rows, map[string]Escalator{
-			"DOWN": {No: "DOWN", Direction: "하행", Position: "1번 출입구"},
-			"UP":   {No: "UP", Direction: "상행", Position: "2번 출입구"},
-		})
-		want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"5-2"}}}
-		if got := escalators.Lookup("4호선", "사당(4호선)", "총신대입구"); !reflect.DeepEqual(got, want) {
-			t.Errorf("got %+v, want %+v", got, want)
-		}
-	})
+// 낙성대를 지나 사당에 내리면 방배 방면(상행) 승강장이다. 설비 순서는 에스컬레이터·계단·엘리베이터, 칸은 앞에서부터.
+func checkIndexLookupPreviousStopOnDownSideReturnsUpSideFacilitiesInOrder(t *testing.T, index *Index) {
+	want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"3-3", "8-1"}}} // 엘리베이터는 안 싣는다
+	if got := index.Lookup("2호선", "사당(2호선)", "낙성대"); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
 
-	// 환승 통로로 이어지는 설비는 따로 묶는다. 설치위치(에스컬레이터)나 설비 위치 설명(계단)에서 알아낸다.
-	t.Run("transfer_passage_facilities_grouped_separately", func(t *testing.T) {
-		rows := []Row{
-			{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "1-1", Facility: "에스컬레이터",
-				ElevatorNumber: "T"},
-			{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "4-2", Facility: "에스컬레이터",
-				ElevatorNumber: "P"},
-			{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "8-4", Facility: "계단",
-				FacPstn: "환승통로(을지로3가 방면8-4)"},
-			{Line: "3호선", Station: "종로3가", Side: "상행", Toward: "안국", Door: "2-2", Facility: "계단"},
-		}
-		transfers := NewIndex(rows, map[string]Escalator{
-			"T": {No: "T", Direction: "상행", Position: "환승통로(1,5호선)"},
-			"P": {No: "P", Direction: "상행", Position: "3번 출입구"},
-		})
-		want := []Facility{{"에스컬레이터", []string{"4-2"}}, {"환승통로 에스컬레이터", []string{"1-1"}},
-			{"환승통로 계단", []string{"8-4"}}}
-		if got := transfers.Lookup("3호선", "종로3가", "안국"); !reflect.DeepEqual(got, want) {
-			t.Errorf("got %+v, want %+v", got, want)
-		}
+func checkIndexLookupPreviousStopOnUpSideReturnsDownSideFacilities(t *testing.T, index *Index) {
+	want := []Facility{{"계단", []string{"5-2"}}}
+	if got := index.Lookup("2호선", "사당", "방배"); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+// 두 문 사이 표기는 그대로 싣고 첫 칸-문으로 줄 세운다.
+func checkIndexLookupBetweenDoorsNotationSortedByFirstDoor(t *testing.T, index *Index) {
+	want := []Facility{{"계단", []string{"3-2,3-3 사이", "10-2"}}}
+	if got := index.Lookup("3호선", "충무로", "동대입구"); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+// API 는 "서울역", GTFS 는 "서울(1호선)".
+func checkIndexLookupStationSuffixYeokMatchesGTFSName(t *testing.T, index *Index) {
+	want := []Facility{{"에스컬레이터", []string{"2-3"}}}
+	if got := index.Lookup("1호선", "서울(1호선)", "시청(1호선)"); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+// API 는 새 이름 "자양", GTFS 는 옛 이름 "뚝섬유원지".
+func checkIndexLookupRenamedStationMatchesOldGTFSName(t *testing.T, index *Index) {
+	want := []Facility{{"계단", []string{"6-1"}}}
+	if got := index.Lookup("7호선", "건대입구(7호선)", "뚝섬유원지"); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func checkIndexLookupPreviousStopMatchingNoDirectionReturnsNil(t *testing.T, index *Index) {
+	if got := index.Lookup("2호선", "사당", "교대"); got != nil {
+		t.Errorf("got %+v, want nil", got)
+	}
+}
+
+// 방면이 비어 있는 행이 있어도 직전 정차역을 모르면 방향을 정하지 않는다.
+func checkIndexLookupEmptyPreviousStopReturnsNil(t *testing.T) {
+	blankToward := NewIndex([]Row{
+		{Line: "2호선", Station: "사당", Side: "상행", Toward: "", Door: "3-3", Facility: "계단"},
+		{Line: "2호선", Station: "사당", Side: "하행", Toward: "낙성대", Door: "5-2", Facility: "계단"},
+	}, nil)
+	if got := blankToward.Lookup("2호선", "사당", ""); got != nil {
+		t.Errorf("got %+v, want nil", got)
+	}
+}
+
+// 에스컬레이터는 올라가는 것만 싣는다. 방향을 모르면 싣지 않는다.
+func checkIndexLookupDownAndUnknownEscalatorsDropped(t *testing.T) {
+	rows := []Row{
+		{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "1-1", Facility: "에스컬레이터",
+			ElevatorNumber: "DOWN"},
+		{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "3-3", Facility: "에스컬레이터",
+			ElevatorNumber: "UP"},
+		{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "7-2", Facility: "에스컬레이터",
+			ElevatorNumber: "없는번호"},
+		{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "5-2", Facility: "계단"},
+		{Line: "4호선", Station: "사당", Side: "상행", Toward: "총신대입구", Door: "9-1", Facility: "계단"},
+	}
+	escalators := NewIndex(rows, map[string]Escalator{
+		"DOWN": {No: "DOWN", Direction: "하행", Position: "1번 출입구"},
+		"UP":   {No: "UP", Direction: "상행", Position: "2번 출입구"},
 	})
+	want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"5-2"}}}
+	if got := escalators.Lookup("4호선", "사당(4호선)", "총신대입구"); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+// 환승 통로로 이어지는 설비는 따로 묶는다. 설치위치(에스컬레이터)나 설비 위치 설명(계단)에서 알아낸다.
+func checkIndexLookupTransferPassageFacilitiesGroupedSeparately(t *testing.T) {
+	rows := []Row{
+		{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "1-1", Facility: "에스컬레이터",
+			ElevatorNumber: "T"},
+		{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "4-2", Facility: "에스컬레이터",
+			ElevatorNumber: "P"},
+		{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "8-4", Facility: "계단",
+			FacPstn: "환승통로(을지로3가 방면8-4)"},
+		{Line: "3호선", Station: "종로3가", Side: "상행", Toward: "안국", Door: "2-2", Facility: "계단"},
+	}
+	transfers := NewIndex(rows, map[string]Escalator{
+		"T": {No: "T", Direction: "상행", Position: "환승통로(1,5호선)"},
+		"P": {No: "P", Direction: "상행", Position: "3번 출입구"},
+	})
+	want := []Facility{{"에스컬레이터", []string{"4-2"}}, {"환승통로 에스컬레이터", []string{"1-1"}},
+		{"환승통로 계단", []string{"8-4"}}}
+	if got := transfers.Lookup("3호선", "종로3가", "안국"); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
 }
 
 func TestLoad(t *testing.T) {

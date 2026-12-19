@@ -55,7 +55,7 @@ func TestClientStopsByRoute(t *testing.T) {
 		client := clientReturning(directory, http.StatusOK, newStops)
 		client.Refetch = true
 		stops, err := client.StopsByRoute("100")
-		if want := []Stop{{Seq: "1", Name: "NEW"}}; err != nil || !reflect.DeepEqual(stops, want) {
+		if want := []Stop{{Sequence: "1", Name: "NEW"}}; err != nil || !reflect.DeepEqual(stops, want) {
 			t.Fatalf("StopsByRoute = %+v, %v, want %+v", stops, err, want)
 		}
 		if data, _ := os.ReadFile(path); string(data) != newStops {

@@ -82,12 +82,13 @@ func stationGates(steps []Step) (enter, exit int) {
 
 // nearestVertex 는 points[start:] 중 단계 지점에 가장 가까운 점의 번호.
 func nearestVertex(points []crossing.Point, start int, step Step) int {
-	best, bestD := start, math.Inf(1)
+	best, bestSquaredMeters := start, math.Inf(1)
 	for i := start; i < len(points); i++ {
-		deltaLatitude := (points[i].Latitude - step.Latitude) * 111000
-		deltaLongitude := (points[i].Longitude - step.Longitude) * 88000
-		if squared := deltaLatitude*deltaLatitude + deltaLongitude*deltaLongitude; squared < bestD {
-			best, bestD = i, squared
+		deltaLatitudeMeters := (points[i].Latitude - step.Latitude) * 111000
+		deltaLongitudeMeters := (points[i].Longitude - step.Longitude) * 88000
+		squaredMeters := deltaLatitudeMeters*deltaLatitudeMeters + deltaLongitudeMeters*deltaLongitudeMeters
+		if squaredMeters < bestSquaredMeters {
+			best, bestSquaredMeters = i, squaredMeters
 		}
 	}
 	return best

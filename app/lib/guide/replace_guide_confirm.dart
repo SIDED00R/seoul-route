@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 Future<bool> confirmReplaceGuide(BuildContext context) async {
   final replace = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (dialogContext) => AlertDialog(
       title: const Text('하던 안내를 끝내고 새로 시작할까요?'),
       content: const Text(
         '안내는 한 번에 하나만 할 수 있습니다. 하던 안내는 지금 종료되고, '
@@ -13,11 +13,11 @@ Future<bool> confirmReplaceGuide(BuildContext context) async {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
+          onPressed: () => Navigator.pop(dialogContext, false),
           child: const Text('계속 안내'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
+          onPressed: () => Navigator.pop(dialogContext, true),
           child: const Text('새로 시작'),
         ),
       ],
@@ -31,7 +31,7 @@ Future<bool> confirmReplaceGuide(BuildContext context) async {
 Future<bool> confirmDiscardGuide(BuildContext context, String reason) async {
   final discard = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (dialogContext) => AlertDialog(
       title: const Text('하던 안내를 끝내지 못했습니다'),
       content: Text(
         '$reason\n\n그대로 새로 시작하면 못 보낸 위치 샘플이 사라지고 서버에는 끝나지 않은 기록이 남습니다. '
@@ -39,11 +39,11 @@ Future<bool> confirmDiscardGuide(BuildContext context, String reason) async {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
+          onPressed: () => Navigator.pop(dialogContext, false),
           child: const Text('취소'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
+          onPressed: () => Navigator.pop(dialogContext, true),
           child: const Text('버리고 시작'),
         ),
       ],

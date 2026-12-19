@@ -27,10 +27,10 @@ type Index struct {
 	count int
 }
 
-const cellDeg = 0.001
+const cellDegrees = 0.001
 
 func cellOf(point Point) [2]int {
-	return [2]int{int(math.Floor(point.Latitude / cellDeg)), int(math.Floor(point.Longitude / cellDeg))}
+	return [2]int{int(math.Floor(point.Latitude / cellDegrees)), int(math.Floor(point.Longitude / cellDegrees))}
 }
 
 // New 는 점 목록으로 색인을 만든다.
@@ -126,11 +126,11 @@ func (ix *Index) hitsAlong(path []Point) []Point {
 		first, second := path[i-1], path[i]
 		// 구간의 양 끝 셀 사각형(±1 셀)을 훑는다. 구간이 한 셀(약 100m)보다 길 수 있어 범위를 양 끝으로 잡는다.
 		firstCell, secondCell := cellOf(first), cellOf(second)
-		low0, high0 := minInt(firstCell[0], secondCell[0])-1, maxInt(firstCell[0], secondCell[0])+1
-		low1, high1 := minInt(firstCell[1], secondCell[1])-1, maxInt(firstCell[1], secondCell[1])+1
-		for x := low0; x <= high0; x++ {
-			for y := low1; y <= high1; y++ {
-				for _, point := range ix.cells[[2]int{x, y}] {
+		lowRow, highRow := min(firstCell[0], secondCell[0])-1, max(firstCell[0], secondCell[0])+1
+		lowColumn, highColumn := min(firstCell[1], secondCell[1])-1, max(firstCell[1], secondCell[1])+1
+		for row := lowRow; row <= highRow; row++ {
+			for column := lowColumn; column <= highColumn; column++ {
+				for _, point := range ix.cells[[2]int{row, column}] {
 					if segmentDistanceMeters(point, first, second) > MatchRadiusMeters {
 						continue
 					}
@@ -170,17 +170,3 @@ func segmentDistanceMeters(point, first, second Point) float64 {
 }
 
 func distanceMeters(first, second Point) float64 { return segmentDistanceMeters(first, second, second) }
-
-func minInt(first, second int) int {
-	if first < second {
-		return first
-	}
-	return second
-}
-
-func maxInt(first, second int) int {
-	if first > second {
-		return first
-	}
-	return second
-}

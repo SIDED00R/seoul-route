@@ -14,12 +14,12 @@ const (
 	MaxAccuracyMeters = 30.0
 	MinPairSeconds    = 2.0
 	MaxPairSeconds    = 30.0
-	MinPairs          = 12
+	MinPairCount      = 12
 )
 
 var (
-	MaxSpeed  = map[string]float64{"walk": 3.0, "bicycle": 12.0}
-	MinMoving = map[string]float64{"walk": 0.3, "bicycle": 0.5}
+	MaxSpeedMetersPerSecond       = map[string]float64{"walk": 3.0, "bicycle": 12.0}
+	MinMovingSpeedMetersPerSecond = map[string]float64{"walk": 0.3, "bicycle": 0.5}
 	// 활동 인식이 줄 수 있는 판정. 빈 값은 판정 정보가 없음을 뜻한다.
 	Activities = map[string]bool{"walk": true, "bicycle": true, "vehicle": true, "still": true, "unknown": true}
 )
@@ -36,24 +36,25 @@ type Sample struct {
 // 걷는 중으로 기록된 표본만 걷기 속도가 된다. 활동 인식이 없는 표본(빈 값)은 판단하지 않고 그대로 쓴다.
 func (s Sample) Mismatch() bool { return s.Activity != "" && s.Activity != s.Mode }
 
-// Estimate 는 한 trip 한 수단의 결과. Pairs 는 이동 중으로 센 연속 쌍 수, OK 는 MinPairs 를 넘겼는지,
-// Mismatch 는 활동 불일치로 뺀 쌍 수.
+// Estimate 는 한 trip 한 수단의 결과. PairCount 는 이동 중으로 센 연속 쌍 수, OK 는 MinPairCount 를 넘겼는지,
+// MismatchCount 는 활동 불일치로 뺀 쌍 수.
 type Estimate struct {
-	SpeedMPS float64
-	Pairs    int
-	Mismatch int
-	OK       bool
+	SpeedMetersPerSecond float64
+	PairCount            int
+	MismatchCount        int
+	OK                   bool
 }
 
 // TripSpeeds 는 시각순 샘플에서 walk·bicycle 각각의 이동 중 중앙값 속도를 낸다. transit 샘플은 쓰지 않는다.
-// 연속 쌍은 같은 수단이고 정확도가 좋고 간격이 2~30초일 때만 센다. 한쪽이라도 활동 불일치면 세지 않고 Mismatch 에 더한다.
+// 연속 쌍은 같은 수단이고 정확도가 좋고 간격이 2~30초일 때만 센다. 한쪽이라도 활동 불일치면 세지 않고
+// MismatchCount 에 더한다.
 func TripSpeeds(samples []Sample) map[string]Estimate {
 	sort.Slice(samples, func(i, j int) bool { return samples[i].Timestamp.Before(samples[j].Timestamp) })
 	speeds := map[string][]float64{}
 	mismatch := map[string]int{}
 	for i := 1; i < len(samples); i++ {
 		first, second := samples[i-1], samples[i]
-		maxV, ok := MaxSpeed[second.Mode]
+		maxSpeedMetersPerSecond, ok := MaxSpeedMetersPerSecond[second.Mode]
 		if !ok || first.Mode != second.Mode || first.AccuracyMeters > MaxAccuracyMeters ||
 			second.AccuracyMeters > MaxAccuracyMeters {
 			continue
@@ -66,27 +67,29 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 			mismatch[second.Mode]++
 			continue
 		}
-		speedMPS := geo.DistanceMeters(first.Latitude, first.Longitude, second.Latitude, second.Longitude) / elapsedSeconds
-		if speedMPS < MinMoving[second.Mode] || speedMPS > maxV {
+		speedMetersPerSecond := geo.DistanceMeters(first.Latitude, first.Longitude, second.Latitude, second.Longitude) /
+			elapsedSeconds
+		if speedMetersPerSecond < MinMovingSpeedMetersPerSecond[second.Mode] ||
+			speedMetersPerSecond > maxSpeedMetersPerSecond {
 			continue
 		}
-		speeds[second.Mode] = append(speeds[second.Mode], speedMPS)
+		speeds[second.Mode] = append(speeds[second.Mode], speedMetersPerSecond)
 	}
 	out := map[string]Estimate{}
 	for mode, values := range speeds {
 		sort.Float64s(values)
-		out[mode] = Estimate{SpeedMPS: median(values), Pairs: len(values), Mismatch: mismatch[mode],
-			OK: len(values) >= MinPairs}
+		out[mode] = Estimate{SpeedMetersPerSecond: calculateMedian(values), PairCount: len(values),
+			MismatchCount: mismatch[mode], OK: len(values) >= MinPairCount}
 	}
 	for mode, count := range mismatch {
 		if _, has := out[mode]; !has {
-			out[mode] = Estimate{Mismatch: count}
+			out[mode] = Estimate{MismatchCount: count}
 		}
 	}
 	return out
 }
 
-func median(sorted []float64) float64 {
+func calculateMedian(sorted []float64) float64 {
 	count := len(sorted)
 	if count%2 == 1 {
 		return sorted[count/2]

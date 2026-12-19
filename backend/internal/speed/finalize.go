@@ -37,23 +37,22 @@ func LoadSamples(ctx context.Context, db DB, tripID string) ([]Sample, error) {
 
 // Apply 는 trip 하나의 수단별 속도를 사용자 프로파일에 수축 반영하고 그 trip 을 닫는다. 닫았으면 true.
 // `ended_at IS NULL` 조건이 종료 권한이다 — 같은 trip 을 둘이 동시에 닫으려 하면 뒤진 쪽이 false 를 받고,
-// 호출자가 트랜잭션을 되돌려 프로파일 갱신도 함께 취소한다. priors 는 수단별 사전값(walk·bicycle).
+// 호출자가 트랜잭션을 되돌려 프로파일 갱신도 함께 취소한다. priorSpeedMetersPerSecond 는 수단별 사전값(walk·bicycle).
 func Apply(ctx context.Context, transaction DB, tripID, userID string, estimates map[string]Estimate,
-	priors map[string]float64) (bool, error) {
-	var walkV, bikeV *float64
+	priorSpeedMetersPerSecond map[string]float64) (bool, error) {
+	var walkSpeedMetersPerSecond, bikeSpeedMetersPerSecond *float64
 	for _, mode := range []string{"walk", "bicycle"} {
 		estimate, has := estimates[mode]
 		if !has || !estimate.OK {
 			continue
 		}
-		speedMPS := estimate.SpeedMPS
+		speedMetersPerSecond := estimate.SpeedMetersPerSecond
 		if mode == "walk" {
-			walkV = &speedMPS
+			walkSpeedMetersPerSecond = &speedMetersPerSecond
 		} else {
-			bikeV = &speedMPS
+			bikeSpeedMetersPerSecond = &speedMetersPerSecond
 		}
-		_, err := transaction.Exec(
-			ctx,
+		_, err := transaction.Exec(ctx,
 			`INSERT INTO speed_profiles(user_id, mode, n_trips, sum_speed_mps, speed_mps, updated_at)
 			VALUES ($1, $2, 1, $3, $4, now())
 			ON CONFLICT (user_id, mode) DO UPDATE SET n_trips = speed_profiles.n_trips + 1,
@@ -61,19 +60,14 @@ func Apply(ctx context.Context, transaction DB, tripID, userID string, estimates
 				speed_mps = ($5::float8 * $6::float8 + speed_profiles.sum_speed_mps + EXCLUDED.sum_speed_mps)
 					/ ($5::float8 + speed_profiles.n_trips + 1),
 				updated_at = now()`,
-			userID,
-			mode,
-			speedMPS,
-			Shrink(priors[mode], speedMPS, 1),
-			PriorTrips,
-			priors[mode],
-		)
+			userID, mode, speedMetersPerSecond, Shrink(priorSpeedMetersPerSecond[mode], speedMetersPerSecond, 1),
+			PriorTripCount, priorSpeedMetersPerSecond[mode])
 		if err != nil {
 			return false, err
 		}
 	}
 	tag, err := transaction.Exec(ctx, `UPDATE trips SET ended_at = now(), walk_speed_mps = $2, bike_speed_mps = $3
-		WHERE id = $1 AND ended_at IS NULL`, tripID, walkV, bikeV)
+		WHERE id = $1 AND ended_at IS NULL`, tripID, walkSpeedMetersPerSecond, bikeSpeedMetersPerSecond)
 	if err != nil {
 		return false, err
 	}

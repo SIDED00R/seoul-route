@@ -99,7 +99,7 @@ func readDotEnv(path string, into map[string]string) {
 		}
 		key, value, ok := strings.Cut(line, "=")
 		if ok {
-			value := strings.TrimSpace(value)
+			value = strings.TrimSpace(value)
 			if len(value) >= 2 && ((value[0] == '\'' && value[len(value)-1] == '\'') ||
 				(value[0] == '"' && value[len(value)-1] == '"')) {
 				value = value[1 : len(value)-1]

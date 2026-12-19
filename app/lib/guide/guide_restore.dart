@@ -1,6 +1,6 @@
 import 'package:geolocator/geolocator.dart';
 
-import '../api/client.dart';
+import '../api_client.dart';
 import 'active_guide.dart';
 import 'guide_session.dart';
 import 'guide_store.dart';

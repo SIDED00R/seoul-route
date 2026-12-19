@@ -34,42 +34,50 @@ func TestLoad(t *testing.T) {
 	}
 	// 행 순서가 뒤섞여 있어도 (호선, 요일, 열차코드) 로 묶고 시각순으로 정렬한다. 기점은 도착 없음, 종점은 출발 없음.
 	t.Run("shuffled_rows_grouped_into_train_sorted_by_time", func(t *testing.T) {
-		want := Train{Line: "7", Day: "DAY", Code: "7006", Direction: "DOWN", Dest: "온수", Stops: []StopTime{
-			{
-				Code:      "2731",
-				Name:      "청담",
-				Departure: "05:39:00",
-			}, {Code: "2732", Name: "강남구청", Arrival: "05:41:30", Departure: "05:41:50"},
-			{Code: "2733", Name: "학동", Arrival: "05:43:20"}}}
-		if !reflect.DeepEqual(timetable.Trains[2], want) {
-			t.Errorf("Trains[2] = %+v, want %+v", timetable.Trains[2], want)
-		}
+		checkLoadShuffledRowsGroupedIntoTrain(t, timetable)
 	})
 	t.Run("normal_train_zero_time_treated_as_missing", func(t *testing.T) {
-		want := Train{Line: "1", Day: "DAY", Code: "K1001", Direction: "DOWN", Dest: "인천", Stops: []StopTime{
-			{Code: "1001", Name: "서울역", Departure: "05:31:30"}, {Code: "1003", Name: "용산", Arrival: "05:34:00"}}}
-		if !reflect.DeepEqual(timetable.Trains[0], want) || timetable.NoTimeCount != 1 {
-			t.Errorf("Trains[0] = %+v, NNoTime = %d, want %+v, 1", timetable.Trains[0], timetable.NoTimeCount, want)
-		}
+		checkLoadNormalTrainZeroTimeTreatedAsMissing(t, timetable)
 	})
 	t.Run("express_one_sided_zero_time_dropped_as_passing", func(t *testing.T) {
-		want := Train{Line: "1", Day: "DAY", Code: "K1902", Direction: "DOWN", Express: true, Dest: "천안", Stops: []StopTime{
-			{
-				Code:      "1001",
-				Name:      "서울역",
-				Departure: "06:00:00",
-			}, {Code: "1007", Name: "안양", Arrival: "06:20:00", Departure: "06:20:30"}}}
-		if !reflect.DeepEqual(timetable.Trains[1], want) || timetable.PassingCount != 1 {
-			t.Errorf("Trains[1] = %+v, NPassing = %d, want %+v, 1", timetable.Trains[1], timetable.PassingCount, want)
-		}
+		checkLoadExpressOneSidedZeroTimeDroppedAsPassing(t, timetable)
 	})
-	t.Run("missing_required_column_returns_error", func(t *testing.T) {
-		bad := filepath.Join(t.TempDir(), "bad.csv")
-		if err := os.WriteFile(bad, []byte("호선,역사코드\n1,2\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := Load(bad); err == nil {
-			t.Errorf("Load = %+v, want error", got)
-		}
-	})
+	t.Run("missing_required_column_returns_error", checkLoadMissingRequiredColumnReturnsError)
+}
+
+func checkLoadShuffledRowsGroupedIntoTrain(t *testing.T, timetable *Timetable) {
+	want := Train{Line: "7", Day: "DAY", Code: "7006", Direction: "DOWN", Destination: "온수", Stops: []StopTime{
+		{Code: "2731", Name: "청담", Departure: "05:39:00"},
+		{Code: "2732", Name: "강남구청", Arrival: "05:41:30", Departure: "05:41:50"},
+		{Code: "2733", Name: "학동", Arrival: "05:43:20"}}}
+	if !reflect.DeepEqual(timetable.Trains[2], want) {
+		t.Errorf("Trains[2] = %+v, want %+v", timetable.Trains[2], want)
+	}
+}
+
+func checkLoadNormalTrainZeroTimeTreatedAsMissing(t *testing.T, timetable *Timetable) {
+	want := Train{Line: "1", Day: "DAY", Code: "K1001", Direction: "DOWN", Destination: "인천", Stops: []StopTime{
+		{Code: "1001", Name: "서울역", Departure: "05:31:30"}, {Code: "1003", Name: "용산", Arrival: "05:34:00"}}}
+	if !reflect.DeepEqual(timetable.Trains[0], want) || timetable.NoTimeCount != 1 {
+		t.Errorf("Trains[0] = %+v, NoTimeCount = %d, want %+v, 1", timetable.Trains[0], timetable.NoTimeCount, want)
+	}
+}
+
+func checkLoadExpressOneSidedZeroTimeDroppedAsPassing(t *testing.T, timetable *Timetable) {
+	want := Train{Line: "1", Day: "DAY", Code: "K1902", Direction: "DOWN", Express: true, Destination: "천안",
+		Stops: []StopTime{{Code: "1001", Name: "서울역", Departure: "06:00:00"},
+			{Code: "1007", Name: "안양", Arrival: "06:20:00", Departure: "06:20:30"}}}
+	if !reflect.DeepEqual(timetable.Trains[1], want) || timetable.PassingCount != 1 {
+		t.Errorf("Trains[1] = %+v, PassingCount = %d, want %+v, 1", timetable.Trains[1], timetable.PassingCount, want)
+	}
+}
+
+func checkLoadMissingRequiredColumnReturnsError(t *testing.T) {
+	bad := filepath.Join(t.TempDir(), "bad.csv")
+	if err := os.WriteFile(bad, []byte("호선,역사코드\n1,2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Load(bad); err == nil {
+		t.Errorf("Load = %+v, want error", got)
+	}
 }

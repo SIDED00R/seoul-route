@@ -4,21 +4,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:seoul_route/guide/active_guide.dart';
+import 'package:seoul_route/guide/guide_screen.dart';
 import 'package:seoul_route/guide/guide_session.dart';
-import 'package:seoul_route/models/itinerary.dart';
-import 'package:seoul_route/models/place.dart';
-import 'package:seoul_route/models/plan_request.dart';
-import 'package:seoul_route/screens/guide_screen.dart';
+import 'package:seoul_route/place/place.dart';
+import 'package:seoul_route/route/itinerary.dart';
+import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/guide_harness.dart';
 import 'support/polyline_encode.dart';
 
 final _base = DateTime.now();
-String _minuteText(int minutes) =>
+String _formatMinuteText(int minutes) =>
     _base.add(Duration(minutes: minutes)).toIso8601String();
 
-Leg _leg(
+Leg _makeLeg(
   String mode,
   String from,
   String to,
@@ -45,22 +45,22 @@ Leg _leg(
     LatLng(fromLatitude, 127.0),
     LatLng(toLatitude, 127.0),
   ]),
-  start: _minuteText(start),
-  end: _minuteText(end),
+  start: _formatMinuteText(start),
+  end: _formatMinuteText(end),
 );
 
 // 도보(37.5→37.501) → 따릉이(→37.505 대여소) → 도보(→37.506 정류장) → 버스(→37.52 도착지). 위도 0.001도 ≈ 111m.
 final _itinerary = Itinerary(
-  start: _minuteText(0),
-  end: _minuteText(30),
+  start: _formatMinuteText(0),
+  end: _formatMinuteText(30),
   durationSeconds: 1800,
   transfers: 0,
   walkDistanceMeters: 222,
   legs: [
-    _leg('WALK', '출발', '대여소A', 37.5, 37.501, 0, 2),
-    _leg('BICYCLE', '대여소A', '대여소B', 37.501, 37.505, 2, 8, rented: true),
-    _leg('WALK', '대여소B', '정류장', 37.505, 37.506, 8, 10),
-    _leg('BUS', '정류장', '도착지', 37.506, 37.52, 10, 30, transit: true),
+    _makeLeg('WALK', '출발', '대여소A', 37.5, 37.501, 0, 2),
+    _makeLeg('BICYCLE', '대여소A', '대여소B', 37.501, 37.505, 2, 8, rented: true),
+    _makeLeg('WALK', '대여소B', '정류장', 37.505, 37.506, 8, 10),
+    _makeLeg('BUS', '정류장', '도착지', 37.506, 37.52, 10, 30, transit: true),
   ],
 );
 
@@ -72,8 +72,8 @@ final _fresh = encodePolyline([
 final _freshReply = PlanResult(
   itineraries: [
     Itinerary(
-      start: _minuteText(5),
-      end: _minuteText(12),
+      start: _formatMinuteText(5),
+      end: _formatMinuteText(12),
       durationSeconds: 420,
       transfers: 0,
       walkDistanceMeters: 500,
@@ -92,8 +92,8 @@ final _freshReply = PlanResult(
           rentedBike: false,
           transitLeg: false,
           polyline: _fresh,
-          start: _minuteText(5),
-          end: _minuteText(12),
+          start: _formatMinuteText(5),
+          end: _formatMinuteText(12),
         ),
       ],
     ),
@@ -111,11 +111,11 @@ const _request = PlanRequest(
 );
 
 late DateTime clock;
+late FakeGeolocator geo;
+late ReplanApi api;
 
 void main() {
   const channel = MethodChannel('seoul_route/notification_permission');
-  late FakeGeolocator geo;
-  late ReplanApi api;
 
   setUp(() {
     ActiveGuide.instance.clear();
@@ -134,58 +134,64 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  Future<void> push(WidgetTester tester, Position position) async {
-    clock = clock.add(const Duration(seconds: 2));
-    geo.controller.add(position);
-    await settle(tester);
-  }
+  _registerManualReturnTests();
+  _registerAutomaticReplanTests();
+  _registerNoReplanTests();
+}
 
-  /// 안내를 띄우고 따릉이 구간(index 1)까지 간다.
-  Future<GuideSession> pumpOnBike(WidgetTester tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: GuideScreen(
-          api: api,
-          request: _request,
-          itinerary: _itinerary,
-          speak: (_) async {},
-          clock: () => clock,
-        ),
+Future<void> push(WidgetTester tester, Position position) async {
+  clock = clock.add(const Duration(seconds: 2));
+  geo.controller.add(position);
+  await settle(tester);
+}
+
+/// 안내를 띄우고 따릉이 구간(index 1)까지 간다.
+Future<GuideSession> pumpOnBike(WidgetTester tester) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: GuideScreen(
+        api: api,
+        request: _request,
+        itinerary: _itinerary,
+        speak: (_) async {},
+        clock: () => clock,
       ),
+    ),
+  );
+  await settle(tester);
+  await push(tester, makePosition(37.5, 127.0));
+  await push(tester, makePosition(37.501, 127.0));
+  return ActiveGuide.instance.current!;
+}
+
+Future<void> leave(WidgetTester tester) async {
+  ActiveGuide.instance.clear();
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(seconds: 10));
+}
+
+/// 경로선에서 동쪽으로 176m, 대여소B 에서 330m 넘게 떨어진 자리에서 북쪽으로 초속 1.2m 로 걷는 표본을 count 개(2초 간격)
+/// 넣는다.
+Future<void> walkAway(
+  WidgetTester tester,
+  int count, {
+  double longitude = 127.002,
+  double originLatitude = 37.502,
+}) async {
+  for (var i = 0; i < count; i++) {
+    await push(
+      tester,
+      makePosition(originLatitude + i * 2.4 / 111195, longitude, speed: 1.2),
     );
-    await settle(tester);
-    await push(tester, position(37.5, 127.0));
-    await push(tester, position(37.501, 127.0));
-    return ActiveGuide.instance.current!;
   }
+}
 
-  Future<void> leave(WidgetTester tester) async {
-    ActiveGuide.instance.clear();
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 10));
-  }
-
-  /// 경로선에서 동쪽으로 176m, 대여소B 에서 330m 넘게 떨어진 자리에서 북쪽으로 초속 1.2m 로 걷는 표본을 count 개(2초 간격)
-  /// 넣는다.
-  Future<void> walkAway(
-    WidgetTester tester,
-    int count, {
-    double longitude = 127.002,
-    double originLatitude = 37.502,
-  }) async {
-    for (var i = 0; i < count; i++) {
-      await push(
-        tester,
-        position(originLatitude + i * 2.4 / 111195, longitude, speed: 1.2),
-      );
-    }
-  }
-
+void _registerManualReturnTests() {
   testWidgets('GuideSession returnBikeElsewhere on a bike leg replaces the '
       'bike leg and the walk after it with a walk from here', (tester) async {
     api.reply = _freshReply;
     final session = await pumpOnBike(tester);
-    await push(tester, position(37.502, 127.002));
+    await push(tester, makePosition(37.502, 127.002));
     await session.returnBikeElsewhere();
     await tester.pumpAndSettle();
 
@@ -206,7 +212,9 @@ void main() {
 
     await leave(tester);
   });
+}
 
+void _registerAutomaticReplanTests() {
   testWidgets('GuideSession on a bike leg after walking away from the route '
       'and the station for over 90 seconds replaces the legs by itself', (
     tester,
@@ -225,7 +233,9 @@ void main() {
 
     await leave(tester);
   });
+}
 
+void _registerNoReplanTests() {
   // 끌고 가는 경우.
   testWidgets('GuideSession on a bike leg while moving slowly on the route '
       'line does not replace the legs', (tester) async {

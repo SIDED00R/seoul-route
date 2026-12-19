@@ -3,14 +3,14 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/guide/guide_store.dart';
-import 'package:seoul_route/models/itinerary.dart';
-import 'package:seoul_route/models/place.dart';
-import 'package:seoul_route/models/plan_request.dart';
-import 'package:seoul_route/models/trace_sample.dart';
+import 'package:seoul_route/guide/trace_sample.dart';
+import 'package:seoul_route/place/place.dart';
+import 'package:seoul_route/route/itinerary.dart';
+import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'guide_harness.dart';
@@ -62,7 +62,7 @@ class LifecycleApi extends ApiClient {
 }
 
 // 도착지는 (37.502, 127.0). 0.001도 ≈ 111m 라 37.50195 는 약 6m 안이다.
-Map<String, dynamic> legJson({
+Map<String, dynamic> makeLegJson({
   required String to,
   required double toLatitude,
 }) => {
@@ -79,14 +79,14 @@ Map<String, dynamic> legJson({
   'end': '2026-09-20T09:05:00+09:00',
 };
 
-Map<String, dynamic> subwayJson(double toLatitude) => {
-  ...legJson(to: '역', toLatitude: toLatitude),
+Map<String, dynamic> makeSubwayJson(double toLatitude) => {
+  ...makeLegJson(to: '역', toLatitude: toLatitude),
   'mode': 'SUBWAY',
   'transit_leg': true,
   'route': '2호선',
 };
 
-Map<String, dynamic> itineraryJson(List<Map<String, dynamic>> legs) => {
+Map<String, dynamic> makeItineraryJson(List<Map<String, dynamic>> legs) => {
   'start': '2026-09-20T09:00:00+09:00',
   'end': '2026-09-20T09:05:00+09:00',
   'duration_seconds': 300,
@@ -95,16 +95,16 @@ Map<String, dynamic> itineraryJson(List<Map<String, dynamic>> legs) => {
   'legs': legs,
 };
 
-final oneLeg = [legJson(to: '도착지', toLatitude: 37.502)];
+final oneLeg = [makeLegJson(to: '도착지', toLatitude: 37.502)];
 final twoLegs = [
-  legJson(to: '중간', toLatitude: 37.501),
-  {...legJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
+  makeLegJson(to: '중간', toLatitude: 37.501),
+  {...makeLegJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
 ];
 
 // 지하철(37.5 → 37.501) 뒤에 도착지까지 걷는다.
 final subwayThenWalk = [
-  subwayJson(37.501),
-  {...legJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
+  makeSubwayJson(37.501),
+  {...makeLegJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
 ];
 
 const guideRequest = PlanRequest(
@@ -118,10 +118,10 @@ const guideRequest = PlanRequest(
 );
 
 // 도착지에서 약 6m.
-Position atDestination() => position(37.50195, 127.0);
+Position makePositionAtDestination() => makePosition(37.50195, 127.0);
 
 // 도착지 옆이지만 경로선에서 약 130m 떨어진 자리. 다섯 번이면 도보 이탈 재탐색을 요청한다.
-Position offRoute() => position(37.50195, 127.0015);
+Position makePositionOffRoute() => makePosition(37.50195, 127.0015);
 
 const store = GuideStore();
 const _statusChannel = MethodChannel('seoul_route/guide_status');
@@ -154,14 +154,14 @@ void useGuideFixture() {
   });
 }
 
-GuideSession _session(
+GuideSession _createSession(
   List<Map<String, dynamic>> legs,
   DateTime Function()? clock,
 ) {
   final session = GuideSession(
     api: api,
     request: guideRequest,
-    itinerary: Itinerary.fromJson(itineraryJson(legs)),
+    itinerary: Itinerary.fromJson(makeItineraryJson(legs)),
     speak: (_) async {},
     store: store,
     clock: clock,
@@ -174,7 +174,7 @@ Future<GuideSession> startSession(
   List<Map<String, dynamic>> legs, {
   DateTime Function()? clock,
 }) async {
-  final session = _session(legs, clock);
+  final session = _createSession(legs, clock);
   await session.start();
   await pumpEventQueue();
   return session;
@@ -191,7 +191,7 @@ Future<void> push(Position position, {int count = 1}) async {
 Future<void> pushStampedAtDestination(int count) async {
   for (var i = 0; i < count; i++) {
     final stamp = DateTime(2026, 9, 20, 9, 4, 5 * i);
-    await push(position(37.50195, 127.0, timestamp: stamp));
+    await push(makePosition(37.50195, 127.0, timestamp: stamp));
   }
 }
 
@@ -204,7 +204,7 @@ Future<GuideSession> startTicking(
   List<Map<String, dynamic>> legs,
   DateTime Function() clock,
 ) async {
-  final session = _session(legs, clock);
+  final session = _createSession(legs, clock);
   unawaited(session.start());
   await settle(tester);
   return session;
@@ -212,7 +212,7 @@ Future<GuideSession> startTicking(
 
 Future<void> arrive(WidgetTester tester) async {
   for (var i = 0; i < 3; i++) {
-    geo.controller.add(atDestination());
+    geo.controller.add(makePositionAtDestination());
     await settle(tester);
   }
 }

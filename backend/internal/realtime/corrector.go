@@ -228,10 +228,10 @@ func baseName(name string) string {
 	return strings.TrimSpace(name)
 }
 
-func shift(rfc string, offset time.Duration) string {
-	parsed, err := time.Parse(time.RFC3339, rfc)
+func shift(timestamp string, offset time.Duration) string {
+	parsed, err := time.Parse(time.RFC3339, timestamp)
 	if err != nil {
-		return rfc
+		return timestamp
 	}
 	return parsed.Add(offset).Format(time.RFC3339)
 }

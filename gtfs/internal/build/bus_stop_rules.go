@@ -37,26 +37,30 @@ func busStopClock(text string, dayStart int) (int, bool) {
 
 // busWindow 는 배차 trip 의 운행 시간대(첫 기록 정류장 출발 기준, [start, end))를 정류장별 실제 첫차·막차에 맞춘다.
 // relative[n] 은 첫 기록 정류장부터 n 번째 기록 정류장까지 모델 소요,
-// 모델 첫차·막차는 first+off+relative[n]·last+off+relative[n] 이다.
+// 모델 첫차·막차는 first+offset+relative[n]·last+offset+relative[n] 이다.
 // 실제 − 모델 차이의 방향 안 중앙값만큼 옮긴다: 막차가 이르면 end 를 당기고 첫차가 늦으면 start 를 늦춘다(시간대를
 // 넓히지는 않는다). begin·last 는 정류장별 API 값(ok 가 false 면 없음).
-func busWindow(first, last, off int, relative []int, begin, lastTimes []int, beginOK, lastOK []bool) (start, end int) {
-	var dLast, dBegin []int
+func busWindow(
+	first, last, offset int, relative []int, begin, lastTimes []int, beginOK, lastOK []bool,
+) (start, end int) {
+	var lastDifferences, beginDifferences []int
 	for position := range relative {
-		if difference := lastTimes[position] - (last + off + relative[position]); lastOK[position] &&
+		if difference := lastTimes[position] - (last + offset + relative[position]); lastOK[position] &&
 			abs(difference) <= busClockToleranceSeconds {
-			dLast = append(dLast, difference)
+			lastDifferences = append(lastDifferences, difference)
 		}
-		if difference := begin[position] - (first + off + relative[position]); beginOK[position] &&
+		if difference := begin[position] - (first + offset + relative[position]); beginOK[position] &&
 			abs(difference) <= busClockToleranceSeconds {
-			dBegin = append(dBegin, difference)
+			beginDifferences = append(beginDifferences, difference)
 		}
 	}
-	return first + off + max(median(dBegin), 0), last + off + min(median(dLast), 0)
+	start = first + offset + max(calculateMedian(beginDifferences), 0)
+	end = last + offset + min(calculateMedian(lastDifferences), 0)
+	return start, end
 }
 
-// median 은 values 를 정렬해 가운데 값(개수가 짝수면 위쪽)을 돌려준다. 비어 있으면 0.
-func median(values []int) int {
+// calculateMedian 은 values 를 정렬해 가운데 값(개수가 짝수면 위쪽)을 돌려준다. 비어 있으면 0.
+func calculateMedian(values []int) int {
 	if len(values) == 0 {
 		return 0
 	}

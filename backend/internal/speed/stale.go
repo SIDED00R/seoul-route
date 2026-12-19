@@ -15,8 +15,9 @@ const StaleAfter = 6 * time.Hour
 // CloseStaleTrips 는 오래 조용한 열린 trip 을 /end 와 같은 계산으로 닫는다(속도를 프로파일에 반영한 뒤 ended_at).
 // 닫은 수를 돌려준다.
 // main 이 궤적 정리와 같은 주기로 부른다.
-func CloseStaleTrips(ctx context.Context, pool *pgxpool.Pool, priors map[string]float64, now time.Time) (int, error) {
-	type trip struct{ id, userID string }
+func CloseStaleTrips(ctx context.Context, pool *pgxpool.Pool, priorSpeedMetersPerSecond map[string]float64,
+	now time.Time) (int, error) {
+	type staleTrip struct{ id, userID string }
 	rows, err := pool.Query(ctx, `SELECT t.id, t.user_id FROM trips t
 		WHERE t.ended_at IS NULL
 		  AND GREATEST(t.started_at, COALESCE((SELECT max(ts) FROM traces WHERE trip_id = t.id), t.started_at)) < $1
@@ -24,9 +25,9 @@ func CloseStaleTrips(ctx context.Context, pool *pgxpool.Pool, priors map[string]
 	if err != nil {
 		return 0, err
 	}
-	var stale []trip
+	var stale []staleTrip
 	for rows.Next() {
-		var trip trip
+		var trip staleTrip
 		if err := rows.Scan(&trip.id, &trip.userID); err != nil {
 			rows.Close()
 			return 0, err
@@ -39,7 +40,7 @@ func CloseStaleTrips(ctx context.Context, pool *pgxpool.Pool, priors map[string]
 	}
 	closed := 0
 	for _, trip := range stale {
-		ok, err := closeOne(ctx, pool, trip.id, trip.userID, priors)
+		ok, err := closeOne(ctx, pool, trip.id, trip.userID, priorSpeedMetersPerSecond)
 		if err != nil {
 			return closed, err
 		}
@@ -51,7 +52,8 @@ func CloseStaleTrips(ctx context.Context, pool *pgxpool.Pool, priors map[string]
 }
 
 // closeOne 은 trip 하나를 한 트랜잭션에서 닫는다. 프로파일 갱신과 ended_at 이 함께 커밋돼야 표본이 두 번 반영되지 않는다.
-func closeOne(ctx context.Context, pool *pgxpool.Pool, tripID, userID string, priors map[string]float64) (bool, error) {
+func closeOne(ctx context.Context, pool *pgxpool.Pool, tripID, userID string,
+	priorSpeedMetersPerSecond map[string]float64) (bool, error) {
 	samples, err := LoadSamples(ctx, pool, tripID)
 	if err != nil {
 		return false, err
@@ -61,7 +63,7 @@ func closeOne(ctx context.Context, pool *pgxpool.Pool, tripID, userID string, pr
 		return false, err
 	}
 	defer transaction.Rollback(ctx)
-	ok, err := Apply(ctx, transaction, tripID, userID, TripSpeeds(samples), priors)
+	ok, err := Apply(ctx, transaction, tripID, userID, TripSpeeds(samples), priorSpeedMetersPerSecond)
 	if err != nil || !ok {
 		return false, err
 	}

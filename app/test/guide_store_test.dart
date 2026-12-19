@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/guide/guide_store.dart';
-import 'package:seoul_route/models/itinerary.dart';
-import 'package:seoul_route/models/place.dart';
-import 'package:seoul_route/models/plan_request.dart';
+import 'package:seoul_route/place/place.dart';
+import 'package:seoul_route/route/itinerary.dart';
+import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Map<String, dynamic> _legJson(
+Map<String, dynamic> _makeLegJson(
   String to,
   double toLatitude, {
   String polyline = 'abc',
@@ -37,7 +37,7 @@ Map<String, dynamic> _legJson(
   ],
 };
 
-Map<String, dynamic> _itineraryJson(List<Map<String, dynamic>> legs) => {
+Map<String, dynamic> _makeItineraryJson(List<Map<String, dynamic>> legs) => {
   'start': '2026-09-20T09:00:00+09:00',
   'end': '2026-09-20T09:05:00+09:00',
   'duration_seconds': 300,
@@ -72,14 +72,14 @@ GuideSnapshot _snap(
   String polyline = 'abc',
 }) {
   final legs = [
-    _legJson('경유', 37.501, polyline: polyline),
-    _legJson('도착지', 37.502, polyline: polyline),
+    _makeLegJson('경유', 37.501, polyline: polyline),
+    _makeLegJson('도착지', 37.502, polyline: polyline),
   ];
   return GuideSnapshot(
     tripId: 'T1',
     request: _request,
-    itinerary: Itinerary.fromJson(_itineraryJson(legs)),
-    legs: [for (final l in legs) Leg.fromJson(l)],
+    itinerary: Itinerary.fromJson(_makeItineraryJson(legs)),
+    legs: [for (final legJson in legs) Leg.fromJson(legJson)],
     legIndex: 1,
     shift: const Duration(seconds: 95),
     startedAt: DateTime.parse(startedAt),
@@ -93,6 +93,14 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
+  _registerSaveLoadTests(store, now);
+  _registerResumeTests();
+  _registerExpiryTests(store, now);
+  _registerInvalidValueTests(store, now);
+  _registerClearTests(store, now);
+}
+
+void _registerSaveLoadTests(GuideStore store, DateTime now) {
   test('GuideStore load after save returns the saved guide', () async {
     await store.save(_snap('2026-09-20T09:40:00+09:00'));
     final got = await store.load(now: now);
@@ -124,7 +132,9 @@ void main() {
 
     expect(got!.arrival, DateTime.parse('2026-09-20T10:40:00+09:00'));
   });
+}
 
+void _registerResumeTests() {
   // start() 를 부르지 않은 세션이라 위치 스트림·타이머가 없어 놓을 것이 없다.
   test('GuideSession resume with a replanned arrival shifts that arrival', () {
     final resumed = GuideSession.resume(
@@ -148,7 +158,9 @@ void main() {
 
     expect(resumed.arrival, DateTime.parse('2026-09-20T09:06:35+09:00'));
   });
+}
 
+void _registerExpiryTests(GuideStore store, DateTime now) {
   test('GuideStore load with a guide started 6 hours and 1 second ago deletes '
       'it', () async {
     await store.save(_snap('2026-09-20T03:59:59+09:00'));
@@ -166,7 +178,9 @@ void main() {
 
     expect((await store.load(now: now))!.tripId, 'T1');
   });
+}
 
+void _registerInvalidValueTests(GuideStore store, DateTime now) {
   test('GuideStore load with an unreadable value deletes it', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'active_guide': '{"trip_id":',
@@ -198,7 +212,9 @@ void main() {
       isNull,
     );
   });
+}
 
+void _registerClearTests(GuideStore store, DateTime now) {
   test('GuideStore clear after save removes the saved guide', () async {
     await store.save(_snap('2026-09-20T09:40:00+09:00'));
     await store.clear();

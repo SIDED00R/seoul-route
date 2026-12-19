@@ -36,7 +36,7 @@ class GuideOverlaySnapshot {
     'base_url': baseUrl,
     'token': token,
     'points': [
-      for (final p in points) [p.latitude, p.longitude],
+      for (final point in points) [point.latitude, point.longitude],
     ],
     if (here != null) 'here': [here!.latitude, here!.longitude],
     if (turn != null) 'turn': [turn!.latitude, turn!.longitude],
@@ -48,7 +48,7 @@ class GuideOverlaySnapshot {
   };
 
   factory GuideOverlaySnapshot.fromMap(Map<dynamic, dynamic> map) {
-    LatLng? point(dynamic value) {
+    LatLng? parsePoint(dynamic value) {
       if (value is! List || value.length < 2) return null;
       return LatLng((value[0] as num).toDouble(), (value[1] as num).toDouble());
     }
@@ -57,11 +57,11 @@ class GuideOverlaySnapshot {
       baseUrl: map['base_url'] as String? ?? '',
       token: map['token'] as String? ?? '',
       points: (map['points'] as List<dynamic>? ?? const [])
-          .map(point)
+          .map(parsePoint)
           .whereType<LatLng>()
           .toList(),
-      here: point(map['here']),
-      turn: point(map['turn']),
+      here: parsePoint(map['here']),
+      turn: parsePoint(map['turn']),
       now: map['now'] as String? ?? '',
       next: map['next'] as String? ?? '',
       remainMinutes: (map['remain_minutes'] as num?)?.toInt() ?? 0,
@@ -253,7 +253,7 @@ class _GuideOverlayViewState extends State<GuideOverlayView> {
               ),
             ],
           ),
-        MarkerLayer(markers: _markers(snapshot)),
+        MarkerLayer(markers: _buildMarkers(snapshot)),
         const RichAttributionWidget(
           attributions: [TextSourceAttribution('© VWorld · OSM · 서울시')],
         ),
@@ -262,7 +262,7 @@ class _GuideOverlayViewState extends State<GuideOverlayView> {
   }
 
   /// 다음 회전점과 내 위치. 아는 것만 찍는다.
-  List<Marker> _markers(GuideOverlaySnapshot snapshot) {
+  List<Marker> _buildMarkers(GuideOverlaySnapshot snapshot) {
     return [
       if (snapshot.turn != null)
         Marker(

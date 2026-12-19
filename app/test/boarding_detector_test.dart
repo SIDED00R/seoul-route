@@ -13,7 +13,7 @@ class _Feed {
   final detector = BoardingDetector();
 
   /// seconds 초에 탑승역에서 경로선을 따라 alongMeters, 경로선 옆으로 lineMeters 떨어진 표본.
-  bool at(
+  bool updateAt(
     int seconds,
     double alongMeters, {
     double lineMeters = 0,
@@ -29,59 +29,69 @@ class _Feed {
 }
 
 void main() {
+  _registerSpeedTests();
+  _registerFilterTests();
+  _registerReferenceTests();
+}
+
+void _registerSpeedTests() {
   test('BoardingDetector update with train-speed samples past the boarding '
       'station returns true on the second', () {
-    final f = _Feed();
-    expect(f.at(0, 30, lineMeters: 40), isFalse); // 승강장 — 탑승역을 지나지 않았다
-    expect(f.at(120, 30, lineMeters: 40), isFalse);
-    expect(f.at(230, 1400, lineMeters: 20), isFalse);
-    expect(f.at(232, 1400, lineMeters: 20), isTrue);
+    final feed = _Feed();
+    expect(feed.updateAt(0, 30, lineMeters: 40), isFalse); // 승강장 — 탑승역을 지나지 않았다
+    expect(feed.updateAt(120, 30, lineMeters: 40), isFalse);
+    expect(feed.updateAt(230, 1400, lineMeters: 20), isFalse);
+    expect(feed.updateAt(232, 1400, lineMeters: 20), isTrue);
   });
 
   test('BoardingDetector update with walking-speed samples past the boarding '
       'station returns false', () {
-    final f = _Feed();
+    final feed = _Feed();
     // 경로선 바로 위 길을 1.4m/s 로 걸어 탑승역 400m 를 지난다.
-    expect(f.at(0, 390, lineMeters: 10, accuracy: 5), isFalse);
-    expect(f.at(10, 404, lineMeters: 10, accuracy: 5), isFalse);
-    expect(f.at(300, 810, lineMeters: 10, accuracy: 5), isFalse);
-    expect(f.at(302, 812.8, lineMeters: 10, accuracy: 5), isFalse);
+    expect(feed.updateAt(0, 390, lineMeters: 10, accuracy: 5), isFalse);
+    expect(feed.updateAt(10, 404, lineMeters: 10, accuracy: 5), isFalse);
+    expect(feed.updateAt(300, 810, lineMeters: 10, accuracy: 5), isFalse);
+    expect(feed.updateAt(302, 812.8, lineMeters: 10, accuracy: 5), isFalse);
   });
+}
 
+void _registerFilterTests() {
   test('BoardingDetector update with samples over 100m from the line '
       'returns false', () {
-    final f = _Feed();
-    expect(f.at(0, 0), isFalse);
-    expect(f.at(120, 1400, lineMeters: 101), isFalse);
-    expect(f.at(122, 1400, lineMeters: 101), isFalse);
+    final feed = _Feed();
+    expect(feed.updateAt(0, 0), isFalse);
+    expect(feed.updateAt(120, 1400, lineMeters: 101), isFalse);
+    expect(feed.updateAt(122, 1400, lineMeters: 101), isFalse);
   });
 
   test('BoardingDetector update with accuracy over 50m '
       'neither counts nor moves the reference', () {
-    final f = _Feed();
-    expect(f.at(0, 0), isFalse);
-    expect(f.at(100, 30, accuracy: 51), isFalse); // 기준점을 옮기지 않는다
-    expect(f.at(120, 1400, accuracy: 51), isFalse);
-    expect(f.at(122, 1400, accuracy: 51), isFalse);
-    expect(f.at(124, 1400), isFalse);
-    expect(f.at(126, 1400), isTrue);
+    final feed = _Feed();
+    expect(feed.updateAt(0, 0), isFalse);
+    expect(feed.updateAt(100, 30, accuracy: 51), isFalse); // 기준점을 옮기지 않는다
+    expect(feed.updateAt(120, 1400, accuracy: 51), isFalse);
+    expect(feed.updateAt(122, 1400, accuracy: 51), isFalse);
+    expect(feed.updateAt(124, 1400), isFalse);
+    expect(feed.updateAt(126, 1400), isTrue);
   });
+}
 
+void _registerReferenceTests() {
   test('BoardingDetector update with the first sample already past the station '
       'uses it as the reference', () {
-    final f = _Feed();
-    expect(f.at(0, 1400), isFalse);
-    expect(f.at(30, 1400), isFalse); // 다음 역 정차
-    expect(f.at(120, 2600), isFalse);
-    expect(f.at(122, 2600), isTrue);
+    final feed = _Feed();
+    expect(feed.updateAt(0, 1400), isFalse);
+    expect(feed.updateAt(30, 1400), isFalse); // 다음 역 정차
+    expect(feed.updateAt(120, 2600), isFalse);
+    expect(feed.updateAt(122, 2600), isTrue);
   });
 
   test('BoardingDetector reset clears the count and the reference', () {
-    final f = _Feed();
-    expect(f.at(0, 0), isFalse);
-    expect(f.at(120, 1400), isFalse);
-    f.detector.reset();
-    expect(f.at(122, 1400), isFalse);
-    expect(f.at(124, 1400), isFalse);
+    final feed = _Feed();
+    expect(feed.updateAt(0, 0), isFalse);
+    expect(feed.updateAt(120, 1400), isFalse);
+    feed.detector.reset();
+    expect(feed.updateAt(122, 1400), isFalse);
+    expect(feed.updateAt(124, 1400), isFalse);
   });
 }

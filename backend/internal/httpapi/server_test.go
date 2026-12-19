@@ -27,12 +27,12 @@ var testJWTSecret = strings.Repeat("t", 32)
 // 실제 PostgreSQL 이 필요하다. TEST_DATABASE_URL 이 없으면 건너뛴다.
 func testServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
+	databaseURL := os.Getenv("TEST_DATABASE_URL")
+	if databaseURL == "" {
 		t.Skip("TEST_DATABASE_URL 없음")
 	}
 	ctx := context.Background()
-	pool, err := db.Connect(ctx, url)
+	pool, err := db.Connect(ctx, databaseURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,15 +55,16 @@ func freshServer(base *Server) *Server {
 	return &Server{DB: base.DB, JWT: base.JWT, HTTP: &http.Client{}, Log: slog.New(slog.DiscardHandler)}
 }
 
-// fakeGoogle: "good:<sub>" 형식만 통과시킨다(이메일 <sub>@example.com, 확인됨). "unverified:<sub>" 는 미확인 이메일.
+// fakeGoogle: "good:<subject>" 형식만 통과시킨다(이메일 <subject>@example.com, 확인됨). "unverified:<subject>" 는
+// 미확인 이메일.
 type fakeGoogle struct{}
 
 func (fakeGoogle) Verify(_ context.Context, token string) (auth.Identity, error) {
-	if sub, ok := strings.CutPrefix(token, "good:"); ok {
-		return auth.Identity{Sub: sub, Email: sub + "@example.com", EmailVerified: true}, nil
+	if subject, ok := strings.CutPrefix(token, "good:"); ok {
+		return auth.Identity{Subject: subject, Email: subject + "@example.com", EmailVerified: true}, nil
 	}
-	if sub, ok := strings.CutPrefix(token, "unverified:"); ok {
-		return auth.Identity{Sub: sub, Email: sub + "@example.com", EmailVerified: false}, nil
+	if subject, ok := strings.CutPrefix(token, "unverified:"); ok {
+		return auth.Identity{Subject: subject, Email: subject + "@example.com", EmailVerified: false}, nil
 	}
 	return auth.Identity{}, errors.New("bad token")
 }
@@ -90,24 +91,25 @@ func do(
 	return recorder, out
 }
 
-// testSub 은 이 테스트만 쓰는 Google sub 다. 끝나면 그 사용자와, users 를 따라 지워지지 않는 trips·speed_profiles 를 지운다.
-func testSub(t *testing.T, pool *pgxpool.Pool, suffix string) string {
+// newTestSubject 는 이 테스트만 쓰는 Google subject 를 만든다. 끝나면 그 사용자와, users 를 따라 지워지지 않는
+// trips·speed_profiles 를 지운다.
+func newTestSubject(t *testing.T, pool *pgxpool.Pool, suffix string) string {
 	t.Helper()
-	sub := strings.ReplaceAll(t.Name(), "/", "-") + suffix + "-" + time.Now().Format("150405.000000")
+	subject := strings.ReplaceAll(t.Name(), "/", "-") + suffix + "-" + time.Now().Format("150405.000000")
 	t.Cleanup(func() {
 		ctx := context.Background()
-		pool.Exec(ctx, `DELETE FROM speed_profiles WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, sub)
-		pool.Exec(ctx, `DELETE FROM trips WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, sub)
-		pool.Exec(ctx, `DELETE FROM users WHERE google_sub = $1`, sub)
+		pool.Exec(ctx, `DELETE FROM speed_profiles WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, subject)
+		pool.Exec(ctx, `DELETE FROM trips WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, subject)
+		pool.Exec(ctx, `DELETE FROM users WHERE google_sub = $1`, subject)
 	})
-	return sub
+	return subject
 }
 
 // login 은 새 사용자로 로그인해 토큰과 사용자 id 를 돌려준다.
 func login(t *testing.T, handler http.Handler, pool *pgxpool.Pool, suffix string) (token, userID string) {
 	t.Helper()
-	sub := testSub(t, pool, suffix)
-	recorder, out := do(t, handler, http.MethodPost, "/auth/google", `{"id_token":"good:`+sub+`"}`, "")
+	subject := newTestSubject(t, pool, suffix)
+	recorder, out := do(t, handler, http.MethodPost, "/auth/google", `{"id_token":"good:`+subject+`"}`, "")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("로그인 code=%d body=%v", recorder.Code, out)
 	}
@@ -160,82 +162,120 @@ func TestRequireAuth(t *testing.T) {
 	handler := server.Router()
 
 	t.Run("missing_bearer_returns_401", func(t *testing.T) {
-		if recorder, out := do(t, handler, http.MethodGet, "/users/me", "", ""); recorder.Code != http.StatusUnauthorized {
-			t.Fatalf("code=%d body=%v, want 401", recorder.Code, out)
-		}
+		checkRequireAuthMissingBearerReturns401(t, handler)
 	})
 	t.Run("valid_token_passes_with_its_user_id", func(t *testing.T) {
-		token, userID := login(t, handler, pool, "")
-		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
-		if recorder.Code != http.StatusOK || out["user_id"] != userID {
-			t.Fatalf("code=%d body=%v, want 200 user_id=%s", recorder.Code, out, userID)
-		}
+		checkRequireAuthValidTokenPassesWithItsUserID(t, handler, pool)
 	})
 	t.Run("token_expiring_just_within_seven_days_gets_renewed_token", func(t *testing.T) {
-		_, userID := login(t, handler, pool, "")
-		token := tokenExpiringIn(t, userID, 7*24*time.Hour-time.Minute)
-		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
-		renewed := recorder.Header().Get("Renewed-Token")
-		renewedUser, expiresAt, err := server.JWT.Verify(renewed)
-		if recorder.Code != http.StatusOK || err != nil || renewedUser != userID ||
-			expiresAt.Before(time.Now().Add(29*24*time.Hour)) {
-			t.Fatalf("code=%d body=%v renewed user=%q expires=%v err=%v, want 200 and a 30-day token for %s",
-				recorder.Code, out, renewedUser, expiresAt, err, userID)
-		}
+		checkRequireAuthTokenExpiringJustWithinSevenDaysGetsRenewedToken(t, server, handler, pool)
 	})
 	t.Run("token_expiring_just_after_seven_days_gets_no_renewed_token", func(t *testing.T) {
-		_, userID := login(t, handler, pool, "")
-		token := tokenExpiringIn(t, userID, 7*24*time.Hour+time.Minute)
-		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
-		if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusOK || renewed != "" {
-			t.Fatalf("code=%d body=%v renewed=%q, want 200 and no renewed token", recorder.Code, out, renewed)
-		}
+		checkRequireAuthTokenExpiringJustAfterSevenDaysGetsNoRenewedToken(t, handler, pool)
 	})
 	t.Run("expired_token_returns_401_without_renewal", func(t *testing.T) {
-		_, userID := login(t, handler, pool, "")
-		token := tokenExpiringIn(t, userID, -time.Minute)
-		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
-		if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusUnauthorized || renewed != "" {
-			t.Fatalf("code=%d body=%v renewed=%q, want 401 and no renewed token", recorder.Code, out, renewed)
-		}
+		checkRequireAuthExpiredTokenReturns401WithoutRenewal(t, handler, pool)
 	})
 	t.Run("unknown_user_with_expiring_token_returns_401_without_renewal", func(t *testing.T) {
-		token := tokenExpiringIn(t, "11111111-1111-1111-1111-111111111111", 6*24*time.Hour)
-		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
-		if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusUnauthorized || renewed != "" {
-			t.Fatalf("code=%d body=%v renewed=%q, want 401 and no renewed token", recorder.Code, out, renewed)
-		}
+		checkRequireAuthUnknownUserWithExpiringTokenReturns401WithoutRenewal(t, handler)
 	})
 	t.Run("deleted_user_with_expiring_token_returns_401_without_renewal", func(t *testing.T) {
-		_, userID := login(t, handler, pool, "")
-		if _, err := pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`,
-			userID); err != nil {
-			t.Fatal(err)
-		}
-		token := tokenExpiringIn(t, userID, 6*24*time.Hour)
-		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
-		if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusUnauthorized || renewed != "" {
-			t.Fatalf("code=%d body=%v renewed=%q, want 401 and no renewed token", recorder.Code, out, renewed)
-		}
+		checkRequireAuthDeletedUserWithExpiringTokenReturns401WithoutRenewal(t, handler, pool)
 	})
 	// 앱은 401 을 토큰이 없거나 만료된 것으로 안내하므로 DB 장애는 401 이 아니어야 한다.
 	t.Run("unreachable_db_returns_503", func(t *testing.T) {
-		down, err := pgxpool.New(context.Background(),
-			"postgres://seoul:seoul@127.0.0.1:1/none?sslmode=disable&connect_timeout=1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(down.Close)
-		unreachable := &Server{DB: down, JWT: server.JWT, Log: slog.New(slog.DiscardHandler)}
-		token, err := server.JWT.Issue("11111111-1111-1111-1111-111111111111")
-		if err != nil {
-			t.Fatal(err)
-		}
-		recorder, out := do(t, unreachable.Router(), http.MethodGet, "/users/me", "", token)
-		if recorder.Code != http.StatusServiceUnavailable {
-			t.Fatalf("code=%d body=%v, want 503", recorder.Code, out)
-		}
+		checkRequireAuthUnreachableDBReturns503(t, server)
 	})
+}
+
+func checkRequireAuthMissingBearerReturns401(t *testing.T, handler http.Handler) {
+	if recorder, out := do(t, handler, http.MethodGet, "/users/me", "", ""); recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("code=%d body=%v, want 401", recorder.Code, out)
+	}
+}
+
+func checkRequireAuthValidTokenPassesWithItsUserID(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, userID := login(t, handler, pool, "")
+	recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+	if recorder.Code != http.StatusOK || out["user_id"] != userID {
+		t.Fatalf("code=%d body=%v, want 200 user_id=%s", recorder.Code, out, userID)
+	}
+}
+
+func checkRequireAuthTokenExpiringJustWithinSevenDaysGetsRenewedToken(
+	t *testing.T, server *Server, handler http.Handler, pool *pgxpool.Pool,
+) {
+	_, userID := login(t, handler, pool, "")
+	token := tokenExpiringIn(t, userID, 7*24*time.Hour-time.Minute)
+	recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+	renewed := recorder.Header().Get("Renewed-Token")
+	renewedUser, expiresAt, err := server.JWT.Verify(renewed)
+	if recorder.Code != http.StatusOK || err != nil || renewedUser != userID ||
+		expiresAt.Before(time.Now().Add(29*24*time.Hour)) {
+		t.Fatalf("code=%d body=%v renewed user=%q expires=%v err=%v, want 200 and a 30-day token for %s",
+			recorder.Code, out, renewedUser, expiresAt, err, userID)
+	}
+}
+
+func checkRequireAuthTokenExpiringJustAfterSevenDaysGetsNoRenewedToken(
+	t *testing.T, handler http.Handler, pool *pgxpool.Pool,
+) {
+	_, userID := login(t, handler, pool, "")
+	token := tokenExpiringIn(t, userID, 7*24*time.Hour+time.Minute)
+	recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+	if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusOK || renewed != "" {
+		t.Fatalf("code=%d body=%v renewed=%q, want 200 and no renewed token", recorder.Code, out, renewed)
+	}
+}
+
+func checkRequireAuthExpiredTokenReturns401WithoutRenewal(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	_, userID := login(t, handler, pool, "")
+	token := tokenExpiringIn(t, userID, -time.Minute)
+	recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+	if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusUnauthorized || renewed != "" {
+		t.Fatalf("code=%d body=%v renewed=%q, want 401 and no renewed token", recorder.Code, out, renewed)
+	}
+}
+
+func checkRequireAuthUnknownUserWithExpiringTokenReturns401WithoutRenewal(t *testing.T, handler http.Handler) {
+	token := tokenExpiringIn(t, "11111111-1111-1111-1111-111111111111", 6*24*time.Hour)
+	recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+	if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusUnauthorized || renewed != "" {
+		t.Fatalf("code=%d body=%v renewed=%q, want 401 and no renewed token", recorder.Code, out, renewed)
+	}
+}
+
+func checkRequireAuthDeletedUserWithExpiringTokenReturns401WithoutRenewal(
+	t *testing.T, handler http.Handler, pool *pgxpool.Pool,
+) {
+	_, userID := login(t, handler, pool, "")
+	if _, err := pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`,
+		userID); err != nil {
+		t.Fatal(err)
+	}
+	token := tokenExpiringIn(t, userID, 6*24*time.Hour)
+	recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+	if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusUnauthorized || renewed != "" {
+		t.Fatalf("code=%d body=%v renewed=%q, want 401 and no renewed token", recorder.Code, out, renewed)
+	}
+}
+
+func checkRequireAuthUnreachableDBReturns503(t *testing.T, server *Server) {
+	down, err := pgxpool.New(context.Background(),
+		"postgres://seoul:seoul@127.0.0.1:1/none?sslmode=disable&connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(down.Close)
+	unreachable := &Server{DB: down, JWT: server.JWT, Log: slog.New(slog.DiscardHandler)}
+	token, err := server.JWT.Issue("11111111-1111-1111-1111-111111111111")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder, out := do(t, unreachable.Router(), http.MethodGet, "/users/me", "", token)
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("code=%d body=%v, want 503", recorder.Code, out)
+	}
 }
 
 func TestHandleDeleteMe(t *testing.T) {

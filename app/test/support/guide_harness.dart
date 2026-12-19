@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:seoul_route/api/client.dart';
-import 'package:seoul_route/models/itinerary.dart';
-import 'package:seoul_route/models/plan_request.dart';
+import 'package:seoul_route/api_client.dart';
+import 'package:seoul_route/route/itinerary.dart';
+import 'package:seoul_route/route/plan_request.dart';
 
 /// 위치 스트림에 테스트가 표본을 밀어 넣는 가짜 위치 제공자.
 class FakeGeolocator extends GeolocatorPlatform {
@@ -58,7 +58,7 @@ class ReplanApi extends ApiClient {
   }
 }
 
-Position position(
+Position makePosition(
   double latitude,
   double longitude, {
   double accuracy = 8,

@@ -5,7 +5,7 @@
 /// LOW 신뢰도·UNKNOWN 은 후보가 되지 않고 후보도 지우지 않는다. STILL 도 후보가 되지는 않지만, stillHold 이상
 /// 이어지면 확정 활동을 미상으로 되돌린다.
 /// 값은 서버 traces.activity 와 같은 walk / bicycle / vehicle / unknown.
-/// 안내 구간 넘김 보류에는 current 대신 ridingView 를 쓴다(vehicle 이 정지 감쇠로 미상이 된 뒤에도 ridingGrace 동안 vehicle).
+/// 안내 구간 넘김 보류에는 current 대신 resolveRidingActivity 를 쓴다(vehicle 이 정지 감쇠로 미상이 된 뒤에도 ridingGrace 동안 vehicle).
 class ActivityClassifier {
   ActivityClassifier({
     this.hold = const Duration(seconds: 20),
@@ -19,7 +19,7 @@ class ActivityClassifier {
   /// 신호 대기(2분 안팎)에서 미상으로 떨어지지 않도록 2분으로 둔다. 궤적이 더 모이면 재보정한다.
   final Duration stillHold;
 
-  /// vehicle 이 정지 감쇠로 미상이 된 뒤 ridingView 가 vehicle 을 이어 주는 시간.
+  /// vehicle 이 정지 감쇠로 미상이 된 뒤 resolveRidingActivity 가 vehicle 을 이어 주는 시간.
   /// 운영 안내 궤적으로 정한 초기값. 궤적이 더 모이면 재보정한다.
   final Duration ridingGrace;
 
@@ -31,9 +31,9 @@ class ActivityClassifier {
   /// current 가 vehicle 에서 정지 감쇠로 미상이 된 시각. 다른 활동이 확정되면 지운다.
   DateTime? _vehicleDecayedAt;
 
-  /// 구간 넘김 보류(LegTracker.riding)에 넘길 활동. current 가 vehicle 에서 정지 감쇠로 미상이 된 뒤 ridingGrace 안이면
+  /// 구간 넘김 보류(LegTracker.isRiding)에 넘길 활동. current 가 vehicle 에서 정지 감쇠로 미상이 된 뒤 ridingGrace 안이면
   /// vehicle, 그 밖에는 current 와 같다. 걷기·자전거가 확정되면 바로 current 를 따른다.
-  String ridingView(DateTime now) {
+  String resolveRidingActivity(DateTime now) {
     final at = _vehicleDecayedAt;
     if (current == 'unknown' &&
         at != null &&
@@ -105,7 +105,7 @@ class ActivityClassifier {
 
   /// 안내 구간 수단(walk/bicycle/transit)과 판정이 어긋나는가. 미상은 어긋남이 아니고, 대중교통 구간의 걷기(역 구내
   /// 이동)도 정상이다.
-  static bool mismatch(String legMode, String activity) {
+  static bool isMismatch(String legMode, String activity) {
     switch (activity) {
       case 'walk':
         return legMode == 'bicycle';

@@ -11,7 +11,7 @@ import (
 // 도시철도 노선 → OSM 노선 관계의 ref(otp/extract_rail.py 가 뽑는 값, 2026-09-19 서울 추출본 기준). 선로를 같이 쓰는
 // 관계가 여럿이면 다 적는다(공항철도 일반·직통). OSM 에서 ref 가 바뀌면 그 노선은 shape 없이 역 사이 직선으로 돌아간다 —
 // 빌드 보고의 "선로를 못 찾은 역 간 구간" 수로 드러난다.
-var railRefsByRoute = map[string][]string{
+var railReferencesByRoute = map[string][]string{
 	"K_AP": {"공항철도", "AREX"},
 	"K_GC": {"경춘"},
 	"K_I1": {"인천1"},
@@ -27,7 +27,7 @@ var railRefsByRoute = map[string][]string{
 }
 
 // 파일럿에 남는 노선은 route_short_name 으로 찾는다.
-var railRefsByName = map[string][]string{
+var railReferencesByName = map[string][]string{
 	"서해선":   {"서해"},
 	"GTX-A": {"GTX-A"},
 }
@@ -37,10 +37,10 @@ func railReferences(routeID, shortName string) []string {
 	if rest, ok := strings.CutPrefix(routeID, "M_"); ok { // M_<호선>, 급행은 M_<호선>_X
 		return []string{strings.TrimSuffix(rest, "_X")}
 	}
-	if references, ok := railRefsByRoute[routeID]; ok {
+	if references, ok := railReferencesByRoute[routeID]; ok {
 		return references
 	}
-	return railRefsByName[shortName]
+	return railReferencesByName[shortName]
 }
 
 // RailStopSnapMeters: 선로에 붙은 자리가 역 좌표에서 이보다 멀면 shape 가 역 좌표를 거치게 한다. OTP 2.10 은
@@ -48,7 +48,7 @@ func railReferences(routeID, shortName string) []string {
 // 역 좌표 출처나 OSM 추출본이 바뀌면 빌드 보고의 shape 경고 수로 다시 확인한다.
 const RailStopSnapMeters = 100.0
 
-type railShapeStats struct {
+type railShapeStatistics struct {
 	Shapes       int // 만든 shape 수(노선·정차 순서가 같은 trip 은 하나를 같이 쓴다)
 	StraightHops int // 선로를 못 찾아 직선으로 이은 역 간 구간(노선·역 쌍 단위)
 	NoShapeTrips int // 어느 구간도 선로를 못 찾아 shape 없이 둔 trip
@@ -75,11 +75,12 @@ func padRows(rows [][]string, width int) {
 // shapes.txt 행을 돌려준다. 역 사이는 그 노선의 OSM 선로를 따라 잇고, 선로를 못 찾은 구간은 역 좌표를 직선으로 잇는다.
 // routeNames 는 route_id → route_short_name, stopAt 은 stop_id → 좌표. stop_times 는 trip 별로 이어져 있고 정차 순이다.
 func railShapes(ways []osm.RailWay, trips, stopTimes [][]string, routeNames map[string]string,
-	stopAt map[string]geo.Point) (shapes [][]string, stats railShapeStats) {
-	builder := railShapeBuilder{waysByRef: map[string][]osm.RailWay{}, graphs: map[string]*railpath.Graph{},
-		hops: map[string]railHop{}, stopAt: stopAt, shapeOf: map[string]string{}, distsOf: map[string][]float64{}}
+	stopAt map[string]geo.Point) (shapes [][]string, statistics railShapeStatistics) {
+	builder := railShapeBuilder{waysByReference: map[string][]osm.RailWay{}, graphs: map[string]*railpath.Graph{},
+		hops: map[string]railHop{}, stopAt: stopAt, shapeOf: map[string]string{},
+		distancesMetersByShape: map[string][]float64{}}
 	for _, way := range ways {
-		builder.waysByRef[way.Reference] = append(builder.waysByRef[way.Reference], way)
+		builder.waysByReference[way.Reference] = append(builder.waysByReference[way.Reference], way)
 	}
 	rowsOf := map[string][]int{} // trip_id → stop_times 행 번호
 	for i, stopTime := range stopTimes {
@@ -93,7 +94,7 @@ func railShapes(ways []osm.RailWay, trips, stopTimes [][]string, routeNames map[
 		rows := rowsOf[trip[tripIDColumn]]
 		references := railReferences(routeID, routeNames[routeID])
 		if references == nil || len(rows) < 2 {
-			builder.stats.NoShapeTrips++
+			builder.statistics.NoShapeTrips++
 			continue
 		}
 		ids := make([]string, len(rows))
@@ -102,15 +103,15 @@ func railShapes(ways []osm.RailWay, trips, stopTimes [][]string, routeNames map[
 		}
 		shapeID := builder.shapeFor(routeID, references, ids)
 		if shapeID == "" {
-			builder.stats.NoShapeTrips++
+			builder.statistics.NoShapeTrips++
 			continue
 		}
 		trip[tripShapeColumn] = shapeID
 		for position, i := range rows {
-			stopTimes[i][stopTimeDistanceColumn] = formatDistance(builder.distsOf[shapeID][position])
+			stopTimes[i][stopTimeDistanceColumn] = formatDistance(builder.distancesMetersByShape[shapeID][position])
 		}
 	}
-	return builder.shapes, builder.stats
+	return builder.shapes, builder.statistics
 }
 
 // railHop 은 이웃한 두 역 사이의 경로선. ok 가 false 면 선로를 못 찾아 역 좌표를 직선으로 이은 것이다.
@@ -121,14 +122,14 @@ type railHop struct {
 
 // railShapeBuilder 는 railShapes 가 trip 을 돌며 다시 쓰는 것: 노선별 선로 그래프, 역 사이 경로선, 이미 만든 shape.
 type railShapeBuilder struct {
-	waysByRef map[string][]osm.RailWay
-	graphs    map[string]*railpath.Graph // 선로 ref 묶음 → 그래프
-	hops      map[string]railHop         // 선로 ref 묶음+역 쌍 → 경로선
-	stopAt    map[string]geo.Point
-	shapeOf   map[string]string    // 노선+정차 순서 → shape_id("" 는 shape 없음)
-	distsOf   map[string][]float64 // shape_id → 정차별 shape_dist_traveled
-	shapes    [][]string
-	stats     railShapeStats
+	waysByReference        map[string][]osm.RailWay
+	graphs                 map[string]*railpath.Graph // 선로 ref 묶음 → 그래프
+	hops                   map[string]railHop         // 선로 ref 묶음+역 쌍 → 경로선
+	stopAt                 map[string]geo.Point
+	shapeOf                map[string]string    // 노선+정차 순서 → shape_id("" 는 shape 없음)
+	distancesMetersByShape map[string][]float64 // shape_id → 정차별 shape_dist_traveled
+	shapes                 [][]string
+	statistics             railShapeStatistics
 }
 
 func (b *railShapeBuilder) graphOf(references []string) *railpath.Graph {
@@ -138,7 +139,7 @@ func (b *railShapeBuilder) graphOf(references []string) *railpath.Graph {
 	}
 	var all []osm.RailWay
 	for _, reference := range references {
-		all = append(all, b.waysByRef[reference]...)
+		all = append(all, b.waysByReference[reference]...)
 	}
 	b.graphs[key] = railpath.NewGraph(all)
 	return b.graphs[key]
@@ -162,7 +163,7 @@ func (b *railShapeBuilder) hop(references []string, fromID, toID string) railHop
 		}
 	} else {
 		hop.points = []geo.Point{from, to}
-		b.stats.StraightHops++
+		b.statistics.StraightHops++
 	}
 	b.hops[key] = hop
 	return hop
@@ -176,21 +177,21 @@ func (b *railShapeBuilder) shapeFor(routeID string, references, ids []string) st
 		return shapeID
 	}
 	var points []geo.Point
-	dists := make([]float64, len(ids))
+	distancesMeters := make([]float64, len(ids))
 	found := false
 	for position := 1; position < len(ids); position++ {
 		hop := b.hop(references, ids[position-1], ids[position])
 		found = found || hop.ok
 		points = append(points, hop.points...) // 앞 구간 끝점과 같은 점은 shapeRows 가 한 번만 쓴다
-		cumulative := geo.Cumulative(points)
-		dists[position] = cumulative[len(cumulative)-1]
+		cumulativeMeters := geo.CumulativeMeters(points)
+		distancesMeters[position] = cumulativeMeters[len(cumulativeMeters)-1]
 	}
 	shapeID := ""
 	if found {
-		b.stats.Shapes++
-		shapeID = "R_" + formatInt(b.stats.Shapes)
+		b.statistics.Shapes++
+		shapeID = "R_" + formatInt(b.statistics.Shapes)
 		b.shapes = append(b.shapes, shapeRows(shapeID, points)...)
-		b.distsOf[shapeID] = dists
+		b.distancesMetersByShape[shapeID] = distancesMeters
 	}
 	b.shapeOf[key] = shapeID
 	return shapeID

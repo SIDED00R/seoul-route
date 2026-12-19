@@ -92,7 +92,7 @@ func isBikeOnly(request otp.Request) bool {
 // 경로 없음이다. 따릉이로 다시 찾으면 대여소 S2 까지 45분, S2 부터 요청 시각에 25분 대여다.
 func splitOTP(rideMinutes int) *fakeOTP {
 	start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
-	atS2 := otp.Coord{Latitude: stationS2.Latitude, Longitude: stationS2.Longitude}
+	atS2 := otp.Coordinate{Latitude: stationS2.Latitude, Longitude: stationS2.Longitude}
 	return &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
 		switch {
 		case isBikeOnly(request) && request.Destination == atS2:
@@ -107,56 +107,62 @@ func splitOTP(rideMinutes int) *fakeOTP {
 }
 
 func TestSplitRental(t *testing.T) {
-	t.Run("over_limit_rental_split_at_farthest_station_in_time", func(t *testing.T) {
-		// 1시간권: 70분 대여를 S2 에서 반납하고 다시 빌리는 45분 + 25분으로 바꾼다. 뒤쪽은 앞쪽 도착 14:53 에 출발한다.
-		itineraries, err := (&Planner{OTP: splitOTP(70), Bikes: splitBikes()}).Plan(context.Background(),
-			PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: 60})
-		if err != nil || len(itineraries) != 1 {
-			t.Fatalf("itineraries = %+v, err = %v, want 1", itineraries, err)
-		}
-		got := itineraries[0]
-		if len(got.Legs) != 6 || got.Legs[1].DurationSeconds != 2700 || got.Legs[4].DurationSeconds != 1500 ||
-			got.Transfers != 0 || got.End != "2026-09-14T15:26:00+09:00" {
-			t.Errorf("itinerary = %+v, want rides 2700s and 1500s, 0 transfers, end 2026-09-14T15:26:00+09:00", got)
-		}
-	})
+	t.Run("over_limit_rental_split_at_farthest_station_in_time", checkSplitRentalFarthestStationInTime)
 
-	t.Run("head_over_limit_retries_earlier_station", func(t *testing.T) {
-		// S2 까지 다시 찾은 대여가 60분으로 예산 55분을 넘으면 SplitSlackSeconds 더 앞에서 고른 대여소 M(55% 지점)으로 나눈다.
-		middle := gbfs.Station{ID: "M", Name: "M", Latitude: 37.5005, Longitude: 127.01}
-		bikes := fakeBikes{snapshot: &gbfs.Snapshot{Stations: []gbfs.Station{stationS2, middle}}}
-		start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
-		fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
-			switch {
-			case isBikeOnly(request) && request.Destination.Longitude == stationS2.Longitude:
-				return []otp.Itinerary{bikeTrip(start, 60, "")}, nil
-			case isBikeOnly(request) && request.Destination.Longitude == middle.Longitude:
-				return []otp.Itinerary{bikeTrip(start, 40, "")}, nil
-			case isBikeOnly(request) && request.Origin.Longitude == middle.Longitude:
-				return []otp.Itinerary{bikeTrip(*request.Depart, 30, "")}, nil
-			case request.Modes.TransitOnly:
-				return nil, otp.ErrNoRoute
-			}
-			return []otp.Itinerary{bikeTrip(start, 70, eastLine())}, nil
-		}}
-		itineraries, err := (&Planner{OTP: fake, Bikes: bikes}).Plan(context.Background(),
-			PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: 60})
-		if err != nil || len(itineraries) != 1 {
-			t.Fatalf("itineraries = %+v, err = %v, want 1", itineraries, err)
-		}
-		if legs := itineraries[0].Legs; len(legs) != 6 || legs[1].DurationSeconds != 2400 || legs[4].DurationSeconds != 1800 {
-			t.Errorf("legs = %+v, want rides 2400s and 1800s", legs)
-		}
-	})
+	t.Run("head_over_limit_retries_earlier_station", checkSplitRentalHeadOverLimitRetriesEarlierStation)
 
-	t.Run("no_station_before_limit_dropped", func(t *testing.T) {
-		far := fakeBikes{snapshot: &gbfs.Snapshot{Stations: []gbfs.Station{{ID: "S3", Latitude: 37.5005, Longitude: 127.08}}}}
-		_, err := (&Planner{OTP: splitOTP(70), Bikes: far}).Plan(context.Background(),
-			PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: 60})
-		if !errors.Is(err, otp.ErrNoRoute) {
-			t.Errorf("err = %v, want ErrNoRoute", err)
+	t.Run("no_station_before_limit_dropped", checkSplitRentalNoStationBeforeLimitDropped)
+}
+
+func checkSplitRentalFarthestStationInTime(t *testing.T) {
+	// 1시간권: 70분 대여를 S2 에서 반납하고 다시 빌리는 45분 + 25분으로 바꾼다. 뒤쪽은 앞쪽 도착 14:53 에 출발한다.
+	itineraries, err := (&Planner{OTP: splitOTP(70), Bikes: splitBikes()}).Plan(context.Background(),
+		PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: 60})
+	if err != nil || len(itineraries) != 1 {
+		t.Fatalf("itineraries = %+v, err = %v, want 1", itineraries, err)
+	}
+	got := itineraries[0]
+	if len(got.Legs) != 6 || got.Legs[1].DurationSeconds != 2700 || got.Legs[4].DurationSeconds != 1500 ||
+		got.Transfers != 0 || got.End != "2026-09-14T15:26:00+09:00" {
+		t.Errorf("itinerary = %+v, want rides 2700s and 1500s, 0 transfers, end 2026-09-14T15:26:00+09:00", got)
+	}
+}
+
+func checkSplitRentalHeadOverLimitRetriesEarlierStation(t *testing.T) {
+	// S2 까지 다시 찾은 대여가 60분으로 예산 55분을 넘으면 SplitSlackSeconds 더 앞에서 고른 대여소 M(55% 지점)으로 나눈다.
+	middle := gbfs.Station{ID: "M", Name: "M", Latitude: 37.5005, Longitude: 127.01}
+	bikes := fakeBikes{snapshot: &gbfs.Snapshot{Stations: []gbfs.Station{stationS2, middle}}}
+	start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
+	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
+		switch {
+		case isBikeOnly(request) && request.Destination.Longitude == stationS2.Longitude:
+			return []otp.Itinerary{bikeTrip(start, 60, "")}, nil
+		case isBikeOnly(request) && request.Destination.Longitude == middle.Longitude:
+			return []otp.Itinerary{bikeTrip(start, 40, "")}, nil
+		case isBikeOnly(request) && request.Origin.Longitude == middle.Longitude:
+			return []otp.Itinerary{bikeTrip(*request.Depart, 30, "")}, nil
+		case request.Modes.TransitOnly:
+			return nil, otp.ErrNoRoute
 		}
-	})
+		return []otp.Itinerary{bikeTrip(start, 70, eastLine())}, nil
+	}}
+	itineraries, err := (&Planner{OTP: fake, Bikes: bikes}).Plan(context.Background(),
+		PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: 60})
+	if err != nil || len(itineraries) != 1 {
+		t.Fatalf("itineraries = %+v, err = %v, want 1", itineraries, err)
+	}
+	if legs := itineraries[0].Legs; len(legs) != 6 || legs[1].DurationSeconds != 2400 || legs[4].DurationSeconds != 1800 {
+		t.Errorf("legs = %+v, want rides 2400s and 1800s", legs)
+	}
+}
+
+func checkSplitRentalNoStationBeforeLimitDropped(t *testing.T) {
+	far := fakeBikes{snapshot: &gbfs.Snapshot{Stations: []gbfs.Station{{ID: "S3", Latitude: 37.5005, Longitude: 127.08}}}}
+	_, err := (&Planner{OTP: splitOTP(70), Bikes: far}).Plan(context.Background(),
+		PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: 60})
+	if !errors.Is(err, otp.ErrNoRoute) {
+		t.Errorf("err = %v, want ErrNoRoute", err)
+	}
 }
 
 func TestFitRentals(t *testing.T) {
@@ -168,43 +174,49 @@ func TestFitRentals(t *testing.T) {
 		{"two_hour_ticket_keeps_seventy_minute_rental", 120},
 	}
 	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			itineraries, err := (&Planner{OTP: splitOTP(70), Bikes: splitBikes()}).Plan(context.Background(),
-				PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: testCase.bikeLimitMinutes})
-			if err != nil || len(itineraries) != 1 || len(itineraries[0].Legs) != 3 ||
-				itineraries[0].Legs[1].DurationSeconds != 4200 {
-				t.Errorf("itineraries = %+v, err = %v, want the 4200s ride unchanged", itineraries, err)
-			}
-		})
+		t.Run(testCase.name, func(t *testing.T) { checkFitRentalsKeepsLongRental(t, testCase.bikeLimitMinutes) })
 	}
 
-	t.Run("transit_mixed_over_limit_dropped", func(t *testing.T) {
-		start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
-		fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
-			if request.Modes.TransitOnly {
-				return nil, otp.ErrNoRoute
-			}
-			mixed := bikeTrip(start, 70, eastLine())
-			mixed.Legs = append(mixed.Legs, otp.Leg{Mode: "SUBWAY", Route: "2호선", TransitLeg: true})
-			return []otp.Itinerary{mixed, bikeTrip(start, 30, "")}, nil
-		}}
-		itineraries, err := (&Planner{OTP: fake, Bikes: splitBikes()}).Plan(context.Background(),
-			PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: 60})
-		if err != nil || len(itineraries) != 1 || itineraries[0].Legs[1].DurationSeconds != 1800 {
-			t.Errorf("itineraries = %+v, err = %v, want only the 1800s rental", itineraries, err)
-		}
-	})
+	t.Run("transit_mixed_over_limit_dropped", checkFitRentalsTransitMixedOverLimitDropped)
 
-	t.Run("bike_locked_segment_over_limit_split", func(t *testing.T) {
-		itineraries, err := (&Planner{OTP: splitOTP(70), Bikes: splitBikes()}).Plan(context.Background(),
-			PlanRequest{Origin: rentFrom, Destination: rentTo, Modes: []SegmentMode{ModeBike}, BikeLimitMinutes: 60})
-		if err != nil || len(itineraries) != 1 {
-			t.Fatalf("itineraries = %+v, err = %v, want 1", itineraries, err)
+	t.Run("bike_locked_segment_over_limit_split", checkFitRentalsBikeLockedSegmentOverLimitSplit)
+}
+
+func checkFitRentalsKeepsLongRental(t *testing.T, bikeLimitMinutes int) {
+	itineraries, err := (&Planner{OTP: splitOTP(70), Bikes: splitBikes()}).Plan(context.Background(),
+		PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: bikeLimitMinutes})
+	if err != nil || len(itineraries) != 1 || len(itineraries[0].Legs) != 3 ||
+		itineraries[0].Legs[1].DurationSeconds != 4200 {
+		t.Errorf("itineraries = %+v, err = %v, want the 4200s ride unchanged", itineraries, err)
+	}
+}
+
+func checkFitRentalsTransitMixedOverLimitDropped(t *testing.T) {
+	start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
+	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
+		if request.Modes.TransitOnly {
+			return nil, otp.ErrNoRoute
 		}
-		if legs := itineraries[0].Legs; len(legs) != 6 || legs[1].DurationSeconds != 2700 || legs[4].DurationSeconds != 1500 {
-			t.Errorf("legs = %+v, want rides 2700s and 1500s", legs)
-		}
-	})
+		mixed := bikeTrip(start, 70, eastLine())
+		mixed.Legs = append(mixed.Legs, otp.Leg{Mode: "SUBWAY", Route: "2호선", TransitLeg: true})
+		return []otp.Itinerary{mixed, bikeTrip(start, 30, "")}, nil
+	}}
+	itineraries, err := (&Planner{OTP: fake, Bikes: splitBikes()}).Plan(context.Background(),
+		PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: 60})
+	if err != nil || len(itineraries) != 1 || itineraries[0].Legs[1].DurationSeconds != 1800 {
+		t.Errorf("itineraries = %+v, err = %v, want only the 1800s rental", itineraries, err)
+	}
+}
+
+func checkFitRentalsBikeLockedSegmentOverLimitSplit(t *testing.T) {
+	itineraries, err := (&Planner{OTP: splitOTP(70), Bikes: splitBikes()}).Plan(context.Background(),
+		PlanRequest{Origin: rentFrom, Destination: rentTo, Modes: []SegmentMode{ModeBike}, BikeLimitMinutes: 60})
+	if err != nil || len(itineraries) != 1 {
+		t.Fatalf("itineraries = %+v, err = %v, want 1", itineraries, err)
+	}
+	if legs := itineraries[0].Legs; len(legs) != 6 || legs[1].DurationSeconds != 2700 || legs[4].DurationSeconds != 1500 {
+		t.Errorf("legs = %+v, want rides 2700s and 1500s", legs)
+	}
 }
 
 func TestLegRentalSeconds(t *testing.T) {

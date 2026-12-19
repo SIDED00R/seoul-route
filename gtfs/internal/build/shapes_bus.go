@@ -48,7 +48,7 @@ func busPathPoints(path []seoulbus.PathPoint) []geo.Point {
 }
 
 // matchBusStops 는 정류장을 순서대로 경로 위에 붙인다. 붙는 자리는 앞 정류장보다 뒤로 가지 않는다.
-func matchBusStops(points []geo.Point, cumulative []float64, stops []seoulbus.Stop) []busStopMatch {
+func matchBusStops(points []geo.Point, cumulativeMeters []float64, stops []seoulbus.Stop) []busStopMatch {
 	out := make([]busStopMatch, len(stops))
 	segment, along := 0, 0.0
 	for i, stop := range stops {
@@ -59,9 +59,9 @@ func matchBusStops(points []geo.Point, cumulative []float64, stops []seoulbus.St
 		}
 		best := busStopMatch{alongMeters: along, distanceMeters: -1}
 		bestSegment := segment
-		for k := segment; k < len(points)-1 && (cumulative[k] <= limit || best.distanceMeters < 0); k++ {
+		for k := segment; k < len(points)-1 && (cumulativeMeters[k] <= limit || best.distanceMeters < 0); k++ {
 			meters, fraction := geo.Project(point, points[k], points[k+1])
-			alongMeters := cumulative[k] + fraction*(cumulative[k+1]-cumulative[k])
+			alongMeters := cumulativeMeters[k] + fraction*(cumulativeMeters[k+1]-cumulativeMeters[k])
 			if alongMeters >= along && (best.distanceMeters < 0 || meters < best.distanceMeters) {
 				best, bestSegment = busStopMatch{alongMeters: alongMeters, distanceMeters: meters}, k
 			}
@@ -79,8 +79,8 @@ func matchBusStops(points []geo.Point, cumulative []float64, stops []seoulbus.St
 // 어긋난 가운데 정류장이 BusMaxOffStops 보다 많거나, 어느 정류장이든 BusFarMeters 보다 멀거나, 붙은 자리가 앞 정류장보다
 // 나아가지 않으면 false — 그 방향은 shape 없이 둔다. 어긋난 정류장은 경로선이 그 좌표를 들렀다 가게 한다(양 끝이면 끝에 붙인다):
 // OTP 는 shape_dist_traveled 자리가 정류장에서 150m 넘게 떨어진 trip 을 통째로 직선으로 되돌린다(2.10 실측).
-func busShape(points []geo.Point, cumulative []float64, matches []busStopMatch, stops []seoulbus.Stop, inside []int) (
-	shape []geo.Point, dists []float64, ok bool) {
+func busShape(points []geo.Point, cumulativeMeters []float64, matches []busStopMatch, stops []seoulbus.Stop,
+	inside []int) (shape []geo.Point, distancesMeters []float64, ok bool) {
 	if len(points) < 2 || len(inside) < 2 || !busMatchesUsable(matches, inside) {
 		return nil, nil, false
 	}
@@ -88,12 +88,12 @@ func busShape(points []geo.Point, cumulative []float64, matches []busStopMatch, 
 	at := make([]int, len(inside)) // 정류장마다 그 정류장 자리인 shape 점의 번호
 	k := 0
 	for position, i := range inside {
-		for ; k < len(points) && cumulative[k] < matches[i].alongMeters; k++ {
-			if cumulative[k] > matches[first].alongMeters {
+		for ; k < len(points) && cumulativeMeters[k] < matches[i].alongMeters; k++ {
+			if cumulativeMeters[k] > matches[first].alongMeters {
 				shape = append(shape, points[k])
 			}
 		}
-		on := pointAt(points, cumulative, matches[i].alongMeters)
+		on := pointAt(points, cumulativeMeters, matches[i].alongMeters)
 		stop := geo.Point{Latitude: parseFloat(stops[i].Latitude), Longitude: parseFloat(stops[i].Longitude)}
 		switch {
 		case matches[i].distanceMeters <= BusSnapMeters:
@@ -112,25 +112,25 @@ func busShape(points []geo.Point, cumulative []float64, matches []busStopMatch, 
 	}
 	// 거리는 shape 점을 이어 잰 값에서 읽는다 — shapes.txt 의 shape_dist_traveled 와 같은 계산이라 마지막 정류장이
 	// shape 길이를 넘지 않는다.
-	shapeCumulative := geo.Cumulative(shape)
-	dists = make([]float64, len(inside))
+	shapeCumulativeMeters := geo.CumulativeMeters(shape)
+	distancesMeters = make([]float64, len(inside))
 	for position := range inside {
-		dists[position] = shapeCumulative[at[position]]
+		distancesMeters[position] = shapeCumulativeMeters[at[position]]
 	}
-	return shape, dists, true
+	return shape, distancesMeters, true
 }
 
 // busMatchesUsable 은 기록 정류장(inside)의 붙은 자리로 shape 를 만들 수 있는지 본다: BusFarMeters 보다 먼 정류장이 없고,
 // 어긋난 가운데 정류장이 BusMaxOffStops 이하이고, 붙은 자리가 앞 정류장보다 나아간다.
 func busMatchesUsable(matches []busStopMatch, inside []int) bool {
 	first, last := inside[0], inside[len(inside)-1]
-	off := 0
+	offStopCount := 0
 	for position, i := range inside {
 		if matches[i].distanceMeters > BusFarMeters {
 			return false
 		}
 		if matches[i].distanceMeters > BusSnapMeters && i != first && i != last {
-			if off++; off > BusMaxOffStops {
+			if offStopCount++; offStopCount > BusMaxOffStops {
 				return false
 			}
 		}
@@ -142,13 +142,14 @@ func busMatchesUsable(matches []busStopMatch, inside []int) bool {
 }
 
 // pointAt 은 경로를 alongMeters 만큼 따라간 자리의 점.
-func pointAt(points []geo.Point, cumulative []float64, alongMeters float64) geo.Point {
+func pointAt(points []geo.Point, cumulativeMeters []float64, alongMeters float64) geo.Point {
 	for k := 1; k < len(points); k++ {
-		if alongMeters <= cumulative[k] {
-			if cumulative[k] == cumulative[k-1] {
+		if alongMeters <= cumulativeMeters[k] {
+			if cumulativeMeters[k] == cumulativeMeters[k-1] {
 				return points[k]
 			}
-			return geo.Lerp(points[k-1], points[k], (alongMeters-cumulative[k-1])/(cumulative[k]-cumulative[k-1]))
+			return geo.Lerp(points[k-1], points[k],
+				(alongMeters-cumulativeMeters[k-1])/(cumulativeMeters[k]-cumulativeMeters[k-1]))
 		}
 	}
 	return points[len(points)-1]
@@ -157,20 +158,18 @@ func pointAt(points []geo.Point, cumulative []float64, alongMeters float64) geo.
 // shapeRows 는 shapes.txt 행(shape_id, lat, lon, sequence, shape_dist_traveled)을 만든다. 쓰는 자릿수에서 앞 점과 좌표가
 // 같은 점(정류장이 붙은 자리가 경로의 꼭짓점과 겹칠 때)은 뺀다 — 거리가 같은 점이 연달아 나오지 않게.
 func shapeRows(id string, points []geo.Point) [][]string {
-	cumulative := geo.Cumulative(points)
+	cumulativeMeters := geo.CumulativeMeters(points)
 	rows := make([][]string, 0, len(points))
 	for i, point := range points {
 		latitude, longitude := formatCoordinate(point.Latitude), formatCoordinate(point.Longitude)
 		if count := len(rows); count > 0 && rows[count-1][1] == latitude && rows[count-1][2] == longitude {
 			if i == len(points)-1 { // 마지막 정류장의 거리는 빠지는 이 점의 값이다 — 남는 점이 그 거리를 갖는다
-				rows[count-1][4] = formatDistance(cumulative[i])
+				rows[count-1][4] = formatDistance(cumulativeMeters[i])
 			}
 			continue
 		}
-		rows = append(rows, []string{id, latitude, longitude, strconv.Itoa(len(rows) + 1), formatDistance(cumulative[i])})
+		rows = append(rows, []string{id, latitude, longitude, strconv.Itoa(len(rows) + 1),
+			formatDistance(cumulativeMeters[i])})
 	}
 	return rows
 }
-
-// formatDistance: 좌표를 소수 6자리로 쓰므로 서로 다른 두 점은 약 0.08m 이상 떨어져 있다. 0.01m 단위면 이웃 점의 거리가 같아지지 않는다.
-func formatDistance(meters float64) string { return strconv.FormatFloat(meters, 'f', 2, 64) }

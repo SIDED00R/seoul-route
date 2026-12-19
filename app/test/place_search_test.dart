@@ -3,11 +3,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/auth/login_expired_message.dart';
-import 'package:seoul_route/screens/place_search_screen.dart';
+import 'package:seoul_route/place/place_search_screen.dart';
 
 void main() {
+  _registerSearchPlacesTests();
+  _registerLoginExpiredTests();
+}
+
+void _registerSearchPlacesTests() {
   test('ApiClient searchPlaces with a place in the response reads every '
       'place field', () async {
     final places = await http.runWithClient(
@@ -32,7 +37,9 @@ void main() {
     expect(places.single.longitude, 127.0);
     expect(places.single.distanceMeters, 850);
   });
+}
 
+void _registerLoginExpiredTests() {
   testWidgets('PlaceSearchScreen search answered with 401 shows the login '
       'expired message', (tester) async {
     await http.runWithClient(

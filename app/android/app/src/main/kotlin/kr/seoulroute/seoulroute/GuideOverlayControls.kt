@@ -299,7 +299,7 @@ class GuideOverlayControls(
         handler.postDelayed(collapse, COLLAPSE_DELAY_MILLISECONDS)
     }
 
-    /** 알파 → 화면 퍼센트. 100% = MAX_ALPHA(Settings.overlayPercentOf 와 같은 식). */
+    /** 알파 → 화면 퍼센트. 100% = MAX_ALPHA(Settings.toOverlayPercent 와 같은 식). */
     private fun toPercent(alpha: Float): Int = (alpha / MAX_ALPHA * 100).roundToInt()
 
     private fun formatPercent(value: Float): String = "${toPercent(value)}%"
@@ -316,7 +316,7 @@ class GuideOverlayControls(
         private const val HANDLE_COLOR = 0xB3000000.toInt()
         private const val HANDLE_DRAG_COLOR = 0xE61E88E5.toInt() // 끄는 중임을 알리는 파란색
 
-        // 화면은 5~100%, 알파는 퍼센트 × MAX_ALPHA(앱 Settings.overlayAlphaOf 와 같은 식). 0.8 은 Android 터치 차단 상한.
+        // 화면은 5~100%, 알파는 퍼센트 × MAX_ALPHA(앱 Settings.toOverlayAlpha 와 같은 식). 0.8 은 Android 터치 차단 상한.
         private const val MIN_PERCENT = 5
         private const val MAX_PERCENT = 100
         private const val MAX_ALPHA = 0.8f

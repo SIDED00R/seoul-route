@@ -3,6 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/guide/arrival_detector.dart';
 
 void main() {
+  _registerUpdateTests();
+  _registerResetTests();
+}
+
+void _registerUpdateTests() {
   test('ArrivalDetector update with three consecutive samples inside 40m '
       'returns true on the third', () {
     final detector = ArrivalDetector();
@@ -41,7 +46,9 @@ void main() {
     expect(detector.update(10, 8), isTrue);
     expect(detector.update(10, 8), isFalse);
   });
+}
 
+void _registerResetTests() {
   test('ArrivalDetector reset after arrival allows arrival again', () {
     final detector = ArrivalDetector();
     detector.update(10, 8);

@@ -37,35 +37,47 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("stations_sorted_by_order_and_saturday_rows_flag_line", func(t *testing.T) {
-		want := map[string]*Line{
-			"KJ": {Operator: "KR", Name: "경의중앙", Stations: []Station{
-				{Code: "K110", Name: "용산", Order: 1, Latitude: 37.5299, Longitude: 126.9648},
-				{Code: "K111", Name: "이촌", Order: 2, Latitude: 37.5225, Longitude: 126.9738},
-				{Code: "K112", Name: "서빙고", Order: 3, Latitude: 37.5196, Longitude: 126.9884}}},
-			"WS": {Operator: "UI", Name: "우이신설", HasSat: true, Stations: []Station{
-				{Code: "S110", Name: "북한산우이", Order: 1, Latitude: 37.663, Longitude: 127.012}}},
-		}
-		if !reflect.DeepEqual(got.Lines, want) {
-			t.Errorf("Lines = %+v, want %+v", got.Lines, want)
-		}
+		checkLoadStationsSortedByOrder(t, got)
 	})
 	// 행이 열차 순이 아니어도 (노선, 요일, 열차번호)로 묶어 시각순으로 정렬한다. 자정 이후는 24:xx, 중복 정차는 뒤 것을 버린다.
 	t.Run("rows_grouped_into_trains_sorted_by_time_without_duplicates", func(t *testing.T) {
-		want := []Train{
-			{Line: "KJ", Day: "8", No: "K5003", Terminal: "K137", Stops: []StopTime{
-				{Code: "K110", Departure: "05:01:00"}, {Code: "K111", Arrival: "05:04:00", Departure: "05:04:30"},
-				{Code: "K112", Arrival: "05:08:30", Departure: "05:09:00"}}},
-			{Line: "KJ", Day: "9", No: "K5166", Terminal: "K110", Stops: []StopTime{
-				{Code: "K112", Arrival: "24:05:00", Departure: "24:05:30"}, {Code: "K110", Arrival: "24:11:00"}}},
-			{Line: "WS", Day: "7", No: "1508", Terminal: "S122", Stops: []StopTime{{Code: "S110", Departure: "06:00:00"}}},
-		}
-		if !reflect.DeepEqual(got.Trains, want) || got.DuplicateCount != 1 {
-			t.Errorf("Trains = %+v, NDup = %d, want %+v, 1", got.Trains, got.DuplicateCount, want)
-		}
+		checkLoadRowsGroupedIntoTrains(t, got)
 	})
 	t.Run("missing_required_column_returns_error", func(t *testing.T) {
-		if got, err := Load(write(t, directory, "bad.csv", "line,opr\n"), timetable); err == nil {
-			t.Errorf("Load = %+v, want error", got)
-		}
+		checkLoadMissingRequiredColumnReturnsError(t, directory, timetable)
 	})
+}
+
+func checkLoadStationsSortedByOrder(t *testing.T, got *Timetable) {
+	want := map[string]*Line{
+		"KJ": {Operator: "KR", Name: "경의중앙", Stations: []Station{
+			{Code: "K110", Name: "용산", Order: 1, Latitude: 37.5299, Longitude: 126.9648},
+			{Code: "K111", Name: "이촌", Order: 2, Latitude: 37.5225, Longitude: 126.9738},
+			{Code: "K112", Name: "서빙고", Order: 3, Latitude: 37.5196, Longitude: 126.9884}}},
+		"WS": {Operator: "UI", Name: "우이신설", HasSaturday: true, Stations: []Station{
+			{Code: "S110", Name: "북한산우이", Order: 1, Latitude: 37.663, Longitude: 127.012}}},
+	}
+	if !reflect.DeepEqual(got.Lines, want) {
+		t.Errorf("Lines = %+v, want %+v", got.Lines, want)
+	}
+}
+
+func checkLoadRowsGroupedIntoTrains(t *testing.T, got *Timetable) {
+	want := []Train{
+		{Line: "KJ", Day: "8", No: "K5003", Terminal: "K137", Stops: []StopTime{
+			{Code: "K110", Departure: "05:01:00"}, {Code: "K111", Arrival: "05:04:00", Departure: "05:04:30"},
+			{Code: "K112", Arrival: "05:08:30", Departure: "05:09:00"}}},
+		{Line: "KJ", Day: "9", No: "K5166", Terminal: "K110", Stops: []StopTime{
+			{Code: "K112", Arrival: "24:05:00", Departure: "24:05:30"}, {Code: "K110", Arrival: "24:11:00"}}},
+		{Line: "WS", Day: "7", No: "1508", Terminal: "S122", Stops: []StopTime{{Code: "S110", Departure: "06:00:00"}}},
+	}
+	if !reflect.DeepEqual(got.Trains, want) || got.DuplicateCount != 1 {
+		t.Errorf("Trains = %+v, NDup = %d, want %+v, 1", got.Trains, got.DuplicateCount, want)
+	}
+}
+
+func checkLoadMissingRequiredColumnReturnsError(t *testing.T, directory, timetable string) {
+	if got, err := Load(write(t, directory, "bad.csv", "line,opr\n"), timetable); err == nil {
+		t.Errorf("Load = %+v, want error", got)
+	}
 }

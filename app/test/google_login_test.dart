@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/auth/google_login.dart';
-import 'package:seoul_route/screens/settings_screen.dart';
+import 'package:seoul_route/settings/settings_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,9 +16,9 @@ Future<void> _openAndLogin(
   await tester.pumpWidget(
     MaterialApp(
       home: Builder(
-        builder: (ctx) => ElevatedButton(
+        builder: (buttonContext) => ElevatedButton(
           onPressed: () => Navigator.push<Settings>(
-            ctx,
+            buttonContext,
             MaterialPageRoute(
               builder: (_) => SettingsScreen(
                 initial: const Settings(

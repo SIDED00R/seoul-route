@@ -1,7 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
-import '../models/itinerary.dart';
-import '../models/leg_detail.dart';
+import '../route/itinerary.dart';
+import '../route/leg_detail.dart';
 import 'geo.dart';
 
 /// 대중교통 구간에서 "하차까지 몇 정거장 남았나"를 센다(하차역 포함이라 최소 1). 지상에서는 위치를 경로선에
@@ -14,8 +14,8 @@ class StopTracker {
     : stops = leg.stops,
       _legStart = DateTime.tryParse(leg.start)?.add(shift),
       _alongStop = [
-        for (final s in leg.stops)
-          projectOnPolyline(s.latitude, s.longitude, points).alongMeters,
+        for (final stop in leg.stops)
+          projectOnPolyline(stop.latitude, stop.longitude, points).alongMeters,
       ],
       _points = points;
 
@@ -39,16 +39,16 @@ class StopTracker {
   int _passedSeen = 0;
 
   /// 남은 정거장 수(하차역 포함). 위치가 없으면 시간표로 센다.
-  int remaining(
+  int countRemainingStops(
     double? latitude,
     double? longitude,
     double accuracyMeters,
     DateTime now,
   ) {
-    final alongMeters = _alongHere(latitude, longitude, accuracyMeters);
+    final alongMeters = _measureAlongHere(latitude, longitude, accuracyMeters);
     int? remaining;
     if (alongMeters == null) {
-      remaining = _bySchedule(now);
+      remaining = _countRemainingBySchedule(now);
     } else {
       remaining = _countAfter(alongMeters);
       final passed = stops.length - remaining + 1;
@@ -71,7 +71,7 @@ class StopTracker {
     final floorMeters = _passedSeen > 0 && _passedSeen <= stops.length
         ? _alongStop[_passedSeen - 1]
         : 0.0;
-    final plannedSeconds = _plannedSeconds(
+    final plannedSeconds = _estimatePlannedSeconds(
       alongMeters > floorMeters ? alongMeters : floorMeters,
     );
     if (plannedSeconds == null) return;
@@ -81,7 +81,7 @@ class StopTracker {
 
   /// 경로선 진행 alongMeters 에 해당하는 계획 경과초. 정차 사이는 거리로 비례 배분한다. 마지막 정차를 지났으면 남은
   /// 계획을 알 수 없어 null(그 뒤로는 셀 정차도 없다).
-  int? _plannedSeconds(double alongMeters) {
+  int? _estimatePlannedSeconds(double alongMeters) {
     // 중간 정차 앞뒤 passedMeters 안에서는 재지 않는다. offsetSeconds 는 도착 시각이고 출발 시각은 받아오지 않아, 계획대로
     // 서 있는 시간(1~9호선 시각표 기준 20~30초)이 그대로 지연으로 잡힌다. 구간 출발역은 _alongStop 에 없어 예외다 —
     // 출발 시각을 알기 때문에 승강장에서 기다린 시간은 그대로 재야 한다.
@@ -108,14 +108,14 @@ class StopTracker {
   }
 
   /// 다음 정차 이름. 남은 정거장이 하나면(다음이 하차역) null.
-  String? nextStopName() {
+  String? findNextStopName() {
     if (_remaining <= 1 || stops.isEmpty) return null;
     final i = stops.length - (_remaining - 1);
     return i >= 0 && i < stops.length ? stops[i].name : null;
   }
 
   /// 쓸 만한 위치면 경로선 위의 진행 거리, 아니면 null.
-  double? _alongHere(
+  double? _measureAlongHere(
     double? latitude,
     double? longitude,
     double accuracyMeters,
@@ -138,13 +138,15 @@ class StopTracker {
     return left;
   }
 
-  int? _bySchedule(DateTime now) {
+  int? _countRemainingBySchedule(DateTime now) {
     final start = _legStart;
     if (start == null) return null;
     var left = 1;
-    for (final s in stops) {
-      if (s.offsetSeconds > 0 &&
-          start.add(Duration(seconds: s.offsetSeconds) + _delay).isAfter(now)) {
+    for (final stop in stops) {
+      if (stop.offsetSeconds > 0 &&
+          start
+              .add(Duration(seconds: stop.offsetSeconds) + _delay)
+              .isAfter(now)) {
         left++;
       }
     }

@@ -3,7 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_restore.dart';
 import 'package:seoul_route/guide/guide_session.dart';
-import 'package:seoul_route/models/itinerary.dart';
+import 'package:seoul_route/route/itinerary.dart';
 
 import 'support/guide_harness.dart';
 import 'support/guide_lifecycle_fixture.dart';
@@ -11,6 +11,13 @@ import 'support/guide_lifecycle_fixture.dart';
 void main() {
   useGuideFixture();
 
+  _registerSaveTests();
+  _registerResumeTests();
+  _registerUnavailableLocationTests();
+  _registerConcurrentGuideTests();
+}
+
+void _registerSaveTests() {
   test('GuideSession start saves the guide with its trip and leg', () async {
     await startSession(twoLegs);
 
@@ -21,7 +28,7 @@ void main() {
 
   test('GuideSession on a leg advance saves the new leg index', () async {
     await startSession(twoLegs);
-    await push(position(37.50095, 127.0));
+    await push(makePosition(37.50095, 127.0));
 
     expect((await store.load())?.legIndex, 1);
   });
@@ -41,12 +48,14 @@ void main() {
 
     expect(await store.load(), isNull);
   });
+}
 
+void _registerResumeTests() {
   // trip 을 새로 내면 앞 trip 이 열린 채 남는다.
   test('restoreGuide with a saved guide resumes at the saved leg without '
       'starting a new trip', () async {
     await startSession(twoLegs);
-    await push(position(37.50095, 127.0)); // 둘째 구간으로
+    await push(makePosition(37.50095, 127.0)); // 둘째 구간으로
     final saved = await store.load();
     killProcess();
     final resumed = await restoreGuide(api, store: store);
@@ -68,7 +77,9 @@ void main() {
 
     expect(api.ended, ['T1']);
   });
+}
 
+void _registerUnavailableLocationTests() {
   // 권한이 갖춰진 다음 실행에서 되살아나야 한다.
   test('restoreGuide without the location permission does not resume and '
       'keeps the saved guide', () async {
@@ -93,7 +104,9 @@ void main() {
     expect(ActiveGuide.instance.current, isNull);
     expect((await store.load())?.tripId, 'T1');
   });
+}
 
+void _registerConcurrentGuideTests() {
   test('restoreGuide when another guide starts during the permission check '
       'keeps that guide', () async {
     await startSession(twoLegs);
@@ -101,7 +114,7 @@ void main() {
     final other = GuideSession(
       api: api,
       request: guideRequest,
-      itinerary: Itinerary.fromJson(itineraryJson(oneLeg)),
+      itinerary: Itinerary.fromJson(makeItineraryJson(oneLeg)),
       speak: (_) async {},
       store: store,
     );

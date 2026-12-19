@@ -11,15 +11,15 @@ import (
 //   - 대상 노선은 kric-stations.csv 에 있는 것(otp/fetch_kric_timetable.py 의 TARGETS). 그 노선의 파일럿 route_id
 //     `RR_ACC1_S-1-<코드>-…` 의 route·trip 을 버리고 시각표 trip 으로 대체한다. 역·부모역·통로는 파일럿 것을 계속 쓴다.
 //   - 레일포털 역 코드는 파일럿 stop_id 와 무관하다. 그 노선의 파일럿 정차역 가운데 괄호 앞 이름이 같은 것(여럿이면
-//     좌표가 가장 가까운 것)에 붙이고, 이름이 없으면 KricNearestMeters 안에서 가장 가까운 역에 붙인다(NearestMatched).
+//     좌표가 가장 가까운 것)에 붙이고, 이름이 없으면 KRICNearestMeters 안에서 가장 가까운 역에 붙인다(NearestMatched).
 //     둘 다 없으면 그 정차만 뺀다(SkippedStops). 남는 정차가 2개 미만이면 열차를 뺀다(SkippedTrips).
 //   - service: 8 평일→WEEKDAY, 7 토→SAT, 9 휴일→SUN. 토요일 시각표가 없는 노선(코레일·공항철도·신분당 등,
 //     실측)은 휴일 열차를 SATSUN(토·일) 으로 넣는다.
 //   - direction_id: 첫 정차의 노선 내 순서 < 마지막 정차 순서면 0, 아니면 1. headsign 은 종점역 이름.
 //   - 시각이 역행하는 열차는 통째로 뺀다(NonMonotonic).
-const KricNearestMeters = 300.0
+const KRICNearestMeters = 300.0
 
-type kricStats struct {
+type kricStatistics struct {
 	Trips          int
 	SkippedStops   int
 	SkippedTrips   int
@@ -73,10 +73,10 @@ func sortedLineCodes(timetable *kric.Timetable) []string {
 	return codes
 }
 
-// kricNeedsSatSun: 토요일 시각표가 없는 노선이 하나라도 있으면 SATSUN service 가 필요하다.
-func kricNeedsSatSun(timetable *kric.Timetable) bool {
+// kricNeedsSaturdaySunday: 토요일 시각표가 없는 노선이 하나라도 있으면 SATSUN service 가 필요하다.
+func kricNeedsSaturdaySunday(timetable *kric.Timetable) bool {
 	for _, line := range timetable.Lines {
-		if !line.HasSat {
+		if !line.HasSaturday {
 			return true
 		}
 	}
@@ -86,7 +86,7 @@ func kricNeedsSatSun(timetable *kric.Timetable) bool {
 // kricRows 는 routes·trips·stop_times 행을 만든다. pilotStops 는 노선 코드 → 그 노선 파일럿 trip 이 서는 stop 들,
 // pilotNames 는 노선 코드 → 파일럿 route_short_name(앱 표시용, 예 "경의중앙선").
 func kricRows(timetable *kric.Timetable, pilotStops map[string][]pilotStop, pilotNames map[string]string) (
-	routes, trips, stopTimes [][]string, stats kricStats) {
+	routes, trips, stopTimes [][]string, statistics kricStatistics) {
 	stopOf := map[string]map[string]string{}          // 노선 → 레일포털 역 코드 → 파일럿 stop_id
 	stationOf := map[string]map[string]kric.Station{} // 노선 → 역 코드 → 역
 	for _, code := range sortedLineCodes(timetable) {
@@ -97,14 +97,14 @@ func kricRows(timetable *kric.Timetable, pilotStops map[string][]pilotStop, pilo
 			if id, nearest, ok := matchPilotStop(station, pilotStops[code]); ok {
 				stopOf[code][station.Code] = id
 				if nearest {
-					stats.NearestMatched++
+					statistics.NearestMatched++
 				}
 			}
 		}
 		routes = append(routes, kricRouteRow(code, line, pilotNames[code]))
 	}
-	routeRows, rows := kricTripRows(timetable, stopOf, stationOf, &stats)
-	return routes, routeRows, rows, stats
+	routeRows, rows := makeKRICTripRows(timetable, stopOf, stationOf, &statistics)
+	return routes, routeRows, rows, statistics
 }
 
 // kricRouteRow 는 노선 하나의 routes 행이다. 이름은 파일럿 이름 pilotName, 없으면 레일포털 노선 이름이다.
@@ -117,20 +117,21 @@ func kricRouteRow(code string, line *kric.Line, pilotName string) []string {
 	return []string{"K_" + code, "A_" + line.Operator, name, name, "1", color, textColor(color)}
 }
 
-// kricTripRows 는 열차마다 trips 행과 stop_times 행을 만든다. 시각이 역행하거나 정차가 2개 미만인 열차는 빼고 stats 에 센다.
-func kricTripRows(timetable *kric.Timetable, stopOf map[string]map[string]string,
-	stationOf map[string]map[string]kric.Station, stats *kricStats) (trips, stopTimes [][]string) {
+// makeKRICTripRows 는 열차마다 trips 행과 stop_times 행을 만든다. 시각이 역행하거나 정차가 2개 미만인 열차는 빼고 statistics 에 센다.
+func makeKRICTripRows(timetable *kric.Timetable, stopOf map[string]map[string]string,
+	stationOf map[string]map[string]kric.Station, statistics *kricStatistics) (trips, stopTimes [][]string) {
 	for _, train := range timetable.Trains {
-		rows, firstOrder, lastOrder, monotonic := kricStopRows(train, stopOf[train.Line], stationOf[train.Line], stats)
+		rows, firstOrder, lastOrder, monotonic := makeKRICStopRows(train, stopOf[train.Line], stationOf[train.Line],
+			statistics)
 		if !monotonic {
-			stats.NonMonotonic++
+			statistics.NonMonotonic++
 			continue
 		}
 		if len(rows) < 2 {
-			stats.SkippedTrips++
+			statistics.SkippedTrips++
 			continue
 		}
-		service := kricService(train.Day, timetable.Lines[train.Line].HasSat)
+		service := kricService(train.Day, timetable.Lines[train.Line].HasSaturday)
 		directionID := "0"
 		if lastOrder < firstOrder {
 			directionID = "1"
@@ -146,20 +147,20 @@ func kricTripRows(timetable *kric.Timetable, stopOf map[string]map[string]string
 			row[4] = formatInt(i + 1)
 			stopTimes = append(stopTimes, row)
 		}
-		stats.Trips++
+		statistics.Trips++
 	}
 	return trips, stopTimes
 }
 
-// kricStopRows 는 열차 train 의 정차를 stop_times 행(trip_id 와 순번은 빈 칸)으로 바꾸고 첫·끝 정차역의 노선 내 순서를
-// 돌려준다. stopOf 에 없는 역은 빼고 stats.SkippedStops 에 센다. 시각이 역행하면 monotonic 이 false 다.
-func kricStopRows(train kric.Train, stopOf map[string]string, stationOf map[string]kric.Station,
-	stats *kricStats) (rows [][]string, firstOrder, lastOrder int, monotonic bool) {
+// makeKRICStopRows 는 열차 train 의 정차를 stop_times 행(trip_id 와 순번은 빈 칸)으로 바꾸고 첫·끝 정차역의 노선 내 순서를
+// 돌려준다. stopOf 에 없는 역은 빼고 statistics.SkippedStops 에 센다. 시각이 역행하면 monotonic 이 false 다.
+func makeKRICStopRows(train kric.Train, stopOf map[string]string, stationOf map[string]kric.Station,
+	statistics *kricStatistics) (rows [][]string, firstOrder, lastOrder int, monotonic bool) {
 	previousDeparture := ""
 	for _, stopTime := range train.Stops {
 		id, ok := stopOf[stopTime.Code]
 		if !ok {
-			stats.SkippedStops++
+			statistics.SkippedStops++
 			continue
 		}
 		arrival, departure := stopTime.Arrival, stopTime.Departure
@@ -182,14 +183,14 @@ func kricStopRows(train kric.Train, stopOf map[string]string, stationOf map[stri
 	return rows, firstOrder, lastOrder, true
 }
 
-// kricService 는 레일포털 운행 요일 코드의 service_id 다. 토요일 시각표가 없는 노선(hasSat 이 false)은 코드 9 를
+// kricService 는 레일포털 운행 요일 코드의 service_id 다. 토요일 시각표가 없는 노선(hasSaturday 가 false)은 코드 9 를
 // 토·일 공용(SATSUN)으로 쓴다.
-func kricService(day string, hasSat bool) string {
+func kricService(day string, hasSaturday bool) string {
 	switch day {
 	case "7":
 		return "SAT"
 	case "9":
-		if !hasSat {
+		if !hasSaturday {
 			return "SATSUN"
 		}
 		return "SUN"
@@ -197,17 +198,17 @@ func kricService(day string, hasSat bool) string {
 	return "WEEKDAY"
 }
 
-// matchPilotStop 은 레일포털 역을 파일럿 stop 에 붙인다. 이름(괄호 앞) 일치 → 그중 최근접, 없으면 KricNearestMeters 안 최근접.
+// matchPilotStop 은 레일포털 역을 파일럿 stop 에 붙인다. 이름(괄호 앞) 일치 → 그중 최근접, 없으면 KRICNearestMeters 안 최근접.
 func matchPilotStop(station kric.Station, candidates []pilotStop) (id string, nearest, ok bool) {
 	base := baseName(station.Name)
-	bestD := -1.0
+	bestMeters := -1.0
 	for _, candidate := range candidates {
 		if baseName(candidate.Name) != base {
 			continue
 		}
 		meters := haversineMeters(station.Latitude, station.Longitude, candidate.Latitude, candidate.Longitude)
-		if bestD < 0 || meters < bestD {
-			bestD, id = meters, candidate.ID
+		if bestMeters < 0 || meters < bestMeters {
+			bestMeters, id = meters, candidate.ID
 		}
 	}
 	if id != "" {
@@ -216,11 +217,11 @@ func matchPilotStop(station kric.Station, candidates []pilotStop) (id string, ne
 	if station.Latitude == 0 && station.Longitude == 0 {
 		return "", false, false
 	}
-	bestD = KricNearestMeters
+	bestMeters = KRICNearestMeters
 	for _, candidate := range candidates {
 		meters := haversineMeters(station.Latitude, station.Longitude, candidate.Latitude, candidate.Longitude)
-		if meters < bestD {
-			bestD, id = meters, candidate.ID
+		if meters < bestMeters {
+			bestMeters, id = meters, candidate.ID
 		}
 	}
 	return id, id != "", id != ""

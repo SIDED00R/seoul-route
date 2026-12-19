@@ -24,26 +24,26 @@ type Subway struct {
 	StopTimes []Row
 	Stops     []Row
 	Transfers []Row
-	// CoordFixMissed: stopCoordFixes 중 stop 이 없거나 원본 좌표가 from 과 달라 적용하지 않은 stop_id.
-	CoordFixMissed []string
+	// CoordinateFixMissed: stopCoordinateFixes 중 stop 이 없거나 원본 좌표가 from 과 달라 적용하지 않은 stop_id.
+	CoordinateFixMissed []string
 }
 
-type BBox struct{ MinLongitude, MinLatitude, MaxLongitude, MaxLatitude float64 }
+type BoundingBox struct{ MinLongitude, MinLatitude, MaxLongitude, MaxLatitude float64 }
 
-func (b BBox) Contains(longitude, latitude float64) bool {
+func (b BoundingBox) Contains(longitude, latitude float64) bool {
 	return longitude >= b.MinLongitude && longitude <= b.MaxLongitude && latitude >= b.MinLatitude &&
 		latitude <= b.MaxLatitude
 }
 
 // Load 는 directory 의 파일럿 txt 를 읽어 route_type=="1"(도시철도) 이면서
 // bbox 안 정류장을 하나라도 지나는 trip 만 남긴다.
-func Load(directory string, bbox BBox) (*Subway, error) {
+func Load(directory string, boundingBox BoundingBox) (*Subway, error) {
 	subway := &Subway{}
 	keepRoutes, err := subway.readRoutes(directory)
 	if err != nil {
 		return nil, err
 	}
-	stopByID, inBox, err := subway.readStops(directory, bbox)
+	stopByID, inBox, err := subway.readStops(directory, boundingBox)
 	if err != nil {
 		return nil, err
 	}
@@ -66,10 +66,8 @@ func Load(directory string, bbox BBox) (*Subway, error) {
 	if err != nil {
 		return nil, err
 	}
-	subway.Transfers = filter(
-		transfers,
-		func(row Row) bool { return usedStops[row["from_stop_id"]] && usedStops[row["to_stop_id"]] },
-	)
+	subway.Transfers = filter(transfers,
+		func(row Row) bool { return usedStops[row["from_stop_id"]] && usedStops[row["to_stop_id"]] })
 	if len(subway.Trips) == 0 {
 		return nil, fmt.Errorf("ktdb: bbox 안 도시철도 trip 이 없다 (%s)", directory)
 	}
@@ -109,19 +107,20 @@ func (s *Subway) readRoutes(directory string) (map[string]bool, error) {
 }
 
 // readStops 는 좌표를 보정한 정류장을 stop_id 로 찾는 표와, bbox 안에 있는 stop_id 집합을 돌려준다.
-func (s *Subway) readStops(directory string, bbox BBox) (stopByID map[string]Row, inBox map[string]bool, err error) {
+func (s *Subway) readStops(directory string, boundingBox BoundingBox) (stopByID map[string]Row, inBox map[string]bool,
+	err error) {
 	stops, err := s.read(directory, "stops.txt")
 	if err != nil {
 		return nil, nil, err
 	}
-	s.CoordFixMissed = fixStopCoords(stops, stopCoordFixes)
+	s.CoordinateFixMissed = fixStopCoordinates(stops, stopCoordinateFixes)
 	stopByID = map[string]Row{}
 	inBox = map[string]bool{}
 	for _, row := range stops {
 		stopByID[row["stop_id"]] = row
 		longitude, err1 := strconv.ParseFloat(row["stop_lon"], 64)
 		latitude, err2 := strconv.ParseFloat(row["stop_lat"], 64)
-		if err1 == nil && err2 == nil && bbox.Contains(longitude, latitude) {
+		if err1 == nil && err2 == nil && boundingBox.Contains(longitude, latitude) {
 			inBox[row["stop_id"]] = true
 		}
 	}

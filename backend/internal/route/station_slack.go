@@ -38,7 +38,7 @@ func railMode(mode string) bool { return mode == "SUBWAY" || mode == "RAIL" }
 // 접근시간으로 센다). 승강장에 가지 않는 후보에는 붙이지 않는다. 출발 시각 요청(base = 요청 시각 또는 now)에서 대중교통이
 // 없는 후보는 entryDepart 로 밀린 만큼(base 부터 첫 leg 시작까지, 최대 진입시간) 전 leg 를 앞당겨 요청 시각에 출발하게
 // 한다. 도착 시각 요청(base nil)은 요청 시각을 밀지 않았으므로 되돌리지 않는다.
-func applyStationSlack(itineraries []otp.Itinerary, originAnchored, destAnchored bool, base *time.Time) {
+func applyStationSlack(itineraries []otp.Itinerary, originAnchored, destinationAnchored bool, base *time.Time) {
 	for i := range itineraries {
 		itinerary := &itineraries[i]
 		if originAnchored {
@@ -62,7 +62,7 @@ func applyStationSlack(itineraries []otp.Itinerary, originAnchored, destAnchored
 				}
 			}
 		}
-		if destAnchored && alightsStationLast(*itinerary) {
+		if destinationAnchored && alightsStationLast(*itinerary) {
 			if end, err := time.Parse(time.RFC3339, itinerary.End); err == nil {
 				itinerary.End = end.Add(time.Duration(StationExitSeconds) * time.Second).Format(time.RFC3339)
 				itinerary.DurationSeconds += StationExitSeconds

@@ -29,7 +29,7 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulmetro"
 )
 
-var seoulBBox = ktdb.BBox{
+var seoulBoundingBox = ktdb.BoundingBox{
 	MinLongitude: 126.70,
 	MinLatitude:  37.38,
 	MaxLongitude: 127.25,
@@ -54,7 +54,7 @@ func main() {
 		if *budget < 0 || flags.NArg() > 0 {
 			fail(errors.New("사용법: gtfsgen fetch [-budget N] (N 은 양수, 0 이면 캐시 없는 노선만)"))
 		}
-		key, err := envKey(filepath.Join(root, ".env"), "DATA_GO_KR_KEY")
+		key, err := readDotEnvKey(filepath.Join(root, ".env"), "DATA_GO_KR_KEY")
 		if err != nil {
 			fail(err)
 		}
@@ -120,11 +120,11 @@ func buildAll(root, cache string) error {
 	if err != nil {
 		return err
 	}
-	outDir := filepath.Join(root, "gtfs", "out")
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
+	outputDirectory := filepath.Join(root, "gtfs", "out")
+	if err := os.MkdirAll(outputDirectory, 0o755); err != nil {
 		return err
 	}
-	out := filepath.Join(outDir, "seoul-gtfs.zip")
+	out := filepath.Join(outputDirectory, "seoul-gtfs.zip")
 	entrances, stations, err := loadStationNodes(data)
 	if err != nil {
 		return err
@@ -193,13 +193,13 @@ func loadPilot(data string) (*ktdb.Subway, error) {
 		return nil, nil
 	}
 	fmt.Println("도시철도: 국가교통DB 파일럿 로드 중 (stop_times 1.4GB 2회 스캔)")
-	subway, err := ktdb.Load(pilot, seoulBBox)
+	subway, err := ktdb.Load(pilot, seoulBoundingBox)
 	if err != nil {
 		return nil, err
 	}
-	if len(subway.CoordFixMissed) > 0 {
+	if len(subway.CoordinateFixMissed) > 0 {
 		fmt.Printf("경고: 파일럿 좌표 보정 %d개를 적용하지 않음 — 원본에 그 stop 이 없거나 좌표가 다르다"+
-			"(internal/ktdb/stop_coord_fixes.go): %v\n", len(subway.CoordFixMissed), subway.CoordFixMissed)
+			"(internal/ktdb/stop_coordinate_fixes.go): %v\n", len(subway.CoordinateFixMissed), subway.CoordinateFixMissed)
 	}
 	return subway, nil
 }
@@ -272,8 +272,8 @@ func printReport(report *build.Report, out string) {
 		report.EntranceCount, report.RealEntranceStationCount, report.FallbackEntranceStationCount,
 		report.NoEntrancePlatformCount, report.StationCenterCount,
 		report.PathwayCount, report.UnpairedTransferCount, report.FarPairCount,
-		report.KricLineCount, report.KricTripCount, report.KricSkippedStopCount, report.KricSkippedTripCount,
-		report.KricNearestMatchedCount, report.KricNonMonotonicCount, report.KricDuplicateRowCount,
+		report.KRICLineCount, report.KRICTripCount, report.KRICSkippedStopCount, report.KRICSkippedTripCount,
+		report.KRICNearestMatchedCount, report.KRICNonMonotonicCount, report.KRICDuplicateRowCount,
 		report.BusShapeCount, report.BusNoShapeDirectionCount,
 		report.RailShapeCount, report.RailStraightHopCount, report.RailNoShapeTripCount, out,
 	)
@@ -289,7 +289,7 @@ func printReport(report *build.Report, out string) {
 		report.LoopLinkCount, report.LoopBlockCount, report.LoopUnpairedCount)
 }
 
-func envKey(path, name string) (string, error) {
+func readDotEnvKey(path, name string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return "", fmt.Errorf(".env 없음: %w", err)

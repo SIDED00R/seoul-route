@@ -18,13 +18,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: devtoken <name>")
 		os.Exit(2)
 	}
-	config, err := config.Load()
+	settings, err := config.Load()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	ctx := context.Background()
-	pool, err := db.Connect(ctx, config.DatabaseURL)
+	pool, err := db.Connect(ctx, settings.DatabaseURL)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -37,7 +37,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	token, err := auth.NewJWT(config.JWTSecret).Issue(id)
+	token, err := auth.NewJWT(settings.JWTSecret).Issue(id)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

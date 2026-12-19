@@ -3,18 +3,10 @@ package build
 import (
 	"math"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/SIDED00R/seoul-route/gtfs/internal/ktdb"
 )
-
-func parseFloat(text string) float64 {
-	value, _ := strconv.ParseFloat(strings.TrimSpace(text), 64)
-	return value
-}
-
-func formatCoordinate(degrees float64) string { return strconv.FormatFloat(degrees, 'f', 6, 64) }
 
 // StationRadiusMeters: 같은 기준명 stop 을 한 역으로 묶는 반경. 지하철 stop 실측에서 그룹 내 최대 이격(신촌 2호선↔
 // 경의중앙선)보다 크고, 이 반경을 넘는 같은 기준명은 동명이역(양평)뿐이다(도봉·도봉산 좌표 ktdb 보정 뒤).
@@ -34,10 +26,8 @@ func stationGroups(stops []ktdb.Row) (parents [][]string, parentOf map[string]st
 				id += "_" + strings.Repeat("2", i) // 동명이역: 두 번째 그룹부터 접미사
 			}
 			count := float64(len(cluster.ids))
-			parents = append(
-				parents,
-				[]string{id, base, formatCoordinate(cluster.latitude / count), formatCoordinate(cluster.longitude / count)},
-			)
+			parents = append(parents,
+				[]string{id, base, formatCoordinate(cluster.latitude / count), formatCoordinate(cluster.longitude / count)})
 			for _, stopID := range cluster.ids {
 				parentOf[stopID] = id
 			}
@@ -93,10 +83,11 @@ func baseName(name string) string {
 
 func haversineMeters(latitude1, longitude1, latitude2, longitude2 float64) float64 {
 	const earthRadiusMeters = 6371000.0
-	toRad := func(degrees float64) float64 { return degrees * math.Pi / 180 }
-	deltaLatitude := toRad(latitude2 - latitude1)
-	deltaLongitude := toRad(longitude2 - longitude1)
-	haversine := math.Sin(deltaLatitude/2)*math.Sin(deltaLatitude/2) +
-		math.Cos(toRad(latitude1))*math.Cos(toRad(latitude2))*math.Sin(deltaLongitude/2)*math.Sin(deltaLongitude/2)
+	toRadians := func(degrees float64) float64 { return degrees * math.Pi / 180 }
+	deltaLatitudeRadians := toRadians(latitude2 - latitude1)
+	deltaLongitudeRadians := toRadians(longitude2 - longitude1)
+	haversine := math.Sin(deltaLatitudeRadians/2)*math.Sin(deltaLatitudeRadians/2) +
+		math.Cos(toRadians(latitude1))*math.Cos(toRadians(latitude2))*
+			math.Sin(deltaLongitudeRadians/2)*math.Sin(deltaLongitudeRadians/2)
 	return 2 * earthRadiusMeters * math.Asin(math.Sqrt(haversine))
 }

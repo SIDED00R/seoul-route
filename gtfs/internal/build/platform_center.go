@@ -43,21 +43,21 @@ func stationKey(name string) string {
 }
 
 // lightRailStops 는 경전철 노선 trip 이 서는 승강장 stop_id.
-func lightRailStops(sub *ktdb.Subway) map[string]bool {
+func lightRailStops(subway *ktdb.Subway) map[string]bool {
 	lightRoutes := map[string]bool{}
-	for _, row := range sub.Routes {
+	for _, row := range subway.Routes {
 		if lightRailLines[row["route_short_name"]] {
 			lightRoutes[row["route_id"]] = true
 		}
 	}
 	lightTrips := map[string]bool{}
-	for _, trip := range sub.Trips {
+	for _, trip := range subway.Trips {
 		if lightRoutes[trip["route_id"]] {
 			lightTrips[trip["trip_id"]] = true
 		}
 	}
 	out := map[string]bool{}
-	for _, stopTime := range sub.StopTimes {
+	for _, stopTime := range subway.StopTimes {
 		if lightTrips[stopTime["trip_id"]] {
 			out[stopTime["stop_id"]] = true
 		}
@@ -94,10 +94,10 @@ func platformCenters(stops []ktdb.Row, parentOf, baseOf map[string]string, stati
 		if platforms[parent] != 1 || len(matched[parent]) == 0 {
 			continue
 		}
-		node, bestD, found := point, PlatformCenterMatchMeters, false
+		node, bestMeters, found := point, PlatformCenterMatchMeters, false
 		for _, station := range byKey[stationKey(baseOf[parent])] {
-			if meters := haversineMeters(latitude, longitude, station.Latitude, station.Longitude); meters <= bestD {
-				node, bestD, found = [2]float64{station.Latitude, station.Longitude}, meters, true
+			if meters := haversineMeters(latitude, longitude, station.Latitude, station.Longitude); meters <= bestMeters {
+				node, bestMeters, found = [2]float64{station.Latitude, station.Longitude}, meters, true
 			}
 		}
 		if found && meanDistanceMeters(matched[parent], node) < meanDistanceMeters(matched[parent], point) {

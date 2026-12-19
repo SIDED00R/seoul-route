@@ -1,11 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:seoul_route/guide/instruction.dart';
-import 'package:seoul_route/models/fast_exit.dart';
-import 'package:seoul_route/models/itinerary.dart';
-import 'package:seoul_route/models/leg_detail.dart';
-import 'package:seoul_route/models/place.dart';
-import 'package:seoul_route/models/plan_request.dart';
+import 'package:seoul_route/place/place.dart';
+import 'package:seoul_route/route/fast_exit.dart';
+import 'package:seoul_route/route/itinerary.dart';
+import 'package:seoul_route/route/leg_detail.dart';
+import 'package:seoul_route/route/plan_request.dart';
 
 const _request = PlanRequest(
   origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
@@ -17,7 +16,7 @@ const _request = PlanRequest(
   ),
 );
 
-Leg _leg(
+Leg _makeLeg(
   String mode, {
   bool transit = false,
   String route = '',
@@ -46,7 +45,7 @@ Leg _leg(
   fastExit: fastExit,
 );
 
-Itinerary _itinerary(List<Leg> legs) => Itinerary(
+Itinerary _makeItinerary(List<Leg> legs) => Itinerary(
   start: '',
   end: '',
   durationSeconds: 1800,
@@ -56,7 +55,7 @@ Itinerary _itinerary(List<Leg> legs) => Itinerary(
 );
 
 /// 하차역 설비가 [fastExit] 인 2호선 구간.
-Leg _line2(List<FastExitFacility> fastExit) => _leg(
+Leg _makeLine2Leg(List<FastExitFacility> fastExit) => _makeLeg(
   'SUBWAY',
   transit: true,
   route: '2호선',
@@ -72,40 +71,50 @@ const _exitAndTransfer = [
 ];
 
 void main() {
+  _registerStraightStepTests();
+  _registerNextLegFacilityTests();
+  _registerFacilityFallbackTests();
+}
+
+Itinerary _buildStraightStepsItinerary() {
+  return _makeItinerary([
+    _makeLeg(
+      'WALK',
+      toName: '역',
+      steps: const [
+        WalkStep(
+          direction: 'DEPART',
+          distanceMeters: 96,
+          latitude: 37.5,
+          longitude: 127.0,
+        ),
+        WalkStep(
+          direction: 'CONTINUE',
+          distanceMeters: 19,
+          latitude: 37.5009,
+          longitude: 127.0,
+        ),
+        WalkStep(
+          direction: 'CONTINUE',
+          distanceMeters: 7,
+          latitude: 37.501,
+          longitude: 127.0,
+        ),
+        WalkStep(
+          direction: 'LEFT',
+          distanceMeters: 32,
+          latitude: 37.5011,
+          longitude: 127.0,
+        ),
+      ],
+    ),
+  ]);
+}
+
+void _registerStraightStepTests() {
   test('buildInstruction on straight steps before a turn sums their '
       'distances', () {
-    final walk = _itinerary([
-      _leg(
-        'WALK',
-        toName: '역',
-        steps: const [
-          WalkStep(
-            direction: 'DEPART',
-            distanceMeters: 96,
-            latitude: 37.5,
-            longitude: 127.0,
-          ),
-          WalkStep(
-            direction: 'CONTINUE',
-            distanceMeters: 19,
-            latitude: 37.5009,
-            longitude: 127.0,
-          ),
-          WalkStep(
-            direction: 'CONTINUE',
-            distanceMeters: 7,
-            latitude: 37.501,
-            longitude: 127.0,
-          ),
-          WalkStep(
-            direction: 'LEFT',
-            distanceMeters: 32,
-            latitude: 37.5011,
-            longitude: 127.0,
-          ),
-        ],
-      ),
-    ]);
+    final walk = _buildStraightStepsItinerary();
     final instruction = buildInstruction(
       request: _request,
       itinerary: walk,
@@ -117,15 +126,17 @@ void main() {
     expect(instruction.now, '80m 직진 후 좌회전');
     expect(instruction.utterance, '120m 직진 후 좌회전');
   });
+}
 
+void _registerNextLegFacilityTests() {
   test('buildInstruction with a subway transfer next picks the transfer '
       'passage facility', () {
     final instruction = buildInstruction(
       request: _request,
-      itinerary: _itinerary([
-        _line2(_exitAndTransfer),
-        _leg('WALK', toName: '잠실'),
-        _leg('SUBWAY', transit: true, route: '8호선', headsign: '모란'),
+      itinerary: _makeItinerary([
+        _makeLine2Leg(_exitAndTransfer),
+        _makeLeg('WALK', toName: '잠실'),
+        _makeLeg('SUBWAY', transit: true, route: '8호선', headsign: '모란'),
       ]),
       legIndex: 0,
       remainingStops: 2,
@@ -137,10 +148,10 @@ void main() {
   test('buildInstruction with a bus next picks the exit side facility', () {
     final instruction = buildInstruction(
       request: _request,
-      itinerary: _itinerary([
-        _line2(_exitAndTransfer),
-        _leg('WALK'),
-        _leg('BUS', transit: true, route: '402'),
+      itinerary: _makeItinerary([
+        _makeLine2Leg(_exitAndTransfer),
+        _makeLeg('WALK'),
+        _makeLeg('BUS', transit: true, route: '402'),
       ]),
       legIndex: 0,
       remainingStops: 2,
@@ -151,16 +162,18 @@ void main() {
       endsWith('. 에스컬레이터와 가까운 3번 칸 3번 문이나 8번 칸 1번 문 쪽에서 타세요'),
     );
   });
+}
 
+void _registerFacilityFallbackTests() {
   test('buildInstruction with no exit side facility falls back to the first '
       'facility', () {
     final instruction = buildInstruction(
       request: _request,
-      itinerary: _itinerary([
-        _line2(const [
+      itinerary: _makeItinerary([
+        _makeLine2Leg(const [
           FastExitFacility(name: '환승통로 에스컬레이터', doors: ['1-1']),
         ]),
-        _leg('WALK'),
+        _makeLeg('WALK'),
       ]),
       legIndex: 0,
       remainingStops: 2,

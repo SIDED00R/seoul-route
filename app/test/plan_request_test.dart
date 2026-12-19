@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:seoul_route/models/place.dart';
-import 'package:seoul_route/models/plan_request.dart';
+import 'package:seoul_route/place/place.dart';
+import 'package:seoul_route/route/plan_request.dart';
 
 const _first = Place(
   name: 'A역',
@@ -22,6 +22,13 @@ const _third = Place(
 );
 
 void main() {
+  _registerToJsonFullBodyTests();
+  _registerToJsonOptionalKeyTests();
+  _registerFromJsonFullBodyTests();
+  _registerFromJsonDefaultTests();
+}
+
+void _registerToJsonFullBodyTests() {
   test('PlanRequest toJson with every option set writes the full body', () {
     final request = PlanRequest(
       origin: _first,
@@ -50,7 +57,9 @@ void main() {
       'depart': '2026-10-05T00:00:00.000Z',
     });
   });
+}
 
+void _registerToJsonOptionalKeyTests() {
   test('PlanRequest toJson with every segment on any omits optional keys', () {
     const request = PlanRequest(
       origin: _first,
@@ -77,7 +86,9 @@ void main() {
       'arrive': '2026-10-05T00:00:00.000Z',
     });
   });
+}
 
+void _registerFromJsonFullBodyTests() {
   test('PlanRequest fromJson with a full body restores every field', () {
     final request = PlanRequest.fromJson({
       'origin': {'latitude': 37.55, 'longitude': 126.97, 'name': 'A역'},
@@ -116,7 +127,9 @@ void main() {
     expect(request.depart!.toUtc(), DateTime.utc(2026, 10, 5));
     expect(request.arrive, isNull);
   });
+}
 
+void _registerFromJsonDefaultTests() {
   test('PlanRequest fromJson without segment_modes fills any per segment', () {
     final request = PlanRequest.fromJson({
       'origin': {'latitude': 37.55, 'longitude': 126.97, 'name': 'A역'},

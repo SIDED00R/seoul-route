@@ -26,11 +26,11 @@ func main() {
 }
 
 func run() error {
-	config, err := config.Load()
+	settings, err := config.Load()
 	if err != nil {
 		return err
 	}
-	key := config.BusArrivalKey
+	key := settings.BusArrivalKey
 	if key == "" {
 		return fmt.Errorf("DATA_GO_KR_KEY 가 없다")
 	}
@@ -41,27 +41,27 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err := writeJSON(config.FastExitJSON, rows); err != nil {
+	if err := writeJSON(settings.FastExitJSON, rows); err != nil {
 		return err
 	}
-	fmt.Printf("빠른하차 %d행 → %s\n", len(rows), config.FastExitJSON)
-	if config.SeoulOpenAPIKey == "" {
+	fmt.Printf("빠른하차 %d행 → %s\n", len(rows), settings.FastExitJSON)
+	if settings.SeoulOpenAPIKey == "" {
 		fmt.Println("경고: SEOUL_OPENAPI_KEY 없음 — 에스컬레이터 운행방향은 받지 못했다(계단만 표시된다)")
 		return nil
 	}
 	escalators, err := fastexit.FetchEscalators(&http.Client{Timeout: 60 * time.Second},
-		fastexit.EscalatorAPIURL, config.SeoulOpenAPIKey)
+		fastexit.EscalatorAPIURL, settings.SeoulOpenAPIKey)
 	if err != nil {
 		return err
 	}
 	// 정적 설비 대장이라 0행은 정상 결과가 아니다.
 	if len(escalators) == 0 {
-		return fmt.Errorf("에스컬레이터 0행 — 기존 %s 를 그대로 둔다", config.EscalatorJSON)
+		return fmt.Errorf("에스컬레이터 0행 — 기존 %s 를 그대로 둔다", settings.EscalatorJSON)
 	}
-	if err := writeJSON(config.EscalatorJSON, escalators); err != nil {
+	if err := writeJSON(settings.EscalatorJSON, escalators); err != nil {
 		return err
 	}
-	fmt.Printf("에스컬레이터 %d행 → %s\n", len(escalators), config.EscalatorJSON)
+	fmt.Printf("에스컬레이터 %d행 → %s\n", len(escalators), settings.EscalatorJSON)
 	return nil
 }
 

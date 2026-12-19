@@ -20,11 +20,11 @@ func (p *Planner) nearestStation(point Point, radiusMeters float64) string {
 	p.mutex.RLock()
 	stations := p.stations
 	p.mutex.RUnlock()
-	bestID, bestD := "", math.Inf(1)
+	bestID, bestMeters := "", math.Inf(1)
 	for _, station := range stations {
 		meters := geo.DistanceMeters(point.Latitude, point.Longitude, station.Latitude, station.Longitude)
-		if meters <= radiusMeters && meters < bestD {
-			bestID, bestD = station.ID, meters
+		if meters <= radiusMeters && meters < bestMeters {
+			bestID, bestMeters = station.ID, meters
 		}
 	}
 	return bestID

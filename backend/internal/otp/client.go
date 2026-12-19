@@ -15,7 +15,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/fastexit"
 )
 
-type Coord struct {
+type Coordinate struct {
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
 }
@@ -40,18 +40,18 @@ type TransitMode struct {
 }
 
 type Request struct {
-	Origin, Destination Coord
-	// OriginStop/DestStop 이 있으면 좌표 대신 역(gtfsId, 예 "seoul:ST_서울")으로 요청한다. OTP 가 역 안에서
+	Origin, Destination Coordinate
+	// OriginStop/DestinationStop 이 있으면 좌표 대신 역(gtfsId, 예 "seoul:ST_서울")으로 요청한다. OTP 가 역 안에서
 	// 여정에 맞는 stop 을 고른다.
-	OriginStop, DestStop string
-	Via                  []Coord
-	ViaStops             []string // Via 와 같은 길이. 비어 있지 않은 항목은 좌표 대신 그 역 ID 로 경유한다
-	Modes                Modes
-	WalkSpeedMPS         float64    // m/s, 0 이면 OTP 기본
-	BikeSpeedMPS         float64    // m/s
-	Depart               *time.Time // nil = 지금 출발(OTP 가 대여소 실시간 잔여대수를 반영하는 유일한 경우)
-	Arrive               *time.Time // 이 시각까지 도착(latestArrival). 있으면 Depart 는 쓰지 않는다
-	First                int
+	OriginStop, DestinationStop string
+	Via                         []Coordinate
+	ViaStops                    []string // Via 와 같은 길이. 비어 있지 않은 항목은 좌표 대신 그 역 ID 로 경유한다
+	Modes                       Modes
+	WalkSpeedMetersPerSecond    float64    // m/s, 0 이면 OTP 기본
+	BikeSpeedMetersPerSecond    float64    // m/s
+	Depart                      *time.Time // nil = 지금 출발(OTP 가 대여소 실시간 잔여대수를 반영하는 유일한 경우)
+	Arrive                      *time.Time // 이 시각까지 도착(latestArrival). 있으면 Depart 는 쓰지 않는다
+	First                       int
 }
 
 type Leg struct {
@@ -203,9 +203,9 @@ func (c *Client) Plan(ctx context.Context, request Request) ([]Itinerary, error)
 }
 
 func queryVariables(request Request) map[string]any {
-	vars := map[string]any{
+	variables := map[string]any{
 		"origin":      location(request.Origin, request.OriginStop),
-		"destination": location(request.Destination, request.DestStop),
+		"destination": location(request.Destination, request.DestinationStop),
 		"modes":       request.Modes, // 생략하면 via 처리에서 OTP NPE(실측) — 항상 보낸다
 		"first":       request.First,
 	}
@@ -218,29 +218,29 @@ func queryVariables(request Request) map[string]any {
 			}
 			via = append(via, map[string]any{"visit": visit})
 		}
-		vars["via"] = via
+		variables["via"] = via
 	}
-	prefs := map[string]any{"bicycle": bicyclePrefs(request.BikeSpeedMPS)}
-	if request.WalkSpeedMPS > 0 {
-		prefs["walk"] = map[string]any{"speed": request.WalkSpeedMPS}
+	preferences := map[string]any{"bicycle": bicyclePreferences(request.BikeSpeedMetersPerSecond)}
+	if request.WalkSpeedMetersPerSecond > 0 {
+		preferences["walk"] = map[string]any{"speed": request.WalkSpeedMetersPerSecond}
 	}
-	vars["preferences"] = map[string]any{"street": prefs}
+	variables["preferences"] = map[string]any{"street": preferences}
 	switch {
 	case request.Arrive != nil:
-		vars["dateTime"] = map[string]any{"latestArrival": request.Arrive.Format(time.RFC3339)}
+		variables["dateTime"] = map[string]any{"latestArrival": request.Arrive.Format(time.RFC3339)}
 	case request.Depart != nil:
-		vars["dateTime"] = map[string]any{"earliestDeparture": request.Depart.Format(time.RFC3339)}
+		variables["dateTime"] = map[string]any{"earliestDeparture": request.Depart.Format(time.RFC3339)}
 	}
-	return vars
+	return variables
 }
 
 // BikeWalkReluctance 2.0: 자전거를 끌고 걷는 시간에 곱하는 비용. OTP 기본 5.0 에서는 끌어야 지나가는 구간
 // (bicycle=dismount 인 한강 다리 보도 등)을 피해 크게 돌아간다. docs/bicycle-routing.md
 const BikeWalkReluctance = 2.0
 
-// bicyclePrefs 는 자전거 선호. 최적화 기준은 소요시간(SHORTEST_DURATION)이다 — OTP 기본 SAFE_STREETS 는
+// bicyclePreferences 는 자전거 선호. 최적화 기준은 소요시간(SHORTEST_DURATION)이다 — OTP 기본 SAFE_STREETS 는
 // 자전거길을 우대해 더 오래 걸리는 경로를 고른다. speed 는 평지 최대속도이며 0 이면 OTP 기본값을 쓴다.
-func bicyclePrefs(speed float64) map[string]any {
+func bicyclePreferences(speed float64) map[string]any {
 	preferences := map[string]any{
 		"optimization": map[string]any{"type": "SHORTEST_DURATION"},
 		"walk":         map[string]any{"cost": map[string]any{"reluctance": BikeWalkReluctance}},
@@ -251,7 +251,7 @@ func bicyclePrefs(speed float64) map[string]any {
 	return preferences
 }
 
-func location(coordinate Coord, stop string) map[string]any {
+func location(coordinate Coordinate, stop string) map[string]any {
 	if stop != "" {
 		return map[string]any{"location": map[string]any{"stopLocation": map[string]any{"stopLocationId": stop}}}
 	}
@@ -271,7 +271,7 @@ const stationsQuery = `{ stations { gtfsId name lat lon } }`
 // Stations 는 그래프의 부모역 전부를 돌려준다. 기동 시 한 번 불러 앵커링에 쓴다.
 func (c *Client) Stations(ctx context.Context) ([]Station, error) {
 	var out struct {
-		gqlErrors
+		graphQLErrors
 		Data struct {
 			Stations []struct {
 				GtfsID    string `json:"gtfsId"`
@@ -286,20 +286,18 @@ func (c *Client) Stations(ctx context.Context) ([]Station, error) {
 	}
 	stations := make([]Station, 0, len(out.Data.Stations))
 	for _, station := range out.Data.Stations {
-		stations = append(
-			stations,
-			Station{ID: station.GtfsID, Name: station.Name, Latitude: station.Latitude, Longitude: station.Longitude},
-		)
+		stations = append(stations,
+			Station{ID: station.GtfsID, Name: station.Name, Latitude: station.Latitude, Longitude: station.Longitude})
 	}
 	return stations, nil
 }
 
-// gqlErrors 는 GraphQL 응답의 errors 부분. 응답 구조체마다 묻어 둔다.
-type gqlErrors struct {
+// graphQLErrors 는 GraphQL 응답의 errors 부분. 응답 구조체마다 묻어 둔다.
+type graphQLErrors struct {
 	Errors []struct{ Message string } `json:"errors"`
 }
 
-func (g gqlErrors) err() error {
+func (g graphQLErrors) asError() error {
 	if len(g.Errors) > 0 {
 		return fmt.Errorf("otp: %s", g.Errors[0].Message)
 	}
@@ -307,7 +305,7 @@ func (g gqlErrors) err() error {
 }
 
 // query 는 GraphQL 한 번을 보내고 응답을 out 에 담는다. limit 은 읽을 본문 상한(바이트).
-func (c *Client) query(ctx context.Context, body map[string]any, limit int64, out interface{ err() error }) error {
+func (c *Client) query(ctx context.Context, body map[string]any, limit int64, out interface{ asError() error }) error {
 	raw, _ := json.Marshal(body)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+"/otp/gtfs/v1", bytes.NewReader(raw))
 	if err != nil {
@@ -322,11 +320,11 @@ func (c *Client) query(ctx context.Context, body map[string]any, limit int64, ou
 	if err := json.NewDecoder(io.LimitReader(response.Body, limit)).Decode(out); err != nil {
 		return fmt.Errorf("otp: 응답 파싱 실패 (HTTP %d)", response.StatusCode)
 	}
-	return out.err()
+	return out.asError()
 }
 
 type response struct {
-	gqlErrors
+	graphQLErrors
 	Data struct {
 		PlanConnection struct {
 			RoutingErrors []struct{ Code, Description string } `json:"routingErrors"`
@@ -428,7 +426,7 @@ type legTime struct {
 }
 
 // nearbyDepartures 는 기준 시각 ±3시간 안에서 소요시간이 비슷한 앞뒤 차만 돌려준다.
-func nearbyDepartures(legs []legTime, reference string, refDuration float64) []string {
+func nearbyDepartures(legs []legTime, reference string, referenceDuration float64) []string {
 	base, err := time.Parse(time.RFC3339, reference)
 	if err != nil {
 		return nil
@@ -439,7 +437,7 @@ func nearbyDepartures(legs []legTime, reference string, refDuration float64) []s
 		if err != nil {
 			continue
 		}
-		if refDuration > 0 && (leg.Duration < refDuration*0.5 || leg.Duration > refDuration*2) {
+		if referenceDuration > 0 && (leg.Duration < referenceDuration*0.5 || leg.Duration > referenceDuration*2) {
 			continue
 		}
 		if duration := parsed.Sub(base); duration > -3*time.Hour && duration < 3*time.Hour && duration != 0 {

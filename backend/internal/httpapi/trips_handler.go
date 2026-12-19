@@ -22,11 +22,12 @@ const (
 	MaxClockSkew  = 5 * time.Minute
 )
 
-// Priors: 수단별 학습 사전값(m/s). 표본에서 재는 이동 중 평균이라 OTP 에 넣는 route.DefaultWalk/DefaultBike
-// (평지 최대속도)와 의미가 다르다 — 걷기 기본값은 이 값을 route.WalkOTPSpeed 로 바꾼 것이다.
+// PriorSpeedMetersPerSecond: 수단별 학습 사전값(m/s). 표본에서 재는 이동 중 평균이라 OTP 에 넣는
+// route.DefaultWalkSpeedMetersPerSecond/DefaultBikeSpeedMetersPerSecond(평지 최대속도)와 의미가 다르다 — 걷기
+// 기본값은 이 값을 route.WalkOTPSpeed 로 바꾼 것이다.
 // 자전거는 표본이 0건이라 사전값 3.5 와 기본값 5.0 이 아직 서로 다른 출처다(docs/speed-learning.md).
 // cmd/api 의 오래 조용한 trip 마감도 같은 값을 써야 해서 내보낸다.
-var Priors = map[string]float64{"walk": 1.2, "bicycle": 3.5}
+var PriorSpeedMetersPerSecond = map[string]float64{"walk": 1.2, "bicycle": 3.5}
 
 // handleStartTrip 은 안내 1회를 trip 으로 발급한다. 앱은 이 id 로만 궤적을 올린다.
 func (s *Server) handleStartTrip(w http.ResponseWriter, r *http.Request) {
@@ -55,9 +56,9 @@ type traceSample struct {
 	ActivityConfidence string `json:"activity_confidence"`
 }
 
-// MaxActivityRawLen 은 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
+// MaxActivityRawLength 는 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
 // 20자를 넘지 않는다.
-const MaxActivityRawLen = 32
+const MaxActivityRawLength = 32
 
 // nullIfEmpty 는 빈 문자열을 NULL 로 넣는다(traces 의 선택 열은 NULL 이 "없음").
 func nullIfEmpty(value string) *string {
@@ -88,10 +89,11 @@ func (p traceSample) valid() bool {
 	if p.Timestamp.IsZero() || p.AccuracyMeters < 0 {
 		return false
 	}
-	if speed.MaxSpeed[p.Mode] == 0 && p.Mode != "transit" || p.Activity != "" && !speed.Activities[p.Activity] {
+	if speed.MaxSpeedMetersPerSecond[p.Mode] == 0 && p.Mode != "transit" ||
+		p.Activity != "" && !speed.Activities[p.Activity] {
 		return false
 	}
-	return len(p.ActivityRaw) <= MaxActivityRawLen && len(p.ActivityConfidence) <= MaxActivityRawLen
+	return len(p.ActivityRaw) <= MaxActivityRawLength && len(p.ActivityConfidence) <= MaxActivityRawLength
 }
 
 // traceInserts 는 샘플을 INSERT 배치로 만든다. 서울 밖 좌표와 now 보다 MaxClockSkew 넘게 미래인 ts 는 그 샘플만
@@ -106,19 +108,10 @@ func traceInserts(tripID string, samples []traceSample, now time.Time) (*pgx.Bat
 			skipped++
 			continue
 		}
-		batch.Queue(
-			`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity, activity_raw, activity_conf)
+		batch.Queue(`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity, activity_raw, activity_conf)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
-			tripID,
-			sample.Timestamp,
-			sample.Latitude,
-			sample.Longitude,
-			sample.AccuracyMeters,
-			sample.Mode,
-			nullIfEmpty(sample.Activity),
-			nullIfEmpty(sample.ActivityRaw),
-			nullIfEmpty(sample.ActivityConfidence),
-		)
+			tripID, sample.Timestamp, sample.Latitude, sample.Longitude, sample.AccuracyMeters, sample.Mode,
+			nullIfEmpty(sample.Activity), nullIfEmpty(sample.ActivityRaw), nullIfEmpty(sample.ActivityConfidence))
 	}
 	return batch, skipped
 }
@@ -206,9 +199,10 @@ func tripSummary(estimates map[string]speed.Estimate) map[string]any {
 	out := map[string]any{}
 	for _, mode := range []string{"walk", "bicycle"} {
 		estimate, has := estimates[mode]
-		entry := map[string]any{"pairs": estimate.Pairs, "mismatch": estimate.Mismatch, "used": has && estimate.OK}
-		if has && estimate.Pairs > 0 { // 활동 불일치로만 채워진 수단은 속도가 없다(Mismatch 만 보고)
-			entry["speed_mps"] = estimate.SpeedMPS
+		entry := map[string]any{"pairs": estimate.PairCount, "mismatch": estimate.MismatchCount,
+			"used": has && estimate.OK}
+		if has && estimate.PairCount > 0 { // 활동 불일치로만 채워진 수단은 속도가 없다(MismatchCount 만 보고)
+			entry["speed_mps"] = estimate.SpeedMetersPerSecond
 		}
 		out[mode] = entry
 	}
@@ -226,7 +220,7 @@ func (s *Server) closeTrip(ctx context.Context, id, userID string, estimates map
 	// 같은 계산을 쓰게 한 곳에 뒀다. ended_at IS NULL 조건이 종료 권한이라, 같은 trip 의 /end 가 겹치면(앱 타임아웃
 	// 뒤 재시도) 뒤진 쪽은 false 를 받고 프로파일 갱신까지 롤백된다 — ownTrip 의 사전 검사는 트랜잭션 밖이라 이를
 	// 막지 못한다.
-	closed, err := speed.Apply(ctx, transaction, id, userID, estimates, Priors)
+	closed, err := speed.Apply(ctx, transaction, id, userID, estimates, PriorSpeedMetersPerSecond)
 	if err != nil {
 		s.Log.Error("end trip apply", "err", err)
 		return false, err
@@ -250,8 +244,9 @@ func (s *Server) handleGetSpeed(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) speedProfile(r *http.Request) (map[string]any, error) {
 	out := map[string]any{}
-	for mode, prior := range Priors {
-		out[mode] = map[string]any{"speed_mps": prior, "trip_count": 0, "prior_mps": prior}
+	for mode, priorSpeedMetersPerSecond := range PriorSpeedMetersPerSecond {
+		out[mode] = map[string]any{"speed_mps": priorSpeedMetersPerSecond, "trip_count": 0,
+			"prior_mps": priorSpeedMetersPerSecond}
 	}
 	rows, err := s.DB.Query(r.Context(),
 		`SELECT mode, n_trips, speed_mps FROM speed_profiles WHERE user_id = $1 AND speed_mps IS NOT NULL`,
@@ -263,11 +258,12 @@ func (s *Server) speedProfile(r *http.Request) (map[string]any, error) {
 	for rows.Next() {
 		var mode string
 		var tripCount int
-		var speedMPS float64
-		if err := rows.Scan(&mode, &tripCount, &speedMPS); err != nil {
+		var speedMetersPerSecond float64
+		if err := rows.Scan(&mode, &tripCount, &speedMetersPerSecond); err != nil {
 			return nil, err
 		}
-		out[mode] = map[string]any{"speed_mps": speedMPS, "trip_count": tripCount, "prior_mps": Priors[mode]}
+		out[mode] = map[string]any{"speed_mps": speedMetersPerSecond, "trip_count": tripCount,
+			"prior_mps": PriorSpeedMetersPerSecond[mode]}
 	}
 	return out, rows.Err()
 }

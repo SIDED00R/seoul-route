@@ -24,14 +24,14 @@ func (p *Planner) anchor(point Point) string {
 	p.mutex.RLock()
 	stations := p.stations
 	p.mutex.RUnlock()
-	bestID, bestD := "", math.Inf(1)
+	bestID, bestMeters := "", math.Inf(1)
 	for _, station := range stations {
 		if station.Name != base {
 			continue
 		}
 		meters := geo.DistanceMeters(point.Latitude, point.Longitude, station.Latitude, station.Longitude)
-		if meters <= AnchorRadiusMeters && meters < bestD {
-			bestID, bestD = station.ID, meters
+		if meters <= AnchorRadiusMeters && meters < bestMeters {
+			bestID, bestMeters = station.ID, meters
 		}
 	}
 	return bestID

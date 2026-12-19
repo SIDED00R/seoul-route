@@ -9,11 +9,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-BASE = "https://openapi.kric.go.kr/openapi/"
+BASE_URL = "https://openapi.kric.go.kr/openapi/"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_STATIONS = os.path.join(ROOT, "otp", "data", "kric-stations.csv")
 OUT_TIMETABLE = os.path.join(ROOT, "otp", "data", "kric-timetable.csv")
-PAUSE = 0.15  # 초. 레일포털은 "과도한 트래픽 시 제한" 만 명시(한도 미공개)
+PAUSE_SECONDS = 0.15  # 초. 레일포털은 "과도한 트래픽 시 제한" 만 명시(한도 미공개)
 
 # (파일럿 route_id 의 노선 코드 RR_ACC1_S-1-<code>-…, 레일포털 운영기관 코드, 선 코드)
 TARGETS = [
@@ -33,119 +33,130 @@ TARGETS = [
 DAYS = ("8", "7", "9")
 
 
-def env_key() -> str:
+def read_api_key() -> str:
     with open(os.path.join(ROOT, ".env"), encoding="utf-8") as f:
         for line in f:
             if line.startswith("KRIC_API_KEY="):
-                v = line.split("=", 1)[1].strip()
+                value = line.split("=", 1)[1].strip()
                 # 값을 감싼 따옴표는 벗긴다(backend config·deploy/release.ps1 과 같은 규칙).
-                if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
-                    v = v[1:-1]
-                if v:
-                    return v
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+                    value = value[1:-1]
+                if value:
+                    return value
     print("KRIC_API_KEY 가 .env 에 없다", file=sys.stderr)
     sys.exit(1)
 
 
-def call(key: str, path: str, **params) -> list:
-    params.update(serviceKey=key, format="json")
-    url = BASE + path + "?" + urllib.parse.urlencode(params)
-    shown = {k: v for k, v in params.items() if k != "serviceKey"}
+def call(key: str, path: str, **parameters) -> list:
+    parameters.update(serviceKey=key, format="json")
+    url = BASE_URL + path + "?" + urllib.parse.urlencode(parameters)
+    shown = {name: value for name, value in parameters.items() if name != "serviceKey"}
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(url, timeout=60) as r:
-                j = json.loads(r.read().decode("utf-8"))
+            with urllib.request.urlopen(url, timeout=60) as response:
+                payload = json.loads(response.read().decode("utf-8"))
             # resultCode 00은 성공, 03은 정상적인 빈 결과이며 나머지는 오류다.
-            header = j.get("header") or {}
+            header = payload.get("header") or {}
             code = str(header.get("resultCode", ""))
             if code == "03":
                 return []
             if code == "00":
-                body = j.get("body")
+                body = payload.get("body")
                 return body if isinstance(body, list) else []
             raise RuntimeError(f"resultCode {code} {header.get('resultMsg', '')}")
         except (urllib.error.URLError, json.JSONDecodeError, TimeoutError, RuntimeError) as e:
-            msg = str(e).replace(key, "***")
+            message = str(e).replace(key, "***")
             if attempt == 2:
-                raise RuntimeError(f"{path} {shown}: {msg}") from e
+                raise RuntimeError(f"{path} {shown}: {message}") from e
             time.sleep(2)
     return []
 
 
-def fetch_station_timetable(key: str, pilot: str, opr: str, ln: str, station_code: str) -> list[list]:
+def fetch_station_timetable(key: str, pilot: str, operator_code: str, line_code: str, station_code: str) -> list[list]:
     """역 하나의 요일별 시각표 행을 받는다."""
     rows = []
     for day in DAYS:
-        for r in call(
-            key, "convenientInfo/stationTimetable", railOprIsttCd=opr, lnCd=ln, stinCd=station_code, dayCd=day
+        for record in call(
+            key,
+            "convenientInfo/stationTimetable",
+            railOprIsttCd=operator_code,
+            lnCd=line_code,
+            stinCd=station_code,
+            dayCd=day,
         ):
             rows.append(
                 [
                     pilot,
                     day,
-                    r["trnNo"],
+                    record["trnNo"],
                     station_code,
-                    r.get("arvTm") or "",
-                    r.get("dptTm") or "",
-                    r.get("orgStinCd") or "",
-                    r.get("tmnStinCd") or "",
+                    record.get("arvTm") or "",
+                    record.get("dptTm") or "",
+                    record.get("orgStinCd") or "",
+                    record.get("tmnStinCd") or "",
                 ]
             )
-        time.sleep(PAUSE)
+        time.sleep(PAUSE_SECONDS)
     return rows
 
 
-def fetch_line(key: str, pilot: str, opr: str, ln: str) -> tuple[list[list], list[list]]:
+def fetch_line(key: str, pilot: str, operator_code: str, line_code: str) -> tuple[list[list], list[list]]:
     """노선 하나의 역 행과 시각표 행을 받는다."""
-    t0 = time.time()
+    started_at = time.time()
     route = [
-        s for s in call(key, "trainUseInfo/subwayRouteInfo", mreaWideCd="01", lnCd=ln) if s.get("railOprIsttCd") == opr
+        station
+        for station in call(key, "trainUseInfo/subwayRouteInfo", mreaWideCd="01", lnCd=line_code)
+        if station.get("railOprIsttCd") == operator_code
     ]
-    route.sort(key=lambda s: int(s["stinConsOrdr"]))
-    coords = {s["stinCd"]: s for s in call(key, "convenientInfo/stationInfo", railOprIsttCd=opr, lnCd=ln)}
+    route.sort(key=lambda station: int(station["stinConsOrdr"]))
+    station_info_by_code = {
+        station["stinCd"]: station
+        for station in call(key, "convenientInfo/stationInfo", railOprIsttCd=operator_code, lnCd=line_code)
+    }
     name = route[0]["routNm"] if route else ""
     station_rows, timetable_rows = [], []
-    for s in route:
-        c = coords.get(s["stinCd"], {})
+    for station in route:
+        station_info = station_info_by_code.get(station["stinCd"], {})
         station_rows.append(
             [
                 pilot,
-                opr,
-                ln,
+                operator_code,
+                line_code,
                 name,
-                s["stinCd"],
-                s["stinConsOrdr"],
-                s["stinNm"].strip(),
-                c.get("stinLocLat") or "",
-                c.get("stinLocLon") or "",
+                station["stinCd"],
+                station["stinConsOrdr"],
+                station["stinNm"].strip(),
+                station_info.get("stinLocLat") or "",
+                station_info.get("stinLocLon") or "",
             ]
         )
-        timetable_rows += fetch_station_timetable(key, pilot, opr, ln, s["stinCd"])
+        timetable_rows += fetch_station_timetable(key, pilot, operator_code, line_code, station["stinCd"])
     print(
-        f"{pilot} {name}: 역 {len(route)}, 좌표 {sum(1 for s in route if s['stinCd'] in coords)}, "
-        f"시각표 행 {len(timetable_rows)} ({time.time() - t0:.0f}초)",
+        f"{pilot} {name}: 역 {len(route)}, "
+        f"좌표 {sum(1 for station in route if station['stinCd'] in station_info_by_code)}, "
+        f"시각표 행 {len(timetable_rows)} ({time.time() - started_at:.0f}초)",
         flush=True,
     )
     return station_rows, timetable_rows
 
 
 def main() -> int:
-    key = env_key()
+    key = read_api_key()
     stations_rows = []
-    tt_rows = []
-    for pilot, opr, ln in TARGETS:
-        station_rows, timetable_rows = fetch_line(key, pilot, opr, ln)
+    timetables_rows = []
+    for pilot, operator_code, line_code in TARGETS:
+        station_rows, timetable_rows = fetch_line(key, pilot, operator_code, line_code)
         stations_rows += station_rows
-        tt_rows += timetable_rows
+        timetables_rows += timetable_rows
     with open(OUT_STATIONS, "w", encoding="utf-8", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["line", "opr", "ln_cd", "ln_name", "stin_cd", "order", "name", "lat", "lon"])
-        w.writerows(stations_rows)
+        writer = csv.writer(f)
+        writer.writerow(["line", "opr", "ln_cd", "ln_name", "stin_cd", "order", "name", "lat", "lon"])
+        writer.writerows(stations_rows)
     with open(OUT_TIMETABLE, "w", encoding="utf-8", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["line", "day", "trn_no", "stin_cd", "arv", "dep", "org", "tmn"])
-        w.writerows(tt_rows)
-    print(f"역 {len(stations_rows)}행 → {OUT_STATIONS}\n시각표 {len(tt_rows)}행 → {OUT_TIMETABLE}")
+        writer = csv.writer(f)
+        writer.writerow(["line", "day", "trn_no", "stin_cd", "arv", "dep", "org", "tmn"])
+        writer.writerows(timetables_rows)
+    print(f"역 {len(stations_rows)}행 → {OUT_STATIONS}\n시각표 {len(timetables_rows)}행 → {OUT_TIMETABLE}")
     return 0
 
 

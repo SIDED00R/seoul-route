@@ -5,7 +5,7 @@ import 'transit_deviation.dart';
 /// 시작했거나 계획한 출입구를 거치지 않고 탄 경우).
 ///
 /// 믿을 만한 표본(maxAccuracyMeters 이하)이 다음 구간 경로선 onLineMeters 안에서 탑승역을 경로선을 따라 clearMeters 넘게 지난 자리면
-/// 후보다. 후보가 기준점에서 위치 오차(두 표본 정확도 합)를 빼고도 평균 trainMps 넘게 왔으면 한 번 세고, hits 번 이어지면
+/// 후보다. 후보가 기준점에서 위치 오차(두 표본 정확도 합)를 빼고도 평균 trainMetersPerSecond 넘게 왔으면 한 번 세고, hits 번 이어지면
 /// 판정한다. 기준점은 후보가 아닌 마지막 표본이고, 없으면 첫 표본이다. 걸어서는 그 속도로 탑승역을 지나갈 수 없다.
 ///
 /// 임계값 출처·재보정: 정확도·속도·연속 횟수는 다른 열차 판정(TransitDeviationDetector 의 초기값)과 같은 값을
@@ -18,7 +18,8 @@ class BoardingDetector {
   static const maxAccuracyMeters = TransitDeviationDetector.trainAccuracyMeters;
   static const onLineMeters = 100.0;
   static const clearMeters = TransitDeviationDetector.stopClearMeters;
-  static const trainMps = TransitDeviationDetector.trainMps;
+  static const trainMetersPerSecond =
+      TransitDeviationDetector.trainMetersPerSecond;
   static const hits = TransitDeviationDetector.trainHits;
 
   DateTime? _referenceAt;
@@ -50,14 +51,14 @@ class BoardingDetector {
     }
     final seconds = at.difference(referenceAt).inMilliseconds / 1000;
     final moved =
-        geo.distanceMeters(
+        geo.measureDistanceMeters(
           _referenceLatitude,
           _referenceLongitude,
           latitude,
           longitude,
         ) -
         (_referenceAccuracy + accuracyMeters);
-    if (seconds <= 0 || moved <= trainMps * seconds) {
+    if (seconds <= 0 || moved <= trainMetersPerSecond * seconds) {
       _hits = 0;
       return false;
     }

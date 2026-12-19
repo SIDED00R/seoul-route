@@ -14,12 +14,12 @@ type Handler struct {
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/gbfs/")
-	snap, stale := h.Poller.Current()
-	if snap == nil {
+	snapshot, stale := h.Poller.Current()
+	if snapshot == nil {
 		http.Error(w, `{"error":"gbfs snapshot not ready"}`, http.StatusServiceUnavailable)
 		return
 	}
-	timestamp := snap.FetchedAt.Unix()
+	timestamp := snapshot.FetchedAt.Unix()
 	var data any
 	switch name {
 	case "gbfs.json":
@@ -31,9 +31,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "system_information.json":
 		data = map[string]any{"system_id": SystemID, "language": "ko", "name": "서울 따릉이", "timezone": "Asia/Seoul"}
 	case "station_information.json":
-		data = map[string]any{"stations": stationInformation(snap)}
+		data = map[string]any{"stations": stationInformation(snapshot)}
 	case "station_status.json":
-		data = map[string]any{"stations": stationStatusFeed(snap, stale)}
+		data = map[string]any{"stations": stationStatusFeed(snapshot, stale)}
 	default:
 		http.NotFound(w, r)
 		return
@@ -47,29 +47,26 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func stationInformation(snap *Snapshot) []map[string]any {
-	list := make([]map[string]any, 0, len(snap.Stations))
-	for _, station := range snap.Stations {
-		list = append(
-			list,
-			map[string]any{"station_id": station.ID, "name": station.Name, "lat": station.Latitude, "lon": station.Longitude,
-				"capacity": station.Capacity},
-		)
+func stationInformation(snapshot *Snapshot) []map[string]any {
+	list := make([]map[string]any, 0, len(snapshot.Stations))
+	for _, station := range snapshot.Stations {
+		list = append(list, map[string]any{"station_id": station.ID, "name": station.Name, "lat": station.Latitude,
+			"lon": station.Longitude, "capacity": station.Capacity})
 	}
 	return list
 }
 
 // stationStatusFeed 는 대여소별 대여 가능 대수와 빈 거치대 수다. stale 이면 대여 불가로 표시한다.
-func stationStatusFeed(snap *Snapshot, stale bool) []map[string]any {
-	list := make([]map[string]any, 0, len(snap.Stations))
-	for _, station := range snap.Stations {
+func stationStatusFeed(snapshot *Snapshot, stale bool) []map[string]any {
+	list := make([]map[string]any, 0, len(snapshot.Stations))
+	for _, station := range snapshot.Stations {
 		docks := station.Capacity - station.Bikes
 		if docks < 0 {
 			docks = 0 // 따릉이는 만차여도 반납이 되므로 OTP updater 의 overloadingAllowed 로 흡수한다
 		}
 		list = append(list, map[string]any{
 			"station_id": station.ID, "num_bikes_available": station.Bikes, "num_docks_available": docks,
-			"is_installed": true, "is_renting": !stale, "is_returning": true, "last_reported": snap.FetchedAt.Unix(),
+			"is_installed": true, "is_renting": !stale, "is_returning": true, "last_reported": snapshot.FetchedAt.Unix(),
 		})
 	}
 	return list

@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:latlong2/latlong.dart';
 
 /// 두 좌표 사이 거리(m, 하버사인).
-double distanceMeters(
+double measureDistanceMeters(
   double latitude1,
   double longitude1,
   double latitude2,
@@ -42,41 +42,65 @@ Projection projectOnPolyline(
   if (points.isEmpty) {
     return const Projection(distanceMeters: double.infinity, alongMeters: 0);
   }
-  const mPerDeg = 111195.0;
-  final metersPerLongitudeDegree = mPerDeg * cos(latitude * pi / 180),
-      metersPerLatitudeDegree = mPerDeg;
-  double x(LatLng point) => point.longitude * metersPerLongitudeDegree;
-  double y(LatLng point) => point.latitude * metersPerLatitudeDegree;
+  const metersPerDegree = 111195.0;
+  final metersPerLongitudeDegree = metersPerDegree * cos(latitude * pi / 180),
+      metersPerLatitudeDegree = metersPerDegree;
+  double projectX(LatLng point) => point.longitude * metersPerLongitudeDegree;
+  double projectY(LatLng point) => point.latitude * metersPerLatitudeDegree;
   final pointX = longitude * metersPerLongitudeDegree,
       pointY = latitude * metersPerLatitudeDegree;
   if (points.length == 1) {
-    final deltaX = pointX - x(points[0]), deltaY = pointY - y(points[0]);
+    final deltaX = pointX - projectX(points[0]),
+        deltaY = pointY - projectY(points[0]);
     return Projection(
       distanceMeters: sqrt(deltaX * deltaX + deltaY * deltaY),
       alongMeters: 0,
     );
   }
-  var best = double.infinity, bestAlong = 0.0, along = 0.0;
+  var bestMeters = double.infinity, bestAlongMeters = 0.0, alongMeters = 0.0;
   for (var i = 0; i + 1 < points.length; i++) {
-    final firstX = x(points[i]), firstY = y(points[i]);
-    final secondX = x(points[i + 1]), by = y(points[i + 1]);
-    final vectorX = secondX - firstX, vectorY = by - firstY;
-    final segmentLength = sqrt(vectorX * vectorX + vectorY * vectorY);
-    var fraction = 0.0;
-    if (segmentLength > 0) {
-      fraction =
-          ((pointX - firstX) * vectorX + (pointY - firstY) * vectorY) /
-          (segmentLength * segmentLength);
-      fraction = fraction.clamp(0.0, 1.0);
+    final segment = _projectOnSegment(
+      pointX,
+      pointY,
+      projectX(points[i]),
+      projectY(points[i]),
+      projectX(points[i + 1]),
+      projectY(points[i + 1]),
+    );
+    if (segment.distanceMeters < bestMeters) {
+      bestMeters = segment.distanceMeters;
+      bestAlongMeters =
+          alongMeters + segment.segmentLengthMeters * segment.fraction;
     }
-    final deltaX = pointX - (firstX + vectorX * fraction),
-        deltaY = pointY - (firstY + vectorY * fraction);
-    final meters = sqrt(deltaX * deltaX + deltaY * deltaY);
-    if (meters < best) {
-      best = meters;
-      bestAlong = along + segmentLength * fraction;
-    }
-    along += segmentLength;
+    alongMeters += segment.segmentLengthMeters;
   }
-  return Projection(distanceMeters: best, alongMeters: bestAlong);
+  return Projection(distanceMeters: bestMeters, alongMeters: bestAlongMeters);
+}
+
+/// 점(pointX, pointY)을 선분(first → second)에 내린다. fraction 은 선분 위 위치(0~1)다.
+({double distanceMeters, double fraction, double segmentLengthMeters})
+_projectOnSegment(
+  double pointX,
+  double pointY,
+  double firstX,
+  double firstY,
+  double secondX,
+  double secondY,
+) {
+  final vectorX = secondX - firstX, vectorY = secondY - firstY;
+  final segmentLengthMeters = sqrt(vectorX * vectorX + vectorY * vectorY);
+  var fraction = 0.0;
+  if (segmentLengthMeters > 0) {
+    fraction =
+        ((pointX - firstX) * vectorX + (pointY - firstY) * vectorY) /
+        (segmentLengthMeters * segmentLengthMeters);
+    fraction = fraction.clamp(0.0, 1.0);
+  }
+  final deltaX = pointX - (firstX + vectorX * fraction),
+      deltaY = pointY - (firstY + vectorY * fraction);
+  return (
+    distanceMeters: sqrt(deltaX * deltaX + deltaY * deltaY),
+    fraction: fraction,
+    segmentLengthMeters: segmentLengthMeters,
+  );
 }

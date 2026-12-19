@@ -20,19 +20,19 @@ const baseURL = "http://ws.bus.go.kr/api/rest/busRouteInfo"
 // ErrQuota 는 공공데이터포털 일일 한도 초과(reason 22) 또는 키 거부다. 호출자는 중단하고 다음 날 재개한다.
 var ErrQuota = errors.New("seoulbus: 일일 한도 초과 또는 키 거부")
 
-// Client 는 응답을 cacheDir 에 JSON 으로 저장하고, Refetch 가 아니면 캐시가 있을 때 API 를 부르지 않는다.
+// Client 는 응답을 cacheDirectory 에 JSON 으로 저장하고, Refetch 가 아니면 캐시가 있을 때 API 를 부르지 않는다.
 type Client struct {
-	Key      string
-	CacheDir string
-	HTTP     *http.Client
-	MinGap   time.Duration // 연속 호출 최소 간격
+	Key            string
+	CacheDirectory string
+	HTTP           *http.Client
+	MinGap         time.Duration // 연속 호출 최소 간격
 	// Refetch 면 캐시가 있어도 API 를 부르고, 성공한 응답으로만 캐시를 덮어쓴다(실패하면 이전 파일이 남는다).
 	Refetch bool
 	last    time.Time
 }
 
-func New(key, cacheDir string) *Client {
-	return &Client{Key: key, CacheDir: cacheDir, HTTP: &http.Client{Timeout: 60 * time.Second},
+func New(key, cacheDirectory string) *Client {
+	return &Client{Key: key, CacheDirectory: cacheDirectory, HTTP: &http.Client{Timeout: 60 * time.Second},
 		MinGap: 200 * time.Millisecond}
 }
 
@@ -65,27 +65,27 @@ func (c *Client) StopsByRoute(routeID string) ([]Stop, error) {
 		return nil, err
 	}
 	stops := response.MessageBody.ItemList
-	sort.SliceStable(stops, func(i, j int) bool { return parseDigits(stops[i].Seq) < parseDigits(stops[j].Seq) })
+	sort.SliceStable(stops, func(i, j int) bool { return parseDigits(stops[i].Sequence) < parseDigits(stops[j].Sequence) })
 	return stops, nil
 }
 
 // Cached 는 캐시 파일 존재 여부만 본다(fetch 진행률 계산용).
 func (c *Client) Cached(name string) bool {
-	_, err := os.Stat(filepath.Join(c.CacheDir, name))
+	_, err := os.Stat(filepath.Join(c.CacheDirectory, name))
 	return err == nil
 }
 
 // CachedAt 은 캐시 파일을 마지막으로 받은 시각이다. 없으면 false.
 func (c *Client) CachedAt(name string) (time.Time, bool) {
-	info, err := os.Stat(filepath.Join(c.CacheDir, name))
+	info, err := os.Stat(filepath.Join(c.CacheDirectory, name))
 	if err != nil {
 		return time.Time{}, false
 	}
 	return info.ModTime(), true
 }
 
-func (c *Client) get(op string, query url.Values, cacheName string, out any) error {
-	path := filepath.Join(c.CacheDir, cacheName)
+func (c *Client) get(operation string, query url.Values, cacheName string, out any) error {
+	path := filepath.Join(c.CacheDirectory, cacheName)
 	if data, err := os.ReadFile(path); err == nil && !c.Refetch {
 		return json.Unmarshal(data, out)
 	}
@@ -94,7 +94,7 @@ func (c *Client) get(op string, query url.Values, cacheName string, out any) err
 	}
 	query.Set("serviceKey", c.Key)
 	query.Set("resultType", "json")
-	response, err := c.HTTP.Get(baseURL + "/" + op + "?" + query.Encode())
+	response, err := c.HTTP.Get(baseURL + "/" + operation + "?" + query.Encode())
 	c.last = time.Now()
 	if err != nil {
 		// *url.Error 의 Error() 는 키가 든 요청 URL 전체를 포함한다 → 원인(e.Err)만 래핑한다.
@@ -102,32 +102,32 @@ func (c *Client) get(op string, query url.Values, cacheName string, out any) err
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
 		}
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("%s: %w", operation, err)
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("%s: %w", operation, err)
 	}
-	if err := checkResponse(op, response.StatusCode, body); err != nil {
+	if err := checkResponse(operation, response.StatusCode, body); err != nil {
 		return err
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("%s: %w", operation, err)
 	}
-	if err := os.MkdirAll(c.CacheDir, 0o755); err != nil {
+	if err := os.MkdirAll(c.CacheDirectory, 0o755); err != nil {
 		return err
 	}
 	return writeAtomic(path, body)
 }
 
 // checkResponse 는 HTTP 상태, 게이트웨이 오류 XML, msgHeader 의 headerCd 순으로 응답이 정상인지 본다.
-func checkResponse(op string, statusCode int, body []byte) error {
+func checkResponse(operation string, statusCode int, body []byte) error {
 	// 2xx 가 아니면 상태와 본문 첫 줄을 오류로 낸다(본문에 키는 없다). 실측: 상세기능별 일일 트래픽(1,000건)을 넘긴
 	// 조회는 msgHeader 없이 HTTP 401 "유효하지 않은 서비스키입니다: 등록되지 않은 서비스키" 로 답한다. 노선 오류로 내고
 	// 받기 전체를 멈추지는 않는다 — fetch -budget 이 한도 안에서만 부른다.
 	if statusCode < 200 || statusCode > 299 {
-		return fmt.Errorf("%s: HTTP %d %s", op, statusCode, firstLine(body))
+		return fmt.Errorf("%s: HTTP %d %s", operation, statusCode, firstLine(body))
 	}
 	// 게이트웨이 오류는 XML(OpenAPI_ServiceResponse) 로 온다. 키는 URL 에만 있으므로 본문 출력은 안전하다.
 	if strings.Contains(string(body), "OpenAPI_ServiceResponse") {
@@ -136,16 +136,17 @@ func checkResponse(op string, statusCode int, body []byte) error {
 			strings.Contains(string(body), "SERVICE ACCESS DENIED") {
 			return fmt.Errorf("%w: %s", ErrQuota, firstLine(body))
 		}
-		return fmt.Errorf("%s: 게이트웨이 오류: %s", op, firstLine(body))
+		return fmt.Errorf("%s: 게이트웨이 오류: %s", operation, firstLine(body))
 	}
 	var header struct {
 		MessageHeader messageHeader `json:"msgHeader"`
 	}
 	if err := json.Unmarshal(body, &header); err != nil {
-		return fmt.Errorf("%s: JSON 아님: %.120s", op, body)
+		return fmt.Errorf("%s: JSON 아님: %.120s", operation, body)
 	}
 	if header.MessageHeader.HeaderCode != "0" && header.MessageHeader.HeaderCode != "4" { // 4 = 결과 없음
-		return fmt.Errorf("%s: headerCd=%s %s", op, header.MessageHeader.HeaderCode, header.MessageHeader.HeaderMessage)
+		return fmt.Errorf("%s: headerCd=%s %s", operation, header.MessageHeader.HeaderCode,
+			header.MessageHeader.HeaderMessage)
 	}
 	return nil
 }

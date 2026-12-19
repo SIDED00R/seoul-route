@@ -16,6 +16,13 @@ class MemoryTokenStorage implements TokenStorage {
 }
 
 void main() {
+  _registerLegacyTokenTests();
+  _registerOverlayOpacityTests();
+  _registerBikeLimitTests();
+  _registerBikeLimitKeyMigrationTests();
+}
+
+void _registerLegacyTokenTests() {
   test('SettingsStore load with a legacy plaintext token moves it to secure storage', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{'token': 'LEGACY'});
     final tokens = MemoryTokenStorage();
@@ -28,7 +35,9 @@ void main() {
       isFalse,
     );
   });
+}
 
+void _registerOverlayOpacityTests() {
   test('SettingsStore save with an in-range opacity restores it', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final store = SettingsStore(tokenStorage: MemoryTokenStorage());
@@ -64,7 +73,9 @@ void main() {
 
     expect((await store.load()).overlayOpacity, 0.04);
   });
+}
 
+void _registerBikeLimitTests() {
   test('SettingsStore save with the two hour bike pass restores 120', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final store = SettingsStore(tokenStorage: MemoryTokenStorage());
@@ -86,7 +97,9 @@ void main() {
       expect((await store.load()).bikeLimitMinutes, 60);
     },
   );
+}
 
+void _registerBikeLimitKeyMigrationTests() {
   // 키 이름을 바꾸기 전 앱은 한도를 bike_limit_min 에 저장했다.
   test('SettingsStore load with a bike limit under the old key moves it to '
       'the new key', () async {
