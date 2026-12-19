@@ -120,7 +120,7 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
     }
   }
 
-  /// 실패 안내. 서버가 401 을 주면 다시 로그인하라고 안내한다.
+  /// 실패 안내 문구. 서버가 401 을 주면 loginExpiredMessage 를 쓴다.
   static String _failureMessage(String action, Object error) =>
       error is ApiException && error.status == 401
       ? loginExpiredMessage
