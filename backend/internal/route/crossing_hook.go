@@ -96,13 +96,7 @@ func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerar
 		replanAt[i], replanWait[i] = addCrossingWaits(&itineraries[i], p.Crossings, waitSecondsPerCrossing)
 	}
 	if request.Arrive != nil { // 재탐색 대신 일찍 출발한다(arrive_by.go)
-		out := itineraries[:0]
-		for i := range itineraries {
-			if arriveCrossings(&itineraries[i], replanAt[i], replanWait[i], end0[i]) {
-				out = append(out, itineraries[i])
-			}
-		}
-		return out
+		return applyArriveCrossings(itineraries, replanAt, replanWait, end0)
 	}
 	if len(request.Via) > 0 {
 		return itineraries
