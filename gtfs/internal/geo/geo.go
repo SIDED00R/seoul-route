@@ -13,8 +13,8 @@ func DistanceMeters(first, second Point) float64 {
 	return earthRadiusMeters * math.Hypot(x, y)
 }
 
-// Cumulative 는 점마다 첫 점부터 선을 따라간 누적 거리(m).
-func Cumulative(points []Point) []float64 {
+// CumulativeMeters 는 점마다 첫 점부터 선을 따라간 누적 거리(m).
+func CumulativeMeters(points []Point) []float64 {
 	cumulativeMeters := make([]float64, len(points))
 	for i := 1; i < len(points); i++ {
 		cumulativeMeters[i] = cumulativeMeters[i-1] + DistanceMeters(points[i-1], points[i])

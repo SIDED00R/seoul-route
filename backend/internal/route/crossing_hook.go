@@ -90,13 +90,13 @@ func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerar
 	waitSecondsPerCrossing float64, destinationAnchored bool) []otp.Itinerary {
 	replanAt := make([]int, len(itineraries))
 	replanWait := make([]float64, len(itineraries))
-	end0 := make([]string, len(itineraries))
+	endsBeforeWait := make([]string, len(itineraries))
 	for i := range itineraries {
-		end0[i] = itineraries[i].End
+		endsBeforeWait[i] = itineraries[i].End
 		replanAt[i], replanWait[i] = addCrossingWaits(&itineraries[i], p.Crossings, waitSecondsPerCrossing)
 	}
 	if request.Arrive != nil { // 재탐색 대신 일찍 출발한다(arrive_by.go)
-		return applyArriveCrossings(itineraries, replanAt, replanWait, end0)
+		return applyArriveCrossings(itineraries, replanAt, replanWait, endsBeforeWait)
 	}
 	if len(request.Via) > 0 {
 		return itineraries

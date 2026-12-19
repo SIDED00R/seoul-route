@@ -42,12 +42,12 @@ func validateArrive(request PlanRequest, now time.Time) error {
 }
 
 // applyArriveCrossings 는 도착 시각 요청의 후보마다 arriveCrossings 를 적용하고 뺄 여정을 뺀 목록을 돌려준다.
-// replanAt·replanWait·end0 은 후보와 같은 순서다.
+// replanAt·replanWait·endsBeforeWait 는 후보와 같은 순서다.
 func applyArriveCrossings(itineraries []otp.Itinerary, replanAt []int, replanWait []float64,
-	end0 []string) []otp.Itinerary {
+	endsBeforeWait []string) []otp.Itinerary {
 	out := itineraries[:0]
 	for i := range itineraries {
-		if arriveCrossings(&itineraries[i], replanAt[i], replanWait[i], end0[i]) {
+		if arriveCrossings(&itineraries[i], replanAt[i], replanWait[i], endsBeforeWait[i]) {
 			out = append(out, itineraries[i])
 		}
 	}
@@ -55,10 +55,10 @@ func applyArriveCrossings(itineraries []otp.Itinerary, replanAt []int, replanWai
 }
 
 // arriveCrossings 는 addCrossingWaits 를 거친 도착 시각 요청 여정의 출발을 대기만큼 앞당긴다. k·waitSeconds 는
-// addCrossingWaits 가 돌려준 탑승 직전 leg 와 대기 합, end0 은 대기를 더하기 전 End. 뺄 여정이면 false.
-func arriveCrossings(itinerary *otp.Itinerary, k int, waitSeconds float64, end0 string) bool {
+// addCrossingWaits 가 돌려준 탑승 직전 leg 와 대기 합, endBeforeWait 는 대기를 더하기 전 End. 뺄 여정이면 false.
+func arriveCrossings(itinerary *otp.Itinerary, k int, waitSeconds float64, endBeforeWait string) bool {
 	if !hasTransit(*itinerary) {
-		itinerary.End = end0
+		itinerary.End = endBeforeWait
 		itinerary.Start = shiftRFC3339(itinerary.Start, -itinerary.CrossingWaitSeconds)
 		return true
 	}

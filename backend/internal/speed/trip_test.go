@@ -74,7 +74,7 @@ func TestTripSpeeds(t *testing.T) {
 	t.Run("pair_beyond_max_gap_ignored_even_if_mismatched", checkTripSpeedsPairBeyondMaxGapIgnoredEvenIfMismatched)
 	t.Run("pairs_across_mode_change_excluded_and_transit_ignored",
 		checkTripSpeedsPairsAcrossModeChangeExcludedAndTransitIgnored)
-	t.Run("fewer_than_min_pairs_not_ok_but_kept", checkTripSpeedsFewerThanMinPairsNotOKButKept)
+	t.Run("fewer_than_min_pairs_not_ok_but_kept", checkTripSpeedsFewerThanMinPairCountNotOKButKept)
 	t.Run("bicycle_below_moving_threshold_ignored", checkTripSpeedsBicycleBelowMovingThresholdIgnored)
 }
 
@@ -86,13 +86,13 @@ func checkTripSpeedsStationaryJumpAndInaccuratePairsExcludedFromMedian(t *testin
 	samples[0], samples[5] = samples[5], samples[0] // 순서를 섞어 넣어도 정렬한다
 	estimates := TripSpeeds(samples)
 	walk := estimates["walk"]
-	if len(estimates) != 1 || !walk.OK || walk.Pairs != 19 || walk.Mismatch != 0 ||
+	if len(estimates) != 1 || !walk.OK || walk.PairCount != 19 || walk.MismatchCount != 0 ||
 		math.Abs(walk.SpeedMetersPerSecond-1.4) > 0.01 {
 		t.Fatalf("TripSpeeds = %+v, want only walk 1.4 m/s over 19 pairs", estimates)
 	}
 }
 
-// 도보 구간에서는 활동 인식이 walk 인 샘플만 센다. still·unknown·vehicle 은 Mismatch 로 빠지고,
+// 도보 구간에서는 활동 인식이 walk 인 샘플만 센다. still·unknown·vehicle 은 MismatchCount 로 빠지고,
 // 활동 인식이 없는 샘플(빈 값)은 그대로 센다.
 func checkTripSpeedsMismatchedActivityPairsCountedApart(t *testing.T) {
 	started := time.Date(2026, 9, 15, 9, 0, 0, 0, time.UTC)
@@ -101,7 +101,7 @@ func checkTripSpeedsMismatchedActivityPairsCountedApart(t *testing.T) {
 		activityRun{10, "walk"}, activityRun{3, "still"}, activityRun{2, "unknown"}, activityRun{10, ""},
 		activityRun{6, "vehicle"})
 	walk := TripSpeeds(samples)["walk"]
-	if !walk.OK || walk.Pairs != 18 || walk.Mismatch != 12 || math.Abs(walk.SpeedMetersPerSecond-1.4) > 0.01 {
+	if !walk.OK || walk.PairCount != 18 || walk.MismatchCount != 12 || math.Abs(walk.SpeedMetersPerSecond-1.4) > 0.01 {
 		t.Fatalf("walk=%+v, want 1.4 m/s over 18 pairs with 12 mismatched", walk)
 	}
 }
@@ -109,7 +109,7 @@ func checkTripSpeedsMismatchedActivityPairsCountedApart(t *testing.T) {
 func checkTripSpeedsAllPairsMismatchedReturnsMismatchOnly(t *testing.T) {
 	started := time.Date(2026, 9, 15, 9, 0, 0, 0, time.UTC)
 	samples := withActivities(walkSamples(started, "walk", 1.4, 5, 31, 10), activityRun{31, "bicycle"})
-	if walk := TripSpeeds(samples)["walk"]; walk != (Estimate{Mismatch: 30}) {
+	if walk := TripSpeeds(samples)["walk"]; walk != (Estimate{MismatchCount: 30}) {
 		t.Fatalf("walk=%+v, want only 30 mismatched", walk)
 	}
 }
@@ -126,22 +126,22 @@ func checkTripSpeedsPairBeyondMaxGapIgnoredEvenIfMismatched(t *testing.T) {
 // 수단이 바뀌는 쌍(walk→bicycle, bicycle→transit)은 세지 않고 transit 은 추정하지 않는다.
 func checkTripSpeedsPairsAcrossModeChangeExcludedAndTransitIgnored(t *testing.T) {
 	started := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
-	samples := walkSamples(started, "walk", 1.2, 5, 13, 5) // 12쌍 = MinPairs 경계, 72m 북쪽에서 끝난다
+	samples := walkSamples(started, "walk", 1.2, 5, 13, 5) // 12쌍 = MinPairCount 경계, 72m 북쪽에서 끝난다
 	// 자전거는 도보 끝에서 20m 북쪽(5초에 4 m/s)에서 시작한다. 수단이 바뀌는 쌍을 세면 자전거 쌍이 13이 된다.
 	samples = append(samples, shiftNorth(walkSamples(started.Add(65*time.Second), "bicycle", 4.0, 5, 13, 5), 92)...)
 	samples = append(samples, walkSamples(started.Add(130*time.Second), "transit", 10, 5, 2, 5)...)
 	estimates := TripSpeeds(samples)
 	walk, second := estimates["walk"], estimates["bicycle"]
-	if len(estimates) != 2 || !walk.OK || walk.Pairs != 12 || math.Abs(walk.SpeedMetersPerSecond-1.2) > 0.01 ||
-		!second.OK || second.Pairs != 12 ||
+	if len(estimates) != 2 || !walk.OK || walk.PairCount != 12 || math.Abs(walk.SpeedMetersPerSecond-1.2) > 0.01 ||
+		!second.OK || second.PairCount != 12 ||
 		math.Abs(second.SpeedMetersPerSecond-4.0) > 0.01 {
 		t.Fatalf("TripSpeeds = %+v, want walk 1.2 and bicycle 4.0 over 12 pairs each", estimates)
 	}
 }
 
-func checkTripSpeedsFewerThanMinPairsNotOKButKept(t *testing.T) {
+func checkTripSpeedsFewerThanMinPairCountNotOKButKept(t *testing.T) {
 	started := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
-	if walk := TripSpeeds(walkSamples(started, "walk", 1.2, 5, 12, 5))["walk"]; walk.OK || walk.Pairs != 11 {
+	if walk := TripSpeeds(walkSamples(started, "walk", 1.2, 5, 12, 5))["walk"]; walk.OK || walk.PairCount != 11 {
 		t.Fatalf("walk=%+v, want 11 pairs not OK", walk)
 	}
 }

@@ -107,7 +107,7 @@ func cleanHourly(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
 		} else if count > 0 {
 			log.Info("trace purge", "deleted", count)
 		}
-		if count, err := speed.CloseStaleTrips(ctx, pool, httpapi.Priors, time.Now()); err != nil {
+		if count, err := speed.CloseStaleTrips(ctx, pool, httpapi.PriorSpeedMetersPerSecond, time.Now()); err != nil {
 			log.Warn("stale trip close", "err", err)
 		} else if count > 0 {
 			log.Info("stale trip close", "closed", count)

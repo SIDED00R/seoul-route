@@ -112,7 +112,7 @@ func busShape(points []geo.Point, cumulativeMeters []float64, matches []busStopM
 	}
 	// 거리는 shape 점을 이어 잰 값에서 읽는다 — shapes.txt 의 shape_dist_traveled 와 같은 계산이라 마지막 정류장이
 	// shape 길이를 넘지 않는다.
-	shapeCumulativeMeters := geo.Cumulative(shape)
+	shapeCumulativeMeters := geo.CumulativeMeters(shape)
 	distancesMeters = make([]float64, len(inside))
 	for position := range inside {
 		distancesMeters[position] = shapeCumulativeMeters[at[position]]
@@ -158,7 +158,7 @@ func pointAt(points []geo.Point, cumulativeMeters []float64, alongMeters float64
 // shapeRows 는 shapes.txt 행(shape_id, lat, lon, sequence, shape_dist_traveled)을 만든다. 쓰는 자릿수에서 앞 점과 좌표가
 // 같은 점(정류장이 붙은 자리가 경로의 꼭짓점과 겹칠 때)은 뺀다 — 거리가 같은 점이 연달아 나오지 않게.
 func shapeRows(id string, points []geo.Point) [][]string {
-	cumulativeMeters := geo.Cumulative(points)
+	cumulativeMeters := geo.CumulativeMeters(points)
 	rows := make([][]string, 0, len(points))
 	for i, point := range points {
 		latitude, longitude := formatCoordinate(point.Latitude), formatCoordinate(point.Longitude)

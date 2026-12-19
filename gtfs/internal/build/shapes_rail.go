@@ -183,7 +183,7 @@ func (b *railShapeBuilder) shapeFor(routeID string, references, ids []string) st
 		hop := b.hop(references, ids[position-1], ids[position])
 		found = found || hop.ok
 		points = append(points, hop.points...) // 앞 구간 끝점과 같은 점은 shapeRows 가 한 번만 쓴다
-		cumulativeMeters := geo.Cumulative(points)
+		cumulativeMeters := geo.CumulativeMeters(points)
 		distancesMeters[position] = cumulativeMeters[len(cumulativeMeters)-1]
 	}
 	shapeID := ""

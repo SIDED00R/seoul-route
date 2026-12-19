@@ -119,7 +119,7 @@ func (g *Graph) Path(first, second geo.Point) ([]geo.Point, bool) {
 	for i, point := range reversed {
 		path[len(reversed)-1-i] = point
 	}
-	cumulativeMeters := geo.Cumulative(path)
+	cumulativeMeters := geo.CumulativeMeters(path)
 	if cumulativeMeters[len(cumulativeMeters)-1] > geo.DistanceMeters(first, second)*DetourFactor+DetourSlackMeters {
 		return nil, false
 	}

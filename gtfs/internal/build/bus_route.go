@@ -50,7 +50,7 @@ func addBusRoute(bus BusRoute, routes [][]string, trips, stopTimes, frequencies,
 	report.TravelSeconds = line.times[len(line.times)-1]
 	line.pathPoints = busPathPoints(bus.Path)
 	if len(line.pathPoints) >= 2 {
-		line.pathCumulativeMeters = geo.Cumulative(line.pathPoints)
+		line.pathCumulativeMeters = geo.CumulativeMeters(line.pathPoints)
 		line.matches = matchBusStops(line.pathPoints, line.pathCumulativeMeters, bus.Stops)
 	}
 	directions := busDirections(bus)
@@ -236,7 +236,7 @@ func (l *busLine) addStopTimes(tripID string, inside, relative []int, shapeDista
 	}
 }
 
-// 서울 OSM 추출 bbox(otp/extract_seoul.py, backend route.MinLon 등과 같은 값). 밖의 정류장은 도로망이 없어
+// 서울 OSM 추출 bbox(otp/extract_seoul.py, backend route.MinLongitude 등과 같은 값). 밖의 정류장은 도로망이 없어
 // OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
 const (
 	BoundingBoxMinLongitude, BoundingBoxMinLatitude = 126.70, 37.38

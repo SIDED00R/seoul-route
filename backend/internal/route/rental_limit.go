@@ -208,12 +208,12 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 	}
 	marks := p.rentalMarks(legs, run, limit)
 	// SplitStationMeters 를 위경도 차로 거칠게 먼저 거른다(서울 위도에서 위도 0.002° ≈ 222m, 경도 0.0025° ≈ 221m).
-	const deltaLatitude, deltaLongitude = 0.002, 0.0025
+	const deltaLatitudeDegrees, deltaLongitudeDegrees = 0.002, 0.0025
 	best, bestSeconds := -1, limit/2
 	for i, station := range snapshot.Stations {
 		for last := len(marks) - 1; last >= 0 && marks[last].seconds > bestSeconds; last-- {
-			if math.Abs(marks[last].latitude-station.Latitude) > deltaLatitude ||
-				math.Abs(marks[last].longitude-station.Longitude) > deltaLongitude {
+			if math.Abs(marks[last].latitude-station.Latitude) > deltaLatitudeDegrees ||
+				math.Abs(marks[last].longitude-station.Longitude) > deltaLongitudeDegrees {
 				continue
 			}
 			meters := geo.DistanceMeters(marks[last].latitude, marks[last].longitude, station.Latitude, station.Longitude)

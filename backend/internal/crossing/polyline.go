@@ -9,7 +9,7 @@ type Point struct{ Latitude, Longitude float64 }
 // 형식이 깨지면 그때까지 푼 점만 돌려준다.
 func DecodePolyline(encoded string) []Point {
 	var out []Point
-	latitude, longitude := 0, 0
+	latitudeHundredThousandthDegrees, longitudeHundredThousandthDegrees := 0, 0
 	i := 0
 	next := func() (int, bool) {
 		result, shift := 0, 0
@@ -31,17 +31,20 @@ func DecodePolyline(encoded string) []Point {
 		return result >> 1, true
 	}
 	for i < len(encoded) {
-		deltaLatitude, ok := next()
+		deltaLatitudeHundredThousandthDegrees, ok := next()
 		if !ok {
 			break
 		}
-		deltaLongitude, ok := next()
+		deltaLongitudeHundredThousandthDegrees, ok := next()
 		if !ok {
 			break
 		}
-		latitude += deltaLatitude
-		longitude += deltaLongitude
-		out = append(out, Point{Latitude: float64(latitude) / 1e5, Longitude: float64(longitude) / 1e5})
+		latitudeHundredThousandthDegrees += deltaLatitudeHundredThousandthDegrees
+		longitudeHundredThousandthDegrees += deltaLongitudeHundredThousandthDegrees
+		out = append(out, Point{
+			Latitude:  float64(latitudeHundredThousandthDegrees) / 1e5,
+			Longitude: float64(longitudeHundredThousandthDegrees) / 1e5,
+		})
 	}
 	return out
 }

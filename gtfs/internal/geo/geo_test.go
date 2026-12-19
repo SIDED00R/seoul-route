@@ -19,11 +19,11 @@ func TestDistanceMeters(t *testing.T) {
 	})
 }
 
-func TestCumulative(t *testing.T) {
+func TestCumulativeMeters(t *testing.T) {
 	t.Run("points_get_running_distance_from_first", func(t *testing.T) {
-		got := fmt.Sprintf("%.1f", Cumulative([]Point{{37.5, 127.0}, {37.501, 127.0}, {37.501, 127.001}}))
+		got := fmt.Sprintf("%.1f", CumulativeMeters([]Point{{37.5, 127.0}, {37.501, 127.0}, {37.501, 127.001}}))
 		if got != "[0.0 111.2 199.4]" {
-			t.Errorf("Cumulative = %s, want [0.0 111.2 199.4]", got)
+			t.Errorf("CumulativeMeters = %s, want [0.0 111.2 199.4]", got)
 		}
 	})
 }

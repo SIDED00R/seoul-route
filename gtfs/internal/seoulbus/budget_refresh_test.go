@@ -17,7 +17,7 @@ import (
 
 type fakeBusAPI struct {
 	calls map[string]int // 조회 이름 → 호출 수
-	fail  map[string]int // "op/노선" → 앞으로 401 을 낼 횟수(-1 이면 계속)
+	fail  map[string]int // "operation/노선" → 앞으로 401 을 낼 횟수(-1 이면 계속)
 }
 
 const (
@@ -30,11 +30,11 @@ func reply(status int, body string) *http.Response {
 }
 
 func (f *fakeBusAPI) RoundTrip(r *http.Request) (*http.Response, error) {
-	op := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-	f.calls[op]++
+	operation := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+	f.calls[operation]++
 	query := r.URL.Query()
 	body := `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[]}}`
-	switch op {
+	switch operation {
 	case "getBusRouteList":
 		if query.Get("strSrch") == "1" {
 			body = `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[` +
@@ -42,7 +42,7 @@ func (f *fakeBusAPI) RoundTrip(r *http.Request) (*http.Response, error) {
 				`{"busRouteId":"103","busRouteNm":"C"},{"busRouteId":"104","busRouteNm":"D"}]}}`
 		}
 	case "getStaionByRoute", "getRoutePath":
-		key := op + "/" + query.Get("busRouteId")
+		key := operation + "/" + query.Get("busRouteId")
 		if count := f.fail[key]; count != 0 {
 			f.fail[key] = count - 1
 			return reply(401, `{"status":401}`), nil

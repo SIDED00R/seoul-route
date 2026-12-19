@@ -14,7 +14,7 @@ const (
 	MaxAccuracyMeters = 30.0
 	MinPairSeconds    = 2.0
 	MaxPairSeconds    = 30.0
-	MinPairs          = 12
+	MinPairCount      = 12
 )
 
 var (
@@ -36,17 +36,18 @@ type Sample struct {
 // 걷는 중으로 기록된 표본만 걷기 속도가 된다. 활동 인식이 없는 표본(빈 값)은 판단하지 않고 그대로 쓴다.
 func (s Sample) Mismatch() bool { return s.Activity != "" && s.Activity != s.Mode }
 
-// Estimate 는 한 trip 한 수단의 결과. Pairs 는 이동 중으로 센 연속 쌍 수, OK 는 MinPairs 를 넘겼는지,
-// Mismatch 는 활동 불일치로 뺀 쌍 수.
+// Estimate 는 한 trip 한 수단의 결과. PairCount 는 이동 중으로 센 연속 쌍 수, OK 는 MinPairCount 를 넘겼는지,
+// MismatchCount 는 활동 불일치로 뺀 쌍 수.
 type Estimate struct {
 	SpeedMetersPerSecond float64
-	Pairs                int
-	Mismatch             int
+	PairCount            int
+	MismatchCount        int
 	OK                   bool
 }
 
 // TripSpeeds 는 시각순 샘플에서 walk·bicycle 각각의 이동 중 중앙값 속도를 낸다. transit 샘플은 쓰지 않는다.
-// 연속 쌍은 같은 수단이고 정확도가 좋고 간격이 2~30초일 때만 센다. 한쪽이라도 활동 불일치면 세지 않고 Mismatch 에 더한다.
+// 연속 쌍은 같은 수단이고 정확도가 좋고 간격이 2~30초일 때만 센다. 한쪽이라도 활동 불일치면 세지 않고
+// MismatchCount 에 더한다.
 func TripSpeeds(samples []Sample) map[string]Estimate {
 	sort.Slice(samples, func(i, j int) bool { return samples[i].Timestamp.Before(samples[j].Timestamp) })
 	speeds := map[string][]float64{}
@@ -77,12 +78,12 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 	out := map[string]Estimate{}
 	for mode, values := range speeds {
 		sort.Float64s(values)
-		out[mode] = Estimate{SpeedMetersPerSecond: calculateMedian(values), Pairs: len(values), Mismatch: mismatch[mode],
-			OK: len(values) >= MinPairs}
+		out[mode] = Estimate{SpeedMetersPerSecond: calculateMedian(values), PairCount: len(values),
+			MismatchCount: mismatch[mode], OK: len(values) >= MinPairCount}
 	}
 	for mode, count := range mismatch {
 		if _, has := out[mode]; !has {
-			out[mode] = Estimate{Mismatch: count}
+			out[mode] = Estimate{MismatchCount: count}
 		}
 	}
 	return out

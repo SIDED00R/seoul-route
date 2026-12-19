@@ -83,10 +83,11 @@ func baseName(name string) string {
 
 func haversineMeters(latitude1, longitude1, latitude2, longitude2 float64) float64 {
 	const earthRadiusMeters = 6371000.0
-	toRad := func(degrees float64) float64 { return degrees * math.Pi / 180 }
-	deltaLatitude := toRad(latitude2 - latitude1)
-	deltaLongitude := toRad(longitude2 - longitude1)
-	haversine := math.Sin(deltaLatitude/2)*math.Sin(deltaLatitude/2) +
-		math.Cos(toRad(latitude1))*math.Cos(toRad(latitude2))*math.Sin(deltaLongitude/2)*math.Sin(deltaLongitude/2)
+	toRadians := func(degrees float64) float64 { return degrees * math.Pi / 180 }
+	deltaLatitudeRadians := toRadians(latitude2 - latitude1)
+	deltaLongitudeRadians := toRadians(longitude2 - longitude1)
+	haversine := math.Sin(deltaLatitudeRadians/2)*math.Sin(deltaLatitudeRadians/2) +
+		math.Cos(toRadians(latitude1))*math.Cos(toRadians(latitude2))*
+			math.Sin(deltaLongitudeRadians/2)*math.Sin(deltaLongitudeRadians/2)
 	return 2 * earthRadiusMeters * math.Asin(math.Sqrt(haversine))
 }
