@@ -22,10 +22,10 @@ func TestHandleAuthGoogle(t *testing.T) {
 		server.Allowed = auth.ParseEmailAllowlist(emails)
 		t.Cleanup(func() { server.Allowed = auth.EmailAllowlist{} })
 	}
-	userCount := func(t *testing.T, sub string) int {
+	userCount := func(t *testing.T, subject string) int {
 		t.Helper()
 		var count int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM users WHERE google_sub = $1`, sub).Scan(&count); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM users WHERE google_sub = $1`, subject).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
 		return count
@@ -37,13 +37,13 @@ func TestHandleAuthGoogle(t *testing.T) {
 		}
 	})
 	t.Run("new_sub_gets_token_for_created_user", func(t *testing.T) {
-		sub := testSub(t, pool, "")
-		code, out := signIn(t, "good:"+sub)
+		subject := newTestSubject(t, pool, "")
+		code, out := signIn(t, "good:"+subject)
 		if code != http.StatusOK {
 			t.Fatalf("code=%d body=%v, want 200", code, out)
 		}
 		var userID string
-		if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE google_sub = $1`, sub).Scan(&userID); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE google_sub = $1`, subject).Scan(&userID); err != nil {
 			t.Fatal(err)
 		}
 		tokenUser, _, err := server.JWT.Verify(out["token"].(string))
@@ -52,43 +52,43 @@ func TestHandleAuthGoogle(t *testing.T) {
 		}
 	})
 	t.Run("same_sub_returns_same_user", func(t *testing.T) {
-		sub := testSub(t, pool, "")
-		_, first := signIn(t, "good:"+sub)
-		_, second := signIn(t, "good:"+sub)
+		subject := newTestSubject(t, pool, "")
+		_, first := signIn(t, "good:"+subject)
+		_, second := signIn(t, "good:"+subject)
 		if first["user_id"] == nil || second["user_id"] != first["user_id"] {
 			t.Fatalf("user_id first=%v second=%v, want same", first["user_id"], second["user_id"])
 		}
 	})
 	t.Run("deleted_account_returns_401", func(t *testing.T) {
-		sub := testSub(t, pool, "")
-		signIn(t, "good:"+sub)
-		if _, err := pool.Exec(ctx, `UPDATE users SET deleted_at = now() WHERE google_sub = $1`, sub); err != nil {
+		subject := newTestSubject(t, pool, "")
+		signIn(t, "good:"+subject)
+		if _, err := pool.Exec(ctx, `UPDATE users SET deleted_at = now() WHERE google_sub = $1`, subject); err != nil {
 			t.Fatal(err)
 		}
-		if code, out := signIn(t, "good:"+sub); code != http.StatusUnauthorized {
+		if code, out := signIn(t, "good:"+subject); code != http.StatusUnauthorized {
 			t.Fatalf("code=%d body=%v, want 401", code, out)
 		}
 	})
 	t.Run("unlisted_email_returns_403_without_user_row", func(t *testing.T) {
-		sub := testSub(t, pool, "")
+		subject := newTestSubject(t, pool, "")
 		allow(t, "someone-else@example.com")
-		code, out := signIn(t, "good:"+sub)
-		if users := userCount(t, sub); code != http.StatusForbidden || users != 0 {
+		code, out := signIn(t, "good:"+subject)
+		if users := userCount(t, subject); code != http.StatusForbidden || users != 0 {
 			t.Fatalf("code=%d users=%d body=%v, want 403 0", code, users, out)
 		}
 	})
 	t.Run("unverified_listed_email_returns_403_without_user_row", func(t *testing.T) {
-		sub := testSub(t, pool, "")
-		allow(t, sub+"@example.com")
-		code, out := signIn(t, "unverified:"+sub)
-		if users := userCount(t, sub); code != http.StatusForbidden || users != 0 {
+		subject := newTestSubject(t, pool, "")
+		allow(t, subject+"@example.com")
+		code, out := signIn(t, "unverified:"+subject)
+		if users := userCount(t, subject); code != http.StatusForbidden || users != 0 {
 			t.Fatalf("code=%d users=%d body=%v, want 403 0", code, users, out)
 		}
 	})
 	t.Run("listed_email_ignoring_case_and_spaces_gets_token", func(t *testing.T) {
-		sub := testSub(t, pool, "")
-		allow(t, " "+sub+"@EXAMPLE.com ,other@example.com")
-		if code, out := signIn(t, "good:"+sub); code != http.StatusOK || out["token"] == nil {
+		subject := newTestSubject(t, pool, "")
+		allow(t, " "+subject+"@EXAMPLE.com ,other@example.com")
+		if code, out := signIn(t, "good:"+subject); code != http.StatusOK || out["token"] == nil {
 			t.Fatalf("code=%d body=%v, want 200 with token", code, out)
 		}
 	})

@@ -44,7 +44,7 @@ func walkingOTP() *fakeOTP {
 	}}
 }
 
-func TestSingle(t *testing.T) {
+func TestPlanSingle(t *testing.T) {
 	t.Run("depart_variant_results_merged", func(t *testing.T) {
 		fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
 			switch {

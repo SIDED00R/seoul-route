@@ -40,17 +40,17 @@ func LoadSamples(ctx context.Context, db DB, tripID string) ([]Sample, error) {
 // 호출자가 트랜잭션을 되돌려 프로파일 갱신도 함께 취소한다. priors 는 수단별 사전값(walk·bicycle).
 func Apply(ctx context.Context, transaction DB, tripID, userID string, estimates map[string]Estimate,
 	priors map[string]float64) (bool, error) {
-	var walkV, bikeV *float64
+	var walkSpeedMetersPerSecond, bikeSpeedMetersPerSecond *float64
 	for _, mode := range []string{"walk", "bicycle"} {
 		estimate, has := estimates[mode]
 		if !has || !estimate.OK {
 			continue
 		}
-		speedMPS := estimate.SpeedMPS
+		speedMetersPerSecond := estimate.SpeedMetersPerSecond
 		if mode == "walk" {
-			walkV = &speedMPS
+			walkSpeedMetersPerSecond = &speedMetersPerSecond
 		} else {
-			bikeV = &speedMPS
+			bikeSpeedMetersPerSecond = &speedMetersPerSecond
 		}
 		_, err := transaction.Exec(ctx,
 			`INSERT INTO speed_profiles(user_id, mode, n_trips, sum_speed_mps, speed_mps, updated_at)
@@ -60,13 +60,13 @@ func Apply(ctx context.Context, transaction DB, tripID, userID string, estimates
 				speed_mps = ($5::float8 * $6::float8 + speed_profiles.sum_speed_mps + EXCLUDED.sum_speed_mps)
 					/ ($5::float8 + speed_profiles.n_trips + 1),
 				updated_at = now()`,
-			userID, mode, speedMPS, Shrink(priors[mode], speedMPS, 1), PriorTrips, priors[mode])
+			userID, mode, speedMetersPerSecond, Shrink(priors[mode], speedMetersPerSecond, 1), PriorTrips, priors[mode])
 		if err != nil {
 			return false, err
 		}
 	}
 	tag, err := transaction.Exec(ctx, `UPDATE trips SET ended_at = now(), walk_speed_mps = $2, bike_speed_mps = $3
-		WHERE id = $1 AND ended_at IS NULL`, tripID, walkV, bikeV)
+		WHERE id = $1 AND ended_at IS NULL`, tripID, walkSpeedMetersPerSecond, bikeSpeedMetersPerSecond)
 	if err != nil {
 		return false, err
 	}

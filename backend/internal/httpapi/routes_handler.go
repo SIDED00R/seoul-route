@@ -27,9 +27,9 @@ func (s *Server) setUserSpeeds(ctx context.Context, userID string, request *rout
 			}
 			switch mode {
 			case "walk":
-				request.WalkSpeedMPS = route.WalkOTPSpeed(value)
+				request.WalkSpeedMetersPerSecond = route.WalkOTPSpeed(value)
 			case "bicycle":
-				request.BikeSpeedMPS = route.BikeOTPSpeed(value)
+				request.BikeSpeedMetersPerSecond = route.BikeOTPSpeed(value)
 			}
 		}
 		rows.Close()
@@ -37,11 +37,11 @@ func (s *Server) setUserSpeeds(ctx context.Context, userID string, request *rout
 			s.Log.Warn("speed profile rows", "err", err)
 		}
 	}
-	if request.WalkSpeedMPS <= 0 {
-		request.WalkSpeedMPS = route.DefaultWalk
+	if request.WalkSpeedMetersPerSecond <= 0 {
+		request.WalkSpeedMetersPerSecond = route.DefaultWalkSpeedMetersPerSecond
 	}
-	if request.BikeSpeedMPS <= 0 {
-		request.BikeSpeedMPS = route.DefaultBike
+	if request.BikeSpeedMetersPerSecond <= 0 {
+		request.BikeSpeedMetersPerSecond = route.DefaultBikeSpeedMetersPerSecond
 	}
 }
 
@@ -70,8 +70,8 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 	s.saveRecentRoute(r.Context(), userID, request)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"itineraries":    itineraries,
-		"walk_speed_mps": request.WalkSpeedMPS,
-		"bike_speed_mps": request.BikeSpeedMPS,
+		"walk_speed_mps": request.WalkSpeedMetersPerSecond,
+		"bike_speed_mps": request.BikeSpeedMetersPerSecond,
 		"note": "경유지가 있거나 구간별 수단을 고정하면 구간 제약을 순차 적용한 후보가 섞이며 전역 최적이 아니다. " +
 			"고정한 수단으로 경로가 없으면 빈 목록이다. 따릉이 잔여대수는 지금 출발일 때만 반영된다.",
 	})

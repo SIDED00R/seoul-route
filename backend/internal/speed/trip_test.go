@@ -6,18 +6,18 @@ import (
 	"time"
 )
 
-// 북쪽으로 speedMPS m/s 로 elapsedSeconds 초마다 찍은 샘플. 위도 1도 ≈ 111.2km.
+// 북쪽으로 speedMetersPerSecond m/s 로 elapsedSeconds 초마다 찍은 샘플. 위도 1도 ≈ 111.2km.
 func walkSamples(
 	started time.Time,
 	mode string,
-	speedMPS, elapsedSeconds float64,
+	speedMetersPerSecond, elapsedSeconds float64,
 	count int,
 	accuracyMeters float64,
 ) []Sample {
 	var out []Sample
 	for i := 0; i < count; i++ {
 		out = append(out, Sample{Timestamp: started.Add(time.Duration(float64(i) * elapsedSeconds * float64(time.Second))),
-			Latitude: 37.5 + speedMPS*elapsedSeconds*float64(
+			Latitude: 37.5 + speedMetersPerSecond*elapsedSeconds*float64(
 				i,
 			)/111195, Longitude: 127.0, AccuracyMeters: accuracyMeters, Mode: mode})
 	}
@@ -75,7 +75,8 @@ func TestTripSpeeds(t *testing.T) {
 		samples[0], samples[5] = samples[5], samples[0] // 순서를 섞어 넣어도 정렬한다
 		estimates := TripSpeeds(samples)
 		walk := estimates["walk"]
-		if len(estimates) != 1 || !walk.OK || walk.Pairs != 19 || walk.Mismatch != 0 || math.Abs(walk.SpeedMPS-1.4) > 0.01 {
+		if len(estimates) != 1 || !walk.OK || walk.Pairs != 19 || walk.Mismatch != 0 ||
+			math.Abs(walk.SpeedMetersPerSecond-1.4) > 0.01 {
 			t.Fatalf("TripSpeeds = %+v, want only walk 1.4 m/s over 19 pairs", estimates)
 		}
 	})
@@ -89,7 +90,7 @@ func TestTripSpeeds(t *testing.T) {
 			activityRun{10, "walk"}, activityRun{3, "still"}, activityRun{2, "unknown"}, activityRun{10, ""},
 			activityRun{6, "vehicle"})
 		walk := TripSpeeds(samples)["walk"]
-		if !walk.OK || walk.Pairs != 18 || walk.Mismatch != 12 || math.Abs(walk.SpeedMPS-1.4) > 0.01 {
+		if !walk.OK || walk.Pairs != 18 || walk.Mismatch != 12 || math.Abs(walk.SpeedMetersPerSecond-1.4) > 0.01 {
 			t.Fatalf("walk=%+v, want 1.4 m/s over 18 pairs with 12 mismatched", walk)
 		}
 	})
@@ -120,9 +121,9 @@ func TestTripSpeeds(t *testing.T) {
 		samples = append(samples, walkSamples(started.Add(130*time.Second), "transit", 10, 5, 2, 5)...)
 		estimates := TripSpeeds(samples)
 		walk, second := estimates["walk"], estimates["bicycle"]
-		if len(estimates) != 2 || !walk.OK || walk.Pairs != 12 || math.Abs(walk.SpeedMPS-1.2) > 0.01 || !second.OK ||
-			second.Pairs != 12 ||
-			math.Abs(second.SpeedMPS-4.0) > 0.01 {
+		if len(estimates) != 2 || !walk.OK || walk.Pairs != 12 || math.Abs(walk.SpeedMetersPerSecond-1.2) > 0.01 ||
+			!second.OK || second.Pairs != 12 ||
+			math.Abs(second.SpeedMetersPerSecond-4.0) > 0.01 {
 			t.Fatalf("TripSpeeds = %+v, want walk 1.2 and bicycle 4.0 over 12 pairs each", estimates)
 		}
 	})
@@ -134,7 +135,7 @@ func TestTripSpeeds(t *testing.T) {
 		}
 	})
 
-	// 자전거 0.4 m/s 는 정지로 본다(MinMoving 0.5).
+	// 자전거 0.4 m/s 는 정지로 본다(MinMovingSpeedMetersPerSecond 0.5).
 	t.Run("bicycle_below_moving_threshold_ignored", func(t *testing.T) {
 		started := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
 		if estimates := TripSpeeds(walkSamples(started, "bicycle", 0.4, 5, 30, 5)); len(estimates) != 0 {

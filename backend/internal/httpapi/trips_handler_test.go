@@ -12,14 +12,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// 북쪽으로 speedMPS m/s, 5초 간격 count 개 샘플 JSON. 위도 1도 ≈ 111,195m. 서울 안 좌표(37.55, 126.97).
-func samplesJSON(started time.Time, mode string, speedMPS float64, count int, accuracyMeters float64) string {
+// 북쪽으로 speedMetersPerSecond m/s, 5초 간격 count 개 샘플 JSON. 위도 1도 ≈ 111,195m. 서울 안 좌표(37.55, 126.97).
+func samplesJSON(started time.Time, mode string, speedMetersPerSecond float64, count int,
+	accuracyMeters float64) string {
 	var parts []string
 	for i := 0; i < count; i++ {
 		timestamp := started.Add(time.Duration(i) * 5 * time.Second).Format(time.RFC3339)
 		parts = append(parts, fmt.Sprintf(
 			`{"timestamp":%q,"latitude":%.8f,"longitude":126.97,"accuracy_meters":%g,"mode":%q}`,
-			timestamp, 37.55+speedMPS*5*float64(i)/111195, accuracyMeters, mode))
+			timestamp, 37.55+speedMetersPerSecond*5*float64(i)/111195, accuracyMeters, mode))
 	}
 	return `{"samples":[` + strings.Join(parts, ",") + `]}`
 }

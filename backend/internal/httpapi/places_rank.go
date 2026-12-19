@@ -9,7 +9,7 @@ import (
 // placesMax: /places/search 가 돌려주는 결과 수 상한.
 const placesMax = 15
 
-// kakaoPlaceDocument 은 카카오 키워드 검색 결과 한 건 중 쓰는 필드다.
+// kakaoPlaceDocument 는 카카오 키워드 검색 결과 한 건 중 쓰는 필드다.
 type kakaoPlaceDocument struct {
 	ID           string `json:"id"`
 	PlaceName    string `json:"place_name"`

@@ -10,7 +10,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
 
-// kakaoDocument 은 카카오 키워드 검색 결과 한 건의 JSON 이다. code 가 SW8 이면 지하철역이다.
+// kakaoDocument 는 카카오 키워드 검색 결과 한 건의 JSON 이다. code 가 SW8 이면 지하철역이다.
 func kakaoDocument(id, name, code string) string {
 	return fmt.Sprintf(`{"id":%q,"place_name":%q,"category_group_code":%q,"x":"127.0","y":"37.5"}`, id, name, code)
 }

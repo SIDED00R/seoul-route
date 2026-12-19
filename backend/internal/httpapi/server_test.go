@@ -55,15 +55,16 @@ func freshServer(base *Server) *Server {
 	return &Server{DB: base.DB, JWT: base.JWT, HTTP: &http.Client{}, Log: slog.New(slog.DiscardHandler)}
 }
 
-// fakeGoogle: "good:<sub>" 형식만 통과시킨다(이메일 <sub>@example.com, 확인됨). "unverified:<sub>" 는 미확인 이메일.
+// fakeGoogle: "good:<subject>" 형식만 통과시킨다(이메일 <subject>@example.com, 확인됨). "unverified:<subject>" 는
+// 미확인 이메일.
 type fakeGoogle struct{}
 
 func (fakeGoogle) Verify(_ context.Context, token string) (auth.Identity, error) {
-	if sub, ok := strings.CutPrefix(token, "good:"); ok {
-		return auth.Identity{Sub: sub, Email: sub + "@example.com", EmailVerified: true}, nil
+	if subject, ok := strings.CutPrefix(token, "good:"); ok {
+		return auth.Identity{Subject: subject, Email: subject + "@example.com", EmailVerified: true}, nil
 	}
-	if sub, ok := strings.CutPrefix(token, "unverified:"); ok {
-		return auth.Identity{Sub: sub, Email: sub + "@example.com", EmailVerified: false}, nil
+	if subject, ok := strings.CutPrefix(token, "unverified:"); ok {
+		return auth.Identity{Subject: subject, Email: subject + "@example.com", EmailVerified: false}, nil
 	}
 	return auth.Identity{}, errors.New("bad token")
 }
@@ -90,24 +91,25 @@ func do(
 	return recorder, out
 }
 
-// testSub 은 이 테스트만 쓰는 Google sub 다. 끝나면 그 사용자와, users 를 따라 지워지지 않는 trips·speed_profiles 를 지운다.
-func testSub(t *testing.T, pool *pgxpool.Pool, suffix string) string {
+// newTestSubject 는 이 테스트만 쓰는 Google subject 를 만든다. 끝나면 그 사용자와, users 를 따라 지워지지 않는
+// trips·speed_profiles 를 지운다.
+func newTestSubject(t *testing.T, pool *pgxpool.Pool, suffix string) string {
 	t.Helper()
-	sub := strings.ReplaceAll(t.Name(), "/", "-") + suffix + "-" + time.Now().Format("150405.000000")
+	subject := strings.ReplaceAll(t.Name(), "/", "-") + suffix + "-" + time.Now().Format("150405.000000")
 	t.Cleanup(func() {
 		ctx := context.Background()
-		pool.Exec(ctx, `DELETE FROM speed_profiles WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, sub)
-		pool.Exec(ctx, `DELETE FROM trips WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, sub)
-		pool.Exec(ctx, `DELETE FROM users WHERE google_sub = $1`, sub)
+		pool.Exec(ctx, `DELETE FROM speed_profiles WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, subject)
+		pool.Exec(ctx, `DELETE FROM trips WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, subject)
+		pool.Exec(ctx, `DELETE FROM users WHERE google_sub = $1`, subject)
 	})
-	return sub
+	return subject
 }
 
 // login 은 새 사용자로 로그인해 토큰과 사용자 id 를 돌려준다.
 func login(t *testing.T, handler http.Handler, pool *pgxpool.Pool, suffix string) (token, userID string) {
 	t.Helper()
-	sub := testSub(t, pool, suffix)
-	recorder, out := do(t, handler, http.MethodPost, "/auth/google", `{"id_token":"good:`+sub+`"}`, "")
+	subject := newTestSubject(t, pool, suffix)
+	recorder, out := do(t, handler, http.MethodPost, "/auth/google", `{"id_token":"good:`+subject+`"}`, "")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("로그인 code=%d body=%v", recorder.Code, out)
 	}

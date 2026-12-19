@@ -22,8 +22,9 @@ const (
 	MaxClockSkew  = 5 * time.Minute
 )
 
-// Priors: 수단별 학습 사전값(m/s). 표본에서 재는 이동 중 평균이라 OTP 에 넣는 route.DefaultWalk/DefaultBike
-// (평지 최대속도)와 의미가 다르다 — 걷기 기본값은 이 값을 route.WalkOTPSpeed 로 바꾼 것이다.
+// Priors: 수단별 학습 사전값(m/s). 표본에서 재는 이동 중 평균이라 OTP 에 넣는
+// route.DefaultWalkSpeedMetersPerSecond/DefaultBikeSpeedMetersPerSecond(평지 최대속도)와 의미가 다르다 — 걷기
+// 기본값은 이 값을 route.WalkOTPSpeed 로 바꾼 것이다.
 // 자전거는 표본이 0건이라 사전값 3.5 와 기본값 5.0 이 아직 서로 다른 출처다(docs/speed-learning.md).
 // cmd/api 의 오래 조용한 trip 마감도 같은 값을 써야 해서 내보낸다.
 var Priors = map[string]float64{"walk": 1.2, "bicycle": 3.5}
@@ -55,7 +56,7 @@ type traceSample struct {
 	ActivityConfidence string `json:"activity_confidence"`
 }
 
-// MaxActivityRawLength 은 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
+// MaxActivityRawLength 는 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
 // 20자를 넘지 않는다.
 const MaxActivityRawLength = 32
 
@@ -88,7 +89,8 @@ func (p traceSample) valid() bool {
 	if p.Timestamp.IsZero() || p.AccuracyMeters < 0 {
 		return false
 	}
-	if speed.MaxSpeed[p.Mode] == 0 && p.Mode != "transit" || p.Activity != "" && !speed.Activities[p.Activity] {
+	if speed.MaxSpeedMetersPerSecond[p.Mode] == 0 && p.Mode != "transit" ||
+		p.Activity != "" && !speed.Activities[p.Activity] {
 		return false
 	}
 	return len(p.ActivityRaw) <= MaxActivityRawLength && len(p.ActivityConfidence) <= MaxActivityRawLength
@@ -199,7 +201,7 @@ func tripSummary(estimates map[string]speed.Estimate) map[string]any {
 		estimate, has := estimates[mode]
 		entry := map[string]any{"pairs": estimate.Pairs, "mismatch": estimate.Mismatch, "used": has && estimate.OK}
 		if has && estimate.Pairs > 0 { // 활동 불일치로만 채워진 수단은 속도가 없다(Mismatch 만 보고)
-			entry["speed_mps"] = estimate.SpeedMPS
+			entry["speed_mps"] = estimate.SpeedMetersPerSecond
 		}
 		out[mode] = entry
 	}
@@ -254,11 +256,11 @@ func (s *Server) speedProfile(r *http.Request) (map[string]any, error) {
 	for rows.Next() {
 		var mode string
 		var tripCount int
-		var speedMPS float64
-		if err := rows.Scan(&mode, &tripCount, &speedMPS); err != nil {
+		var speedMetersPerSecond float64
+		if err := rows.Scan(&mode, &tripCount, &speedMetersPerSecond); err != nil {
 			return nil, err
 		}
-		out[mode] = map[string]any{"speed_mps": speedMPS, "trip_count": tripCount, "prior_mps": Priors[mode]}
+		out[mode] = map[string]any{"speed_mps": speedMetersPerSecond, "trip_count": tripCount, "prior_mps": Priors[mode]}
 	}
 	return out, rows.Err()
 }

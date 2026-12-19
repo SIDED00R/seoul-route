@@ -41,17 +41,17 @@ type TransitMode struct {
 
 type Request struct {
 	Origin, Destination Coordinate
-	// OriginStop/DestStop 이 있으면 좌표 대신 역(gtfsId, 예 "seoul:ST_서울")으로 요청한다. OTP 가 역 안에서
+	// OriginStop/DestinationStop 이 있으면 좌표 대신 역(gtfsId, 예 "seoul:ST_서울")으로 요청한다. OTP 가 역 안에서
 	// 여정에 맞는 stop 을 고른다.
-	OriginStop, DestStop string
-	Via                  []Coordinate
-	ViaStops             []string // Via 와 같은 길이. 비어 있지 않은 항목은 좌표 대신 그 역 ID 로 경유한다
-	Modes                Modes
-	WalkSpeedMPS         float64    // m/s, 0 이면 OTP 기본
-	BikeSpeedMPS         float64    // m/s
-	Depart               *time.Time // nil = 지금 출발(OTP 가 대여소 실시간 잔여대수를 반영하는 유일한 경우)
-	Arrive               *time.Time // 이 시각까지 도착(latestArrival). 있으면 Depart 는 쓰지 않는다
-	First                int
+	OriginStop, DestinationStop string
+	Via                         []Coordinate
+	ViaStops                    []string // Via 와 같은 길이. 비어 있지 않은 항목은 좌표 대신 그 역 ID 로 경유한다
+	Modes                       Modes
+	WalkSpeedMetersPerSecond    float64    // m/s, 0 이면 OTP 기본
+	BikeSpeedMetersPerSecond    float64    // m/s
+	Depart                      *time.Time // nil = 지금 출발(OTP 가 대여소 실시간 잔여대수를 반영하는 유일한 경우)
+	Arrive                      *time.Time // 이 시각까지 도착(latestArrival). 있으면 Depart 는 쓰지 않는다
+	First                       int
 }
 
 type Leg struct {
@@ -205,7 +205,7 @@ func (c *Client) Plan(ctx context.Context, request Request) ([]Itinerary, error)
 func queryVariables(request Request) map[string]any {
 	variables := map[string]any{
 		"origin":      location(request.Origin, request.OriginStop),
-		"destination": location(request.Destination, request.DestStop),
+		"destination": location(request.Destination, request.DestinationStop),
 		"modes":       request.Modes, // 생략하면 via 처리에서 OTP NPE(실측) — 항상 보낸다
 		"first":       request.First,
 	}
@@ -220,9 +220,9 @@ func queryVariables(request Request) map[string]any {
 		}
 		variables["via"] = via
 	}
-	preferences := map[string]any{"bicycle": bicyclePreferences(request.BikeSpeedMPS)}
-	if request.WalkSpeedMPS > 0 {
-		preferences["walk"] = map[string]any{"speed": request.WalkSpeedMPS}
+	preferences := map[string]any{"bicycle": bicyclePreferences(request.BikeSpeedMetersPerSecond)}
+	if request.WalkSpeedMetersPerSecond > 0 {
+		preferences["walk"] = map[string]any{"speed": request.WalkSpeedMetersPerSecond}
 	}
 	variables["preferences"] = map[string]any{"street": preferences}
 	switch {

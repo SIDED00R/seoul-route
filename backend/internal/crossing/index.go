@@ -126,11 +126,11 @@ func (ix *Index) hitsAlong(path []Point) []Point {
 		first, second := path[i-1], path[i]
 		// 구간의 양 끝 셀 사각형(±1 셀)을 훑는다. 구간이 한 셀(약 100m)보다 길 수 있어 범위를 양 끝으로 잡는다.
 		firstCell, secondCell := cellOf(first), cellOf(second)
-		lowX, highX := min(firstCell[0], secondCell[0])-1, max(firstCell[0], secondCell[0])+1
-		lowY, highY := min(firstCell[1], secondCell[1])-1, max(firstCell[1], secondCell[1])+1
-		for x := lowX; x <= highX; x++ {
-			for y := lowY; y <= highY; y++ {
-				for _, point := range ix.cells[[2]int{x, y}] {
+		lowRow, highRow := min(firstCell[0], secondCell[0])-1, max(firstCell[0], secondCell[0])+1
+		lowColumn, highColumn := min(firstCell[1], secondCell[1])-1, max(firstCell[1], secondCell[1])+1
+		for row := lowRow; row <= highRow; row++ {
+			for column := lowColumn; column <= highColumn; column++ {
+				for _, point := range ix.cells[[2]int{row, column}] {
 					if segmentDistanceMeters(point, first, second) > MatchRadiusMeters {
 						continue
 					}

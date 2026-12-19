@@ -9,8 +9,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// TokenTTL 30일: 개인용 앱이라 재로그인 부담을 줄인다. 탈퇴 시 users.deleted_at 으로 무효화한다(미들웨어가 조회).
-const TokenTTL = 30 * 24 * time.Hour
+// tokenTTL 30일: 개인용 앱이라 재로그인 부담을 줄인다. 탈퇴 시 users.deleted_at 으로 무효화한다(미들웨어가 조회).
+const tokenTTL = 30 * 24 * time.Hour
 
 // renewWithin 은 새 토큰을 내주기 시작하는 남은 기간이다. 이 기간 안에 앱을 한 번이라도 쓰면 로그인이 이어진다.
 const renewWithin = 7 * 24 * time.Hour
@@ -33,7 +33,7 @@ func (j *JWT) Issue(userID string) (string, error) {
 		Issuer:    issuer,
 		Subject:   userID,
 		IssuedAt:  jwt.NewNumericDate(now),
-		ExpiresAt: jwt.NewNumericDate(now.Add(TokenTTL)),
+		ExpiresAt: jwt.NewNumericDate(now.Add(tokenTTL)),
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(j.secret)
 }

@@ -175,7 +175,8 @@ func (p *Planner) fastestBike(ctx context.Context, request PlanRequest, from, to
 	limit float64) (otp.Itinerary, bool) {
 	itineraries, err := p.OTP.Plan(ctx, otp.Request{
 		Origin: otpCoordinate(from), Destination: otpCoordinate(to), Modes: modesFor(ModeBike),
-		WalkSpeedMPS: request.WalkSpeedMPS, BikeSpeedMPS: request.BikeSpeedMPS, Depart: depart, First: DefaultFirst,
+		WalkSpeedMetersPerSecond: request.WalkSpeedMetersPerSecond,
+		BikeSpeedMetersPerSecond: request.BikeSpeedMetersPerSecond, Depart: depart, First: DefaultFirst,
 	})
 	if err != nil {
 		return otp.Itinerary{}, false

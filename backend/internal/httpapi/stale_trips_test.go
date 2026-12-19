@@ -16,7 +16,7 @@ func insertTestUser(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	var userID string
 	if err := pool.QueryRow(context.Background(), `INSERT INTO users(google_sub) VALUES ($1) RETURNING id`,
-		testSub(t, pool, "")).Scan(&userID); err != nil {
+		newTestSubject(t, pool, "")).Scan(&userID); err != nil {
 		t.Fatalf("사용자 생성: %v", err)
 	}
 	return userID

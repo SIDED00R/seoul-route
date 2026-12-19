@@ -8,9 +8,9 @@ import (
 	"google.golang.org/api/idtoken"
 )
 
-// Identity 는 검증된 Google ID 토큰에서 읽은 계정 정보다. Sub 만 저장하고 Email 은 허용목록 대조에만 쓴다.
+// Identity 는 검증된 Google ID 토큰에서 읽은 계정 정보다. Subject 만 저장하고 Email 은 허용목록 대조에만 쓴다.
 type Identity struct {
-	Sub           string
+	Subject       string
 	Email         string
 	EmailVerified bool
 }
@@ -40,5 +40,5 @@ func (g *googleVerifier) Verify(ctx context.Context, idToken string) (Identity, 
 	}
 	email, _ := payload.Claims["email"].(string)
 	verified, _ := payload.Claims["email_verified"].(bool)
-	return Identity{Sub: payload.Subject, Email: email, EmailVerified: verified}, nil
+	return Identity{Subject: payload.Subject, Email: email, EmailVerified: verified}, nil
 }

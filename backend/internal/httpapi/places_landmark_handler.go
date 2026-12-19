@@ -181,14 +181,14 @@ func (s *Server) fetchLandmarkCategory(
 	document := out.Documents[0]
 	x, errX := strconv.ParseFloat(document.X, 64)
 	y, errY := strconv.ParseFloat(document.Y, 64)
-	distance, errD := strconv.Atoi(document.Distance)
-	if document.Name == "" || errX != nil || errY != nil || errD != nil || distance > landmarkRadiusMeters {
+	distanceMeters, errDistance := strconv.Atoi(document.Distance)
+	if document.Name == "" || errX != nil || errY != nil || errDistance != nil || distanceMeters > landmarkRadiusMeters {
 		return landmarkResult{ok: true}
 	}
 	return landmarkResult{
 		ok: true,
 		value: &landmark{
-			Name: document.Name, Category: document.Category, Latitude: y, Longitude: x, DistanceMeters: distance,
+			Name: document.Name, Category: document.Category, Latitude: y, Longitude: x, DistanceMeters: distanceMeters,
 		},
 	}
 }

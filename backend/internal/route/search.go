@@ -97,14 +97,14 @@ func (p *Planner) planSingle(ctx context.Context, request PlanRequest) ([]otp.It
 // singleRequest 는 수단만 빼고 다 채운 OTP 요청이다.
 func (p *Planner) singleRequest(request PlanRequest) otp.Request {
 	base := otp.Request{
-		Origin:       otpCoordinate(request.Origin),
-		Destination:  otpCoordinate(request.Destination),
-		WalkSpeedMPS: request.WalkSpeedMPS,
-		BikeSpeedMPS: request.BikeSpeedMPS,
-		Depart:       request.Depart,
-		First:        DefaultFirst,
+		Origin:                   otpCoordinate(request.Origin),
+		Destination:              otpCoordinate(request.Destination),
+		WalkSpeedMetersPerSecond: request.WalkSpeedMetersPerSecond,
+		BikeSpeedMetersPerSecond: request.BikeSpeedMetersPerSecond,
+		Depart:                   request.Depart,
+		First:                    DefaultFirst,
 	}
-	base.OriginStop, base.DestStop = p.anchor(request.Origin), p.anchor(request.Destination)
+	base.OriginStop, base.DestinationStop = p.anchor(request.Origin), p.anchor(request.Destination)
 	if request.Arrive != nil {
 		deadline := *request.Arrive
 		base.Arrive = &deadline
@@ -129,7 +129,7 @@ type searchVariant struct {
 // singleVariants 는 전체 수단·지하철 전용·버스 전용 변형이다. 첫 변형(전체 수단)의 오류가 대표 오류다.
 func singleVariants(request PlanRequest, base otp.Request) []searchVariant {
 	all := func(otp.Itinerary) bool { return true }
-	if request.Arrive == nil || base.DestStop == "" {
+	if request.Arrive == nil || base.DestinationStop == "" {
 		return []searchVariant{
 			{modesFor(ModeAny), base.Arrive, all},
 			{transitOnlyModes("SUBWAY"), base.Arrive, all},
@@ -269,16 +269,16 @@ func (p *Planner) extend(
 // segmentRequest 는 segment 번째 구간의 OTP 요청이다. 둘째 구간부터는 앞 구간 도착에 체류나 환승 여유를 더해 출발한다.
 func (p *Planner) segmentRequest(planRequest PlanRequest, points []Point, segment int, candidate partial) otp.Request {
 	request := otp.Request{
-		Origin:       otpCoordinate(points[segment]),
-		Destination:  otpCoordinate(points[segment+1]),
-		Modes:        modesFor(planRequest.Modes[segment]),
-		WalkSpeedMPS: planRequest.WalkSpeedMPS,
-		BikeSpeedMPS: planRequest.BikeSpeedMPS,
-		First:        DefaultFirst,
+		Origin:                   otpCoordinate(points[segment]),
+		Destination:              otpCoordinate(points[segment+1]),
+		Modes:                    modesFor(planRequest.Modes[segment]),
+		WalkSpeedMetersPerSecond: planRequest.WalkSpeedMetersPerSecond,
+		BikeSpeedMetersPerSecond: planRequest.BikeSpeedMetersPerSecond,
+		First:                    DefaultFirst,
 	}
 	if anchorsSegment(planRequest.Modes[segment]) {
 		request.OriginStop = p.anchor(points[segment])
-		request.DestStop = p.anchor(points[segment+1])
+		request.DestinationStop = p.anchor(points[segment+1])
 	}
 	if segment == 0 {
 		request.Depart = planRequest.Depart

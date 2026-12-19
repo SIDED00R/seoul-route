@@ -36,22 +36,22 @@ func TestJoinInterlined(t *testing.T) {
 	}
 
 	t.Run("interlined_leg_merged_into_previous", func(t *testing.T) {
-		sub := itinerary.Legs[1]
-		if sub.FromName != "왕십리(2호선)" || sub.ToName != "구의(광진구청)" || sub.End != "2026-10-06T08:04:30+09:00" ||
-			sub.DurationSeconds != 510 || sub.DistanceMeters != 3900 || sub.FromStopID != "seoul:RS_W" ||
-			sub.NextStop != "한양대" || sub.Headsign != "내선순환 잠실·강남" {
-			t.Errorf("합친 구간: %+v", sub)
+		joined := itinerary.Legs[1]
+		if joined.FromName != "왕십리(2호선)" || joined.ToName != "구의(광진구청)" || joined.End != "2026-10-06T08:04:30+09:00" ||
+			joined.DurationSeconds != 510 || joined.DistanceMeters != 3900 || joined.FromStopID != "seoul:RS_W" ||
+			joined.NextStop != "한양대" || joined.Headsign != "내선순환 잠실·강남" {
+			t.Errorf("합친 구간: %+v", joined)
 		}
 		// 출발 07:56 기준: 성수 도착 08:00:30 = 270초, 이어 탄 뒤 건대입구 08:03:00 = 420초
 		wantStops := []Stop{{Name: "한양대", OffsetSeconds: 90}, {Name: "뚝섬", OffsetSeconds: 180},
 			{Name: "성수", Latitude: 37.5446, Longitude: 127.056, StopID: "seoul:RS_SS", OffsetSeconds: 270},
 			{Name: "건대입구(2호선)", OffsetSeconds: 420}}
-		if !reflect.DeepEqual(sub.Stops, wantStops) {
-			t.Errorf("Stops = %+v, want %+v", sub.Stops, wantStops)
+		if !reflect.DeepEqual(joined.Stops, wantStops) {
+			t.Errorf("Stops = %+v, want %+v", joined.Stops, wantStops)
 		}
 		wantPoints := []crossing.Point{{Latitude: 37.5612, Longitude: 127.0371}, {Latitude: 37.5474, Longitude: 127.0474},
 			{Latitude: 37.5446, Longitude: 127.056}, {Latitude: 37.5404, Longitude: 127.0692}}
-		if got := crossing.DecodePolyline(sub.Polyline); !reflect.DeepEqual(got, wantPoints) {
+		if got := crossing.DecodePolyline(joined.Polyline); !reflect.DeepEqual(got, wantPoints) {
 			t.Errorf("경로선 = %v, want %v", got, wantPoints)
 		}
 	})

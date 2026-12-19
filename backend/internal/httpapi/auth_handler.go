@@ -37,7 +37,7 @@ func (s *Server) handleAuthGoogle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "이 서버에서 허용되지 않은 계정")
 		return
 	}
-	userID, deleted, err := s.upsertGoogleUser(r.Context(), id.Sub)
+	userID, deleted, err := s.upsertGoogleUser(r.Context(), id.Subject)
 	if err != nil {
 		s.Log.Error("auth upsert", "err", err)
 		writeError(w, http.StatusInternalServerError, "저장 실패")
@@ -56,10 +56,10 @@ func (s *Server) handleAuthGoogle(w http.ResponseWriter, r *http.Request) {
 }
 
 // upsertGoogleUser 는 Google sub 의 사용자 행을 만들거나 찾아 id 와 탈퇴 여부를 돌려준다.
-func (s *Server) upsertGoogleUser(ctx context.Context, sub string) (userID string, deleted bool, err error) {
+func (s *Server) upsertGoogleUser(ctx context.Context, subject string) (userID string, deleted bool, err error) {
 	err = s.DB.QueryRow(ctx, `
 		INSERT INTO users (google_sub) VALUES ($1)
 		ON CONFLICT (google_sub) DO UPDATE SET google_sub = EXCLUDED.google_sub
-		RETURNING id, deleted_at IS NOT NULL`, sub).Scan(&userID, &deleted)
+		RETURNING id, deleted_at IS NOT NULL`, subject).Scan(&userID, &deleted)
 	return userID, deleted, err
 }
