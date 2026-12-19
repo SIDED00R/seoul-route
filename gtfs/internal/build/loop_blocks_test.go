@@ -17,7 +17,15 @@ func loopTrain(line, day, code string, stops ...seoulmetro.StopTime) seoulmetro.
 }
 
 func TestLoopBlocks(t *testing.T) {
-	subway := &ktdb.Subway{Stops: []ktdb.Row{
+	subway := newLoopBlocksSubway()
+	metro := newLoopBlocksMetro()
+	t.Run("loop_station_arrival_and_next_departure_share_block", func(t *testing.T) {
+		checkLoopBlocksLoopStationArrivalAndNextDepartureShareBlock(t, subway, metro)
+	})
+}
+
+func newLoopBlocksSubway() *ktdb.Subway {
+	return &ktdb.Subway{Stops: []ktdb.Row{
 		{"stop_id": "RS_ACC1_S-1-0209", "stop_name": "한양대(2호선)", "stop_lat": "37.5555", "stop_lon": "127.0436"},
 		{"stop_id": "RS_ACC1_S-1-0210", "stop_name": "뚝섬(2호선)", "stop_lat": "37.5474", "stop_lon": "127.0474"},
 		{"stop_id": "RS_ACC1_S-1-0211", "stop_name": "성수(2호선)", "stop_lat": "37.5446", "stop_lon": "127.0560"},
@@ -28,9 +36,12 @@ func TestLoopBlocks(t *testing.T) {
 		{"stop_id": "RS_ACC1_S-1-2612", "stop_name": "응암(6호선)", "stop_lat": "37.5986", "stop_lon": "126.9156"},
 		{"stop_id": "RS_ACC1_S-1-2613", "stop_name": "역촌(6호선)", "stop_lat": "37.6062", "stop_lon": "126.9227"},
 	}}
+}
+
+func newLoopBlocksMetro() *seoulmetro.Timetable {
 	const hanyang, ttukseom, seongsu, konkuk, guui, yongdap = "0209", "0210", "0211", "0212", "0213", "0244"
 	const saejeol, eungam, yeokchon = "2611", "2612", "2613"
-	metro := &seoulmetro.Timetable{Trains: []seoulmetro.Train{
+	return &seoulmetro.Timetable{Trains: []seoulmetro.Train{
 		// A 뚝섬→성수 08:00:30 도착 → B 08:01:30 성수→건대입구(이어짐). C 08:02:00 도 같은 방향이지만 B 가 먼저라 짝 없음.
 		loopTrain("2", "DAY", "A", at(hanyang, "07:57:00"), at(ttukseom, "07:59:00"), at(seongsu, "08:00:30")),
 		loopTrain("2", "DAY", "B", at(seongsu, "08:01:30"), at(konkuk, "08:03:00"), at(ttukseom, "09:29:00"),
@@ -53,9 +64,12 @@ func TestLoopBlocks(t *testing.T) {
 		loopTrain("2", "DAY", "R", at(eungam, "10:00:10"), at(yeokchon, "10:02:00")),
 		loopTrain("6", "DAY", "Q", at(eungam, "10:00:30"), at(yeokchon, "10:02:30")),
 	}}
-	t.Run("loop_station_arrival_and_next_departure_share_block", func(t *testing.T) {
-		out, _ := buildZip(t, inputs{subway: subway, metro: metro})
-		want := `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
+}
+
+func checkLoopBlocksLoopStationArrivalAndNextDepartureShareBlock(
+	t *testing.T, subway *ktdb.Subway, metro *seoulmetro.Timetable) {
+	out, _ := buildZip(t, inputs{subway: subway, metro: metro})
+	want := `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
 M_2,WEEKDAY,M_2_DAY_A,성수,1,,B_M_2_DAY_A
 M_2,WEEKDAY,M_2_DAY_B,성수,1,,B_M_2_DAY_A
 M_2,WEEKDAY,M_2_DAY_C,성수,1,,
@@ -71,8 +85,7 @@ M_6,WEEKDAY,M_6_DAY_P,성수,1,,B_M_6_DAY_P
 M_2,WEEKDAY,M_2_DAY_R,성수,1,,
 M_6,WEEKDAY,M_6_DAY_Q,성수,1,,B_M_6_DAY_P
 `
-		if got := zipText(t, out, "trips.txt"); got != want {
-			t.Errorf("trips = %q, want %q", got, want)
-		}
-	})
+	if got := zipText(t, out, "trips.txt"); got != want {
+		t.Errorf("trips = %q, want %q", got, want)
+	}
 }

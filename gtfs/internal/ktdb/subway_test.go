@@ -39,42 +39,54 @@ func TestLoad(t *testing.T) {
 	boundingBox := BoundingBox{MinLongitude: 126.70, MinLatitude: 37.38, MaxLongitude: 127.25, MaxLatitude: 37.75}
 	// BOM 이 붙은 헤더도 route_id 로 읽혀야 한다.
 	t.Run("bus_and_high_speed_routes_dropped", func(t *testing.T) {
-		subway, err := Load(writeFixture(t), boundingBox)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := []Row{{"route_id": "RR_1", "agency_id": "A1", "route_short_name": "1호선", "route_long_name": "-",
-			"route_type": "1"}}
-		if !reflect.DeepEqual(subway.Routes, want) {
-			t.Errorf("Routes = %v, want %v", subway.Routes, want)
-		}
+		checkLoadBusAndHighSpeedRoutesDropped(t, boundingBox)
 	})
 	t.Run("trip_only_outside_bounding_box_dropped", func(t *testing.T) {
-		subway, err := Load(writeFixture(t), boundingBox)
-		if err != nil {
-			t.Fatal(err)
-		}
-		trips := []Row{{"route_id": "RR_1", "service_id": "B1", "trip_id": "RR_1_Ord001"}}
-		stopTimes := []Row{
-			{"trip_id": "RR_1_Ord001", "arrival_time": "05:00:00", "departure_time": "05:00:00", "stop_id": "RS_A",
-				"stop_sequence": "1", "pickup_type": "0", "drop_off_type": "0", "timepoint": "1"},
-			{"trip_id": "RR_1_Ord001", "arrival_time": "05:03:00", "departure_time": "05:03:00", "stop_id": "RS_B",
-				"stop_sequence": "2", "pickup_type": "0", "drop_off_type": "0", "timepoint": "1"},
-		}
-		if !reflect.DeepEqual(subway.Trips, trips) || !reflect.DeepEqual(subway.StopTimes, stopTimes) ||
-			len(subway.Stops) != 2 {
-			t.Errorf("Trips = %v, StopTimes = %v, Stops = %v, want %v, %v, 2 stops",
-				subway.Trips, subway.StopTimes, subway.Stops, trips, stopTimes)
-		}
+		checkLoadTripOnlyOutsideBoundingBoxDropped(t, boundingBox)
 	})
 	t.Run("transfer_to_dropped_stop_removed", func(t *testing.T) {
-		subway, err := Load(writeFixture(t), boundingBox)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := []Row{{"from_stop_id": "RS_A", "to_stop_id": "RS_B", "transfer_type": "2", "min_transfer_time": "120"}}
-		if !reflect.DeepEqual(subway.Transfers, want) {
-			t.Errorf("Transfers = %v, want %v", subway.Transfers, want)
-		}
+		checkLoadTransferToDroppedStopRemoved(t, boundingBox)
 	})
+}
+
+func checkLoadBusAndHighSpeedRoutesDropped(t *testing.T, boundingBox BoundingBox) {
+	subway, err := Load(writeFixture(t), boundingBox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Row{{"route_id": "RR_1", "agency_id": "A1", "route_short_name": "1호선", "route_long_name": "-",
+		"route_type": "1"}}
+	if !reflect.DeepEqual(subway.Routes, want) {
+		t.Errorf("Routes = %v, want %v", subway.Routes, want)
+	}
+}
+
+func checkLoadTripOnlyOutsideBoundingBoxDropped(t *testing.T, boundingBox BoundingBox) {
+	subway, err := Load(writeFixture(t), boundingBox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trips := []Row{{"route_id": "RR_1", "service_id": "B1", "trip_id": "RR_1_Ord001"}}
+	stopTimes := []Row{
+		{"trip_id": "RR_1_Ord001", "arrival_time": "05:00:00", "departure_time": "05:00:00", "stop_id": "RS_A",
+			"stop_sequence": "1", "pickup_type": "0", "drop_off_type": "0", "timepoint": "1"},
+		{"trip_id": "RR_1_Ord001", "arrival_time": "05:03:00", "departure_time": "05:03:00", "stop_id": "RS_B",
+			"stop_sequence": "2", "pickup_type": "0", "drop_off_type": "0", "timepoint": "1"},
+	}
+	if !reflect.DeepEqual(subway.Trips, trips) || !reflect.DeepEqual(subway.StopTimes, stopTimes) ||
+		len(subway.Stops) != 2 {
+		t.Errorf("Trips = %v, StopTimes = %v, Stops = %v, want %v, %v, 2 stops",
+			subway.Trips, subway.StopTimes, subway.Stops, trips, stopTimes)
+	}
+}
+
+func checkLoadTransferToDroppedStopRemoved(t *testing.T, boundingBox BoundingBox) {
+	subway, err := Load(writeFixture(t), boundingBox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Row{{"from_stop_id": "RS_A", "to_stop_id": "RS_B", "transfer_type": "2", "min_transfer_time": "120"}}
+	if !reflect.DeepEqual(subway.Transfers, want) {
+		t.Errorf("Transfers = %v, want %v", subway.Transfers, want)
+	}
 }

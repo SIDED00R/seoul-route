@@ -13,7 +13,26 @@ import (
 // "옥수", "파주(두원대학)" ↔ "파주"), 동명이면 최근접, 이름이 없으면 300m 안 최근접(이촌 → 파일럿 "이촌역"), 그것도
 // 없으면 정차 제외.
 func TestKRICRows(t *testing.T) {
-	subway := &ktdb.Subway{
+	subway := newKRICRowsSubway()
+	timetable := newKRICRowsTimetable()
+	out, _ := buildZip(t, inputs{subway: subway, kric: timetable})
+	t.Run("pilot_line_trips_replaced_by_timetable_trains", func(t *testing.T) {
+		checkKRICRowsPilotLineTripsReplacedByTimetableTrains(t, out)
+	})
+	// 노선 코드별 색과 글자색이 붙는다. 시각표가 없어 파일럿으로 남는 노선도 코드로 색을 찾는다.
+	t.Run("lines_become_routes_named_after_pilot", func(t *testing.T) {
+		checkKRICRowsLinesBecomeRoutesNamedAfterPilot(t, out)
+	})
+	t.Run("stations_matched_by_name_then_nearest", func(t *testing.T) {
+		checkKRICRowsStationsMatchedByNameThenNearest(t, out)
+	})
+	t.Run("line_without_saturday_adds_satsun_service_and_operator_agencies", func(t *testing.T) {
+		checkKRICRowsLineWithoutSaturdayAddsSaturdaySundayService(t, out)
+	})
+}
+
+func newKRICRowsSubway() *ktdb.Subway {
+	return &ktdb.Subway{
 		Routes: []ktdb.Row{{"route_id": "RR_ACC1_S-1-KJ-1D", "route_short_name": "경의중앙선", "route_long_name": "경의중앙선<하행>"},
 			{"route_id": "RR_ACC1_S-1-KJ-1U", "route_short_name": "경의중앙선", "route_long_name": "경의중앙선<상행>"},
 			{"route_id": "RR_ACC1_S-1-WS-1D", "route_long_name": "우이신설<하행>"}, // 이름이 없으면 시각표 노선 이름
@@ -40,7 +59,10 @@ func TestKRICRows(t *testing.T) {
 			{"stop_id": "RS_4308", "stop_name": "양재(신분당선)", "stop_lat": "37.4843", "stop_lon": "127.0344"},
 		},
 	}
-	timetable := &kric.Timetable{
+}
+
+func newKRICRowsTimetable() *kric.Timetable {
+	return &kric.Timetable{
 		Lines: map[string]*kric.Line{
 			"KJ": {Operator: "KR", Name: "경의중앙", Stations: []kric.Station{
 				{Code: "K110", Name: "용산", Order: 1, Latitude: 37.5299, Longitude: 126.9648},
@@ -74,31 +96,33 @@ func TestKRICRows(t *testing.T) {
 				{Code: "S110", Departure: "06:00:00"}, {Code: "S111", Arrival: "06:02:00"}}},
 		},
 	}
-	out, _ := buildZip(t, inputs{subway: subway, kric: timetable})
-	t.Run("pilot_line_trips_replaced_by_timetable_trains", func(t *testing.T) {
-		want := `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
+}
+
+func checkKRICRowsPilotLineTripsReplacedByTimetableTrains(t *testing.T, out string) {
+	want := `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
 RR_ACC1_S-1-SB-1D,ALL,PSB,,0,,
 K_KJ,WEEKDAY,K_KJ_WEEKDAY_K5003,파주(두원대학),0,,
 K_KJ,SATSUN,K_KJ_SATSUN_K5166,용산,1,,
 K_WS,SAT,K_WS_SAT_1508,솔밭공원,0,,
 `
-		if got := zipText(t, out, "trips.txt"); got != want {
-			t.Errorf("trips = %q, want %q", got, want)
-		}
-	})
-	// 노선 코드별 색과 글자색이 붙는다. 시각표가 없어 파일럿으로 남는 노선도 코드로 색을 찾는다.
-	t.Run("lines_become_routes_named_after_pilot", func(t *testing.T) {
-		want := `route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
+	if got := zipText(t, out, "trips.txt"); got != want {
+		t.Errorf("trips = %q, want %q", got, want)
+	}
+}
+
+func checkKRICRowsLinesBecomeRoutesNamedAfterPilot(t *testing.T, out string) {
+	want := `route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
 RR_ACC1_S-1-SB-1D,A1,신분당선,신분당선<하행>,1,D4003B,FFFFFF
 K_KJ,A_KR,경의중앙선,경의중앙선,1,77C4A3,000000
 K_WS,A_UI,우이신설,우이신설,1,B0CE18,000000
 `
-		if got := zipText(t, out, "routes.txt"); got != want {
-			t.Errorf("routes = %q, want %q", got, want)
-		}
-	})
-	t.Run("stations_matched_by_name_then_nearest", func(t *testing.T) {
-		want := `trip_id,arrival_time,departure_time,stop_id,stop_sequence,shape_dist_traveled,pickup_type,drop_off_type
+	if got := zipText(t, out, "routes.txt"); got != want {
+		t.Errorf("routes = %q, want %q", got, want)
+	}
+}
+
+func checkKRICRowsStationsMatchedByNameThenNearest(t *testing.T, out string) {
+	want := `trip_id,arrival_time,departure_time,stop_id,stop_sequence,shape_dist_traveled,pickup_type,drop_off_type
 PSB,06:00:00,06:00:00,RS_4307,1,,,
 PSB,06:03:00,06:03:00,RS_4308,2,,,
 K_KJ_WEEKDAY_K5003,05:01:00,05:01:00,RS_1007,1,,,
@@ -109,27 +133,27 @@ K_KJ_SATSUN_K5166,24:11:00,24:11:00,RS_1007,2,,,
 K_WS_SAT_1508,06:00:00,06:00:00,RS_4701,1,,,
 K_WS_SAT_1508,06:02:00,06:02:00,RS_4702,2,,,
 `
-		if got := zipText(t, out, "stop_times.txt"); got != want {
-			t.Errorf("stop_times = %q, want %q", got, want)
-		}
-	})
-	t.Run("line_without_saturday_adds_satsun_service_and_operator_agencies", func(t *testing.T) {
-		calendar := `service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+	if got := zipText(t, out, "stop_times.txt"); got != want {
+		t.Errorf("stop_times = %q, want %q", got, want)
+	}
+}
+
+func checkKRICRowsLineWithoutSaturdayAddsSaturdaySundayService(t *testing.T, out string) {
+	calendar := `service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
 ALL,1,1,1,1,1,1,1,20260101,20301231
 WEEKDAY,1,1,1,1,1,0,0,20260101,20301231
 SAT,0,0,0,0,0,1,0,20260101,20301231
 SUN,0,0,0,0,0,0,1,20260101,20301231
 SATSUN,0,0,0,0,0,1,1,20260101,20301231
 `
-		agency := `agency_id,agency_name,agency_url,agency_timezone
+	agency := `agency_id,agency_name,agency_url,agency_timezone
 A_SEOULBUS,서울시 버스,https://bus.go.kr,Asia/Seoul
 A1,KTDB 도시철도 파일럿,http://www.ktdb.go.kr/,Asia/Seoul
 A_KR,코레일,https://data.kric.go.kr/,Asia/Seoul
 A_UI,우이신설경전철,https://data.kric.go.kr/,Asia/Seoul
 `
-		got := []string{zipText(t, out, "calendar.txt"), zipText(t, out, "agency.txt")}
-		if want := []string{calendar, agency}; !reflect.DeepEqual(got, want) {
-			t.Errorf("calendar, agency = %q, want %q", got, want)
-		}
-	})
+	got := []string{zipText(t, out, "calendar.txt"), zipText(t, out, "agency.txt")}
+	if want := []string{calendar, agency}; !reflect.DeepEqual(got, want) {
+		t.Errorf("calendar, agency = %q, want %q", got, want)
+	}
 }
