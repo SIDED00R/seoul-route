@@ -9,6 +9,17 @@ import 'support/guide_lifecycle_fixture.dart';
 void main() {
   useGuideFixture();
 
+  _registerAutomaticEndTests();
+  _registerArrivalGuardTests();
+  _registerArrivalLateEventTests();
+  _registerEndRequestTests();
+  _registerEndRetryTests();
+  _registerRetryDeadlineTests();
+  _registerTickAdvanceTests();
+  _registerWalkStepTests();
+}
+
+void _registerAutomaticEndTests() {
   test('GuideSession on the last leg after 3 samples within the arrival '
       'radius ends the trip by itself', () async {
     final session = await startSession(oneLeg);
@@ -42,7 +53,9 @@ void main() {
     expect(session.ended, isFalse);
     expect(geo.controller.hasListener, isTrue);
   });
+}
 
+void _registerArrivalGuardTests() {
   test('GuideSession after moving legs by hand restarts the arrival '
       'count', () async {
     final session = await startSession(twoLegs);
@@ -65,7 +78,9 @@ void main() {
 
     expect(api.planCalls, 0);
   });
+}
 
+void _registerArrivalLateEventTests() {
   // 갈아 끼우면 도착 상태가 지워져 종료를 다시 보내지 않는다.
   test('GuideSession arriving while a replan is pending discards the late '
       'replan result', () async {
@@ -104,7 +119,9 @@ void main() {
       DateTime(2026, 9, 20, 9, 4, 10),
     ]);
   });
+}
 
+void _registerEndRequestTests() {
   test('GuideSession replaced while its end request is pending does not '
       'remove the next guide when the response arrives', () async {
     api.endGate = Completer<void>();
@@ -134,7 +151,9 @@ void main() {
 
     await stopTicking(tester);
   });
+}
 
+void _registerEndRetryTests() {
   testWidgets('GuideSession after a failed automatic end ends on the tick '
       'whose retry succeeds and stops retrying', (tester) async {
     var now = DateTime(2026, 9, 20, 9, 5);
@@ -167,7 +186,9 @@ void main() {
 
     await stopTicking(tester);
   });
+}
 
+void _registerRetryDeadlineTests() {
   testWidgets('GuideSession at the arrival retry deadline stops the position '
       'stream and stops retrying without ending', (tester) async {
     var now = DateTime(2026, 9, 20, 9, 5);
@@ -201,7 +222,9 @@ void main() {
 
     await stopTicking(tester);
   });
+}
 
+void _registerTickAdvanceTests() {
   testWidgets('GuideSession goToPreviousLeg after arriving stops retrying '
       'the end request', (tester) async {
     var now = DateTime(2026, 9, 20, 9, 5);
@@ -231,7 +254,9 @@ void main() {
 
     await stopTicking(tester);
   });
+}
 
+void _registerWalkStepTests() {
   // 화면이 정확도를 넘기지 않으면 지하에서 튄 위치가 도보 안내 단계를 넘긴다.
   test('GuideSession on a walk leg with a 100 m accuracy sample at the next '
       'corner does not advance the walk step', () async {

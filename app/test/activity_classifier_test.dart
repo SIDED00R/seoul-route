@@ -15,6 +15,14 @@ ActivityClassifier createConfirmedClassifier(String type) {
 }
 
 void main() {
+  _registerConfirmationTests();
+  _registerStillDecayTests();
+  _registerRidingActivityTests();
+  _registerMismatchTests();
+  _registerTraceSampleJsonTests();
+}
+
+void _registerConfirmationTests() {
   test(
     'ActivityClassifier settle with candidate held 20 seconds confirms it',
     () {
@@ -48,7 +56,9 @@ void main() {
     expect(classifier.settle(makeTime(50)), isTrue);
     expect(classifier.current, 'vehicle');
   });
+}
 
+void _registerStillDecayTests() {
   // 열차가 매끄럽게 달리면 폰은 대부분 STILL 을 준다. 그동안 승강장까지 걸어온 '걷기' 가 남아 있으면 안 된다.
   test('ActivityClassifier settle with STILL lasting 2 minutes '
       'resets current to unknown', () {
@@ -82,7 +92,9 @@ void main() {
     expect(classifier.settle(makeTime(269)), isFalse);
     expect(classifier.current, 'walk');
   });
+}
 
+void _registerRidingActivityTests() {
   test('ActivityClassifier resolveRidingActivity after vehicle decayed to '
       'unknown stays vehicle for 2 minutes', () {
     final classifier = createConfirmedClassifier('IN_VEHICLE');
@@ -112,7 +124,9 @@ void main() {
     expect(classifier.current, 'unknown');
     expect(classifier.resolveRidingActivity(makeTime(150)), 'unknown');
   });
+}
 
+void _registerMismatchTests() {
   test('ActivityClassifier isMismatch by leg mode and activity '
       'returns true only for conflicting pairs', () {
     expect(ActivityClassifier.isMismatch('transit', 'walk'), isFalse);
@@ -123,7 +137,9 @@ void main() {
     expect(ActivityClassifier.isMismatch('transit', 'vehicle'), isFalse);
     expect(ActivityClassifier.isMismatch('walk', 'unknown'), isFalse);
   });
+}
 
+void _registerTraceSampleJsonTests() {
   test('TraceSample toJson without activity fields omits their keys', () {
     final sample = TraceSample(
       timestamp: DateTime.utc(2026, 9, 15),

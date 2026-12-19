@@ -45,6 +45,13 @@ List<Leg> makeSubwayThenBike() => [
 ];
 
 void main() {
+  _registerTransitEndHoldTests();
+  _registerWalkEndHoldTests();
+  _registerTransferAdvanceTests();
+  _registerBicycleAdvanceTests();
+}
+
+void _registerTransitEndHoldTests() {
   test('LegTracker tick past the transit end time while in a vehicle '
       'holds the leg until walking', () {
     final tracker = LegTracker(makeSubwayThenBike(), now: makeTime(0));
@@ -57,37 +64,7 @@ void main() {
   test('LegTracker update at the transit end or on the next walk line '
       'while in a vehicle holds the leg', () {
     final tracker = LegTracker(makeSubwayThenBike(), now: makeTime(0));
-    expect(
-      tracker.update(
-        37.5199,
-        127.0,
-        accuracyMeters: 10,
-        now: makeTime(9, 50),
-        activity: 'vehicle',
-      ),
-      isFalse,
-    ); // 끝점 11m
-    expect(
-      tracker.update(
-        37.5210,
-        127.0,
-        accuracyMeters: 10,
-        now: makeTime(9, 55),
-        activity: 'vehicle',
-      ),
-      isFalse,
-    ); // 도보 경로선 111m
-    expect(
-      tracker.update(
-        37.5210,
-        127.0,
-        accuracyMeters: 10,
-        now: makeTime(10, 0),
-        activity: 'vehicle',
-      ),
-      isFalse,
-    );
-    expect(tracker.index, 0);
+    _expectHeldWhileInVehicle(tracker);
     expect(
       tracker.update(
         37.5199,
@@ -100,7 +77,43 @@ void main() {
     );
     expect(tracker.index, 1);
   });
+}
 
+void _expectHeldWhileInVehicle(LegTracker tracker) {
+  expect(
+    tracker.update(
+      37.5199,
+      127.0,
+      accuracyMeters: 10,
+      now: makeTime(9, 50),
+      activity: 'vehicle',
+    ),
+    isFalse,
+  ); // 끝점 11m
+  expect(
+    tracker.update(
+      37.5210,
+      127.0,
+      accuracyMeters: 10,
+      now: makeTime(9, 55),
+      activity: 'vehicle',
+    ),
+    isFalse,
+  ); // 도보 경로선 111m
+  expect(
+    tracker.update(
+      37.5210,
+      127.0,
+      accuracyMeters: 10,
+      now: makeTime(10, 0),
+      activity: 'vehicle',
+    ),
+    isFalse,
+  );
+  expect(tracker.index, 0);
+}
+
+void _registerWalkEndHoldTests() {
   test('LegTracker update at the end of the walk after transit '
       'while in a vehicle holds the leg', () {
     final tracker = LegTracker(makeSubwayThenBike(), now: makeTime(0));
@@ -128,7 +141,9 @@ void main() {
     );
     expect(tracker.index, 2);
   });
+}
 
+void _registerTransferAdvanceTests() {
   test('LegTracker update at the transit end before a transfer walk '
       'while in a vehicle advances', () {
     final tracker = LegTracker([
@@ -167,7 +182,9 @@ void main() {
     );
     expect(tracker.index, 1);
   });
+}
 
+void _registerBicycleAdvanceTests() {
   // 자전거를 탈것으로 잘못 판정해도 걷기·따릉이 구간 사이 넘김은 막지 않는다.
   test('LegTracker update between walk and bicycle legs '
       'with vehicle activity advances', () {

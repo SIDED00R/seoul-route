@@ -124,197 +124,214 @@ class _Feed {
 }
 
 void main() {
+  _registerUpdateTests();
+}
+
+void _registerUpdateTests() {
   group('TransitDeviationDetector update', () {
-    test('walking 60 seconds and 100m beyond 400m of both stations '
-        'returns walkedAway', () {
-      // 지하철 바로 위 큰길을 걸어도(경로선 위) 판정한다. 100m 를 넘는 것은 15번째 표본(84초, 105m).
-      final got = _Feed().walk(0, 15);
-      expect(got.sublist(0, 14), everyElement(TransitDeviation.none));
-      expect(got[14], TransitDeviation.walkedAway);
-    });
+    _registerWalkedAwayTests();
+    _registerWalkingExclusionTests();
+    _registerOffPathTests();
+    _registerRestartCountTests();
+    _registerMissingBoardingStationTests();
+    _registerReferenceTests();
+  });
+}
 
-    test('standing a minute on an elevated platform then departing '
-        'returns none', () {
-      final feed = _Feed();
-      // 정차 60초 뒤 6초마다 5·10·20·35·50m 로 빨라진다. 시작점에서 걷는 속도 이하라 걸음 검사가 없으면 90초에 판정된다.
-      expect(feed.stand(60, 6), everyElement(TransitDeviation.none));
-      expect(
-        feed.depart(60, [5, 15, 35, 70, 120]),
-        everyElement(TransitDeviation.none),
-      );
-    });
+void _registerWalkedAwayTests() {
+  test('walking 60 seconds and 100m beyond 400m of both stations '
+      'returns walkedAway', () {
+    // 지하철 바로 위 큰길을 걸어도(경로선 위) 판정한다. 100m 를 넘는 것은 15번째 표본(84초, 105m).
+    final got = _Feed().walk(0, 15);
+    expect(got.sublist(0, 14), everyElement(TransitDeviation.none));
+    expect(got[14], TransitDeviation.walkedAway);
+  });
 
-    test('with samples every 2 seconds from a train departing at 0.5m/s² '
-        'returns none', () {
-      final feed = _Feed();
-      expect(
-        feed.stand(60, 2, accuracy: 8),
-        everyElement(TransitDeviation.none),
-      );
-      expect(
-        feed.accelerate(60, accuracy: 8),
-        everyElement(TransitDeviation.none),
-      );
-    });
+  test('standing a minute on an elevated platform then departing '
+      'returns none', () {
+    final feed = _Feed();
+    // 정차 60초 뒤 6초마다 5·10·20·35·50m 로 빨라진다. 시작점에서 걷는 속도 이하라 걸음 검사가 없으면 90초에 판정된다.
+    expect(feed.stand(60, 6), everyElement(TransitDeviation.none));
+    expect(
+      feed.depart(60, [5, 15, 35, 70, 120]),
+      everyElement(TransitDeviation.none),
+    );
+  });
 
-    test('with samples every 2 seconds from a walker returns walkedAway', () {
-      expect(
-        _Feed().walkEveryTwoSeconds(),
-        contains(TransitDeviation.walkedAway),
-      );
-    });
+  test('with samples every 2 seconds from a train departing at 0.5m/s² '
+      'returns none', () {
+    final feed = _Feed();
+    expect(feed.stand(60, 2, accuracy: 8), everyElement(TransitDeviation.none));
+    expect(
+      feed.accelerate(60, accuracy: 8),
+      everyElement(TransitDeviation.none),
+    );
+  });
 
-    test('walking within 400m of the boarding station returns none', () {
-      expect(
-        _Feed().walk(0, 30, originLongitude: 127.0),
-        everyElement(TransitDeviation.none),
-      );
-    });
+  test('with samples every 2 seconds from a walker returns walkedAway', () {
+    expect(
+      _Feed().walkEveryTwoSeconds(),
+      contains(TransitDeviation.walkedAway),
+    );
+  });
+}
 
-    test('walking within 400m of the planned alighting station '
-        'returns none', () {
-      expect(
-        _Feed().walk(0, 30, originLongitude: 127.046),
-        everyElement(TransitDeviation.none),
-      );
-    });
+void _registerWalkingExclusionTests() {
+  test('walking within 400m of the boarding station returns none', () {
+    expect(
+      _Feed().walk(0, 30, originLongitude: 127.0),
+      everyElement(TransitDeviation.none),
+    );
+  });
 
-    test('walking while riding returns none', () {
-      expect(
-        _Feed().walk(0, 30, riding: true),
-        everyElement(TransitDeviation.none),
-      );
-    });
+  test('walking within 400m of the planned alighting station '
+      'returns none', () {
+    expect(
+      _Feed().walk(0, 30, originLongitude: 127.046),
+      everyElement(TransitDeviation.none),
+    );
+  });
 
-    test('walking with accuracy over 8m returns none', () {
-      expect(
-        _Feed().walk(0, 30, accuracy: 9),
-        everyElement(TransitDeviation.none),
-      );
-    });
+  test('walking while riding returns none', () {
+    expect(
+      _Feed().walk(0, 30, riding: true),
+      everyElement(TransitDeviation.none),
+    );
+  });
 
-    test('walking with watchWalk false returns none', () {
-      expect(
-        _Feed().walk(0, 30, watchWalk: false),
-        everyElement(TransitDeviation.none),
-      );
-    });
+  test('walking with accuracy over 8m returns none', () {
+    expect(
+      _Feed().walk(0, 30, accuracy: 9),
+      everyElement(TransitDeviation.none),
+    );
+  });
 
-    test('with two samples in a row over 400m off the path at train speed '
-        'returns otherTrain', () {
-      final feed = _Feed();
-      expect(
-        feed.updateAt(60, 37.5, 127.01, accuracy: 15),
-        TransitDeviation.none,
-      ); // 계획 경로 위
-      // 2분 뒤 북동쪽 1.2km 역, 경로에서 600m. 같은 역에서 6초 뒤 한 번 더 찍히면 판정한다.
-      expect(
-        feed.updateAt(180, 37.507, 127.02, accuracy: 15, pathMeters: 600),
-        TransitDeviation.none,
-      );
-      expect(
-        feed.updateAt(186, 37.507, 127.02, accuracy: 15, pathMeters: 600),
-        TransitDeviation.otherTrain,
-      );
-    });
+  test('walking with watchWalk false returns none', () {
+    expect(
+      _Feed().walk(0, 30, watchWalk: false),
+      everyElement(TransitDeviation.none),
+    );
+  });
+}
 
-    test('walking over 400m off the path returns none', () {
-      final feed = _Feed();
-      expect(
-        feed.updateAt(0, 37.5, 127.02, watchWalk: false),
-        TransitDeviation.none,
-      );
-      expect(feed.walkAwayNorth(80), everyElement(TransitDeviation.none));
-    });
+void _registerOffPathTests() {
+  test('with two samples in a row over 400m off the path at train speed '
+      'returns otherTrain', () {
+    final feed = _Feed();
+    expect(
+      feed.updateAt(60, 37.5, 127.01, accuracy: 15),
+      TransitDeviation.none,
+    ); // 계획 경로 위
+    // 2분 뒤 북동쪽 1.2km 역, 경로에서 600m. 같은 역에서 6초 뒤 한 번 더 찍히면 판정한다.
+    expect(
+      feed.updateAt(180, 37.507, 127.02, accuracy: 15, pathMeters: 600),
+      TransitDeviation.none,
+    );
+    expect(
+      feed.updateAt(186, 37.507, 127.02, accuracy: 15, pathMeters: 600),
+      TransitDeviation.otherTrain,
+    );
+  });
 
-    test('with an on-path sample between off-path samples '
-        'restarts the count', () {
-      final feed = _Feed();
-      expect(
-        feed.updateAt(60, 37.5, 127.01, accuracy: 15),
-        TransitDeviation.none,
-      );
-      expect(
-        feed.updateAt(180, 37.507, 127.02, accuracy: 15, pathMeters: 600),
-        TransitDeviation.none,
-      );
-      // 지난 역 자리가 다시 찍히는 튐
-      expect(
-        feed.updateAt(186, 37.5, 127.01, accuracy: 20),
-        TransitDeviation.none,
-      );
-      expect(
-        feed.updateAt(300, 37.507, 127.03, accuracy: 15, pathMeters: 600),
-        TransitDeviation.none,
-      );
-    });
+  test('walking over 400m off the path returns none', () {
+    final feed = _Feed();
+    expect(
+      feed.updateAt(0, 37.5, 127.02, watchWalk: false),
+      TransitDeviation.none,
+    );
+    expect(feed.walkAwayNorth(80), everyElement(TransitDeviation.none));
+  });
+}
 
-    test('started without a boarding station '
-        'uses the first reliable sample as the reference', () {
-      final freshDetector = TransitDeviationDetector()..start(at: _start);
-      TransitDeviation updateOffPath(
-        int seconds,
-        double longitude, {
-        double accuracy = 20,
-      }) => freshDetector.update(
-        latitude: 37.507,
-        longitude: longitude,
-        accuracyMeters: accuracy,
-        at: _start.add(Duration(seconds: seconds)),
-        pathMeters: 600,
-        boardMeters: 1950,
-        alightMeters: 2700,
-        riding: false,
-        watchWalk: false,
-      );
-      expect(
-        updateOffPath(1, 126.9, accuracy: 51),
-        TransitDeviation.none,
-      ); // 정확도가 나쁜 표본은 기준점이 되지 않는다
-      expect(updateOffPath(2, 127.02), TransitDeviation.none); // 기준점
-      expect(
-        updateOffPath(4, 127.02),
-        TransitDeviation.none,
-      ); // 그 자리에 있으면 세지 않는다
-      expect(updateOffPath(120, 127.02), TransitDeviation.none);
-      // 3분 뒤 같은 줄 동쪽 1.8km(계획 경로에서 600m) — 열차 속도
-      expect(updateOffPath(180, 127.04), TransitDeviation.none);
-      expect(updateOffPath(186, 127.04), TransitDeviation.otherTrain);
-    });
+void _registerRestartCountTests() {
+  test('with an on-path sample between off-path samples '
+      'restarts the count', () {
+    final feed = _Feed();
+    expect(
+      feed.updateAt(60, 37.5, 127.01, accuracy: 15),
+      TransitDeviation.none,
+    );
+    expect(
+      feed.updateAt(180, 37.507, 127.02, accuracy: 15, pathMeters: 600),
+      TransitDeviation.none,
+    );
+    // 지난 역 자리가 다시 찍히는 튐
+    expect(
+      feed.updateAt(186, 37.5, 127.01, accuracy: 20),
+      TransitDeviation.none,
+    );
+    expect(
+      feed.updateAt(300, 37.507, 127.03, accuracy: 15, pathMeters: 600),
+      TransitDeviation.none,
+    );
+  });
+}
 
-    test('with samples jittering within their accuracy around the reference '
-        'returns none', () {
-      final freshDetector = TransitDeviationDetector()..start(at: _start);
-      TransitDeviation updateOffPath(int seconds, double longitude) =>
-          freshDetector.update(
-            latitude: 37.507,
-            longitude: longitude,
-            accuracyMeters: 20,
-            at: _start.add(Duration(seconds: seconds)),
-            pathMeters: 600,
-            boardMeters: 1950,
-            alightMeters: 2700,
-            riding: false,
-            watchWalk: false,
-          );
-      expect(updateOffPath(0, 127.02), TransitDeviation.none); // 기준점
-      // 2초·4초 뒤 30m 옆(정확도 합 40m 안) — 오차를 빼지 않으면 15·7.5m/s 로 두 번 센다
-      expect(updateOffPath(2, 127.02034), TransitDeviation.none);
-      expect(updateOffPath(4, 127.02034), TransitDeviation.none);
-    });
+void _registerMissingBoardingStationTests() {
+  test('started without a boarding station '
+      'uses the first reliable sample as the reference', () {
+    final freshDetector = TransitDeviationDetector()..start(at: _start);
+    TransitDeviation updateOffPath(
+      int seconds,
+      double longitude, {
+      double accuracy = 20,
+    }) => freshDetector.update(
+      latitude: 37.507,
+      longitude: longitude,
+      accuracyMeters: accuracy,
+      at: _start.add(Duration(seconds: seconds)),
+      pathMeters: 600,
+      boardMeters: 1950,
+      alightMeters: 2700,
+      riding: false,
+      watchWalk: false,
+    );
+    expect(
+      updateOffPath(1, 126.9, accuracy: 51),
+      TransitDeviation.none,
+    ); // 정확도가 나쁜 표본은 기준점이 되지 않는다
+    expect(updateOffPath(2, 127.02), TransitDeviation.none); // 기준점
+    expect(updateOffPath(4, 127.02), TransitDeviation.none); // 그 자리에 있으면 세지 않는다
+    expect(updateOffPath(120, 127.02), TransitDeviation.none);
+    // 3분 뒤 같은 줄 동쪽 1.8km(계획 경로에서 600m) — 열차 속도
+    expect(updateOffPath(180, 127.04), TransitDeviation.none);
+    expect(updateOffPath(186, 127.04), TransitDeviation.otherTrain);
+  });
+}
 
-    test('with no on-path sample measures from the boarding station '
-        'at the start time', () {
-      final feed = _Feed();
-      // 들어온 지 3분 뒤 탑승역에서 1.9km — 열차 속도
-      expect(
-        feed.updateAt(180, 37.507, 127.02, accuracy: 20, pathMeters: 600),
-        TransitDeviation.none,
-      );
-      expect(
-        feed.updateAt(186, 37.507, 127.02, accuracy: 20, pathMeters: 600),
-        TransitDeviation.otherTrain,
-      );
-    });
+void _registerReferenceTests() {
+  test('with samples jittering within their accuracy around the reference '
+      'returns none', () {
+    final freshDetector = TransitDeviationDetector()..start(at: _start);
+    TransitDeviation updateOffPath(int seconds, double longitude) =>
+        freshDetector.update(
+          latitude: 37.507,
+          longitude: longitude,
+          accuracyMeters: 20,
+          at: _start.add(Duration(seconds: seconds)),
+          pathMeters: 600,
+          boardMeters: 1950,
+          alightMeters: 2700,
+          riding: false,
+          watchWalk: false,
+        );
+    expect(updateOffPath(0, 127.02), TransitDeviation.none); // 기준점
+    // 2초·4초 뒤 30m 옆(정확도 합 40m 안) — 오차를 빼지 않으면 15·7.5m/s 로 두 번 센다
+    expect(updateOffPath(2, 127.02034), TransitDeviation.none);
+    expect(updateOffPath(4, 127.02034), TransitDeviation.none);
+  });
+
+  test('with no on-path sample measures from the boarding station '
+      'at the start time', () {
+    final feed = _Feed();
+    // 들어온 지 3분 뒤 탑승역에서 1.9km — 열차 속도
+    expect(
+      feed.updateAt(180, 37.507, 127.02, accuracy: 20, pathMeters: 600),
+      TransitDeviation.none,
+    );
+    expect(
+      feed.updateAt(186, 37.507, 127.02, accuracy: 20, pathMeters: 600),
+      TransitDeviation.otherTrain,
+    );
   });
 }

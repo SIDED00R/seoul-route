@@ -64,6 +64,11 @@ void main() {
     ],
   }).itineraries;
 
+  _registerServerOrderTests(serverOrder);
+  _registerFortyCandidateTests();
+}
+
+void _registerServerOrderTests(List<Itinerary> serverOrder) {
   test('sortItineraries with recommended keeps the server order', () {
     expect(_listRoutes(sortItineraries(serverOrder, ResultSort.recommended)), [
       'a',
@@ -82,7 +87,9 @@ void main() {
       'a',
     ]);
   });
+}
 
+void _registerFortyCandidateTests() {
   // List.sort 는 33개 이상에서 안정 정렬이 아니다.
   test('sortItineraries with fastest and forty candidates keeps the server '
       'order on ties', () {

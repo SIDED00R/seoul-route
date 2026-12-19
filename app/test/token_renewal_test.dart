@@ -73,6 +73,18 @@ final class _FailingTokenStorage implements TokenStorage {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
+  _registerTokenStorageTests();
+  _registerNewTokenRequestTests();
+  _registerTileHeaderTests();
+  _registerHomeRenewalTests();
+  _registerConnectionCheckSaveTests();
+  _registerPastedTokenTests();
+  _registerOtherTokenSavedTests();
+  _registerRenewedTokenSaveTests();
+  _registerHomeTokenChangeTests();
+}
+
+void _registerTokenStorageTests() {
   test(
     'ApiClient response with a renewed token header stores the new token',
     () async {
@@ -92,7 +104,9 @@ void main() {
       expect(storage.token, 'OLD');
     },
   );
+}
 
+void _registerNewTokenRequestTests() {
   test(
     'ApiClient request after a renewed token header sends the new token',
     () async {
@@ -116,7 +130,9 @@ void main() {
       expect(authorizations, ['Bearer OLD', 'Bearer NEW']);
     },
   );
+}
 
+void _registerTileHeaderTests() {
   test(
     'ApiClient tile headers taken before a renewal send the new token',
     () async {
@@ -134,7 +150,9 @@ void main() {
       expect(tileHeaders['Authorization'], 'Bearer NEW');
     },
   );
+}
 
+void _registerHomeRenewalTests() {
   testWidgets('HomeScreen after a renewal in the plan tab loads recent routes '
       'with the new token', (tester) async {
     final recentAuthorizations = <String?>[];
@@ -166,7 +184,9 @@ void main() {
 
     expect(find.text('NEW'), findsOneWidget);
   });
+}
 
+void _registerConnectionCheckSaveTests() {
   testWidgets('SettingsScreen saved after a connection check that renewed '
       'the token keeps the new token', (tester) async {
     final storage = MemoryTokenStorage()..token = 'OLD';
@@ -187,7 +207,9 @@ void main() {
 
     expect(storage.token, 'NEW');
   });
+}
 
+void _registerPastedTokenTests() {
   testWidgets('SettingsScreen connection check that renewed a pasted token '
       'puts the new token only in the token field', (tester) async {
     final storage = MemoryTokenStorage()..token = 'OLD';
@@ -207,7 +229,9 @@ void main() {
     expect(find.text('NEW'), findsOneWidget);
     expect(storage.token, 'OLD');
   });
+}
 
+void _registerOtherTokenSavedTests() {
   test('ApiClient renewal arriving after another token was saved keeps the '
       'saved token', () async {
     final storage = MemoryTokenStorage()..token = 'OLD';
@@ -228,7 +252,9 @@ void main() {
 
     expect(storage.token, 'OTHER');
   });
+}
 
+void _registerRenewedTokenSaveTests() {
   test('ApiClient renewals one after another store the latest token', () async {
     final storage = MemoryTokenStorage()..token = 'OLD';
     final api = ApiClient(
@@ -262,7 +288,9 @@ void main() {
 
     expect(me['user_id'], 'u');
   });
+}
 
+void _registerHomeTokenChangeTests() {
   testWidgets('HomeScreen settings saved with another token load recent '
       'routes with that token', (tester) async {
     final recentAuthorizations = <String?>[];

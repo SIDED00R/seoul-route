@@ -27,7 +27,13 @@ void main() {
   ];
   StepTracker createTracker() =>
       StepTracker(steps, endLatitude: 37.501, endLongitude: 127.001);
+  _registerCornerTests(createTracker);
+  _registerRemainingMetersTests(createTracker);
+  _registerAccuracyTests(createTracker);
+  _registerEmptyStepsTests();
+}
 
+void _registerCornerTests(StepTracker Function() createTracker) {
   test(
     'StepTracker update within 15m of the next corner advances one step',
     () {
@@ -57,7 +63,9 @@ void main() {
     expect(tracker.update(37.5, 127.0), isFalse); // 되돌아가도 단계는 뒤로 가지 않는다
     expect(tracker.index, 2);
   });
+}
 
+void _registerRemainingMetersTests(StepTracker Function() createTracker) {
   test('StepTracker measureRemainingMeters farther than the step length '
       'returns the step length', () {
     final tracker = createTracker();
@@ -71,7 +79,9 @@ void main() {
     ); // 훨씬 뒤에 있어도 단계 길이로 자른다
     expect(tracker.measureRemainingMeters(37.5018, 127.0), closeTo(22, 2));
   });
+}
 
+void _registerAccuracyTests(StepTracker Function() createTracker) {
   test('StepTracker update with accuracy over 50m keeps the step', () {
     final tracker = createTracker();
     // 정확도가 좋았다면 마지막 단계로 건너뛸 자리(3번 단계 선분 위, 1번 단계 선분에서 88m)
@@ -83,7 +93,9 @@ void main() {
     ); // 상한(50m)까지는 쓴다
     expect(tracker.index, 2);
   });
+}
 
+void _registerEmptyStepsTests() {
   test('StepTracker update with no steps returns false', () {
     final empty = StepTracker(const [], endLatitude: 37.5, endLongitude: 127.0);
     expect(empty.update(37.5, 127.0), isFalse);

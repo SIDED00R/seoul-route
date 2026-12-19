@@ -32,6 +32,15 @@ Widget _planScreen(String token) => MaterialApp(
 );
 
 void main() {
+  _registerPreviousAccountHidingTests();
+  _registerLateResponseTests();
+  _registerDeleteTests();
+  _registerLoadLoginExpiredTests();
+  _registerSaveLoginExpiredTests();
+  _registerDeleteLoginExpiredTests();
+}
+
+void _registerPreviousAccountHidingTests() {
   testWidgets('PlanScreen with another account hides the previous account '
       'favorites before the new ones load', (tester) async {
     final second = Completer<http.Response>();
@@ -54,7 +63,9 @@ void main() {
       ),
     );
   });
+}
 
+void _registerLateResponseTests() {
   testWidgets('PlanScreen with another account ignores a late response for '
       'the previous account', (tester) async {
     final second = Completer<http.Response>();
@@ -77,7 +88,9 @@ void main() {
       ),
     );
   });
+}
 
+void _registerDeleteTests() {
   testWidgets('FavoritePlacesScreen delete while the request is pending '
       'sends one delete and blocks edit and delete', (tester) async {
     final deleted = Completer<http.Response>();
@@ -117,7 +130,9 @@ void main() {
       }),
     );
   });
+}
 
+void _registerLoadLoginExpiredTests() {
   testWidgets('PlanScreen favorites answered with 401 show the login expired '
       'message', (tester) async {
     await http.runWithClient(() async {
@@ -143,7 +158,9 @@ void main() {
 
     expect(find.text(loginExpiredMessage), findsOneWidget);
   });
+}
 
+void _registerSaveLoginExpiredTests() {
   testWidgets('FavoritePlacesScreen save answered with 401 shows the login '
       'expired message', (tester) async {
     await http.runWithClient(
@@ -170,7 +187,9 @@ void main() {
 
     expect(find.text(loginExpiredMessage), findsOneWidget);
   });
+}
 
+void _registerDeleteLoginExpiredTests() {
   testWidgets('FavoritePlacesScreen delete answered with 401 shows the login '
       'expired message', (tester) async {
     await http.runWithClient(

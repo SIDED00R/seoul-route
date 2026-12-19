@@ -29,6 +29,12 @@ class _Feed {
 }
 
 void main() {
+  _registerSpeedTests();
+  _registerFilterTests();
+  _registerReferenceTests();
+}
+
+void _registerSpeedTests() {
   test('BoardingDetector update with train-speed samples past the boarding '
       'station returns true on the second', () {
     final feed = _Feed();
@@ -47,7 +53,9 @@ void main() {
     expect(feed.updateAt(300, 810, lineMeters: 10, accuracy: 5), isFalse);
     expect(feed.updateAt(302, 812.8, lineMeters: 10, accuracy: 5), isFalse);
   });
+}
 
+void _registerFilterTests() {
   test('BoardingDetector update with samples over 100m from the line '
       'returns false', () {
     final feed = _Feed();
@@ -66,7 +74,9 @@ void main() {
     expect(feed.updateAt(124, 1400), isFalse);
     expect(feed.updateAt(126, 1400), isTrue);
   });
+}
 
+void _registerReferenceTests() {
   test('BoardingDetector update with the first sample already past the station '
       'uses it as the reference', () {
     final feed = _Feed();

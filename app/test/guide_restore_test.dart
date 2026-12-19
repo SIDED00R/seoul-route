@@ -11,6 +11,13 @@ import 'support/guide_lifecycle_fixture.dart';
 void main() {
   useGuideFixture();
 
+  _registerSaveTests();
+  _registerResumeTests();
+  _registerUnavailableLocationTests();
+  _registerConcurrentGuideTests();
+}
+
+void _registerSaveTests() {
   test('GuideSession start saves the guide with its trip and leg', () async {
     await startSession(twoLegs);
 
@@ -41,7 +48,9 @@ void main() {
 
     expect(await store.load(), isNull);
   });
+}
 
+void _registerResumeTests() {
   // trip 을 새로 내면 앞 trip 이 열린 채 남는다.
   test('restoreGuide with a saved guide resumes at the saved leg without '
       'starting a new trip', () async {
@@ -68,7 +77,9 @@ void main() {
 
     expect(api.ended, ['T1']);
   });
+}
 
+void _registerUnavailableLocationTests() {
   // 권한이 갖춰진 다음 실행에서 되살아나야 한다.
   test('restoreGuide without the location permission does not resume and '
       'keeps the saved guide', () async {
@@ -93,7 +104,9 @@ void main() {
     expect(ActiveGuide.instance.current, isNull);
     expect((await store.load())?.tripId, 'T1');
   });
+}
 
+void _registerConcurrentGuideTests() {
   test('restoreGuide when another guide starts during the permission check '
       'keeps that guide', () async {
     await startSession(twoLegs);

@@ -50,6 +50,16 @@ DateTime makeTime(int seconds) =>
     DateTime.parse(start).add(Duration(seconds: seconds));
 
 void main() {
+  _registerTimetableTests();
+  _registerPlatformWaitTests();
+  _registerDelayTrackingTests();
+  _registerTimetableDecreaseTests();
+  _registerStopProximityTests();
+  _registerBackwardJumpTests();
+  _registerNoIntermediateStopTests();
+}
+
+void _registerTimetableTests() {
   test('StopTracker countRemainingStops with accurate position on the line '
       'counts the stops ahead of the position', () {
     final tracker = StopTracker(leg, line);
@@ -84,7 +94,9 @@ void main() {
     ); // 밀지 않았다면 2 였을 시각
     expect(tracker.countRemainingStops(null, null, 0, makeTime(250 + 240)), 2);
   });
+}
 
+void _registerPlatformWaitTests() {
   // 계획한 차를 놓치고 늦은 차를 타면, 구간에 들어올 때 한 번 잰 shift 로는 그 지연을 알 수 없다(승강장에 닿기 전에
   // 구간이 넘어가면 shift 는 0 이다). 승강장에서 계획 시각이 지나도록 기다린 것을 위치로 읽어 시간표를 민다.
   test('StopTracker countRemainingStops after waiting at the platform '
@@ -117,7 +129,9 @@ void main() {
       3,
     ); // 역1 계획 시각이 지나면 그대로 줄어든다
   });
+}
 
+void _registerDelayTrackingTests() {
   test('StopTracker countRemainingStops with a sample jumped back behind '
       'a passed stop adds no delay', () {
     final tracker = StopTracker(leg, line);
@@ -149,7 +163,9 @@ void main() {
     ); // 계획(60초)보다 190초 늦은 지점 — 240초를 줄이지 않는다
     expect(tracker.countRemainingStops(null, null, 0, makeTime(330)), 4);
   });
+}
 
+void _registerTimetableDecreaseTests() {
   // 남은 정거장 수에는 시간표로 줄어든 값도 섞인다.
   test('StopTracker countRemainingStops with position at the platform after '
       'a timetable decrease still measures the wait', () {
@@ -168,7 +184,9 @@ void main() {
       3,
     ); // 기다린 240초가 반영돼 더 줄지 않는다
   });
+}
 
+void _registerStopProximityTests() {
   // offsetSeconds 는 도착 시각이고 출발 시각은 받아오지 않는다. 계획대로 서 있는 시간을 지연으로 세면 안 된다.
   test('StopTracker countRemainingStops with position within 30m of a stop '
       'adds no delay', () {
@@ -190,7 +208,9 @@ void main() {
     ); // 역1 을 20m 지난 지점
     expect(past.countRemainingStops(null, null, 0, makeTime(241)), 2);
   });
+}
 
+void _registerBackwardJumpTests() {
   test('StopTracker countRemainingStops with position jumped backwards '
       'never increases', () {
     final tracker = StopTracker(leg, line);
@@ -200,7 +220,9 @@ void main() {
       1,
     ); // 위치가 뒤로 튀어도 그대로
   });
+}
 
+void _registerNoIntermediateStopTests() {
   test('StopTracker countRemainingStops with no intermediate stops '
       'returns 1', () {
     final bare = StopTracker(

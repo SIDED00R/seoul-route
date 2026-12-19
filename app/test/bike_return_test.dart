@@ -4,54 +4,61 @@ import 'package:seoul_route/guide/bike_return.dart';
 
 // 위도 0.00001도 ≈ 1.1m. 계획 대여소·경로선에서 충분히 떨어진 자리에서 북쪽으로 걷는다.
 void main() {
-  final start = DateTime(2026, 9, 30, 9);
+  _registerWalkAwayTests();
+  _registerFastSampleTests();
+  _registerMovementThresholdTests();
+  _registerJumpAndAccuracyTests();
+}
 
-  bool feed(
-    BikeReturnDetector detector,
-    int seconds, {
-    double latitude = 37.5,
-    double speed = 1.2,
-    double stationMeters = 400,
-    double routeMeters = 180,
-    double accuracy = 8,
-  }) => detector.update(
-    latitude: latitude,
-    longitude: 127.0,
-    stationMeters: stationMeters,
-    routeMeters: routeMeters,
-    speedMetersPerSecond: speed,
-    accuracyMeters: accuracy,
-    at: start.add(Duration(seconds: seconds)),
-  );
+final start = DateTime(2026, 9, 30, 9);
 
-  /// fromSeconds 부터 untilSeconds 초까지 2초마다 북쪽으로 실제 metersPerSecond 로 움직이는 표본을 넣고 각 결과를 돌려준다(위치는 0초 기준).
-  /// speed 는 보고 속도.
-  List<bool> walk(
-    BikeReturnDetector detector,
-    int untilSeconds, {
-    int fromSeconds = 0,
-    double metersPerSecond = 1.2,
-    double speed = 1.2,
-    double stationMeters = 400,
-    double routeMeters = 180,
-  }) => [
-    for (var seconds = fromSeconds; seconds <= untilSeconds; seconds += 2)
-      feed(
-        detector,
-        seconds,
-        latitude: 37.5 + seconds * metersPerSecond / 111195,
-        speed: speed,
-        stationMeters: stationMeters,
-        routeMeters: routeMeters,
-      ),
-  ];
+bool feed(
+  BikeReturnDetector detector,
+  int seconds, {
+  double latitude = 37.5,
+  double speed = 1.2,
+  double stationMeters = 400,
+  double routeMeters = 180,
+  double accuracy = 8,
+}) => detector.update(
+  latitude: latitude,
+  longitude: 127.0,
+  stationMeters: stationMeters,
+  routeMeters: routeMeters,
+  speedMetersPerSecond: speed,
+  accuracyMeters: accuracy,
+  at: start.add(Duration(seconds: seconds)),
+);
 
-  /// 0초부터 untilSeconds 초까지 2초마다 같은 자리에 서 있는 표본(보고 속도 0).
-  List<bool> stand(BikeReturnDetector detector, int untilSeconds) => [
-    for (var seconds = 0; seconds <= untilSeconds; seconds += 2)
-      feed(detector, seconds, speed: 0),
-  ];
+/// fromSeconds 부터 untilSeconds 초까지 2초마다 북쪽으로 실제 metersPerSecond 로 움직이는 표본을 넣고 각 결과를 돌려준다(위치는 0초 기준).
+/// speed 는 보고 속도.
+List<bool> walk(
+  BikeReturnDetector detector,
+  int untilSeconds, {
+  int fromSeconds = 0,
+  double metersPerSecond = 1.2,
+  double speed = 1.2,
+  double stationMeters = 400,
+  double routeMeters = 180,
+}) => [
+  for (var seconds = fromSeconds; seconds <= untilSeconds; seconds += 2)
+    feed(
+      detector,
+      seconds,
+      latitude: 37.5 + seconds * metersPerSecond / 111195,
+      speed: speed,
+      stationMeters: stationMeters,
+      routeMeters: routeMeters,
+    ),
+];
 
+/// 0초부터 untilSeconds 초까지 2초마다 같은 자리에 서 있는 표본(보고 속도 0).
+List<bool> stand(BikeReturnDetector detector, int untilSeconds) => [
+  for (var seconds = 0; seconds <= untilSeconds; seconds += 2)
+    feed(detector, seconds, speed: 0),
+];
+
+void _registerWalkAwayTests() {
   test('BikeReturnDetector update walking 90 seconds away from station and '
       'route returns true once', () {
     final detector = BikeReturnDetector();
@@ -77,7 +84,9 @@ void main() {
       everyElement(isFalse),
     );
   });
+}
 
+void _registerFastSampleTests() {
   test('BikeReturnDetector update with four samples over walking speed '
       'keeps the window', () {
     final detector = BikeReturnDetector();
@@ -97,7 +106,9 @@ void main() {
     expect(walk(detector, 180, fromSeconds: 92), everyElement(isFalse));
     expect(walk(detector, 182, fromSeconds: 182), [true]);
   });
+}
 
+void _registerMovementThresholdTests() {
   test(
     'BikeReturnDetector update moving faster than walking with unknown speed '
     'returns false',
@@ -112,7 +123,9 @@ void main() {
   test('BikeReturnDetector update moving under 60m returns false', () {
     expect(stand(BikeReturnDetector(), 120), everyElement(isFalse));
   });
+}
 
+void _registerJumpAndAccuracyTests() {
   test('BikeReturnDetector update with a jump beyond walking distance '
       'restarts the window', () {
     final detector = BikeReturnDetector();

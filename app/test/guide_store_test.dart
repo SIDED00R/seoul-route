@@ -93,6 +93,14 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
+  _registerSaveLoadTests(store, now);
+  _registerResumeTests();
+  _registerExpiryTests(store, now);
+  _registerInvalidValueTests(store, now);
+  _registerClearTests(store, now);
+}
+
+void _registerSaveLoadTests(GuideStore store, DateTime now) {
   test('GuideStore load after save returns the saved guide', () async {
     await store.save(_snap('2026-09-20T09:40:00+09:00'));
     final got = await store.load(now: now);
@@ -124,7 +132,9 @@ void main() {
 
     expect(got!.arrival, DateTime.parse('2026-09-20T10:40:00+09:00'));
   });
+}
 
+void _registerResumeTests() {
   // start() 를 부르지 않은 세션이라 위치 스트림·타이머가 없어 놓을 것이 없다.
   test('GuideSession resume with a replanned arrival shifts that arrival', () {
     final resumed = GuideSession.resume(
@@ -148,7 +158,9 @@ void main() {
 
     expect(resumed.arrival, DateTime.parse('2026-09-20T09:06:35+09:00'));
   });
+}
 
+void _registerExpiryTests(GuideStore store, DateTime now) {
   test('GuideStore load with a guide started 6 hours and 1 second ago deletes '
       'it', () async {
     await store.save(_snap('2026-09-20T03:59:59+09:00'));
@@ -166,7 +178,9 @@ void main() {
 
     expect((await store.load(now: now))!.tripId, 'T1');
   });
+}
 
+void _registerInvalidValueTests(GuideStore store, DateTime now) {
   test('GuideStore load with an unreadable value deletes it', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'active_guide': '{"trip_id":',
@@ -198,7 +212,9 @@ void main() {
       isNull,
     );
   });
+}
 
+void _registerClearTests(GuideStore store, DateTime now) {
   test('GuideStore clear after save removes the saved guide', () async {
     await store.save(_snap('2026-09-20T09:40:00+09:00'));
     await store.clear();

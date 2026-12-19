@@ -118,6 +118,10 @@ void main() {
     messenger.setMockMethodCallHandler(pathProvider, null);
   });
 
+  _registerRunningGuideTests();
+}
+
+void _registerRunningGuideTests() {
   // 그대로 교체하면 하던 안내가 못 보낸 위치 샘플이 사라진다.
   testWidgets('DetailScreen start when the running guide cannot be ended and '
       'the discard prompt is cancelled keeps the running guide', (
@@ -126,39 +130,10 @@ void main() {
     final geolocator = FakeGeolocator();
     GeolocatorPlatform.instance = geolocator;
     final api = _UploadFailingApi();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: GuideScreen(
-            api: api,
-            request: _request,
-            itinerary: _makeItinerary(37.502),
-            speak: (_) async {},
-          ),
-        ),
-      ),
-    );
-    await _settle(tester);
+    await _pumpGuideScreen(tester, api);
     final running = ActiveGuide.instance.current;
-    geolocator.controller.add(makePosition(37.5005, 127.0)); // 올리지 못할 샘플 하나
-    await _settle(tester);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: DetailScreen(
-          api: api,
-          request: _request,
-          itinerary: _makeItinerary(37.503),
-          index: 0,
-        ),
-      ),
-    );
-    await tester.pump();
-    await tester.tap(find.text('안내 시작'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('새로 시작'));
-    await _waitFor(tester, () => find.text('취소').evaluate().isNotEmpty);
-    await tester.tap(find.text('취소'));
-    await tester.pumpAndSettle();
+    await _feedUnuploadableSample(tester, geolocator);
+    await _startNewGuideAndCancelDiscard(tester, api);
 
     expect(ActiveGuide.instance.current, same(running));
     expect(running!.uploader!.pending, 1);
@@ -168,4 +143,51 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
   });
+}
+
+Future<void> _pumpGuideScreen(WidgetTester tester, ApiClient api) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: GuideScreen(
+          api: api,
+          request: _request,
+          itinerary: _makeItinerary(37.502),
+          speak: (_) async {},
+        ),
+      ),
+    ),
+  );
+  await _settle(tester);
+}
+
+Future<void> _feedUnuploadableSample(
+  WidgetTester tester,
+  FakeGeolocator geolocator,
+) async {
+  geolocator.controller.add(makePosition(37.5005, 127.0)); // 올리지 못할 샘플 하나
+  await _settle(tester);
+}
+
+Future<void> _startNewGuideAndCancelDiscard(
+  WidgetTester tester,
+  ApiClient api,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: DetailScreen(
+        api: api,
+        request: _request,
+        itinerary: _makeItinerary(37.503),
+        index: 0,
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.tap(find.text('안내 시작'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('새로 시작'));
+  await _waitFor(tester, () => find.text('취소').evaluate().isNotEmpty);
+  await tester.tap(find.text('취소'));
+  await tester.pumpAndSettle();
 }

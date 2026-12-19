@@ -71,40 +71,50 @@ const _exitAndTransfer = [
 ];
 
 void main() {
+  _registerStraightStepTests();
+  _registerNextLegFacilityTests();
+  _registerFacilityFallbackTests();
+}
+
+Itinerary _buildStraightStepsItinerary() {
+  return _makeItinerary([
+    _makeLeg(
+      'WALK',
+      toName: '역',
+      steps: const [
+        WalkStep(
+          direction: 'DEPART',
+          distanceMeters: 96,
+          latitude: 37.5,
+          longitude: 127.0,
+        ),
+        WalkStep(
+          direction: 'CONTINUE',
+          distanceMeters: 19,
+          latitude: 37.5009,
+          longitude: 127.0,
+        ),
+        WalkStep(
+          direction: 'CONTINUE',
+          distanceMeters: 7,
+          latitude: 37.501,
+          longitude: 127.0,
+        ),
+        WalkStep(
+          direction: 'LEFT',
+          distanceMeters: 32,
+          latitude: 37.5011,
+          longitude: 127.0,
+        ),
+      ],
+    ),
+  ]);
+}
+
+void _registerStraightStepTests() {
   test('buildInstruction on straight steps before a turn sums their '
       'distances', () {
-    final walk = _makeItinerary([
-      _makeLeg(
-        'WALK',
-        toName: '역',
-        steps: const [
-          WalkStep(
-            direction: 'DEPART',
-            distanceMeters: 96,
-            latitude: 37.5,
-            longitude: 127.0,
-          ),
-          WalkStep(
-            direction: 'CONTINUE',
-            distanceMeters: 19,
-            latitude: 37.5009,
-            longitude: 127.0,
-          ),
-          WalkStep(
-            direction: 'CONTINUE',
-            distanceMeters: 7,
-            latitude: 37.501,
-            longitude: 127.0,
-          ),
-          WalkStep(
-            direction: 'LEFT',
-            distanceMeters: 32,
-            latitude: 37.5011,
-            longitude: 127.0,
-          ),
-        ],
-      ),
-    ]);
+    final walk = _buildStraightStepsItinerary();
     final instruction = buildInstruction(
       request: _request,
       itinerary: walk,
@@ -116,7 +126,9 @@ void main() {
     expect(instruction.now, '80m 직진 후 좌회전');
     expect(instruction.utterance, '120m 직진 후 좌회전');
   });
+}
 
+void _registerNextLegFacilityTests() {
   test('buildInstruction with a subway transfer next picks the transfer '
       'passage facility', () {
     final instruction = buildInstruction(
@@ -150,7 +162,9 @@ void main() {
       endsWith('. 에스컬레이터와 가까운 3번 칸 3번 문이나 8번 칸 1번 문 쪽에서 타세요'),
     );
   });
+}
 
+void _registerFacilityFallbackTests() {
   test('buildInstruction with no exit side facility falls back to the first '
       'facility', () {
     final instruction = buildInstruction(

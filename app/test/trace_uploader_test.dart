@@ -40,6 +40,15 @@ void addEveryFiveSeconds(TraceUploader up, int count, {int from = 0}) {
 }
 
 void main() {
+  _registerSampleSpacingTests();
+  _registerFailedBatchResendTests();
+  _registerFailedFlushTests();
+  _registerLargeFlushTests();
+  _registerClosedTripTests();
+  _registerAddDuringUploadTests();
+}
+
+void _registerSampleSpacingTests() {
   test(
     'TraceUploader add with samples closer than 5 seconds drops them',
     () async {
@@ -61,7 +70,9 @@ void main() {
       up.dispose();
     },
   );
+}
 
+void _registerFailedBatchResendTests() {
   test('TraceUploader add after a failed batch resends it with the new '
       'sample', () async {
     final api = FlakyApi(failFirst: 1);
@@ -82,7 +93,9 @@ void main() {
     expect(up.pending, 0);
     up.dispose();
   });
+}
 
+void _registerFailedFlushTests() {
   test('TraceUploader flush when the upload fails keeps the samples', () async {
     final api = FlakyApi(failFirst: 1);
     final up = TraceUploader(api: api, tripId: 'T', batchSize: 100);
@@ -107,7 +120,9 @@ void main() {
       expect(up.pending, 0);
     },
   );
+}
 
+void _registerLargeFlushTests() {
   test('TraceUploader flush with 1500 samples sends 1000 then 500', () async {
     final api = FlakyApi();
     final up = TraceUploader(api: api, tripId: 'T', batchSize: 100000);
@@ -123,7 +138,9 @@ void main() {
     expect(up.pending, 0);
     expect(up.uploaded, 1500);
   });
+}
 
+void _registerClosedTripTests() {
   test('TraceUploader flush when the trip is already closed with 409 drops '
       'the queue without counting a failure', () async {
     final api = FlakyApi(failFirst: 1, failStatus: 409);
@@ -135,7 +152,9 @@ void main() {
     expect(up.failures, 0);
     expect(api.batches, isEmpty);
   });
+}
 
+void _registerAddDuringUploadTests() {
   test('TraceUploader add during an upload keeps the sample for the next '
       'batch', () async {
     final api = FlakyApi();

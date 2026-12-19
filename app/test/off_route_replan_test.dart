@@ -102,11 +102,12 @@ Position _makePositionOffFirstLeg() => makePosition(37.501, 127.002);
 // 둘째 구간 경로선에서 동쪽으로 약 176m 떨어진 자리.
 Position _makePositionOffSecondLeg() => makePosition(37.503, 127.002);
 
+late FakeGeolocator geo;
+late ReplanApi api;
+late DateTime clock;
+
 void main() {
   const channel = MethodChannel('seoul_route/notification_permission');
-  late FakeGeolocator geo;
-  late ReplanApi api;
-  late DateTime clock;
 
   setUp(() {
     ActiveGuide.instance.clear();
@@ -125,58 +126,67 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  /// count 번 같은 자리 표본을 넣는다.
-  Future<void> push(
-    WidgetTester tester,
-    Position position, {
-    int count = 1,
-  }) async {
-    for (var i = 0; i < count; i++) {
-      geo.controller.add(position);
-      await settle(tester);
-    }
-  }
+  _registerWalkReplanTests();
+  _registerBikeLegTests();
+  _registerDiscardedReplanTests();
+  _registerEmptyOrFailedReplanTests();
+  _registerRateLimitTests();
+  _registerLegAdvanceTests();
+}
 
-  /// 안내를 시작하고 출발지 표본 하나를 넣는다.
-  Future<GuideSession> start(WidgetTester tester, Itinerary itinerary) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: GuideScreen(
-          api: api,
-          request: _request,
-          itinerary: itinerary,
-          speak: (_) async {},
-          clock: () => clock,
-        ),
+/// count 번 같은 자리 표본을 넣는다.
+Future<void> push(
+  WidgetTester tester,
+  Position position, {
+  int count = 1,
+}) async {
+  for (var i = 0; i < count; i++) {
+    geo.controller.add(position);
+    await settle(tester);
+  }
+}
+
+/// 안내를 시작하고 출발지 표본 하나를 넣는다.
+Future<GuideSession> start(WidgetTester tester, Itinerary itinerary) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: GuideScreen(
+        api: api,
+        request: _request,
+        itinerary: itinerary,
+        speak: (_) async {},
+        clock: () => clock,
       ),
-    );
-    await settle(tester);
-    await push(tester, makePosition(37.5, 127.0));
-    return ActiveGuide.instance.current!;
-  }
+    ),
+  );
+  await settle(tester);
+  await push(tester, makePosition(37.5, 127.0));
+  return ActiveGuide.instance.current!;
+}
 
-  /// 안내는 화면과 별개로 살아 있어(10초 타이머) 테스트 끝에 치운다.
-  Future<void> finish(WidgetTester tester) async {
-    await tester.pumpAndSettle();
-    ActiveGuide.instance.clear();
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 10));
-  }
+/// 안내는 화면과 별개로 살아 있어(10초 타이머) 테스트 끝에 치운다.
+Future<void> finish(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  ActiveGuide.instance.clear();
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(seconds: 10));
+}
 
-  /// 첫 구간에서 벗어나 다시 찾는 응답을 기다리는 사이 둘째 구간으로 넘기고, 그 뒤에 응답을 준다.
-  Future<GuideSession> answerAfterLegChange(WidgetTester tester) async {
-    final hold = Completer<PlanResult>();
-    api.held = hold;
-    final session = await start(tester, _makeTwoWalks());
-    await push(tester, _makePositionOffFirstLeg(), count: 5);
-    session.goToNextLeg();
-    await settle(tester);
-    hold.complete(_makeDetour('중간'));
-    await tester.pumpAndSettle();
-    api.held = null;
-    return session;
-  }
+/// 첫 구간에서 벗어나 다시 찾는 응답을 기다리는 사이 둘째 구간으로 넘기고, 그 뒤에 응답을 준다.
+Future<GuideSession> answerAfterLegChange(WidgetTester tester) async {
+  final hold = Completer<PlanResult>();
+  api.held = hold;
+  final session = await start(tester, _makeTwoWalks());
+  await push(tester, _makePositionOffFirstLeg(), count: 5);
+  session.goToNextLeg();
+  await settle(tester);
+  hold.complete(_makeDetour('중간'));
+  await tester.pumpAndSettle();
+  api.held = null;
+  return session;
+}
 
+void _registerWalkReplanTests() {
   testWidgets('GuideSession on a walk leg after 5 samples off the route '
       'replans on foot to the leg end and swaps the leg', (tester) async {
     api.reply = _makeDetour('도착지');
@@ -206,7 +216,9 @@ void main() {
 
     await finish(tester);
   });
+}
 
+void _registerBikeLegTests() {
   testWidgets('GuideSession on a bike leg off the route does not replan', (
     tester,
   ) async {
@@ -221,7 +233,9 @@ void main() {
 
     await finish(tester);
   });
+}
 
+void _registerDiscardedReplanTests() {
   // 재탐색을 기다리는 동안 구간이 넘어가면 그 결과는 남의 구간 것이다.
   testWidgets('GuideSession on a walk leg when the leg changes while the '
       'replan is pending discards the result', (tester) async {
@@ -245,7 +259,9 @@ void main() {
 
     await finish(tester);
   });
+}
 
+void _registerEmptyOrFailedReplanTests() {
   testWidgets('GuideSession on a walk leg after an empty replan result '
       'replans on a deviation a minute later', (tester) async {
     final session = await start(tester, _makeOneWalk());
@@ -279,7 +295,9 @@ void main() {
 
     await finish(tester);
   });
+}
 
+void _registerRateLimitTests() {
   testWidgets('GuideSession on a walk leg 59 seconds after a replan does not '
       'replan again', (tester) async {
     api.reply = _makeDetour('도착지');
@@ -316,7 +334,9 @@ void main() {
 
     await finish(tester);
   });
+}
 
+void _registerLegAdvanceTests() {
   testWidgets('GuideSession on a walk leg after the leg advances by position '
       'restarts the off-route count', (tester) async {
     final session = await start(tester, _makeTwoWalks());

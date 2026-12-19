@@ -111,11 +111,11 @@ const _request = PlanRequest(
 );
 
 late DateTime clock;
+late FakeGeolocator geo;
+late ReplanApi api;
 
 void main() {
   const channel = MethodChannel('seoul_route/notification_permission');
-  late FakeGeolocator geo;
-  late ReplanApi api;
 
   setUp(() {
     ActiveGuide.instance.clear();
@@ -134,53 +134,59 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  Future<void> push(WidgetTester tester, Position position) async {
-    clock = clock.add(const Duration(seconds: 2));
-    geo.controller.add(position);
-    await settle(tester);
-  }
+  _registerManualReturnTests();
+  _registerAutomaticReplanTests();
+  _registerNoReplanTests();
+}
 
-  /// 안내를 띄우고 따릉이 구간(index 1)까지 간다.
-  Future<GuideSession> pumpOnBike(WidgetTester tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: GuideScreen(
-          api: api,
-          request: _request,
-          itinerary: _itinerary,
-          speak: (_) async {},
-          clock: () => clock,
-        ),
+Future<void> push(WidgetTester tester, Position position) async {
+  clock = clock.add(const Duration(seconds: 2));
+  geo.controller.add(position);
+  await settle(tester);
+}
+
+/// 안내를 띄우고 따릉이 구간(index 1)까지 간다.
+Future<GuideSession> pumpOnBike(WidgetTester tester) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: GuideScreen(
+        api: api,
+        request: _request,
+        itinerary: _itinerary,
+        speak: (_) async {},
+        clock: () => clock,
       ),
+    ),
+  );
+  await settle(tester);
+  await push(tester, makePosition(37.5, 127.0));
+  await push(tester, makePosition(37.501, 127.0));
+  return ActiveGuide.instance.current!;
+}
+
+Future<void> leave(WidgetTester tester) async {
+  ActiveGuide.instance.clear();
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(seconds: 10));
+}
+
+/// 경로선에서 동쪽으로 176m, 대여소B 에서 330m 넘게 떨어진 자리에서 북쪽으로 초속 1.2m 로 걷는 표본을 count 개(2초 간격)
+/// 넣는다.
+Future<void> walkAway(
+  WidgetTester tester,
+  int count, {
+  double longitude = 127.002,
+  double originLatitude = 37.502,
+}) async {
+  for (var i = 0; i < count; i++) {
+    await push(
+      tester,
+      makePosition(originLatitude + i * 2.4 / 111195, longitude, speed: 1.2),
     );
-    await settle(tester);
-    await push(tester, makePosition(37.5, 127.0));
-    await push(tester, makePosition(37.501, 127.0));
-    return ActiveGuide.instance.current!;
   }
+}
 
-  Future<void> leave(WidgetTester tester) async {
-    ActiveGuide.instance.clear();
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 10));
-  }
-
-  /// 경로선에서 동쪽으로 176m, 대여소B 에서 330m 넘게 떨어진 자리에서 북쪽으로 초속 1.2m 로 걷는 표본을 count 개(2초 간격)
-  /// 넣는다.
-  Future<void> walkAway(
-    WidgetTester tester,
-    int count, {
-    double longitude = 127.002,
-    double originLatitude = 37.502,
-  }) async {
-    for (var i = 0; i < count; i++) {
-      await push(
-        tester,
-        makePosition(originLatitude + i * 2.4 / 111195, longitude, speed: 1.2),
-      );
-    }
-  }
-
+void _registerManualReturnTests() {
   testWidgets('GuideSession returnBikeElsewhere on a bike leg replaces the '
       'bike leg and the walk after it with a walk from here', (tester) async {
     api.reply = _freshReply;
@@ -206,7 +212,9 @@ void main() {
 
     await leave(tester);
   });
+}
 
+void _registerAutomaticReplanTests() {
   testWidgets('GuideSession on a bike leg after walking away from the route '
       'and the station for over 90 seconds replaces the legs by itself', (
     tester,
@@ -225,7 +233,9 @@ void main() {
 
     await leave(tester);
   });
+}
 
+void _registerNoReplanTests() {
   // 끌고 가는 경우.
   testWidgets('GuideSession on a bike leg while moving slowly on the route '
       'line does not replace the legs', (tester) async {

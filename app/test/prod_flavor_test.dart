@@ -8,6 +8,11 @@ import 'settings_test.dart' show MemoryTokenStorage;
 // prod flavor 전용. BuildEnvironment.isProd 는 빌드 상수라 이 파일만 따로 돌린다(기본 실행에서는 skip):
 //   flutter test --flavor prod --dart-define=API_BASE_URL=http://prod.example:8081 test/prod_flavor_test.dart
 void main() {
+  _registerBaseUrlTests();
+  _registerTokenTests();
+}
+
+void _registerBaseUrlTests() {
   test(
     'SettingsStore load on prod returns the built-in server address',
     () async {
@@ -21,7 +26,9 @@ void main() {
     },
     skip: !BuildEnvironment.isProd,
   );
+}
 
+void _registerTokenTests() {
   test(
     'SettingsStore load on the first prod run discards leftover tokens',
     () async {

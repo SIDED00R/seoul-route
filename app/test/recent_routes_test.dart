@@ -44,30 +44,42 @@ Widget _buildTab(_Api api) => MaterialApp(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
+  _registerViaAndFixedModesTests();
+  _registerWithoutSegmentModesTests();
+  _registerClearAllTests();
+  _registerPreviousAccountHidingTests();
+  _registerLateResponseTests();
+}
+
+RecentRoute _parseViaAndFixedModesRoute() {
+  return RecentRoute.fromJson({
+    'request': {
+      'origin': {'latitude': 37.5547, 'longitude': 126.9707, 'name': '서울역'},
+      'destination': {
+        'latitude': 37.4979,
+        'longitude': 127.0276,
+        'name': '강남역',
+      },
+      'via': [
+        {
+          'latitude': 37.52,
+          'longitude': 126.92,
+          'name': '여의도',
+          'stay_minutes': 40,
+        },
+        {'latitude': 37.53, 'longitude': 126.95, 'name': '용산'},
+      ],
+      'segment_modes': ['transit', 'bike', 'walk'],
+    },
+    'searched_at': '2026-09-28T08:16:00Z',
+  });
+}
+
+void _registerViaAndFixedModesTests() {
   test(
     'RecentRoute fromJson with via and fixed modes restores the request',
     () {
-      final route = RecentRoute.fromJson({
-        'request': {
-          'origin': {'latitude': 37.5547, 'longitude': 126.9707, 'name': '서울역'},
-          'destination': {
-            'latitude': 37.4979,
-            'longitude': 127.0276,
-            'name': '강남역',
-          },
-          'via': [
-            {
-              'latitude': 37.52,
-              'longitude': 126.92,
-              'name': '여의도',
-              'stay_minutes': 40,
-            },
-            {'latitude': 37.53, 'longitude': 126.95, 'name': '용산'},
-          ],
-          'segment_modes': ['transit', 'bike', 'walk'],
-        },
-        'searched_at': '2026-09-28T08:16:00Z',
-      });
+      final route = _parseViaAndFixedModesRoute();
 
       expect(route.request.origin.name, '서울역');
       expect(route.request.origin.latitude, 37.5547);
@@ -88,7 +100,9 @@ void main() {
       expect(route.searchedAt, DateTime.utc(2026, 9, 28, 8, 16));
     },
   );
+}
 
+void _registerWithoutSegmentModesTests() {
   // 전 구간 any 면 서버가 segment_modes 를 싣지 않는다.
   test('RecentRoute fromJson without segment_modes fills any per segment', () {
     final route = RecentRoute.fromJson({
@@ -108,7 +122,9 @@ void main() {
 
     expect(route.request.segmentModes, [SegmentMode.any, SegmentMode.any]);
   });
+}
 
+void _registerClearAllTests() {
   testWidgets('RecentRoutesTab clear all when cancelled sends no delete', (
     tester,
   ) async {
@@ -136,7 +152,9 @@ void main() {
 
     expect(api.cleared, 1);
   });
+}
 
+void _registerPreviousAccountHidingTests() {
   testWidgets('RecentRoutesTab with another account hides the previous '
       'account routes before the new ones load', (tester) async {
     await tester.pumpWidget(_buildTab(_Api(routes: [_makeRow('서울역', '강남역')])));
@@ -158,7 +176,9 @@ void main() {
       const Duration(milliseconds: 500),
     ); // 걸어 둔 조회를 끝낸다
   });
+}
 
+void _registerLateResponseTests() {
   testWidgets('RecentRoutesTab with another account ignores a late response '
       'for the previous account', (tester) async {
     await tester.pumpWidget(
