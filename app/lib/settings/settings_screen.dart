@@ -118,6 +118,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       });
       return;
     }
+    await _reportServerCheck(api, settings);
+  }
+
+  Future<void> _reportServerCheck(ApiClient api, Settings settings) async {
     // 실패 원인을 구분해 보여 준다: 주소에 닿지 않음 / 토큰 없음·만료 / 그 외. (허용목록 밖 계정은 로그인 때 403 —
     // 토큰이 발급되지 않아 여기서는 401 로 나타난다. 그 안내는 _loginGoogle 이 한다.)
     try {

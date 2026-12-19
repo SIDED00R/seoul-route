@@ -99,42 +99,80 @@ Instruction buildInstruction({
   // 화면용 next 에는 짧은 칸-문 표기가 붙고, 읽는 문장에는 붙이지 않는다(칸-문은 formatFastExitPhrase 가 말로 읽는다).
   final next = _describeNextAction(request, legList, legIndex, withDoor: true);
   if (leg.transitLeg) {
-    final to = resolveLegEndpointName(
-      request,
-      leg.toName,
-      leg.toLatitude,
-      leg.toLongitude,
-    );
-    final unit = leg.mode == 'BUS' ? '정류장' : '역';
-    final ride = '${leg.label}${_formatHeadsignText(leg)}';
-    final total = leg.stops.length + 1; // 하차역 포함 전체 정거장 수
-    final transferAfter = _hasSubwayTransferAfter(legList, legIndex);
-    final fast = formatFastExitPhrase(leg, transferAfter: transferAfter);
-    final door = formatFastExitShort(leg, transferAfter: transferAfter);
-    if (remainingStops <= 1) {
-      // 한 정거장짜리 구간은 탑승 안내 없이 바로 여기로 오므로 무엇을 타는지(와 빠른 하차 칸-문)도 함께 읽는다.
-      final head = total <= 1 ? '${appendObjectParticle(ride)} 타고 ' : '';
-      final board = total <= 1 && fast.isNotEmpty ? '$fast. ' : '';
-      final shown = total <= 1 && door.isNotEmpty ? ' · $door' : '';
-      return Instruction(
-        now: '다음 $unit에서 내리세요 · $to$shown',
-        next: next,
-        utterance:
-            '$head다음 $unit에서 내리세요. $board${_describeNextAction(request, legList, legIndex)}',
-        cueKey: 'L$legIndex:alight',
-      );
-    }
-    final via = nextStopName == null ? '' : ' · 다음 정차 $nextStopName';
-    return Instruction(
-      now:
-          '$remainingStops정거장 뒤 $to에서 내리기$via${door.isEmpty ? '' : ' · $door'}',
+    return _buildTransitInstruction(
+      request: request,
+      legList: legList,
+      legIndex: legIndex,
       next: next,
-      // 탑승 안내는 구간에 들어올 때 한 번만 읽는다. 문장의 정거장 수는 구간 전체 값이라 역을 지나도 바뀌지 않는다.
-      utterance:
-          '${appendObjectParticle(ride)} 타고 $total정거장 뒤 $to에서 내리세요${fast.isEmpty ? '' : '. $fast'}',
-      cueKey: 'L$legIndex:board',
+      remainingStops: remainingStops,
+      nextStopName: nextStopName,
     );
   }
+  return _buildWalkInstruction(
+    request: request,
+    leg: leg,
+    legIndex: legIndex,
+    next: next,
+    stepIndex: stepIndex,
+    stepRemainMeters: stepRemainMeters,
+    landmark: landmark,
+  );
+}
+
+Instruction _buildTransitInstruction({
+  required PlanRequest request,
+  required List<Leg> legList,
+  required int legIndex,
+  required String next,
+  required int remainingStops,
+  required String? nextStopName,
+}) {
+  final leg = legList[legIndex];
+  final to = resolveLegEndpointName(
+    request,
+    leg.toName,
+    leg.toLatitude,
+    leg.toLongitude,
+  );
+  final unit = leg.mode == 'BUS' ? '정류장' : '역';
+  final ride = '${leg.label}${_formatHeadsignText(leg)}';
+  final total = leg.stops.length + 1; // 하차역 포함 전체 정거장 수
+  final transferAfter = _hasSubwayTransferAfter(legList, legIndex);
+  final fast = formatFastExitPhrase(leg, transferAfter: transferAfter);
+  final door = formatFastExitShort(leg, transferAfter: transferAfter);
+  if (remainingStops <= 1) {
+    // 한 정거장짜리 구간은 탑승 안내 없이 바로 여기로 오므로 무엇을 타는지(와 빠른 하차 칸-문)도 함께 읽는다.
+    final head = total <= 1 ? '${appendObjectParticle(ride)} 타고 ' : '';
+    final board = total <= 1 && fast.isNotEmpty ? '$fast. ' : '';
+    final shown = total <= 1 && door.isNotEmpty ? ' · $door' : '';
+    return Instruction(
+      now: '다음 $unit에서 내리세요 · $to$shown',
+      next: next,
+      utterance:
+          '$head다음 $unit에서 내리세요. $board${_describeNextAction(request, legList, legIndex)}',
+      cueKey: 'L$legIndex:alight',
+    );
+  }
+  final via = nextStopName == null ? '' : ' · 다음 정차 $nextStopName';
+  return Instruction(
+    now: '$remainingStops정거장 뒤 $to에서 내리기$via${door.isEmpty ? '' : ' · $door'}',
+    next: next,
+    // 탑승 안내는 구간에 들어올 때 한 번만 읽는다. 문장의 정거장 수는 구간 전체 값이라 역을 지나도 바뀌지 않는다.
+    utterance:
+        '${appendObjectParticle(ride)} 타고 $total정거장 뒤 $to에서 내리세요${fast.isEmpty ? '' : '. $fast'}',
+    cueKey: 'L$legIndex:board',
+  );
+}
+
+Instruction _buildWalkInstruction({
+  required PlanRequest request,
+  required Leg leg,
+  required int legIndex,
+  required String next,
+  required int stepIndex,
+  required double? stepRemainMeters,
+  required String landmark,
+}) {
   final to = resolveLegEndpointName(
     request,
     leg.toName,
@@ -151,6 +189,26 @@ Instruction buildInstruction({
       cueKey: 'L$legIndex:walk',
     );
   }
+  return _buildStepInstruction(
+    leg: leg,
+    legIndex: legIndex,
+    to: to,
+    next: next,
+    stepIndex: stepIndex,
+    stepRemainMeters: stepRemainMeters,
+    landmark: landmark,
+  );
+}
+
+Instruction _buildStepInstruction({
+  required Leg leg,
+  required int legIndex,
+  required String to,
+  required String next,
+  required int stepIndex,
+  required double? stepRemainMeters,
+  required String landmark,
+}) {
   final i = stepIndex.clamp(0, leg.steps.length - 1);
   final step = leg.steps[i];
   final bike = leg.mode == 'BICYCLE';
@@ -295,20 +353,13 @@ String _describeNextAction(
     next.toLongitude,
   );
   if (next.transitLeg) {
-    final board = resolveLegEndpointName(
+    return _describeBoarding(
+      legs[legIndex].transitLeg ? '환승' : '탑승',
       request,
-      next.fromName,
-      next.fromLatitude,
-      next.fromLongitude,
+      legs,
+      legIndex + 1,
+      withDoor: withDoor,
     );
-    final verb = legs[legIndex].transitLeg ? '환승' : '탑승';
-    final door = withDoor
-        ? formatFastExitShort(
-            next,
-            transferAfter: _hasSubwayTransferAfter(legs, legIndex + 1),
-          )
-        : '';
-    return '$verb · ${next.label}${_formatHeadsignText(next)} · $board${door.isEmpty ? '' : ' · $door'}';
   }
   if (next.mode == 'BICYCLE') {
     return '${next.rentedBike ? '따릉이 대여' : '자전거 타기'} · $to';
@@ -319,26 +370,43 @@ String _describeNextAction(
   if (legs[legIndex].transitLeg) {
     // 내린 뒤 도보가 다음 탑승으로 이어지면(역 안 환승 통로·정류장 간 도보) 환승으로 안내한다.
     if (legIndex + 2 < legs.length && legs[legIndex + 2].transitLeg) {
-      final ride = legs[legIndex + 2];
-      final board = resolveLegEndpointName(
+      return _describeBoarding(
+        '환승',
         request,
-        ride.fromName,
-        ride.fromLatitude,
-        ride.fromLongitude,
+        legs,
+        legIndex + 2,
+        withDoor: withDoor,
       );
-      final door = withDoor
-          ? formatFastExitShort(
-              ride,
-              transferAfter: _hasSubwayTransferAfter(legs, legIndex + 2),
-            )
-          : '';
-      return '환승 · ${ride.label}${_formatHeadsignText(ride)} · $board${door.isEmpty ? '' : ' · $door'}';
     }
     // 출구 안내는 역 출입구를 실제로 지날 때만 한다(버스 정류장에는 출구가 없다).
     final exit = _findFirstEntrance(next.steps);
     if (exit != null) return '내려서 $exit로 나가기';
   }
   return '$to까지 ${next.label}';
+}
+
+/// rideIndex 구간에 타는 문구("환승 · 2호선 잠실 방면 · 강남"). withDoor 면 빠른 하차 칸-문 표기를 붙인다.
+String _describeBoarding(
+  String verb,
+  PlanRequest request,
+  List<Leg> legs,
+  int rideIndex, {
+  required bool withDoor,
+}) {
+  final ride = legs[rideIndex];
+  final board = resolveLegEndpointName(
+    request,
+    ride.fromName,
+    ride.fromLatitude,
+    ride.fromLongitude,
+  );
+  final door = withDoor
+      ? formatFastExitShort(
+          ride,
+          transferAfter: _hasSubwayTransferAfter(legs, rideIndex),
+        )
+      : '';
+  return '$verb · ${ride.label}${_formatHeadsignText(ride)} · $board${door.isEmpty ? '' : ' · $door'}';
 }
 
 /// 도보 단계에서 처음 만나는 역 출입구 이름(없으면 null).

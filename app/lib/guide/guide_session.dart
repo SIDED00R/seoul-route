@@ -647,31 +647,33 @@ class GuideSession extends ChangeNotifier {
     utterance: onBoard
         ? '계획과 다른 열차로 가고 있는 것 같아 경로를 다시 찾았습니다'
         : '지하철에서 내린 것 같아 지금 위치에서 경로를 다시 찾았습니다',
-    apply: (result) {
-      final itineraries = result.itineraries
-          .where((itinerary) => itinerary.legs.isNotEmpty)
-          .toList();
-      if (itineraries.isEmpty) return false;
-      final chosen = onBoard
-          ? itineraries.firstWhere(
-              (itinerary) => itinerary.legs.first.ridesRail,
-              orElse: () => itineraries.first,
-            )
-          : itineraries.first;
-      final before = tracker.legs.length;
-      tracker.replaceRest(
-        _renameOriginToHere(chosen.legs),
-        readClock(),
-        keepCurrent: !onBoard,
-      );
-      _replannedEnd = DateTime.tryParse(chosen.end);
-      final after = tracker.legs.length;
-      for (var k = tracker.index; k < (before > after ? before : after); k++) {
-        _voice.forget('L$k:');
-      }
-      return true;
-    },
+    apply: (result) => _applyReplannedTrip(result, onBoard: onBoard),
   );
+
+  bool _applyReplannedTrip(PlanResult result, {required bool onBoard}) {
+    final itineraries = result.itineraries
+        .where((itinerary) => itinerary.legs.isNotEmpty)
+        .toList();
+    if (itineraries.isEmpty) return false;
+    final chosen = onBoard
+        ? itineraries.firstWhere(
+            (itinerary) => itinerary.legs.first.ridesRail,
+            orElse: () => itineraries.first,
+          )
+        : itineraries.first;
+    final before = tracker.legs.length;
+    tracker.replaceRest(
+      _renameOriginToHere(chosen.legs),
+      readClock(),
+      keepCurrent: !onBoard,
+    );
+    _replannedEnd = DateTime.tryParse(chosen.end);
+    final after = tracker.legs.length;
+    for (var k = tracker.index; k < (before > after ? before : after); k++) {
+      _voice.forget('L$k:');
+    }
+    return true;
+  }
 
   /// 현재 위치에서 이 구간의 도착지까지 도보로 다시 찾아 구간을 갈아 끼운다. 뒤 구간은 그대로 둔다 —
   /// 다시 찾은 결과로 뒤 탑승을 놓치는 경우는 보지 않는다.
@@ -786,28 +788,30 @@ class GuideSession extends ChangeNotifier {
       searching: searching,
       found: found,
       utterance: utterance,
-      apply: (result) {
-        var fresh = result.itineraries.isEmpty
-            ? const <Leg>[]
-            : _renameOriginToHere(result.itineraries.first.legs);
-        // 체류하는 경유지로 가던 구간이면 그 표식을 새 경로의 마지막 구간에 옮긴다(도보 재탐색 응답에는 없다).
-        // raw 에도 넣어야 안내 저장본을 되살렸을 때 남는다.
-        if (target.stayVia > 0 && fresh.isNotEmpty) {
-          fresh = [
-            ...fresh.take(fresh.length - 1),
-            Leg.fromJson({
-              ...fresh.last.raw,
-              'stay_via': target.stayVia,
-              'stay_seconds': target.staySeconds,
-            }),
-          ];
-        }
-        if (fresh.isEmpty) return false;
-        tracker.replaceCurrent(fresh, readClock(), count: count);
-        _voice.forget('L${tracker.index}:');
-        return true;
-      },
+      apply: (result) => _applyWalkingReplan(result, target, count),
     );
+  }
+
+  bool _applyWalkingReplan(PlanResult result, Leg target, int count) {
+    var fresh = result.itineraries.isEmpty
+        ? const <Leg>[]
+        : _renameOriginToHere(result.itineraries.first.legs);
+    // 체류하는 경유지로 가던 구간이면 그 표식을 새 경로의 마지막 구간에 옮긴다(도보 재탐색 응답에는 없다).
+    // raw 에도 넣어야 안내 저장본을 되살렸을 때 남는다.
+    if (target.stayVia > 0 && fresh.isNotEmpty) {
+      fresh = [
+        ...fresh.take(fresh.length - 1),
+        Leg.fromJson({
+          ...fresh.last.raw,
+          'stay_via': target.stayVia,
+          'stay_seconds': target.staySeconds,
+        }),
+      ];
+    }
+    if (fresh.isEmpty) return false;
+    tracker.replaceCurrent(fresh, readClock(), count: count);
+    _voice.forget('L${tracker.index}:');
+    return true;
   }
 
   /// 다시 찾은 첫 구간의 출발 이름을 "현재 위치" 로 고친다. 서버는 "Origin" 으로 주고 resolveLegEndpointName 은 그것을 안내 요청

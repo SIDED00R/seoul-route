@@ -7,6 +7,28 @@ import 'leg_detail.dart';
 String _extractClock(String rfc) =>
     rfc.length >= 16 ? rfc.substring(11, 16) : rfc;
 
+List<String> _readStrings(Map<String, dynamic> json, String key) =>
+    ((json[key] as List<dynamic>?) ?? const []).cast<String>();
+
+List<int> _readIntegers(Map<String, dynamic> json, String key) =>
+    ((json[key] as List<dynamic>?) ?? const [])
+        .map((value) => (value as num).toInt())
+        .toList();
+
+List<T> _readObjects<T>(
+  Map<String, dynamic> json,
+  String key,
+  T Function(Map<String, dynamic>) parse,
+) => ((json[key] as List<dynamic>?) ?? const [])
+    .map((item) => parse(item as Map<String, dynamic>))
+    .toList();
+
+/// 따릉이 대여소의 남은 대수. 서버가 대수를 모르면(has_bike_count 가 아니면) null 이라 0대와 구분한다.
+int? _readBikesAvailable(Map<String, dynamic> json) =>
+    (json['has_bike_count'] as bool?) ?? false
+    ? (json['bikes_available'] as num?)?.toInt() ?? 0
+    : null;
+
 class Leg {
   const Leg({
     required this.mode,
@@ -97,38 +119,21 @@ class Leg {
     polyline: (json['polyline'] as String?) ?? '',
     start: (json['start'] as String?) ?? '',
     end: (json['end'] as String?) ?? '',
-    previousDepartures:
-        ((json['previous_departures'] as List<dynamic>?) ?? const [])
-            .cast<String>(),
-    nextDepartures: ((json['next_departures'] as List<dynamic>?) ?? const [])
-        .cast<String>(),
+    previousDepartures: _readStrings(json, 'previous_departures'),
+    nextDepartures: _readStrings(json, 'next_departures'),
     headwaySeconds: (json['headway_seconds'] as num?)?.toInt() ?? 0,
-    realtimeArrivalsSeconds:
-        ((json['realtime_arrivals_seconds'] as List<dynamic>?) ?? const [])
-            .map((seconds) => (seconds as num).toInt())
-            .toList(),
+    realtimeArrivalsSeconds: _readIntegers(json, 'realtime_arrivals_seconds'),
     crossings: (json['crossings'] as num?)?.toInt() ?? 0,
     crossingWaitSeconds:
         (json['crossing_wait_seconds'] as num?)?.toDouble() ?? 0,
     inStation: (json['in_station'] as bool?) ?? false,
     color: (json['color'] as String?) ?? '',
     textColor: (json['text_color'] as String?) ?? '',
-    bikesAvailable: (json['has_bike_count'] as bool?) ?? false
-        ? (json['bikes_available'] as num?)?.toInt() ?? 0
-        : null,
-    fastExit: ((json['fast_exit'] as List<dynamic>?) ?? const [])
-        .map(
-          (facility) =>
-              FastExitFacility.fromJson(facility as Map<String, dynamic>),
-        )
-        .toList(),
+    bikesAvailable: _readBikesAvailable(json),
+    fastExit: _readObjects(json, 'fast_exit', FastExitFacility.fromJson),
     headsign: (json['headsign'] as String?) ?? '',
-    steps: ((json['steps'] as List<dynamic>?) ?? const [])
-        .map((step) => WalkStep.fromJson(step as Map<String, dynamic>))
-        .toList(),
-    stops: ((json['stops'] as List<dynamic>?) ?? const [])
-        .map((stop) => TransitStop.fromJson(stop as Map<String, dynamic>))
-        .toList(),
+    steps: _readObjects(json, 'steps', WalkStep.fromJson),
+    stops: _readObjects(json, 'stops', TransitStop.fromJson),
     stayVia: (json['stay_via'] as num?)?.toInt() ?? 0,
     staySeconds: (json['stay_seconds'] as num?)?.toDouble() ?? 0,
   );

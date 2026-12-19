@@ -505,20 +505,7 @@ class _PlanScreenState extends State<PlanScreen> {
         else if (_favorites != null && _favorites!.isEmpty)
           const Text('집·회사·자주 가는 장소를 추가해 빠르게 선택하세요.')
         else
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final favorite in _favorites ?? const <FavoritePlace>[])
-                ActionChip(
-                  avatar: Icon(_pickFavoriteIcon(favorite.kind), size: 18),
-                  label: Text(favorite.label),
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _destination = favorite.place),
-                ),
-            ],
-          ),
+          _buildFavoriteChips(),
         if (_favoritesError.isNotEmpty)
           Text(
             _favoritesError,
@@ -526,6 +513,21 @@ class _PlanScreenState extends State<PlanScreen> {
           ),
       ],
     ),
+  );
+
+  Widget _buildFavoriteChips() => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    children: [
+      for (final favorite in _favorites ?? const <FavoritePlace>[])
+        ActionChip(
+          avatar: Icon(_pickFavoriteIcon(favorite.kind), size: 18),
+          label: Text(favorite.label),
+          onPressed: _busy
+              ? null
+              : () => setState(() => _destination = favorite.place),
+        ),
+    ],
   );
 
   static IconData _pickFavoriteIcon(FavoriteKind kind) => switch (kind) {

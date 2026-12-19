@@ -134,6 +134,33 @@ class TransitDeviationDetector {
         at.difference(stepAt) < stepGap) {
       return false;
     }
+    final jumped = _recordStepAndDetectJump(
+      latitude,
+      longitude,
+      accuracyMeters,
+      at,
+    );
+    if (jumped) {
+      _since = null;
+      return false;
+    }
+    if (accuracyMeters > gnssAccuracyMeters) return false;
+    if (riding ||
+        boardMeters < stopClearMeters ||
+        alightMeters < stopClearMeters) {
+      _since = null;
+      return false;
+    }
+    return _hasWalkedFromOrigin(latitude, longitude, at);
+  }
+
+  bool _recordStepAndDetectJump(
+    double latitude,
+    double longitude,
+    double accuracyMeters,
+    DateTime at,
+  ) {
+    final stepAt = _stepAt;
     final jumped =
         stepAt != null &&
         at.isAfter(stepAt) &&
@@ -149,17 +176,10 @@ class TransitDeviationDetector {
     _stepLatitude = latitude;
     _stepLongitude = longitude;
     _stepAccuracy = accuracyMeters;
-    if (jumped) {
-      _since = null;
-      return false;
-    }
-    if (accuracyMeters > gnssAccuracyMeters) return false;
-    if (riding ||
-        boardMeters < stopClearMeters ||
-        alightMeters < stopClearMeters) {
-      _since = null;
-      return false;
-    }
+    return jumped;
+  }
+
+  bool _hasWalkedFromOrigin(double latitude, double longitude, DateTime at) {
     final since = _since;
     final seconds = since == null
         ? 0

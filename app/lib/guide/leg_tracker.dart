@@ -93,14 +93,7 @@ class LegTracker {
     if (isLast) return false;
     final good = accuracyMeters <= maxAccuracyMeters;
     if (good) _lastGoodFix = time;
-    if (good &&
-        geo.measureDistanceMeters(
-              latitude,
-              longitude,
-              current.toLatitude,
-              current.toLongitude,
-            ) <=
-            arriveRadiusMeters) {
+    if (good && _isAtCurrentLegEnd(latitude, longitude)) {
       if (_shouldHoldRiding(index + 1, activity)) return false;
       _goto(index + 1, time);
       return true;
@@ -132,6 +125,15 @@ class LegTracker {
     _goto(target, time);
     return true;
   }
+
+  bool _isAtCurrentLegEnd(double latitude, double longitude) =>
+      geo.measureDistanceMeters(
+        latitude,
+        longitude,
+        current.toLatitude,
+        current.toLongitude,
+      ) <=
+      arriveRadiusMeters;
 
   /// 위치 없이 시간만 흘렀을 때도 부른다(지하에서는 표본이 아예 끊기기도 한다). 현재 구간이 지하일 수 있는 구간
   /// (대중교통·역 안 환승 통로)이고 믿을 만한 위치가 끊긴 상태에서 예상 종료 시각이 지났으면 다음 구간으로 넘긴다.
