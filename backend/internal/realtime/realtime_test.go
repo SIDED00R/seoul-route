@@ -79,158 +79,195 @@ func TestCorrectorAdjust(t *testing.T) {
 		NextStop: "회현(4호선)"}
 	line1 := otp.Leg{Mode: "SUBWAY", Route: "서울1호선", FromName: "서울(1호선)", NextStop: "시청(1호선)"}
 
-	// 정류장까지 5분 → 2분 뒤 차는 놓치고 11분 뒤 차를 탄다. 시간표(14분)보다 3분 빠르므로 delta = -180.
-	// 출발은 now 보다 앞설 수 없으니 그대로(정류장 대기가 3분 줄어든다) → 소요 2040−180 = 1860.
 	t.Run("earlier_bus_moves_boarding_and_end_but_not_start", func(t *testing.T) {
-		var calls int32
-		upstream := fakeBus(t, &calls)
-		defer upstream.Close()
-		corrector := &Corrector{
-			Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
-			Now: func() time.Time { return now },
-		}
-		got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(300, bus)})[0]
-		if !got.Realtime || got.RealtimeDeltaSeconds != -180 || got.DurationSeconds != 1860 || got.Start != at(0) ||
-			got.Legs[0].Start != at(0) || got.Legs[1].Start != at(660) || got.End != at(1860) {
-			t.Fatalf("탑승 leg·종료는 delta 만큼, 접근 도보·출발은 그대로: %+v", got)
-		}
+		checkAdjustEarlierBusMovesBoardingAndEndButNotStart(t, bus)
 	})
 	t.Run("first_boarding_leg_lists_arrivals_including_missed_bus", func(t *testing.T) {
-		var calls int32
-		upstream := fakeBus(t, &calls)
-		defer upstream.Close()
-		corrector := &Corrector{
-			Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
-			Now: func() time.Time { return now },
-		}
-		got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(300, bus)})[0]
-		if want := []int{120, 660}; !reflect.DeepEqual(got.Legs[1].RealtimeArrivalsSeconds, want) {
-			t.Fatalf("RealtimeArrivalsSeconds = %v, want %v", got.Legs[1].RealtimeArrivalsSeconds, want)
-		}
+		checkAdjustFirstBoardingLegListsArrivalsIncludingMissedBus(t, bus)
 	})
 	t.Run("bus_stop_without_prediction_left_uncorrected", func(t *testing.T) {
-		var calls int32
-		upstream := fakeBus(t, &calls)
-		defer upstream.Close()
-		corrector := &Corrector{
-			Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
-			Now: func() time.Time { return now },
-		}
-		if got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(0, noPrediction)})[0]; got.Realtime {
-			t.Fatalf("예측 없음 → 무보정: %+v", got)
-		}
+		checkAdjustBusStopWithoutPredictionLeftUncorrected(t, noPrediction)
 	})
 	t.Run("same_bus_route_reuses_cached_arrivals", func(t *testing.T) {
-		var calls int32
-		upstream := fakeBus(t, &calls)
-		defer upstream.Close()
-		corrector := &Corrector{
-			Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
-			Now: func() time.Time { return now },
-		}
-		corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(300, bus)})
-		corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(300, noPrediction)})
-		if got := atomic.LoadInt32(&calls); got != 1 {
-			t.Fatalf("calls=%d, want 1", got)
-		}
+		checkAdjustSameBusRouteReusesCachedArrivals(t, bus, noPrediction)
 	})
-
-	// 접근 1분, 회현방면 4호선 열차 180초 → 시간표(10분)보다 7분 빠름.
 	t.Run("subway_train_matched_by_line_and_direction", func(t *testing.T) {
-		var calls int32
-		upstream := fakeSubway(t, &calls)
-		defer upstream.Close()
-		corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
-			Now: func() time.Time { return now }}
-		if got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})[0]; !got.Realtime ||
-			got.RealtimeDeltaSeconds != -420 {
-			t.Fatalf("지하철 보정: %+v", got)
-		}
+		checkAdjustSubwayTrainMatchedByLineAndDirection(t, line4)
 	})
-	// 1호선(barvlDt 0, 진입 전) 은 예측 없음 → 무보정.
 	t.Run("subway_train_without_eta_left_uncorrected", func(t *testing.T) {
-		var calls int32
-		upstream := fakeSubway(t, &calls)
-		defer upstream.Close()
-		corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
-			Now: func() time.Time { return now }}
-		if got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(0, line1)})[0]; got.Realtime {
-			t.Fatalf("미정 열차는 무보정: %+v", got)
-		}
+		checkAdjustSubwayTrainWithoutETALeftUncorrected(t, line1)
 	})
 	t.Run("same_station_reuses_cached_arrivals", func(t *testing.T) {
-		var calls int32
-		upstream := fakeSubway(t, &calls)
-		defer upstream.Close()
-		corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
-			Now: func() time.Time { return now }}
-		corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})
-		corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line1)})
-		if got := atomic.LoadInt32(&calls); got != 1 {
-			t.Fatalf("calls=%d, want 1", got)
-		}
+		checkAdjustSameStationReusesCachedArrivals(t, line4, line1)
 	})
-
-	// 상류 API 의 응답 순서는 보장되지 않는다.
 	t.Run("arrivals_sorted_before_choosing_train", func(t *testing.T) {
-		upstream := fixedResponse(t, `{"errorMessage":{"status":200,"code":"INFO-000","message":"ok"},"realtimeArrivalList":[
-		 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"600","arvlCd":"99"},
-		 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"180","arvlCd":"99"}]}`)
-		corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
-			Now: func() time.Time { return now }}
-		got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line1)})[0]
-		got = corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})[0]
-		if got.Legs[1].Start != at(180) || !reflect.DeepEqual(got.Legs[1].RealtimeArrivalsSeconds, []int{180, 600}) {
-			t.Fatalf("이른 열차 선택과 시간순 목록이 필요함: %+v", got.Legs[1])
-		}
+		checkAdjustArrivalsSortedBeforeChoosingTrain(t, line4, line1)
 	})
-
-	// 실시간 차가 시간표보다 늦으면 출발도 그만큼 늦춘다(소요시간은 그대로, 출발 대기만 늘어난다).
-	t.Run("later_bus_delays_departure_and_keeps_duration", func(t *testing.T) {
-		upstream := fixedResponse(t, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
-		 {"stId":"1","arrmsg1":"15분후[9번째 전]","exps1":"900","arrmsg2":"출발대기","exps2":"0"}]}}`)
-		corrector := &Corrector{
-			Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
-			Now: func() time.Time { return now },
-		}
-		later := otp.Leg{Mode: "BUS", RouteID: "seoul:B_1", FromStopID: "seoul:BS_1"}
-		got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, later)})[0] // 시간표 탑승 600초, 실시간 900초
-		if got.RealtimeDeltaSeconds != 300 || got.Start != at(300) || got.Legs[0].Start != at(300) ||
-			got.Legs[1].Start != at(900) || got.DurationSeconds != 1800 || got.End != at(2100) {
-			t.Fatalf("출발·접근·탑승·도착 +300초, 소요시간은 그대로: %+v", got)
-		}
-	})
-
-	// 역 앵커링은 여정 Start 를 첫 탑승 leg 보다 앞당겨 역 진입 틈을 둔다(route.applyStationSlack). 그 틈 안에 오는 차는 못 탄다:
-	// 진입 3분인데 2분 뒤 차 → 놓치고 11분 뒤 차. 시간표 탑승(3분)보다 8분 늦으니 출발도 +8분.
+	t.Run("later_bus_delays_departure_and_keeps_duration", checkAdjustLaterBusDelaysDepartureAndKeepsDuration)
 	t.Run("entry_gap_before_first_leg_counts_as_access", func(t *testing.T) {
-		var calls int32
-		upstream := fakeBus(t, &calls)
-		defer upstream.Close()
-		corrector := &Corrector{
-			Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
-			Now: func() time.Time { return now },
-		}
-		anchored := bus
-		anchored.TransitLeg, anchored.Start, anchored.End = true, at(180), at(1380)
-		in := otp.Itinerary{Start: at(0), End: at(1380), DurationSeconds: 1380, Legs: []otp.Leg{anchored}}
-		got := corrector.Adjust(context.Background(), []otp.Itinerary{in})[0]
-		if got.Legs[0].Start != at(660) || got.Start != at(480) || got.RealtimeDeltaSeconds != 480 {
-			t.Fatalf("2분 뒤 차는 진입 틈 안이라 놓쳐야: %+v", got)
-		}
+		checkAdjustEntryGapBeforeFirstLegCountsAsAccess(t, bus)
 	})
-
-	// 첫 탑승 앞 도보가 앵커링된 경유지에 닿으면 접근시간에 환승 여유 120초를 더해, 그 안에 오는 차는 못 탄다.
 	t.Run("via_transfer_slack_counts_as_access", func(t *testing.T) {
-		boarding := line4
-		boarding.TransitLeg, boarding.Start, boarding.End = true, at(720), at(1300)
-		in := otp.Itinerary{Start: at(0), End: at(1300), DurationSeconds: 1300, Legs: []otp.Leg{
-			{Mode: "WALK", DurationSeconds: 600, Start: at(0), End: at(600), ViaTransferSeconds: 120}, boarding}}
-		got := line4Arrival(t, 660).Adjust(context.Background(), []otp.Itinerary{in})[0]
-		if got.Realtime || got.Legs[1].Start != at(720) {
-			t.Fatalf("660초 열차는 접근 720초 안이라 못 탄다: start=%s realtime=%v", got.Legs[1].Start, got.Realtime)
-		}
+		checkAdjustViaTransferSlackCountsAsAccess(t, line4)
 	})
+}
+
+// 정류장까지 5분 → 2분 뒤 차는 놓치고 11분 뒤 차를 탄다. 시간표(14분)보다 3분 빠르므로 delta = -180.
+// 출발은 now 보다 앞설 수 없으니 그대로(정류장 대기가 3분 줄어든다) → 소요 2040−180 = 1860.
+func checkAdjustEarlierBusMovesBoardingAndEndButNotStart(t *testing.T, bus otp.Leg) {
+	var calls int32
+	upstream := fakeBus(t, &calls)
+	defer upstream.Close()
+	corrector := &Corrector{
+		Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now },
+	}
+	got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(300, bus)})[0]
+	if !got.Realtime || got.RealtimeDeltaSeconds != -180 || got.DurationSeconds != 1860 || got.Start != at(0) ||
+		got.Legs[0].Start != at(0) || got.Legs[1].Start != at(660) || got.End != at(1860) {
+		t.Fatalf("탑승 leg·종료는 delta 만큼, 접근 도보·출발은 그대로: %+v", got)
+	}
+}
+
+func checkAdjustFirstBoardingLegListsArrivalsIncludingMissedBus(t *testing.T, bus otp.Leg) {
+	var calls int32
+	upstream := fakeBus(t, &calls)
+	defer upstream.Close()
+	corrector := &Corrector{
+		Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now },
+	}
+	got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(300, bus)})[0]
+	if want := []int{120, 660}; !reflect.DeepEqual(got.Legs[1].RealtimeArrivalsSeconds, want) {
+		t.Fatalf("RealtimeArrivalsSeconds = %v, want %v", got.Legs[1].RealtimeArrivalsSeconds, want)
+	}
+}
+
+func checkAdjustBusStopWithoutPredictionLeftUncorrected(t *testing.T, noPrediction otp.Leg) {
+	var calls int32
+	upstream := fakeBus(t, &calls)
+	defer upstream.Close()
+	corrector := &Corrector{
+		Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now },
+	}
+	if got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(0, noPrediction)})[0]; got.Realtime {
+		t.Fatalf("예측 없음 → 무보정: %+v", got)
+	}
+}
+
+func checkAdjustSameBusRouteReusesCachedArrivals(t *testing.T, bus otp.Leg, noPrediction otp.Leg) {
+	var calls int32
+	upstream := fakeBus(t, &calls)
+	defer upstream.Close()
+	corrector := &Corrector{
+		Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now },
+	}
+	corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(300, bus)})
+	corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(300, noPrediction)})
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("calls=%d, want 1", got)
+	}
+}
+
+// 접근 1분, 회현방면 4호선 열차 180초 → 시간표(10분)보다 7분 빠름.
+func checkAdjustSubwayTrainMatchedByLineAndDirection(t *testing.T, line4 otp.Leg) {
+	var calls int32
+	upstream := fakeSubway(t, &calls)
+	defer upstream.Close()
+	corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now }}
+	if got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})[0]; !got.Realtime ||
+		got.RealtimeDeltaSeconds != -420 {
+		t.Fatalf("지하철 보정: %+v", got)
+	}
+}
+
+// 1호선(barvlDt 0, 진입 전) 은 예측 없음 → 무보정.
+func checkAdjustSubwayTrainWithoutETALeftUncorrected(t *testing.T, line1 otp.Leg) {
+	var calls int32
+	upstream := fakeSubway(t, &calls)
+	defer upstream.Close()
+	corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now }}
+	if got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(0, line1)})[0]; got.Realtime {
+		t.Fatalf("미정 열차는 무보정: %+v", got)
+	}
+}
+
+func checkAdjustSameStationReusesCachedArrivals(t *testing.T, line4 otp.Leg, line1 otp.Leg) {
+	var calls int32
+	upstream := fakeSubway(t, &calls)
+	defer upstream.Close()
+	corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now }}
+	corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})
+	corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line1)})
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("calls=%d, want 1", got)
+	}
+}
+
+// 상류 API 의 응답 순서는 보장되지 않는다.
+func checkAdjustArrivalsSortedBeforeChoosingTrain(t *testing.T, line4 otp.Leg, line1 otp.Leg) {
+	upstream := fixedResponse(t, `{"errorMessage":{"status":200,"code":"INFO-000","message":"ok"},"realtimeArrivalList":[
+	 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"600","arvlCd":"99"},
+	 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"180","arvlCd":"99"}]}`)
+	corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now }}
+	got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line1)})[0]
+	got = corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})[0]
+	if got.Legs[1].Start != at(180) || !reflect.DeepEqual(got.Legs[1].RealtimeArrivalsSeconds, []int{180, 600}) {
+		t.Fatalf("이른 열차 선택과 시간순 목록이 필요함: %+v", got.Legs[1])
+	}
+}
+
+// 실시간 차가 시간표보다 늦으면 출발도 그만큼 늦춘다(소요시간은 그대로, 출발 대기만 늘어난다).
+func checkAdjustLaterBusDelaysDepartureAndKeepsDuration(t *testing.T) {
+	upstream := fixedResponse(t, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
+	 {"stId":"1","arrmsg1":"15분후[9번째 전]","exps1":"900","arrmsg2":"출발대기","exps2":"0"}]}}`)
+	corrector := &Corrector{
+		Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now },
+	}
+	later := otp.Leg{Mode: "BUS", RouteID: "seoul:B_1", FromStopID: "seoul:BS_1"}
+	got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, later)})[0] // 시간표 탑승 600초, 실시간 900초
+	if got.RealtimeDeltaSeconds != 300 || got.Start != at(300) || got.Legs[0].Start != at(300) ||
+		got.Legs[1].Start != at(900) || got.DurationSeconds != 1800 || got.End != at(2100) {
+		t.Fatalf("출발·접근·탑승·도착 +300초, 소요시간은 그대로: %+v", got)
+	}
+}
+
+// 역 앵커링은 여정 Start 를 첫 탑승 leg 보다 앞당겨 역 진입 틈을 둔다(route.applyStationSlack). 그 틈 안에 오는 차는 못 탄다:
+// 진입 3분인데 2분 뒤 차 → 놓치고 11분 뒤 차. 시간표 탑승(3분)보다 8분 늦으니 출발도 +8분.
+func checkAdjustEntryGapBeforeFirstLegCountsAsAccess(t *testing.T, bus otp.Leg) {
+	var calls int32
+	upstream := fakeBus(t, &calls)
+	defer upstream.Close()
+	corrector := &Corrector{
+		Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now },
+	}
+	anchored := bus
+	anchored.TransitLeg, anchored.Start, anchored.End = true, at(180), at(1380)
+	in := otp.Itinerary{Start: at(0), End: at(1380), DurationSeconds: 1380, Legs: []otp.Leg{anchored}}
+	got := corrector.Adjust(context.Background(), []otp.Itinerary{in})[0]
+	if got.Legs[0].Start != at(660) || got.Start != at(480) || got.RealtimeDeltaSeconds != 480 {
+		t.Fatalf("2분 뒤 차는 진입 틈 안이라 놓쳐야: %+v", got)
+	}
+}
+
+// 첫 탑승 앞 도보가 앵커링된 경유지에 닿으면 접근시간에 환승 여유 120초를 더해, 그 안에 오는 차는 못 탄다.
+func checkAdjustViaTransferSlackCountsAsAccess(t *testing.T, line4 otp.Leg) {
+	boarding := line4
+	boarding.TransitLeg, boarding.Start, boarding.End = true, at(720), at(1300)
+	in := otp.Itinerary{Start: at(0), End: at(1300), DurationSeconds: 1300, Legs: []otp.Leg{
+		{Mode: "WALK", DurationSeconds: 600, Start: at(0), End: at(600), ViaTransferSeconds: 120}, boarding}}
+	got := line4Arrival(t, 660).Adjust(context.Background(), []otp.Itinerary{in})[0]
+	if got.Realtime || got.Legs[1].Start != at(720) {
+		t.Fatalf("660초 열차는 접근 720초 안이라 못 탄다: start=%s realtime=%v", got.Legs[1].Start, got.Realtime)
+	}
 }
 
 // 첫 탑승 버스가 그 정류장에서 "운행종료" 인 후보는 뺀다. 운행종료로 빼는 것은 막차대(12:00~03:00) 탑승의 일반 버스뿐이다:
@@ -238,23 +275,8 @@ func TestCorrectorAdjust(t *testing.T) {
 func TestEndedDrops(t *testing.T) {
 	ctx := context.Background()
 
-	// 출발대기(아직 첫차 전)는 남긴다. 순서는 그대로.
 	t.Run("ended_bus_dropped_and_others_kept_in_order", func(t *testing.T) {
-		upstream := fixedResponse(t, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
-		 {"stId":"1","arrmsg1":"운행종료","exps1":"0","arrmsg2":"운행종료","exps2":"0"},
-		 {"stId":"2","arrmsg1":"출발대기","exps1":"0","arrmsg2":"출발대기","exps2":"0"}]}}`)
-		corrector := &Corrector{
-			Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
-			Now: func() time.Time { return now },
-		}
-		ended := otp.Leg{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_1"}
-		waiting := otp.Leg{Mode: "BUS", Route: "402-대기", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_2"}
-		walkOnly := otp.Itinerary{Start: at(0), End: at(600), DurationSeconds: 600,
-			Legs: []otp.Leg{{Mode: "WALK", DurationSeconds: 600}}}
-		out := corrector.Adjust(ctx, []otp.Itinerary{itinerary(300, ended), itinerary(300, waiting), walkOnly})
-		if len(out) != 2 || out[0].Legs[1].Route != "402-대기" || out[1].DurationSeconds != 600 {
-			t.Fatalf("운행종료 후보만 빠져야: %+v", out)
-		}
+		checkEndedDropsEndedBusDroppedAndOthersKeptInOrder(t, ctx)
 	})
 
 	upstream := fixedResponse(t, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
@@ -287,14 +309,41 @@ func TestEndedDrops(t *testing.T) {
 	}
 
 	t.Run("beyond_cap_ended_dropped_and_running_left_uncorrected", func(t *testing.T) {
-		corrector := &Corrector{Bus: client, Now: func() time.Time { return now }}
-		running := itinerary(300, otp.Leg{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_2"})
-		ended := itinerary(300, otp.Leg{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_1"})
-		out := corrector.Adjust(ctx, beyondCap(running, ended))
-		if len(out) != 9 || out[8].Legs[1].FromStopID != "seoul:BS_2" || out[8].Realtime {
-			t.Fatalf("상한 밖: 운행종료만 빠지고 나머지는 보정 없이 남아야: %+v", out)
-		}
+		checkEndedDropsBeyondCapEndedDroppedAndRunningLeftUncorrected(t, ctx, client)
 	})
+}
+
+// 출발대기(아직 첫차 전)는 남긴다. 순서는 그대로.
+func checkEndedDropsEndedBusDroppedAndOthersKeptInOrder(t *testing.T, ctx context.Context) {
+	upstream := fixedResponse(t, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
+	 {"stId":"1","arrmsg1":"운행종료","exps1":"0","arrmsg2":"운행종료","exps2":"0"},
+	 {"stId":"2","arrmsg1":"출발대기","exps1":"0","arrmsg2":"출발대기","exps2":"0"}]}}`)
+	corrector := &Corrector{
+		Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now },
+	}
+	ended := otp.Leg{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_1"}
+	waiting := otp.Leg{Mode: "BUS", Route: "402-대기", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_2"}
+	walkOnly := otp.Itinerary{Start: at(0), End: at(600), DurationSeconds: 600,
+		Legs: []otp.Leg{{Mode: "WALK", DurationSeconds: 600}}}
+	out := corrector.Adjust(ctx, []otp.Itinerary{itinerary(300, ended), itinerary(300, waiting), walkOnly})
+	if len(out) != 2 || out[0].Legs[1].Route != "402-대기" || out[1].DurationSeconds != 600 {
+		t.Fatalf("운행종료 후보만 빠져야: %+v", out)
+	}
+}
+
+func checkEndedDropsBeyondCapEndedDroppedAndRunningLeftUncorrected(
+	t *testing.T,
+	ctx context.Context,
+	client *BusClient,
+) {
+	corrector := &Corrector{Bus: client, Now: func() time.Time { return now }}
+	running := itinerary(300, otp.Leg{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_2"})
+	ended := itinerary(300, otp.Leg{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_1"})
+	out := corrector.Adjust(ctx, beyondCap(running, ended))
+	if len(out) != 9 || out[8].Legs[1].FromStopID != "seoul:BS_2" || out[8].Realtime {
+		t.Fatalf("상한 밖: 운행종료만 빠지고 나머지는 보정 없이 남아야: %+v", out)
+	}
 }
 
 func TestBusClientArrival(t *testing.T) {

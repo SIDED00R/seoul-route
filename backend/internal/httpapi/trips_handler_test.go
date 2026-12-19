@@ -61,96 +61,128 @@ func TestHandleUploadTraces(t *testing.T) {
 	handler := server.Router()
 
 	t.Run("other_users_trip_returns_404", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "-owner")
-		other, _ := login(t, handler, pool, "-other")
-		tripID := startTrip(t, handler, token)
-		if code, out := upload(t, handler, other, tripID, samplesJSON(trace0, "walk", 1, 2, 5)); code != http.StatusNotFound {
-			t.Fatalf("code=%d body=%v, want 404", code, out)
-		}
+		checkUploadTracesOtherUsersTripReturns404(t, handler, pool)
 	})
 	t.Run("outside_seoul_samples_skipped", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "")
-		tripID := startTrip(t, handler, token)
-		busan := `{"samples":[` +
-			`{"timestamp":"2026-09-13T08:00:00Z","latitude":35.1,"longitude":129.0,"accuracy_meters":5,"mode":"walk"},` +
-			`{"timestamp":"2026-09-13T08:00:05Z","latitude":0,"longitude":0,"accuracy_meters":5,"mode":"walk"},` +
-			`{"timestamp":"2026-09-13T08:00:10Z","latitude":37.55,"longitude":126.97,"accuracy_meters":5,` +
-			`"mode":"transit"}]}`
-		code, out := upload(t, handler, token, tripID, busan)
-		if stored := storedTraces(t, pool, tripID); code != http.StatusOK || out["accepted"] != float64(1) ||
-			out["skipped"] != float64(2) || stored != 1 {
-			t.Fatalf("code=%d body=%v traces=%d, want 200 accepted 1 skipped 2 traces 1", code, out, stored)
-		}
+		checkUploadTracesOutsideSeoulSamplesSkipped(t, handler, pool)
 	})
 	// 궤적 30일 삭제가 ts 기준이라 미래 ts 는 그만큼 오래 남는다.
 	t.Run("future_samples_beyond_clock_skew_skipped", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "")
-		tripID := startTrip(t, handler, token)
-		code, out := upload(t, handler, token, tripID, samplesJSON(time.Now().Add(MaxClockSkew+time.Minute), "walk", 1, 1, 5))
-		if stored := storedTraces(t, pool, tripID); code != http.StatusOK || out["accepted"] != float64(0) ||
-			out["skipped"] != float64(1) || stored != 0 {
-			t.Fatalf("code=%d body=%v traces=%d, want 200 accepted 0 skipped 1 traces 0", code, out, stored)
-		}
+		checkUploadTracesFutureSamplesBeyondClockSkewSkipped(t, handler, pool)
 	})
-	const sampleStart = `{"samples":[{"timestamp":"2026-09-13T09:00:00Z","latitude":37.55,"longitude":126.97,` +
-		`"accuracy_meters":5,`
-	invalid := []struct {
-		name, body string
-	}{
-		{"unknown_mode_returns_400", sampleStart + `"mode":"run"}]}`},
-		{"unknown_activity_returns_400", sampleStart + `"mode":"walk","activity":"driving"}]}`},
-		// 원시 판정은 값 목록을 검사하지 않지만 길이 상한은 있다.
-		{"overlong_activity_raw_returns_400",
-			fmt.Sprintf(sampleStart+`"mode":"walk","activity_raw":%q}]}`, strings.Repeat("A", MaxActivityRawLength+1))},
-	}
-	for _, testCase := range invalid {
+	for _, testCase := range invalidUploadCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			token, _ := login(t, handler, pool, "")
-			tripID := startTrip(t, handler, token)
-			if code, out := upload(t, handler, token, tripID, testCase.body); code != http.StatusBadRequest {
-				t.Fatalf("code=%d body=%v, want 400", code, out)
-			}
+			checkUploadTracesInvalid(t, handler, pool, testCase)
 		})
 	}
 	// 앱은 실패한 배치를 다시 보낸다. (trip, ts) 가 같은 표본은 한 번만 남는다.
 	t.Run("resent_batch_stored_once", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "")
-		tripID := startTrip(t, handler, token)
-		batch := samplesJSON(trace0, "walk", 1.6, 30, 8)
-		upload(t, handler, token, tripID, batch)
-		code, out := upload(t, handler, token, tripID, batch)
-		if stored := storedTraces(t, pool, tripID); code != http.StatusOK || out["accepted"] != float64(30) || stored != 30 {
-			t.Fatalf("재전송 code=%d body=%v traces=%d, want 200 accepted 30 traces 30", code, out, stored)
-		}
+		checkUploadTracesResentBatchStoredOnce(t, handler, pool)
 	})
 	t.Run("activity_fields_stored_as_sent", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "")
-		tripID := startTrip(t, handler, token)
-		body := sampleStart + `"mode":"walk","activity":"vehicle","activity_raw":"IN_VEHICLE",` +
-			`"activity_confidence":"HIGH"}]}`
-		if code, out := upload(t, handler, token, tripID, body); code != http.StatusOK {
-			t.Fatalf("code=%d body=%v, want 200", code, out)
-		}
-		var activity, raw, confidence string
-		if err := pool.QueryRow(context.Background(), `SELECT activity, activity_raw, activity_conf FROM traces
-			WHERE trip_id = $1`, tripID).Scan(&activity, &raw, &confidence); err != nil {
-			t.Fatal(err)
-		}
-		if activity != "vehicle" || raw != "IN_VEHICLE" || confidence != "HIGH" {
-			t.Fatalf("activity=%q raw=%q conf=%q, want vehicle IN_VEHICLE HIGH", activity, raw, confidence)
-		}
+		checkUploadTracesActivityFieldsStoredAsSent(t, handler, pool)
 	})
 	t.Run("ended_trip_returns_409", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "")
-		tripID := startTrip(t, handler, token)
-		if recorder, out := do(t, handler, http.MethodPost, "/trips/"+tripID+"/end", "", token); recorder.Code !=
-			http.StatusOK {
-			t.Fatalf("종료 code=%d body=%v", recorder.Code, out)
-		}
-		if code, out := upload(t, handler, token, tripID, samplesJSON(trace0, "walk", 1, 2, 5)); code != http.StatusConflict {
-			t.Fatalf("code=%d body=%v, want 409", code, out)
-		}
+		checkUploadTracesEndedTripReturns409(t, handler, pool)
 	})
+}
+
+func checkUploadTracesOtherUsersTripReturns404(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "-owner")
+	other, _ := login(t, handler, pool, "-other")
+	tripID := startTrip(t, handler, token)
+	if code, out := upload(t, handler, other, tripID, samplesJSON(trace0, "walk", 1, 2, 5)); code != http.StatusNotFound {
+		t.Fatalf("code=%d body=%v, want 404", code, out)
+	}
+}
+
+func checkUploadTracesOutsideSeoulSamplesSkipped(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "")
+	tripID := startTrip(t, handler, token)
+	busan := `{"samples":[` +
+		`{"timestamp":"2026-09-13T08:00:00Z","latitude":35.1,"longitude":129.0,"accuracy_meters":5,"mode":"walk"},` +
+		`{"timestamp":"2026-09-13T08:00:05Z","latitude":0,"longitude":0,"accuracy_meters":5,"mode":"walk"},` +
+		`{"timestamp":"2026-09-13T08:00:10Z","latitude":37.55,"longitude":126.97,"accuracy_meters":5,` +
+		`"mode":"transit"}]}`
+	code, out := upload(t, handler, token, tripID, busan)
+	if stored := storedTraces(t, pool, tripID); code != http.StatusOK || out["accepted"] != float64(1) ||
+		out["skipped"] != float64(2) || stored != 1 {
+		t.Fatalf("code=%d body=%v traces=%d, want 200 accepted 1 skipped 2 traces 1", code, out, stored)
+	}
+}
+
+func checkUploadTracesFutureSamplesBeyondClockSkewSkipped(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "")
+	tripID := startTrip(t, handler, token)
+	code, out := upload(t, handler, token, tripID, samplesJSON(time.Now().Add(MaxClockSkew+time.Minute), "walk", 1, 1, 5))
+	if stored := storedTraces(t, pool, tripID); code != http.StatusOK || out["accepted"] != float64(0) ||
+		out["skipped"] != float64(1) || stored != 0 {
+		t.Fatalf("code=%d body=%v traces=%d, want 200 accepted 0 skipped 1 traces 0", code, out, stored)
+	}
+}
+
+const sampleStart = `{"samples":[{"timestamp":"2026-09-13T09:00:00Z","latitude":37.55,"longitude":126.97,` +
+	`"accuracy_meters":5,`
+
+type invalidUploadCase struct {
+	name, body string
+}
+
+var invalidUploadCases = []invalidUploadCase{
+	{"unknown_mode_returns_400", sampleStart + `"mode":"run"}]}`},
+	{"unknown_activity_returns_400", sampleStart + `"mode":"walk","activity":"driving"}]}`},
+	// 원시 판정은 값 목록을 검사하지 않지만 길이 상한은 있다.
+	{"overlong_activity_raw_returns_400",
+		fmt.Sprintf(sampleStart+`"mode":"walk","activity_raw":%q}]}`, strings.Repeat("A", MaxActivityRawLength+1))},
+}
+
+func checkUploadTracesInvalid(t *testing.T, handler http.Handler, pool *pgxpool.Pool, testCase invalidUploadCase) {
+	token, _ := login(t, handler, pool, "")
+	tripID := startTrip(t, handler, token)
+	if code, out := upload(t, handler, token, tripID, testCase.body); code != http.StatusBadRequest {
+		t.Fatalf("code=%d body=%v, want 400", code, out)
+	}
+}
+
+func checkUploadTracesResentBatchStoredOnce(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "")
+	tripID := startTrip(t, handler, token)
+	batch := samplesJSON(trace0, "walk", 1.6, 30, 8)
+	upload(t, handler, token, tripID, batch)
+	code, out := upload(t, handler, token, tripID, batch)
+	if stored := storedTraces(t, pool, tripID); code != http.StatusOK || out["accepted"] != float64(30) || stored != 30 {
+		t.Fatalf("재전송 code=%d body=%v traces=%d, want 200 accepted 30 traces 30", code, out, stored)
+	}
+}
+
+func checkUploadTracesActivityFieldsStoredAsSent(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "")
+	tripID := startTrip(t, handler, token)
+	body := sampleStart + `"mode":"walk","activity":"vehicle","activity_raw":"IN_VEHICLE",` +
+		`"activity_confidence":"HIGH"}]}`
+	if code, out := upload(t, handler, token, tripID, body); code != http.StatusOK {
+		t.Fatalf("code=%d body=%v, want 200", code, out)
+	}
+	var activity, raw, confidence string
+	if err := pool.QueryRow(context.Background(), `SELECT activity, activity_raw, activity_conf FROM traces
+			WHERE trip_id = $1`, tripID).Scan(&activity, &raw, &confidence); err != nil {
+		t.Fatal(err)
+	}
+	if activity != "vehicle" || raw != "IN_VEHICLE" || confidence != "HIGH" {
+		t.Fatalf("activity=%q raw=%q conf=%q, want vehicle IN_VEHICLE HIGH", activity, raw, confidence)
+	}
+}
+
+func checkUploadTracesEndedTripReturns409(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "")
+	tripID := startTrip(t, handler, token)
+	if recorder, out := do(t, handler, http.MethodPost, "/trips/"+tripID+"/end", "", token); recorder.Code !=
+		http.StatusOK {
+		t.Fatalf("종료 code=%d body=%v", recorder.Code, out)
+	}
+	if code, out := upload(t, handler, token, tripID, samplesJSON(trace0, "walk", 1, 2, 5)); code != http.StatusConflict {
+		t.Fatalf("code=%d body=%v, want 409", code, out)
+	}
 }
 
 // endTwiceConcurrently 는 같은 trip 의 /end 두 개를 동시에 보내고 둘 다 끝날 때까지 기다린다(앱이 타임아웃 뒤 재시도하면
@@ -181,53 +213,66 @@ func endTwiceConcurrently(t *testing.T, handler http.Handler, pool *pgxpool.Pool
 func TestHandleEndTrip(t *testing.T) {
 	server, pool := testServer(t)
 	handler := server.Router()
-	end := func(t *testing.T, token, tripID string) (int, map[string]any) {
-		t.Helper()
-		recorder, out := do(t, handler, http.MethodPost, "/trips/"+tripID+"/end", "", token)
-		return recorder.Code, out
-	}
 
 	// 프로파일 걷기: (5×사전값 1.2 + 이번 trip 약 1.6)/6 ≈ 1.2667.
 	t.Run("walk_speed_shrinks_into_profile", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "")
-		tripID := startTrip(t, handler, token)
-		upload(t, handler, token, tripID, samplesJSON(trace0, "walk", 1.6, 30, 8))
-		code, out := end(t, token, tripID)
-		if code != http.StatusOK {
-			t.Fatalf("code=%d body=%v, want 200", code, out)
-		}
-		walk := out["profile"].(map[string]any)["walk"].(map[string]any)
-		if walk["trip_count"] != float64(1) || walk["speed_mps"] != 1.2666824990648322 {
-			t.Fatalf("profile walk=%v, want trip_count 1 speed 1.2666824990648322", walk)
-		}
+		checkEndTripWalkSpeedShrinksIntoProfile(t, handler, pool)
 	})
 	// 자전거 8개(7쌍)는 MinPairs 에 못 미쳐 프로파일에 반영하지 않는다.
 	t.Run("insufficient_bicycle_pairs_leave_profile_unchanged", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "")
-		tripID := startTrip(t, handler, token)
-		upload(t, handler, token, tripID, samplesJSON(trace0, "bicycle", 4, 8, 8))
-		code, out := end(t, token, tripID)
-		if code != http.StatusOK {
-			t.Fatalf("code=%d body=%v, want 200", code, out)
-		}
-		bicycle := out["profile"].(map[string]any)["bicycle"].(map[string]any)
-		if bicycle["trip_count"] != float64(0) || bicycle["speed_mps"] != 3.5 {
-			t.Fatalf("profile bicycle=%v, want trip_count 0 speed 3.5(사전값)", bicycle)
-		}
+		checkEndTripInsufficientBicyclePairsLeaveProfileUnchanged(t, handler, pool)
 	})
 	// 겹친 종료 중 하나만 프로파일에 반영된다: (5×1.2 + 1.0)/6 ≈ 1.1667, trip_count 1.
 	t.Run("concurrent_ends_apply_once", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "")
-		tripID := startTrip(t, handler, token)
-		upload(t, handler, token, tripID, samplesJSON(trace0, "walk", 1.0, 30, 8))
-		endTwiceConcurrently(t, handler, pool, token, tripID)
-		recorder, out := do(t, handler, http.MethodGet, "/users/me/speed", "", token)
-		if recorder.Code != http.StatusOK {
-			t.Fatalf("code=%d body=%v, want 200", recorder.Code, out)
-		}
-		walk := out["walk"].(map[string]any)
-		if walk["trip_count"] != float64(1) || walk["speed_mps"] != 1.166681195031263 {
-			t.Fatalf("walk=%v, want trip_count 1 speed 1.166681195031263", walk)
-		}
+		checkEndTripConcurrentEndsApplyOnce(t, handler, pool)
 	})
+}
+
+func end(t *testing.T, handler http.Handler, token, tripID string) (int, map[string]any) {
+	t.Helper()
+	recorder, out := do(t, handler, http.MethodPost, "/trips/"+tripID+"/end", "", token)
+	return recorder.Code, out
+}
+
+func checkEndTripWalkSpeedShrinksIntoProfile(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "")
+	tripID := startTrip(t, handler, token)
+	upload(t, handler, token, tripID, samplesJSON(trace0, "walk", 1.6, 30, 8))
+	code, out := end(t, handler, token, tripID)
+	if code != http.StatusOK {
+		t.Fatalf("code=%d body=%v, want 200", code, out)
+	}
+	walk := out["profile"].(map[string]any)["walk"].(map[string]any)
+	if walk["trip_count"] != float64(1) || walk["speed_mps"] != 1.2666824990648322 {
+		t.Fatalf("profile walk=%v, want trip_count 1 speed 1.2666824990648322", walk)
+	}
+}
+
+func checkEndTripInsufficientBicyclePairsLeaveProfileUnchanged(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "")
+	tripID := startTrip(t, handler, token)
+	upload(t, handler, token, tripID, samplesJSON(trace0, "bicycle", 4, 8, 8))
+	code, out := end(t, handler, token, tripID)
+	if code != http.StatusOK {
+		t.Fatalf("code=%d body=%v, want 200", code, out)
+	}
+	bicycle := out["profile"].(map[string]any)["bicycle"].(map[string]any)
+	if bicycle["trip_count"] != float64(0) || bicycle["speed_mps"] != 3.5 {
+		t.Fatalf("profile bicycle=%v, want trip_count 0 speed 3.5(사전값)", bicycle)
+	}
+}
+
+func checkEndTripConcurrentEndsApplyOnce(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "")
+	tripID := startTrip(t, handler, token)
+	upload(t, handler, token, tripID, samplesJSON(trace0, "walk", 1.0, 30, 8))
+	endTwiceConcurrently(t, handler, pool, token, tripID)
+	recorder, out := do(t, handler, http.MethodGet, "/users/me/speed", "", token)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("code=%d body=%v, want 200", recorder.Code, out)
+	}
+	walk := out["walk"].(map[string]any)
+	if walk["trip_count"] != float64(1) || walk["speed_mps"] != 1.166681195031263 {
+		t.Fatalf("walk=%v, want trip_count 1 speed 1.166681195031263", walk)
+	}
 }

@@ -102,67 +102,73 @@ func stationStatuses(t *testing.T, handler *Handler) (*httptest.ResponseRecorder
 }
 
 func TestPoller(t *testing.T) {
-	t.Run("short_page_ends_paging_with_all_stations", func(t *testing.T) {
-		fail := false
-		upstream := fakeUpstream(t, &fail)
-		defer upstream.Close()
-		now := time.Now()
-		snapshot, stale := polledPoller(upstream, &now).Current()
-		if snapshot == nil || stale || len(snapshot.Stations) != 1003 {
-			t.Fatalf("snapshot=%v stale=%v, want 1003 fresh stations", snapshot, stale)
-		}
-	})
+	t.Run("short_page_ends_paging_with_all_stations", checkPollerShortPageEndsPagingWithAllStations)
+	t.Run("info_200_after_exact_multiple_keeps_collected_stations",
+		checkPollerInformation200AfterExactMultipleKeepsCollectedStations)
+	t.Run("upstream_failure_keeps_last_snapshot_fresh", checkPollerUpstreamFailureKeepsLastSnapshotFresh)
+	t.Run("snapshot_older_than_max_age_stale", checkPollerSnapshotOlderThanMaxAgeStale)
+}
 
-	// 총수가 정확히 PageSize 의 배수면 마지막 페이지가 꽉 차고 다음 요청은 평면 INFO-200(실측 본문)이다 → 빈 페이지로 끝나야 한다.
-	t.Run("info_200_after_exact_multiple_keeps_collected_stations", func(t *testing.T) {
-		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			var start, end int
-			fmt.Sscanf(strings.TrimPrefix(r.URL.Path, "/testkey/json/bikeList/"), "%d/%d/", &start, &end)
-			if start > 2000 {
-				w.Write([]byte(`{"CODE":"INFO-200","MESSAGE":"해당하는 데이터가 없습니다."}`))
-				return
-			}
-			rows := make([]map[string]string, 0, PageSize)
-			for id := start; id <= end && id <= 2000; id++ {
-				rows = append(rows, map[string]string{"stationId": fmt.Sprintf("ST-%d", id), "stationName": "s",
-					"stationLatitude": "37.55", "stationLongitude": "126.97", "rackTotCnt": "10", "parkingBikeTotCnt": "1"})
-			}
-			json.NewEncoder(w).Encode(map[string]any{"rentBikeStatus": map[string]any{
-				"list_total_count": len(rows), "RESULT": map[string]string{"CODE": "INFO-000"}, "row": rows}})
-		}))
-		defer upstream.Close()
-		now := time.Now()
-		// INFO-200 을 오류로 보면 수집분 전량이 버려진다.
-		if snapshot, _ := polledPoller(upstream, &now).Current(); snapshot == nil || len(snapshot.Stations) != 2000 {
-			t.Fatalf("snapshot=%v, want 2000 stations", snapshot)
-		}
-	})
+func checkPollerShortPageEndsPagingWithAllStations(t *testing.T) {
+	fail := false
+	upstream := fakeUpstream(t, &fail)
+	defer upstream.Close()
+	now := time.Now()
+	snapshot, stale := polledPoller(upstream, &now).Current()
+	if snapshot == nil || stale || len(snapshot.Stations) != 1003 {
+		t.Fatalf("snapshot=%v stale=%v, want 1003 fresh stations", snapshot, stale)
+	}
+}
 
-	t.Run("upstream_failure_keeps_last_snapshot_fresh", func(t *testing.T) {
-		fail := false
-		upstream := fakeUpstream(t, &fail)
-		defer upstream.Close()
-		now := time.Now()
-		poller, poll := newTestPoller(upstream, &now)
-		poll()
-		fail = true
-		poll()
-		if snapshot, stale := poller.Current(); snapshot == nil || stale {
-			t.Fatalf("snapshot=%v stale=%v, want last snapshot not stale", snapshot, stale)
+// 총수가 정확히 PageSize 의 배수면 마지막 페이지가 꽉 차고 다음 요청은 평면 INFO-200(실측 본문)이다 → 빈 페이지로 끝나야 한다.
+func checkPollerInformation200AfterExactMultipleKeepsCollectedStations(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var start, end int
+		fmt.Sscanf(strings.TrimPrefix(r.URL.Path, "/testkey/json/bikeList/"), "%d/%d/", &start, &end)
+		if start > 2000 {
+			w.Write([]byte(`{"CODE":"INFO-200","MESSAGE":"해당하는 데이터가 없습니다."}`))
+			return
 		}
-	})
+		rows := make([]map[string]string, 0, PageSize)
+		for id := start; id <= end && id <= 2000; id++ {
+			rows = append(rows, map[string]string{"stationId": fmt.Sprintf("ST-%d", id), "stationName": "s",
+				"stationLatitude": "37.55", "stationLongitude": "126.97", "rackTotCnt": "10", "parkingBikeTotCnt": "1"})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"rentBikeStatus": map[string]any{
+			"list_total_count": len(rows), "RESULT": map[string]string{"CODE": "INFO-000"}, "row": rows}})
+	}))
+	defer upstream.Close()
+	now := time.Now()
+	// INFO-200 을 오류로 보면 수집분 전량이 버려진다.
+	if snapshot, _ := polledPoller(upstream, &now).Current(); snapshot == nil || len(snapshot.Stations) != 2000 {
+		t.Fatalf("snapshot=%v, want 2000 stations", snapshot)
+	}
+}
 
-	t.Run("snapshot_older_than_max_age_stale", func(t *testing.T) {
-		fail := false
-		upstream := fakeUpstream(t, &fail)
-		defer upstream.Close()
-		now := time.Now()
-		poller := polledPoller(upstream, &now)
-		now = now.Add(MaxAge + time.Second)
-		if _, stale := poller.Current(); !stale {
-			t.Fatal("stale=false, want true")
-		}
-	})
+func checkPollerUpstreamFailureKeepsLastSnapshotFresh(t *testing.T) {
+	fail := false
+	upstream := fakeUpstream(t, &fail)
+	defer upstream.Close()
+	now := time.Now()
+	poller, poll := newTestPoller(upstream, &now)
+	poll()
+	fail = true
+	poll()
+	if snapshot, stale := poller.Current(); snapshot == nil || stale {
+		t.Fatalf("snapshot=%v stale=%v, want last snapshot not stale", snapshot, stale)
+	}
+}
+
+func checkPollerSnapshotOlderThanMaxAgeStale(t *testing.T) {
+	fail := false
+	upstream := fakeUpstream(t, &fail)
+	defer upstream.Close()
+	now := time.Now()
+	poller := polledPoller(upstream, &now)
+	now = now.Add(MaxAge + time.Second)
+	if _, stale := poller.Current(); !stale {
+		t.Fatal("stale=false, want true")
+	}
 }
 
 func TestHandler(t *testing.T) {

@@ -35,20 +35,22 @@ func TestEntersStation(t *testing.T) {
 		{"segmented_search_on_board_origin_no_entry_time", []SegmentMode{ModeTransit}},
 	}
 	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			planner := &Planner{OTP: stationOTP, Now: func() time.Time { return now }}
-			planner.SetStations([]otp.Station{seoulStation})
-			itineraries, err := planner.Plan(context.Background(),
-				PlanRequest{Origin: onBoard, Destination: gangnam, Modes: testCase.modes})
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := itineraries[0]
-			if got.Start != "2026-11-04T14:01:00+09:00" || got.DurationSeconds != 1200 || got.DepartInSeconds != 60 {
-				t.Errorf("Start, DurationSeconds, DepartInSeconds = %s, %v, %v, want 2026-11-04T14:01:00+09:00, 1200, 60",
-					got.Start, got.DurationSeconds, got.DepartInSeconds)
-			}
-		})
+		t.Run(testCase.name, func(t *testing.T) { checkEntersStation(t, stationOTP, now, onBoard, testCase.modes) })
+	}
+}
+
+func checkEntersStation(t *testing.T, stationOTP *fakeOTP, now time.Time, onBoard Point, modes []SegmentMode) {
+	planner := &Planner{OTP: stationOTP, Now: func() time.Time { return now }}
+	planner.SetStations([]otp.Station{seoulStation})
+	itineraries, err := planner.Plan(context.Background(),
+		PlanRequest{Origin: onBoard, Destination: gangnam, Modes: modes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := itineraries[0]
+	if got.Start != "2026-11-04T14:01:00+09:00" || got.DurationSeconds != 1200 || got.DepartInSeconds != 60 {
+		t.Errorf("Start, DurationSeconds, DepartInSeconds = %s, %v, %v, want 2026-11-04T14:01:00+09:00, 1200, 60",
+			got.Start, got.DurationSeconds, got.DepartInSeconds)
 	}
 }
 
