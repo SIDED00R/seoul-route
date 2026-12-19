@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:seoul_route/api/client.dart';
+import 'package:seoul_route/auth/login_expired_message.dart';
 import 'package:seoul_route/screens/favorite_places_screen.dart';
 import 'package:seoul_route/screens/plan_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
@@ -17,9 +18,16 @@ http.Response _favoritesResponse(String label) => http.Response(
   headers: const {'content-type': 'application/json; charset=utf-8'},
 );
 
+http.Response _makeUnauthorizedResponse() => http.Response(
+  '{"error":"토큰 무효"}',
+  401,
+  headers: const {'content-type': 'application/json; charset=utf-8'},
+);
+
 Widget _planScreen(String token) => MaterialApp(
   home: PlanScreen(
     settings: Settings(baseUrl: 'http://server', token: token),
+    api: ApiClient(baseUrl: 'http://server', token: token),
   ),
 );
 
@@ -108,5 +116,85 @@ void main() {
         return Future.value(_favoritesResponse('삭제 대상'));
       }),
     );
+  });
+
+  testWidgets('PlanScreen favorites answered with 401 show the login expired '
+      'message', (tester) async {
+    await http.runWithClient(() async {
+      await tester.pumpWidget(_planScreen('token'));
+      await tester.pumpAndSettle();
+    }, () => MockClient((_) async => _makeUnauthorizedResponse()));
+
+    expect(find.text(loginExpiredMessage), findsOneWidget);
+  });
+
+  testWidgets('FavoritePlacesScreen load answered with 401 shows the login '
+      'expired message', (tester) async {
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FavoritePlacesScreen(
+            api: ApiClient(baseUrl: 'http://server', token: 'token'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }, () => MockClient((_) async => _makeUnauthorizedResponse()));
+
+    expect(find.text(loginExpiredMessage), findsOneWidget);
+  });
+
+  testWidgets('FavoritePlacesScreen save answered with 401 shows the login '
+      'expired message', (tester) async {
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: FavoritePlacesScreen(
+              api: ApiClient(baseUrl: 'http://server', token: 'token'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('편집 대상'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, '저장'));
+        await tester.pumpAndSettle();
+      },
+      () => MockClient(
+        (request) async => request.method == 'PUT'
+            ? _makeUnauthorizedResponse()
+            : _favoritesResponse('편집 대상'),
+      ),
+    );
+
+    expect(find.text(loginExpiredMessage), findsOneWidget);
+  });
+
+  testWidgets('FavoritePlacesScreen delete answered with 401 shows the login '
+      'expired message', (tester) async {
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: FavoritePlacesScreen(
+              api: ApiClient(baseUrl: 'http://server', token: 'token'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('삭제'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, '삭제'));
+        await tester.pumpAndSettle();
+      },
+      () => MockClient(
+        (request) async => request.method == 'DELETE'
+            ? _makeUnauthorizedResponse()
+            : _favoritesResponse('삭제 대상'),
+      ),
+    );
+
+    expect(find.text(loginExpiredMessage), findsOneWidget);
   });
 }

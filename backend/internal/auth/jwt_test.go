@@ -17,7 +17,7 @@ func TestJWT(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := issuer.Verify(token); err != nil || got != "user-1" {
+		if got, _, err := issuer.Verify(token); err != nil || got != "user-1" {
 			t.Fatalf("Verify = %q, %v; want %q, nil", got, err, "user-1")
 		}
 	})
@@ -27,7 +27,7 @@ func TestJWT(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := NewJWT(secret).Verify(token); err == nil {
+		if got, _, err := NewJWT(secret).Verify(token); err == nil {
 			t.Fatalf("Verify = %q, nil; want error", got)
 		}
 	})
@@ -39,7 +39,7 @@ func TestJWT(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := NewJWT(secret).Verify(token); err == nil {
+		if got, _, err := NewJWT(secret).Verify(token); err == nil {
 			t.Fatalf("Verify = %q, nil; want error", got)
 		}
 	})

@@ -20,7 +20,7 @@ PC 를 끄면 Docker VM 이 통째로 멈춰 Postgres 는 다음 기동 때 "비
 
 ```powershell
 docker stop deploy-api-1                                   # 복구 중 쓰기를 막는다. 복원이 성공했을 때만 다시 켠다
-if ($LASTEXITCODE -eq 0) { docker cp C:\Users\SAMSUNG\seoul-route-db-backup\<파일>.dump deploy-postgres-1:/tmp/restore.dump }
+if ($LASTEXITCODE -eq 0) { docker cp $env:USERPROFILE\seoul-route-db-backup\<파일>.dump deploy-postgres-1:/tmp/restore.dump }
 if ($LASTEXITCODE -eq 0) { docker exec deploy-postgres-1 pg_restore -l /tmp/restore.dump | Out-Null }
 # 덤프에 없는 객체(백업 뒤 마이그레이션이 만든 테이블 등)가 남지 않도록 DB 를 지우고 빈 DB 에 복원한다. FORCE 는 남은 연결을 끊는다.
 if ($LASTEXITCODE -eq 0) { docker exec deploy-postgres-1 psql -U seoul -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS seoul_route WITH (FORCE)" -c "CREATE DATABASE seoul_route" }
@@ -41,7 +41,7 @@ if ($LASTEXITCODE -eq 0) { docker exec deploy-postgres-1 rm -f /tmp/restore.dump
 개발 Postgres 에 임시 DB 로 복원해 운영과 테이블별 행 수를 대조한 뒤 지운다.
 
 ```powershell
-docker cp C:\Users\SAMSUNG\seoul-route-db-backup\<파일>.dump seoul-route-dev-postgres-1:/tmp/drill.dump
+docker cp $env:USERPROFILE\seoul-route-db-backup\<파일>.dump seoul-route-dev-postgres-1:/tmp/drill.dump
 docker exec seoul-route-dev-postgres-1 psql -U seoul -d seoul_route -c "CREATE DATABASE restore_drill"
 docker exec seoul-route-dev-postgres-1 pg_restore -U seoul -d restore_drill --no-owner --single-transaction /tmp/drill.dump
 # 운영(deploy-postgres-1, seoul_route)과 복원본(seoul-route-dev-postgres-1, restore_drill)에서 테이블별 count(*) 비교

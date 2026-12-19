@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/client.dart';
+import '../auth/login_expired_message.dart';
 import '../models/recent_route.dart';
 import 'plan_screen.dart';
 
@@ -73,7 +74,7 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
       if (mounted && generation == _loadGeneration) {
         setState(
           () => _error = e.status == 401
-              ? '토큰이 없거나 만료됨 — 설정에서 입력'
+              ? loginExpiredMessage
               : '실패: ${e.message}',
         );
       }

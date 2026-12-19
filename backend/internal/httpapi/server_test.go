@@ -14,12 +14,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/auth"
 	"github.com/SIDED00R/seoul-route/backend/internal/db"
 )
+
+var testJWTSecret = strings.Repeat("t", 32)
 
 // 실제 PostgreSQL 이 필요하다. TEST_DATABASE_URL 이 없으면 건너뛴다.
 func testServer(t *testing.T) (*Server, *pgxpool.Pool) {
@@ -42,7 +45,7 @@ func testServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	}))
 	t.Cleanup(otp.Close)
 	return &Server{
-		DB: pool, JWT: auth.NewJWT(strings.Repeat("t", 32)), Google: fakeGoogle{},
+		DB: pool, JWT: auth.NewJWT(testJWTSecret), Google: fakeGoogle{},
 		OTPURL: otp.URL, HTTP: otp.Client(), Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
 	}, pool
 }
@@ -111,6 +114,18 @@ func login(t *testing.T, handler http.Handler, pool *pgxpool.Pool, suffix string
 	return out["token"].(string), out["user_id"].(string)
 }
 
+// tokenExpiringIn 은 testServer 의 비밀키로 서명해 지금부터 remaining 뒤에 만료되는 userID 의 토큰이다.
+func tokenExpiringIn(t *testing.T, userID string, remaining time.Duration) string {
+	t.Helper()
+	claims := jwt.RegisteredClaims{Issuer: "seoul-route", Subject: userID,
+		ExpiresAt: jwt.NewNumericDate(time.Now().Add(remaining))}
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(testJWTSecret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
 // beginAccountDeletion 은 handleDeleteMe 처럼 사용자 행을 잠가 deleted_at 을 찍고 아직 커밋하지 않은 트랜잭션이다.
 // 커밋 전에는 requireAuth 가 사용자를 살아 있다고 보므로, 탈퇴와 겹친 요청을 재현한다.
 func beginAccountDeletion(t *testing.T, pool *pgxpool.Pool, userID string) pgx.Tx {
@@ -156,23 +171,51 @@ func TestRequireAuth(t *testing.T) {
 			t.Fatalf("code=%d body=%v, want 200 user_id=%s", recorder.Code, out, userID)
 		}
 	})
-	t.Run("unknown_user_returns_401", func(t *testing.T) {
-		token, err := server.JWT.Issue("11111111-1111-1111-1111-111111111111")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token); recorder.Code != http.StatusUnauthorized {
-			t.Fatalf("code=%d body=%v, want 401", recorder.Code, out)
+	t.Run("token_expiring_just_within_seven_days_gets_renewed_token", func(t *testing.T) {
+		_, userID := login(t, handler, pool, "")
+		token := tokenExpiringIn(t, userID, 7*24*time.Hour-time.Minute)
+		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+		renewed := recorder.Header().Get("Renewed-Token")
+		renewedUser, expiresAt, err := server.JWT.Verify(renewed)
+		if recorder.Code != http.StatusOK || err != nil || renewedUser != userID ||
+			expiresAt.Before(time.Now().Add(29*24*time.Hour)) {
+			t.Fatalf("code=%d body=%v renewed user=%q expires=%v err=%v, want 200 and a 30-day token for %s",
+				recorder.Code, out, renewedUser, expiresAt, err, userID)
 		}
 	})
-	t.Run("deleted_user_returns_401", func(t *testing.T) {
-		token, userID := login(t, handler, pool, "")
+	t.Run("token_expiring_just_after_seven_days_gets_no_renewed_token", func(t *testing.T) {
+		_, userID := login(t, handler, pool, "")
+		token := tokenExpiringIn(t, userID, 7*24*time.Hour+time.Minute)
+		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+		if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusOK || renewed != "" {
+			t.Fatalf("code=%d body=%v renewed=%q, want 200 and no renewed token", recorder.Code, out, renewed)
+		}
+	})
+	t.Run("expired_token_returns_401_without_renewal", func(t *testing.T) {
+		_, userID := login(t, handler, pool, "")
+		token := tokenExpiringIn(t, userID, -time.Minute)
+		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+		if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusUnauthorized || renewed != "" {
+			t.Fatalf("code=%d body=%v renewed=%q, want 401 and no renewed token", recorder.Code, out, renewed)
+		}
+	})
+	t.Run("unknown_user_with_expiring_token_returns_401_without_renewal", func(t *testing.T) {
+		token := tokenExpiringIn(t, "11111111-1111-1111-1111-111111111111", 6*24*time.Hour)
+		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+		if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusUnauthorized || renewed != "" {
+			t.Fatalf("code=%d body=%v renewed=%q, want 401 and no renewed token", recorder.Code, out, renewed)
+		}
+	})
+	t.Run("deleted_user_with_expiring_token_returns_401_without_renewal", func(t *testing.T) {
+		_, userID := login(t, handler, pool, "")
 		if _, err := pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`,
 			userID); err != nil {
 			t.Fatal(err)
 		}
-		if recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token); recorder.Code != http.StatusUnauthorized {
-			t.Fatalf("code=%d body=%v, want 401", recorder.Code, out)
+		token := tokenExpiringIn(t, userID, 6*24*time.Hour)
+		recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
+		if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusUnauthorized || renewed != "" {
+			t.Fatalf("code=%d body=%v renewed=%q, want 401 and no renewed token", recorder.Code, out, renewed)
 		}
 	})
 	// 앱은 401 을 토큰이 없거나 만료된 것으로 안내하므로 DB 장애는 401 이 아니어야 한다.

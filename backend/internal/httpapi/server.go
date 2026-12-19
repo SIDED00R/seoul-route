@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/auth"
+	"github.com/SIDED00R/seoul-route/backend/internal/expirycache"
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
@@ -41,8 +42,11 @@ type Server struct {
 	VWorldKey  string       // 비면 /tiles/* 503, /places/reverse 는 VWorld 건물 이름 없이 답한다
 	VWorldBase string       // VWorld API 주소. 비면 VWorldBaseURL(테스트에서만 바꾼다)
 	Shops      *shops.Index // nil 이면 /places/search 는 카카오 결과만 쓴다(부분 일치 없음)
-	landmarkMu sync.Mutex
-	landmarks  map[string]cachedLandmark
+	// Now 는 랜드마크 캐시가 쓰는 현재 시각이다. 비면 time.Now(테스트에서만 바꾼다)
+	Now func() time.Time
+
+	landmarkOnce sync.Once
+	landmarks    *expirycache.Cache[cachedLandmark]
 }
 
 func (s *Server) Router() http.Handler {
@@ -99,7 +103,10 @@ type ctxKey int
 
 const ctxUserID ctxKey = 1
 
-// requireAuth 는 Bearer JWT 를 검증하고, 탈퇴한 사용자는 거부한다.
+// renewedTokenHeader 는 만료가 다가온 토큰 대신 쓸 새 토큰을 싣는 응답 헤더다. 앱이 받아 저장한 토큰을 바꾼다.
+const renewedTokenHeader = "Renewed-Token"
+
+// requireAuth 는 Bearer JWT 를 검증하고, 탈퇴한 사용자는 거부한다. 만료가 다가온 토큰에는 새 토큰을 응답 헤더로 준다.
 func (s *Server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authorization := r.Header.Get("Authorization")
@@ -107,7 +114,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "Bearer 토큰 필요")
 			return
 		}
-		userID, err := s.JWT.Verify(strings.TrimPrefix(authorization, "Bearer "))
+		userID, expiresAt, err := s.JWT.Verify(strings.TrimPrefix(authorization, "Bearer "))
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "토큰 무효")
 			return
@@ -125,6 +132,12 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			}
 			writeError(w, http.StatusServiceUnavailable, "사용자 확인 실패")
 			return
+		}
+		renewed, err := s.JWT.Renew(userID, expiresAt)
+		if err != nil {
+			s.Log.Error("token renewal", "err", err)
+		} else if renewed != "" {
+			w.Header().Set(renewedTokenHeader, renewed)
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxUserID, userID)))
 	})

@@ -41,18 +41,19 @@ type Snapshot struct {
 
 type Poller struct {
 	BaseURL string
-	key     string
-	http    *http.Client
-	log     *slog.Logger
-	now     func() time.Time
-	mutex   sync.RWMutex
-	snap    *Snapshot
-	fails   int
+	// Now 는 수집 시각과 stale 판정에 쓰는 현재 시각이다. NewPoller 는 time.Now 를 넣는다(테스트에서만 바꾼다).
+	Now   func() time.Time
+	key   string
+	http  *http.Client
+	log   *slog.Logger
+	mutex sync.RWMutex
+	snap  *Snapshot
+	fails int
 }
 
 func NewPoller(key string, log *slog.Logger) *Poller {
 	return &Poller{BaseURL: DefaultBaseURL, key: key, http: &http.Client{Timeout: 30 * time.Second}, log: log,
-		now: time.Now}
+		Now: time.Now}
 }
 
 // Run 은 즉시 1회 수집한 뒤 PollInterval 마다 반복한다. ctx 취소로 끝난다.
@@ -81,7 +82,7 @@ func (p *Poller) pollOnce(ctx context.Context) {
 		return
 	}
 	p.mutex.Lock()
-	p.snap = &Snapshot{Stations: stations, FetchedAt: p.now()}
+	p.snap = &Snapshot{Stations: stations, FetchedAt: p.Now()}
 	p.fails = 0
 	p.mutex.Unlock()
 	p.log.Info("gbfs poll ok", "stations", len(stations))
@@ -94,7 +95,7 @@ func (p *Poller) Current() (*Snapshot, bool) {
 	if p.snap == nil {
 		return nil, true
 	}
-	return p.snap, p.now().Sub(p.snap.FetchedAt) > MaxAge
+	return p.snap, p.Now().Sub(p.snap.FetchedAt) > MaxAge
 }
 
 // fetchAll 은 짧은 페이지가 나올 때까지 모든 페이지를 읽는다.

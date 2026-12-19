@@ -3,6 +3,7 @@ package route
 import (
 	"context"
 	"errors"
+	"math"
 	"sync"
 	"testing"
 	"time"
@@ -300,4 +301,24 @@ func TestSatisfies(t *testing.T) {
 			t.Errorf("err = %v, want ErrNoRoute", err)
 		}
 	})
+}
+
+// 학습값은 이동 중 평균이고 OTP 의 속도는 평지 최대속도라, OTP 에 넣는 값은 학습값보다 크다. 방향이 뒤집혀도 ETA 가
+// 그럴듯하게 틀릴 뿐 오류는 나지 않는다.
+func TestOTPSpeed(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		convert func(float64) float64
+		average float64
+		want    float64
+	}{
+		{"walk_average_scaled_up_to_otp_speed", WalkOTPSpeed, 1.2, 1.2333},
+		{"bike_average_scaled_up_to_otp_speed", BikeOTPSpeed, 3.5, 3.9326},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.convert(tc.average); math.Abs(got-tc.want) > 0.0001 {
+				t.Errorf("convert(%v) = %v, want %v", tc.average, got, tc.want)
+			}
+		})
+	}
 }

@@ -54,8 +54,7 @@ type stationCluster struct {
 
 // clusterStations 는 stop 을 기준명별 묶음으로 나눈다. order 는 기준명이 처음 나온 순서다.
 func clusterStations(stops []ktdb.Row) (byBase map[string][]*stationCluster, order []string) {
-	// 입력은 ktdb.Load 의 맵 순회 결과라 순서가 매번 다르다. stop_id 로 정렬해야 동명이역(양평)의
-	// 부모 ID 접미사와 부모 좌표가 빌드마다 같다.
+	// stop_id 로 정렬해 동명이역(양평)의 부모 ID 접미사와 부모 좌표가 입력 순서와 상관없이 같게 한다.
 	sorted := append([]ktdb.Row(nil), stops...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i]["stop_id"] < sorted[j]["stop_id"] })
 	byBase = map[string][]*stationCluster{}

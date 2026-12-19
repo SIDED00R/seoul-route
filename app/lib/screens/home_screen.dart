@@ -60,20 +60,34 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 최근 경로에서 고른 요청. 길찾기 탭이 이 값으로 입력을 채운다.
   PlanScreenPreset? _preset;
 
-  ApiClient get _api =>
-      ApiClient(baseUrl: _settings.baseUrl, token: _settings.token);
+  /// 최근 경로·길찾기 탭과 그 아래 화면, 되살린 안내가 함께 쓴다. 서버가 연장한 토큰을 이 객체가 들고 있으므로
+  /// 빌드마다가 아니라 설정을 저장할 때만 새로 만든다.
+  late ApiClient _api = _createApiClient(_settings);
+
+  ApiClient _createApiClient(Settings settings) => ApiClient(
+    baseUrl: settings.baseUrl,
+    token: settings.token,
+    tokenStorage: widget.settingsStore.tokenStorage,
+  );
 
   Future<void> _openSettings() async {
     final settings = await Navigator.push<Settings>(
       context,
       MaterialPageRoute(
         builder: (_) => SettingsScreen(
-          initial: _settings,
+          // 저장하면 토큰 칸의 값이 저장소에 들어간다. 그래서 앱을 켤 때 읽은 토큰이 아니라
+          // 지금 쓰는(서버가 연장했을 수 있는) 토큰을 넘긴다.
+          initial: _settings.copyWithToken(_api.token),
           settingsStore: widget.settingsStore,
         ),
       ),
     );
-    if (settings != null) setState(() => _settings = settings);
+    if (settings != null) {
+      setState(() {
+        _settings = settings;
+        _api = _createApiClient(settings);
+      });
+    }
   }
 
   /// 최근 경로 탭에 들어온 횟수. 들어올 때마다 목록을 새로 받게 하는 신호다.
@@ -131,6 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
           CurrentGuideTab(onEnded: () => setState(() {})),
           PlanScreen(
             settings: _settings,
+            api: api,
             locate: widget.locate,
             locateOnOpen: widget.locateOnOpen,
             settingsStore: widget.settingsStore,

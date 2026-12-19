@@ -57,7 +57,7 @@ func newTestPoller(upstream *httptest.Server, now *time.Time) (*Poller, func()) 
 	polled := make(pollLog)
 	poller := NewPoller("testkey", slog.New(polled))
 	poller.BaseURL = upstream.URL
-	poller.now = func() time.Time { return *now }
+	poller.Now = func() time.Time { return *now }
 	return poller, func() {
 		ctx, cancel := context.WithCancel(context.Background())
 		stopped := make(chan struct{})
