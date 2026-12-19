@@ -12,7 +12,7 @@ RAILWAY = {"rail", "subway", "light_rail", "narrow_gauge", "monorail", "tram", "
 WATERWAY = {"river", "stream", "canal", "ditch", "drain", "riverbank"}
 HARD_HIGHWAY = {"motorway", "motorway_link", "trunk", "trunk_link"}
 ROAD_HIGHWAY = {"primary", "primary_link", "secondary", "secondary_link", "tertiary", "tertiary_link"}
-CELL = 0.002
+CELL_DEGREES = 0.002
 
 
 def classify_barrier(tags) -> str:
@@ -43,10 +43,12 @@ class BarrierIndex:
         ):
             segment = (start_latitude, start_longitude, end_latitude, end_longitude, barrier_kind, way_id)
             for i in range(
-                int(min(start_latitude, end_latitude) / CELL), int(max(start_latitude, end_latitude) / CELL) + 1
+                int(min(start_latitude, end_latitude) / CELL_DEGREES),
+                int(max(start_latitude, end_latitude) / CELL_DEGREES) + 1,
             ):
                 for j in range(
-                    int(min(start_longitude, end_longitude) / CELL), int(max(start_longitude, end_longitude) / CELL) + 1
+                    int(min(start_longitude, end_longitude) / CELL_DEGREES),
+                    int(max(start_longitude, end_longitude) / CELL_DEGREES) + 1,
                 ):
                     self.grid.setdefault((i, j), []).append(segment)
 
@@ -56,9 +58,12 @@ class BarrierIndex:
         """선분 link_start→link_end 가 가로지르는 장벽 종류. skip_ways(이을 양끝의 way)는 보지 않는다."""
         out: set[str] = set()
         seen: set[int] = set()
-        for i in range(int(min(link_start[0], link_end[0]) / CELL), int(max(link_start[0], link_end[0]) / CELL) + 1):
+        for i in range(
+            int(min(link_start[0], link_end[0]) / CELL_DEGREES), int(max(link_start[0], link_end[0]) / CELL_DEGREES) + 1
+        ):
             for j in range(
-                int(min(link_start[1], link_end[1]) / CELL), int(max(link_start[1], link_end[1]) / CELL) + 1
+                int(min(link_start[1], link_end[1]) / CELL_DEGREES),
+                int(max(link_start[1], link_end[1]) / CELL_DEGREES) + 1,
             ):
                 for segment in self.grid.get((i, j), ()):
                     if segment[5] in skip_ways or id(segment) in seen:

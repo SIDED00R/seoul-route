@@ -16,12 +16,15 @@ import scan_closed_ways
 import walk_detour_scan
 
 ORIGIN_LATITUDE, ORIGIN_LONGITUDE = 37.5, 126.9
-LATITUDE_PER_METER, LONGITUDE_PER_METER = 1 / 111_000, 1 / 88_000  # 1m 를 도로 거칠게
+LATITUDE_DEGREES_PER_METER, LONGITUDE_DEGREES_PER_METER = 1 / 111_000, 1 / 88_000  # 1m 를 도로 거칠게
 
 
 def offset_from_origin(x_meters: float, y_meters: float) -> tuple[float, float]:
     """원점에서 동쪽 x_meters, 북쪽 y_meters 인 (lat, lon)."""
-    return ORIGIN_LATITUDE + y_meters * LATITUDE_PER_METER, ORIGIN_LONGITUDE + x_meters * LONGITUDE_PER_METER
+    return (
+        ORIGIN_LATITUDE + y_meters * LATITUDE_DEGREES_PER_METER,
+        ORIGIN_LONGITUDE + x_meters * LONGITUDE_DEGREES_PER_METER,
+    )
 
 
 def write_pbf(path: str, nodes: dict[int, tuple[float, float]], ways: list[tuple[int, list[int], dict]]) -> None:
@@ -95,7 +98,7 @@ class ClassifyTest(unittest.TestCase):
 class GraphTest(unittest.TestCase):
     """o(1) ─ 막힌 footway ─ d(2) 직선 500m, 걷는 우회 1─3─4─2 는 북쪽 1km 로 돈다. 5─1 은 5 에서 끝나는 막다른 길."""
 
-    BBOX = (ORIGIN_LONGITUDE - 0.1, ORIGIN_LATITUDE - 0.1, ORIGIN_LONGITUDE + 0.1, ORIGIN_LATITUDE + 0.1)
+    BOUNDING_BOX = (ORIGIN_LONGITUDE - 0.1, ORIGIN_LATITUDE - 0.1, ORIGIN_LONGITUDE + 0.1, ORIGIN_LATITUDE + 0.1)
 
     @classmethod
     def setUpClass(cls):
@@ -121,15 +124,15 @@ class GraphTest(unittest.TestCase):
         self.assertAlmostEqual(self.graph.ways[11].length_meters, 2500, delta=30)
 
     def test_find_shortest_path_blocked_way_takes_walkable_detour(self):
-        distance_meters, used = foot_graph.find_shortest_path(self.graph, 1, 2, self.BBOX)
+        distance_meters, used = foot_graph.find_shortest_path(self.graph, 1, 2, self.BOUNDING_BOX)
         self.assertAlmostEqual(distance_meters, 2500, delta=30)
         self.assertEqual(used, [])
 
     def test_find_shortest_path_extra_edge_used_and_reported(self):
         extra = {1: [(2, 500.0, "X")], 2: [(1, 500.0, "X")]}
-        self.assertEqual(foot_graph.find_shortest_path(self.graph, 1, 2, self.BBOX, extra), (500.0, ["X"]))
+        self.assertEqual(foot_graph.find_shortest_path(self.graph, 1, 2, self.BOUNDING_BOX, extra), (500.0, ["X"]))
 
-    def test_find_shortest_path_detour_outside_bbox_unreachable(self):
+    def test_find_shortest_path_detour_outside_bounding_box_unreachable(self):
         tight = (
             ORIGIN_LONGITUDE - 0.001,
             ORIGIN_LATITUDE - 0.001,

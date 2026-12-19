@@ -13,7 +13,7 @@ BASE_URL = "https://openapi.kric.go.kr/openapi/"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_STATIONS = os.path.join(ROOT, "otp", "data", "kric-stations.csv")
 OUT_TIMETABLE = os.path.join(ROOT, "otp", "data", "kric-timetable.csv")
-PAUSE = 0.15  # 초. 레일포털은 "과도한 트래픽 시 제한" 만 명시(한도 미공개)
+PAUSE_SECONDS = 0.15  # 초. 레일포털은 "과도한 트래픽 시 제한" 만 명시(한도 미공개)
 
 # (파일럿 route_id 의 노선 코드 RR_ACC1_S-1-<code>-…, 레일포털 운영기관 코드, 선 코드)
 TARGETS = [
@@ -96,7 +96,7 @@ def fetch_station_timetable(key: str, pilot: str, operator_code: str, line_code:
                     record.get("tmnStinCd") or "",
                 ]
             )
-        time.sleep(PAUSE)
+        time.sleep(PAUSE_SECONDS)
     return rows
 
 
@@ -109,14 +109,14 @@ def fetch_line(key: str, pilot: str, operator_code: str, line_code: str) -> tupl
         if station.get("railOprIsttCd") == operator_code
     ]
     route.sort(key=lambda station: int(station["stinConsOrdr"]))
-    coordinates_by_code = {
+    station_info_by_code = {
         station["stinCd"]: station
         for station in call(key, "convenientInfo/stationInfo", railOprIsttCd=operator_code, lnCd=line_code)
     }
     name = route[0]["routNm"] if route else ""
     station_rows, timetable_rows = [], []
     for station in route:
-        coordinate = coordinates_by_code.get(station["stinCd"], {})
+        station_info = station_info_by_code.get(station["stinCd"], {})
         station_rows.append(
             [
                 pilot,
@@ -126,14 +126,14 @@ def fetch_line(key: str, pilot: str, operator_code: str, line_code: str) -> tupl
                 station["stinCd"],
                 station["stinConsOrdr"],
                 station["stinNm"].strip(),
-                coordinate.get("stinLocLat") or "",
-                coordinate.get("stinLocLon") or "",
+                station_info.get("stinLocLat") or "",
+                station_info.get("stinLocLon") or "",
             ]
         )
         timetable_rows += fetch_station_timetable(key, pilot, operator_code, line_code, station["stinCd"])
     print(
         f"{pilot} {name}: 역 {len(route)}, "
-        f"좌표 {sum(1 for station in route if station['stinCd'] in coordinates_by_code)}, "
+        f"좌표 {sum(1 for station in route if station['stinCd'] in station_info_by_code)}, "
         f"시각표 행 {len(timetable_rows)} ({time.time() - started_at:.0f}초)",
         flush=True,
     )

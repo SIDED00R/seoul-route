@@ -5,10 +5,10 @@ python otp/find_walk_gaps.py [--flagged otp/data/walk-detour-flagged.json]
 쌍마다 출발·도착을 감싼 영역(직선 양끝에서 max(400m, 직선×0.6) 여유)의 보행 그래프에 후보를 넣어 본다.
   R  막힌 way(foot_graph.BLOCKED: 길 성격 way 의 foot=no·access=no, highway=construction)나 보행 표시 없는
      자전거길(foot_graph.CYCLE_ONLY)을 다시 연다
-  L  막다른 길 끝(foot_graph.FootGraph.is_dead_end)에서 LINK_MAX 안의 다른 길 노드로 잇는다
+  L  막다른 길 끝(foot_graph.FootGraph.is_dead_end)에서 LINK_MAX_METERS 안의 다른 길 노드로 잇는다
 후보 없이도 OTP 보다 훨씬 짧으면 "model"(OTP 쪽 제약 — private 통과 제한·비용 차이), 후보를 다 넣으면 짧아지면
 "fixable"(후보를 하나씩 빼 보며 꼭 필요한 최소 묶음을 남긴다), 둘 다 아니면 "unexplained"(하천·철도 같은 실제 장벽이거나
-영역 밖 문제). flagged 에 TMap 경로선(tmap_line)이 있으면 후보가 그 선에서 TMAP_NEAR 안인지도 적는다.
+영역 밖 문제). flagged 에 TMap 경로선(tmap_line)이 있으면 후보가 그 선에서 TMAP_NEAR_METERS 안인지도 적는다.
 
 출력: data/walk-gaps.json(후보 전부와 오버라이드 초안), docs/eval/walk-gaps-<날짜>.md(요약).
 같은 서울 보행 그래프를 foot_graph 로 읽으므로 patch_osm.py 를 적용한 pbf 면 이미 고친 곳은 다시 나오지 않는다.
@@ -28,17 +28,17 @@ import link_barriers
 
 DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 DATA_DIRECTORY = os.path.join(DIRECTORY, "data")
-LINK_MAX = 60.0  # 막다른 길 끝에서 이을 다른 길을 찾는 반경(m). 양평 보도육교 틈 21~50m 를 담는 값
-SNAP_MAX = 150.0  # 출발·도착을 보행 그래프 노드에 붙이는 반경(m)
+LINK_MAX_METERS = 60.0  # 막다른 길 끝에서 이을 다른 길을 찾는 반경(m). 양평 보도육교 틈 21~50m 를 담는 값
+SNAP_MAX_METERS = 150.0  # 출발·도착을 보행 그래프 노드에 붙이는 반경(m)
 SHRINK = 0.75  # 후보로 줄어든 거리가 OTP 의 이 비율 이하이고
-MIN_SAVING = 300.0  # 줄어든 양이 이 이상이면 설명된 것으로 본다
-KEEP_SLACK = 150.0  # 최소 묶음을 고를 때 빼도 이만큼까지 늘어나는 후보는 뺀다
-TMAP_NEAR = 25.0  # 후보가 TMap 경로선에서 이 거리 안이면 TMap 도 그 길로 간다고 본다
+MIN_SAVING_METERS = 300.0  # 줄어든 양이 이 이상이면 설명된 것으로 본다
+KEEP_SLACK_METERS = 150.0  # 최소 묶음을 고를 때 빼도 이만큼까지 늘어나는 후보는 뺀다
+TMAP_NEAR_METERS = 25.0  # 후보가 TMap 경로선에서 이 거리 안이면 TMap 도 그 길로 간다고 본다
 # 막다른 끝을 잇지 않을 길: 진출입 램프·간선도로는 보도가 없는 경우가 많다(양평 검증에서 램프로 잇는 후보가 나왔다)
 NO_LINK_HIGHWAY = {"trunk", "trunk_link", "primary_link", "secondary_link", "tertiary_link"}
 
 
-def compute_pair_bbox(pair: dict) -> tuple[float, float, float, float]:
+def compute_pair_bounding_box(pair: dict) -> tuple[float, float, float, float]:
     margin_meters = max(400.0, pair["straight_m"] * 0.6)
     latitude_margin, longitude_margin = (
         margin_meters / 111_000,
@@ -65,9 +65,9 @@ def make_ctx(graph: foot_graph.FootGraph, barriers: link_barriers.BarrierIndex) 
     for node_id in graph.adjacency:
         if graph.is_dead_end(node_id):
             latitude, longitude = graph.coordinates[node_id]
-            dead_end_index.setdefault((int(latitude / foot_graph.CELL), int(longitude / foot_graph.CELL)), []).append(
-                node_id
-            )
+            dead_end_index.setdefault(
+                (int(latitude / foot_graph.CELL_DEGREES), int(longitude / foot_graph.CELL_DEGREES)), []
+            ).append(node_id)
     return Ctx(
         graph, dead_end_index, [way for way in graph.ways.values() if way.walk_class in foot_graph.CANDIDATE], barriers
     )
@@ -83,7 +83,7 @@ def is_inside_structure(graph: foot_graph.FootGraph, node_id: int) -> bool:
     return False
 
 
-def find_candidates(ctx: Ctx, bbox) -> dict[tuple, list[tuple[int, int, float]]]:
+def find_candidates(ctx: Ctx, bounding_box) -> dict[tuple, list[tuple[int, int, float]]]:
     """후보 표지 → 간선 [(a, b, 길이)…]. R 은 ("R", way id), L 은 ("L", 막다른 끝, 이을 노드).
 
     L 은 램프·간선도로(NO_LINK_HIGHWAY)와 다리·터널 중간으로 잇지 않고, 담장·철로·물·고속도로(link_barriers.HARD)를
@@ -92,22 +92,24 @@ def find_candidates(ctx: Ctx, bbox) -> dict[tuple, list[tuple[int, int, float]]]
     graph = ctx.graph
     out: dict[tuple, list[tuple[int, int, float]]] = {}
     for way in ctx.blocked:
-        if any(foot_graph.is_in_bbox(graph.coordinates[node_id], bbox) for node_id in way.nodes):
+        if any(foot_graph.is_in_bounding_box(graph.coordinates[node_id], bounding_box) for node_id in way.nodes):
             out[("R", way.id)] = [
                 (start, end, foot_graph.measure_haversine_meters(*graph.coordinates[start], *graph.coordinates[end]))
                 for start, end in zip(way.nodes, way.nodes[1:], strict=False)
                 if start != end
             ]
-    for i in range(int(bbox[1] / foot_graph.CELL), int(bbox[3] / foot_graph.CELL) + 1):
-        for j in range(int(bbox[0] / foot_graph.CELL), int(bbox[2] / foot_graph.CELL) + 1):
+    for i in range(int(bounding_box[1] / foot_graph.CELL_DEGREES), int(bounding_box[3] / foot_graph.CELL_DEGREES) + 1):
+        for j in range(
+            int(bounding_box[0] / foot_graph.CELL_DEGREES), int(bounding_box[2] / foot_graph.CELL_DEGREES) + 1
+        ):
             for dead_end in ctx.dead_end_index.get((i, j), ()):
-                if not foot_graph.is_in_bbox(graph.coordinates[dead_end], bbox):
+                if not foot_graph.is_in_bounding_box(graph.coordinates[dead_end], bounding_box):
                     continue
                 own = set(graph.node_ways[dead_end])
                 if any(graph.ways[way_id].tags.get("highway") in NO_LINK_HIGHWAY for way_id in own):
                     continue
                 seen_ways: set[int] = set()
-                for meters, target in graph.find_nearby_nodes(*graph.coordinates[dead_end], LINK_MAX):
+                for meters, target in graph.find_nearby_nodes(*graph.coordinates[dead_end], LINK_MAX_METERS):
                     target_ways = {
                         way_id
                         for way_id in graph.node_ways.get(target, ())
@@ -143,9 +145,9 @@ def build_extra(candidate_edges: dict[tuple, list[tuple[int, int, float]]], keys
 def explain(ctx: Ctx, pair: dict) -> dict:
     """쌍 하나의 판정. category·local0_m·fixed_m·set(최소 후보 묶음)·private(지난 private way)."""
     graph = ctx.graph
-    bbox = compute_pair_bbox(pair)
-    origin_snaps = graph.find_nearby_nodes(pair["o_lat"], pair["o_lon"], SNAP_MAX)
-    destination_snaps = graph.find_nearby_nodes(pair["d_lat"], pair["d_lon"], SNAP_MAX)
+    bounding_box = compute_pair_bounding_box(pair)
+    origin_snaps = graph.find_nearby_nodes(pair["o_lat"], pair["o_lon"], SNAP_MAX_METERS)
+    destination_snaps = graph.find_nearby_nodes(pair["d_lat"], pair["d_lon"], SNAP_MAX_METERS)
     result = {"category": "unexplained", "local0_m": None, "fixed_m": None, "set": [], "private": []}
     if not origin_snaps or not destination_snaps:
         result["category"] = "snap"
@@ -153,27 +155,29 @@ def explain(ctx: Ctx, pair: dict) -> dict:
     (origin_snap_meters, source), (destination_snap_meters, destination) = origin_snaps[0], destination_snaps[0]
     snap_meters = origin_snap_meters + destination_snap_meters
     otp = pair["otp_m"]
-    base_meters, base_tags = foot_graph.find_shortest_path(graph, source, destination, bbox)
+    base_meters, base_tags = foot_graph.find_shortest_path(graph, source, destination, bounding_box)
     result["local0_m"] = round(base_meters + snap_meters) if base_meters < math.inf else None
-    if base_meters + snap_meters <= otp * SHRINK and otp - (base_meters + snap_meters) >= MIN_SAVING:
+    if base_meters + snap_meters <= otp * SHRINK and otp - (base_meters + snap_meters) >= MIN_SAVING_METERS:
         result["category"] = "model"
         result["private"] = [tag[1] for tag in base_tags if tag[0] == "P"]
         return result
-    candidate_edges = find_candidates(ctx, bbox)
+    candidate_edges = find_candidates(ctx, bounding_box)
     all_meters, used = foot_graph.find_shortest_path(
-        graph, source, destination, bbox, build_extra(candidate_edges, candidate_edges)
+        graph, source, destination, bounding_box, build_extra(candidate_edges, candidate_edges)
     )
-    if not (all_meters + snap_meters <= otp * SHRINK and otp - (all_meters + snap_meters) >= MIN_SAVING):
+    if not (all_meters + snap_meters <= otp * SHRINK and otp - (all_meters + snap_meters) >= MIN_SAVING_METERS):
         return result
     keep = [tag for tag in used if tag[0] in ("R", "L")]
     for candidate_key in list(keep):
         trial = [other for other in keep if other != candidate_key]
         trial_meters, _ = foot_graph.find_shortest_path(
-            graph, source, destination, bbox, build_extra(candidate_edges, trial)
+            graph, source, destination, bounding_box, build_extra(candidate_edges, trial)
         )
-        if trial_meters <= all_meters + KEEP_SLACK:
+        if trial_meters <= all_meters + KEEP_SLACK_METERS:
             keep = trial
-    kept_meters, _ = foot_graph.find_shortest_path(graph, source, destination, bbox, build_extra(candidate_edges, keep))
+    kept_meters, _ = foot_graph.find_shortest_path(
+        graph, source, destination, bounding_box, build_extra(candidate_edges, keep)
+    )
     result.update(category="fixable", fixed_m=round(kept_meters + snap_meters), set=keep)
     return result
 
@@ -203,18 +207,18 @@ def measure_point_line_meters(latitude: float, longitude: float, line: list[tupl
     return best
 
 
-TMAP_SAMPLE = 5.0  # 막힌 way 를 TMap 선과 대조할 때 way 위에 찍는 점 간격(m)
-TMAP_MIN_OVERLAP = (
-    30.0  # 막힌 way 중 TMap 선에 TMAP_NEAR 안으로 겹치는 길이가 이것(또는 way 길이의 절반) 이상이면 지난다고 본다
-)
+TMAP_SAMPLE_METERS = 5.0  # 막힌 way 를 TMap 선과 대조할 때 way 위에 찍는 점 간격(m)
+TMAP_MIN_OVERLAP_METERS = 30.0  # 막힌 way 중 TMap 선에 TMAP_NEAR_METERS 안으로 겹치는 길이가 이것(또는 way 길이의 절반) 이상이면 지난다고 본다
 
 
 def is_on_tmap(ctx: Ctx, key: tuple, line: list[tuple[float, float]]) -> bool:
-    """후보가 TMap 경로선 위에 있는지. L 은 양끝이 모두 TMAP_NEAR 안, R 은 way 를 TMAP_SAMPLE 간격으로 찍은 점 중
-    TMAP_NEAR 안인 점의 길이 합이 min(TMAP_MIN_OVERLAP, way 길이 절반) 이상."""
+    """후보가 TMap 경로선 위에 있는지. L 은 양끝이 모두 TMAP_NEAR_METERS 안, R 은 way 를 TMAP_SAMPLE_METERS 간격으로 찍은 점 중
+    TMAP_NEAR_METERS 안인 점의 길이 합이 min(TMAP_MIN_OVERLAP_METERS, way 길이 절반) 이상."""
     graph = ctx.graph
     if key[0] == "L":
-        return all(measure_point_line_meters(*graph.coordinates[node_id], line) <= TMAP_NEAR for node_id in key[1:])
+        return all(
+            measure_point_line_meters(*graph.coordinates[node_id], line) <= TMAP_NEAR_METERS for node_id in key[1:]
+        )
     way = graph.ways[key[1]]
     near_meters = 0.0
     for start_node, end_node in zip(way.nodes, way.nodes[1:], strict=False):
@@ -226,7 +230,7 @@ def is_on_tmap(ctx: Ctx, key: tuple, line: list[tuple[float, float]]) -> bool:
             1,
             int(
                 foot_graph.measure_haversine_meters(start_latitude, start_longitude, end_latitude, end_longitude)
-                / TMAP_SAMPLE
+                / TMAP_SAMPLE_METERS
             ),
         )
         for i in range(sample_count):
@@ -237,16 +241,16 @@ def is_on_tmap(ctx: Ctx, key: tuple, line: list[tuple[float, float]]) -> bool:
                     start_longitude + (end_longitude - start_longitude) * fraction,
                     line,
                 )
-                <= TMAP_NEAR
+                <= TMAP_NEAR_METERS
             ):
                 near_meters += (
                     foot_graph.measure_haversine_meters(start_latitude, start_longitude, end_latitude, end_longitude)
                     / sample_count
                 )
-    return near_meters >= min(TMAP_MIN_OVERLAP, way.length_meters / 2)
+    return near_meters >= min(TMAP_MIN_OVERLAP_METERS, way.length_meters / 2)
 
 
-SHORT_LINK = 20.0  # 이보다 짧고 큰길을 가로지르지 않는 L 은 등급 A(지도 그릴 때 덜 이은 것일 가능성이 크다)
+SHORT_LINK_METERS = 20.0  # 이보다 짧고 큰길을 가로지르지 않는 L 은 등급 A(지도 그릴 때 덜 이은 것일 가능성이 크다)
 
 
 def describe(ctx: Ctx, key: tuple) -> dict:
@@ -278,7 +282,7 @@ def describe(ctx: Ctx, key: tuple) -> dict:
     )
     return {
         "type": "L",
-        "grade": "A" if length <= SHORT_LINK and not crosses_road else "B",
+        "grade": "A" if length <= SHORT_LINK_METERS and not crosses_road else "B",
         "crosses_road": crosses_road,
         "from_node": from_node,
         "to_node": to_node,
@@ -366,12 +370,12 @@ def write_md(path: str, flagged: list[dict], results: list[dict], ranked_candida
         f"| fixable | {category_counts.get('fixable', 0)} | 막힌 way 다시 열기(R)·막다른 끝 잇기(L) 후보로 설명된다 |",
         f"| model | {category_counts.get('model', 0)} | 후보 없이도 OTP 보다 짧다 — OTP 쪽 제약(보행 안전 가중치·private 통과 제한) |",
         f"| unexplained | {category_counts.get('unexplained', 0)} | 하천·철도 같은 실제 장벽이거나 영역 밖 문제 |",
-        f"| snap | {category_counts.get('snap', 0)} | 출발·도착 {SNAP_MAX:.0f}m 안에 보행 길이 없다 |",
+        f"| snap | {category_counts.get('snap', 0)} | 출발·도착 {SNAP_MAX_METERS:.0f}m 안에 보행 길이 없다 |",
         "",
         f"## 후보 (쌍 수 × 최대 절감 순, 최대 {top}건)",
         "",
         "`단독` = 그 후보 하나로 설명된 쌍 수. TMap 열은 걸린 쌍에 TMap 경로선이 있을 때만 찬다(지남/안 지남).",
-        f"등급: R = 막힌 way 다시 열기(사람 확인), A = {SHORT_LINK:.0f}m 이하이고 큰길을 안 건너는 잇기, B = 그 밖의 잇기.",
+        f"등급: R = 막힌 way 다시 열기(사람 확인), A = {SHORT_LINK_METERS:.0f}m 이하이고 큰길을 안 건너는 잇기, B = 그 밖의 잇기.",
         "",
         "| 등급 | OSM | 이름·태그 | 길이(m) | 편집일 | 쌍 | 단독 | 최대 절감(m) | TMap | 위치 |",
         "|---|---|---|---|---|---|---|---|---|---|",

@@ -120,13 +120,13 @@ def load_osm_pois(pbf: str) -> list[dict]:
     return out
 
 
-CELL = 0.005  # 약 500m
+CELL_DEGREES = 0.005  # 약 500m
 
 
 def build_grid_index(points: list[dict]) -> dict[tuple[int, int], list[int]]:
     grid: dict[tuple[int, int], list[int]] = {}
     for i, point in enumerate(points):
-        grid.setdefault((int(point["lat"] / CELL), int(point["lon"] / CELL)), []).append(i)
+        grid.setdefault((int(point["lat"] / CELL_DEGREES), int(point["lon"] / CELL_DEGREES)), []).append(i)
     return grid
 
 
@@ -143,7 +143,7 @@ def sample_pairs(
     reach_cells = int(max_meters / 440) + 1
     pairs = []
     for origin in origins:
-        center_row, center_column = int(origin["lat"] / CELL), int(origin["lon"] / CELL)
+        center_row, center_column = int(origin["lat"] / CELL_DEGREES), int(origin["lon"] / CELL_DEGREES)
         candidates = []
         for i in range(center_row - reach_cells, center_row + reach_cells + 1):
             for j in range(center_column - reach_cells, center_column + reach_cells + 1):

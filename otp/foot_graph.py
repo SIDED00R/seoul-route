@@ -94,7 +94,7 @@ class Way:
     length_meters: float
 
 
-CELL = 0.001  # 격자 칸(도). 위도 약 111m
+CELL_DEGREES = 0.001  # 격자 칸(도). 위도 약 111m
 
 
 @dataclass
@@ -123,12 +123,12 @@ class FootGraph:
         self.grid.clear()
         for node_id in self.adjacency:
             latitude, longitude = self.coordinates[node_id]
-            self.grid.setdefault((int(latitude / CELL), int(longitude / CELL)), []).append(node_id)
+            self.grid.setdefault((int(latitude / CELL_DEGREES), int(longitude / CELL_DEGREES)), []).append(node_id)
 
     def find_nearby_nodes(self, latitude: float, longitude: float, radius_meters: float) -> list[tuple[float, int]]:
         """(lat, lon) 에서 radius_meters 안의 걷는 그래프 노드를 가까운 순으로."""
         reach_cells = int(radius_meters / 80) + 1  # 경도 칸은 서울에서 약 88m
-        center_row, center_column = int(latitude / CELL), int(longitude / CELL)
+        center_row, center_column = int(latitude / CELL_DEGREES), int(longitude / CELL_DEGREES)
         out = []
         for i in range(center_row - reach_cells, center_row + reach_cells + 1):
             for j in range(center_column - reach_cells, center_column + reach_cells + 1):
@@ -150,9 +150,8 @@ class FootGraph:
         return node_id in (way.nodes[0], way.nodes[-1])
 
 
-def load(pbf: str, bbox: tuple[float, float, float, float] | None = None) -> FootGraph:
-    """pbf 의 highway way 로 보행 그래프를 만든다. bbox=(min_lon, min_lat, max_lon, max_lat) 를 주면 그 안에 노드가
-    하나라도 있는 way 만 넣는다."""
+def load(pbf: str) -> FootGraph:
+    """pbf 의 highway way 로 보행 그래프를 만든다."""
     graph = FootGraph()
     for osm_object in osmium.FileProcessor(pbf).with_locations():
         if not osm_object.is_way() or "highway" not in osm_object.tags:
@@ -169,10 +168,6 @@ def load(pbf: str, bbox: tuple[float, float, float, float] | None = None) -> Foo
             locations.append((node_reference.location.lat, node_reference.location.lon))
         if len(nodes) < 2:
             continue
-        if bbox and not any(
-            bbox[0] <= longitude <= bbox[2] and bbox[1] <= latitude <= bbox[3] for latitude, longitude in locations
-        ):
-            continue
         length = sum(
             measure_haversine_meters(*start, *end) for start, end in zip(locations, locations[1:], strict=False)
         )
@@ -187,14 +182,18 @@ def load(pbf: str, bbox: tuple[float, float, float, float] | None = None) -> Foo
 Extra = dict[int, list[tuple[int, float, object]]]  # 노드 → (이웃, 길이, 표지) — 후보 간선
 
 
-def is_in_bbox(coordinate: tuple[float, float], bbox: tuple[float, float, float, float]) -> bool:
-    return bbox[0] <= coordinate[1] <= bbox[2] and bbox[1] <= coordinate[0] <= bbox[3]
+def is_in_bounding_box(coordinate: tuple[float, float], bounding_box: tuple[float, float, float, float]) -> bool:
+    return bounding_box[0] <= coordinate[1] <= bounding_box[2] and bounding_box[1] <= coordinate[0] <= bounding_box[3]
 
 
 def find_shortest_path(
-    graph: FootGraph, source: int, destination: int, bbox: tuple[float, float, float, float], extra: Extra | None = None
+    graph: FootGraph,
+    source: int,
+    destination: int,
+    bounding_box: tuple[float, float, float, float],
+    extra: Extra | None = None,
 ) -> tuple[float, list[object]]:
-    """bbox 안에서 source→destination 최단 거리(A*)와 그 경로가 지난 표지 목록(순서대로, 중복 없음). 없으면 (inf, []).
+    """bounding_box 안에서 source→destination 최단 거리(A*)와 그 경로가 지난 표지 목록(순서대로, 중복 없음). 없으면 (inf, []).
 
     표지는 extra 간선의 표지와, private way 를 지난 경우 ("P", way id) 다.
     """
@@ -218,7 +217,7 @@ def find_shortest_path(
         ]
         for neighbor, meters, tag in steps + extra.get(current, []):
             neighbor_coordinate = graph.coordinates[neighbor]
-            if neighbor in done or not is_in_bbox(neighbor_coordinate, bbox):
+            if neighbor in done or not is_in_bounding_box(neighbor_coordinate, bounding_box):
                 continue
             candidate_distance = current_distance + meters
             if candidate_distance < distances.get(neighbor, math.inf):
