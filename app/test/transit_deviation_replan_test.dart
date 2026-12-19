@@ -423,8 +423,8 @@ void _registerGoToNextLegTests() {
 }
 
 void _registerGoToPreviousLegTests() {
-  testWidgets('GuideSession moved back to a subway leg by prevLeg far from '
-      'the station does not take samples there for another train', (
+  testWidgets('GuideSession moved back to a subway leg by goToPreviousLeg '
+      'far from the station does not take samples there for another train', (
     tester,
   ) async {
     final session = await start(tester);
