@@ -21,7 +21,7 @@ class Nodes(osmium.SimpleHandler):
         self.unknown = {}  # id -> (lat, lon)  태그 없음(도로 등급으로 판정)
         self.total = 0
 
-    def node(self, node):
+    def node(self, node: osmium.osm.Node) -> None:
         if node.tags.get("highway") != "crossing":
             return
         self.total += 1
@@ -41,7 +41,7 @@ class Ways(osmium.SimpleHandler):
         self.unknown = unknown
         self.on_major = set()
 
-    def way(self, way):
+    def way(self, way: osmium.osm.Way) -> None:
         if way.tags.get("highway") not in MAJOR:
             return
         for node_reference in way.nodes:

@@ -11,19 +11,19 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-# .env 파일에서 키 하나를 읽는다. Go 쪽 readDotEnv(backend/internal/config/config.go)와 같게 첫 '=' 에서 한 번만
-# 나누고 양끝 따옴표를 벗긴다.
-function Read-DotEnvValue([string]$Path, [string]$Key) {
+# .env 파일에서 키 하나를 읽는다. Go 쪽 readEnvironmentFile(backend/internal/config/config.go)과 같게 첫 '=' 에서 한
+# 번만 나누고 양끝 따옴표를 벗긴다.
+function Read-EnvironmentFileValue([string]$Path, [string]$Key) {
     foreach ($line in Get-Content $Path) {
-        $t = $line.Trim()
-        if ($t -eq '' -or $t.StartsWith('#')) { continue }
-        $i = $t.IndexOf('=')
-        if ($i -lt 1 -or $t.Substring(0, $i).Trim() -ne $Key) { continue }
-        $v = $t.Substring($i + 1).Trim()
-        if ($v.Length -ge 2 -and (($v[0] -eq "'" -and $v[-1] -eq "'") -or ($v[0] -eq '"' -and $v[-1] -eq '"'))) {
-            $v = $v.Substring(1, $v.Length - 2)
+        $text = $line.Trim()
+        if ($text -eq '' -or $text.StartsWith('#')) { continue }
+        $separator = $text.IndexOf('=')
+        if ($separator -lt 1 -or $text.Substring(0, $separator).Trim() -ne $Key) { continue }
+        $value = $text.Substring($separator + 1).Trim()
+        if ($value.Length -ge 2 -and $value[0] -eq $value[-1] -and $value[0] -in "'", '"') {
+            $value = $value.Substring(1, $value.Length - 2)
         }
-        return $v
+        return $value
     }
     throw "$Path 에 $Key 가 없습니다"
 }
@@ -39,11 +39,11 @@ $env:GIT_SHA = (git rev-parse --short HEAD).Trim()
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
 
 if ($Env -eq 'prod') {
-    $envFile = '.env'; $compose = 'deploy/compose.yml'; $url = 'http://localhost:8081'
+    $environmentFile = '.env'; $compose = 'deploy/compose.yml'; $url = 'http://localhost:8081'
 } else {
-    $envFile = '.env.dev'; $compose = 'deploy/compose.dev.yml'; $url = 'http://localhost:8082'
+    $environmentFile = '.env.dev'; $compose = 'deploy/compose.dev.yml'; $url = 'http://localhost:8082'
 }
-if (-not (Test-Path $envFile)) { Write-Host "중단: $envFile 없음" -ForegroundColor Red; exit 1 }
+if (-not (Test-Path $environmentFile)) { Write-Host "중단: $environmentFile 없음" -ForegroundColor Red; exit 1 }
 
 Write-Host "== $Env 배포: $branch @ $env:GIT_SHA → $url"
 # 마이그레이션은 api 기동 때 자동 적용되고 되돌리는 기능이 없으므로 운영은 배포 직전에 백업을 뜬다.
@@ -54,7 +54,7 @@ if ($Env -eq 'prod' -and -not $SkipBackup) {
         exit 1
     }
 }
-docker compose --env-file $envFile -f $compose up -d --build api
+docker compose --env-file $environmentFile -f $compose up -d --build api
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 기동 대기: /health 가 200 이 될 때까지(최대 60초). OTP 는 이미 떠 있다는 전제(api 만 재생성).
@@ -62,13 +62,13 @@ $ok = $false
 for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 2
     try {
-        $r = Invoke-WebRequest -Uri "$url/health" -UseBasicParsing -TimeoutSec 5
-        if ($r.StatusCode -eq 200) { $ok = $true; break }
-    } catch {}
+        $response = Invoke-WebRequest -Uri "$url/health" -UseBasicParsing -TimeoutSec 5
+        if ($response.StatusCode -eq 200) { $ok = $true; break }
+    } catch { continue } # 아직 뜨는 중이다
 }
 if (-not $ok) {
     Write-Host "중단: $url/health 가 60초 안에 200 이 되지 않았습니다" -ForegroundColor Red
-    docker compose --env-file $envFile -f $compose logs --tail 30 api
+    docker compose --env-file $environmentFile -f $compose logs --tail 30 api
     exit 1
 }
 
@@ -78,17 +78,18 @@ if ($Env -eq 'dev') {
     Push-Location backend
     # devtoken 은 config.Load() 로 레포 루트 .env(운영)를 읽으므로 개발 DB 와 개발 JWT_SECRET 을 환경변수로 덮어쓴다
     # (환경변수가 .env 보다 우선). 호출한 셸의 값은 되돌린다.
-    $prevDb = $env:DATABASE_URL
-    $prevJwt = $env:JWT_SECRET
+    $previousDatabaseUrl = $env:DATABASE_URL
+    $previousJwtSecret = $env:JWT_SECRET
     try {
         $env:DATABASE_URL = 'postgres://seoul:seoul@localhost:5433/seoul_route?sslmode=disable'
-        $env:JWT_SECRET = Read-DotEnvValue -Path (Join-Path $root $envFile) -Key 'JWT_SECRET' # cwd 가 backend 라 절대경로
-        $out = go run ./cmd/devtoken smoke
-        if ($LASTEXITCODE -ne 0 -or -not $out) { throw "devtoken 실패(exit $LASTEXITCODE)" }
-        $token = "$out".Trim()
+        # 지금 폴더가 backend 라 절대경로로 준다.
+        $env:JWT_SECRET = Read-EnvironmentFileValue -Path (Join-Path $root $environmentFile) -Key 'JWT_SECRET'
+        $output = go run ./cmd/devtoken smoke
+        if ($LASTEXITCODE -ne 0 -or -not $output) { throw "devtoken 실패(exit $LASTEXITCODE)" }
+        $token = "$output".Trim()
     } finally {
-        $env:DATABASE_URL = $prevDb
-        $env:JWT_SECRET = $prevJwt
+        $env:DATABASE_URL = $previousDatabaseUrl
+        $env:JWT_SECRET = $previousJwtSecret
         Pop-Location
     }
 }

@@ -81,11 +81,12 @@ def load_shops() -> list[dict]:
             try:
                 out.append({"lat": float(row["lat"]), "lon": float(row["lon"]), "name": row["name"], "kind": "shop"})
             except ValueError:
+                # fetch_shop_places.py 는 좌표가 숫자인 행만 쓴다. 그 밖의 행이 섞여도 표본 도착 후보 하나가 빠질 뿐이다.
                 continue
     return out
 
 
-def classify_poi(tags) -> str:
+def classify_poi(tags: osmium.osm.TagList | dict[str, str]) -> str:
     for key, values in POI_KEYS.items():
         value = tags.get(key)
         if value in values:

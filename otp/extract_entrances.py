@@ -15,7 +15,7 @@ class Handler(osmium.SimpleHandler):
         super().__init__()
         self.rows = []
 
-    def node(self, node):
+    def node(self, node: osmium.osm.Node) -> None:
         if node.tags.get("railway") != "subway_entrance":
             return
         # 공사 표식이 있는 출입구는 제외한다.

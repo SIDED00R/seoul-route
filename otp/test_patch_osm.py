@@ -332,7 +332,7 @@ class MainSkipMissingTest(unittest.TestCase):
         code, stdout_text, _, pbf = self.run_main(["--skip-missing"])
         self.assertEqual(code, 0)
         self.assertEqual(read_ways(pbf)[10][1]["foot"], "yes")
-        # refresh-data.ps1 이 Select-String 으로 읽는 줄
+        # deploy/refresh/checks.py 가 읽는 줄
         self.assertIn("건너뜀(OSM 에 대상 없음): way 99\n", stdout_text)
 
 

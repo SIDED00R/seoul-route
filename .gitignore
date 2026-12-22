@@ -57,7 +57,7 @@ otp/spike/samples/
 gtfs/cache/
 gtfs/cache.prev/
 
-# 데이터 갱신 기록·받기 전 파일(deploy/refresh-data.ps1)
+# 데이터 갱신 기록·받기 전 파일(deploy/refresh)
 otp/refresh/
 
 # Git Bash 가 테스트 실행 중에 남기는 크래시 덤프

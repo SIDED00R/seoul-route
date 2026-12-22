@@ -11,7 +11,7 @@ OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "subway-stations.c
 KINDS = ("subway", "light_rail", "train")
 
 
-def is_station(tags) -> bool:
+def is_station(tags: osmium.osm.TagList) -> bool:
     """railway=station·halt 이면서 도시철도·철도 역인 노드."""
     if tags.get("railway") not in ("station", "halt"):
         return False
@@ -23,7 +23,7 @@ class Handler(osmium.SimpleHandler):
         super().__init__()
         self.rows = []
 
-    def node(self, node):
+    def node(self, node: osmium.osm.Node) -> None:
         if is_station(node.tags):
             self.rows.append((f"{node.location.lat:.6f}", f"{node.location.lon:.6f}", node.tags.get("name", "")))
 

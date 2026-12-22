@@ -132,11 +132,11 @@ class GuideOverlayPlatform {
 
 void runGuideOverlay() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const GuideOverlayApp());
+  runApp(const GuideOverlayApplication());
 }
 
-class GuideOverlayApp extends StatelessWidget {
-  const GuideOverlayApp({super.key});
+class GuideOverlayApplication extends StatelessWidget {
+  const GuideOverlayApplication({super.key});
 
   @override
   Widget build(BuildContext context) => MaterialApp(

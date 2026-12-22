@@ -13,7 +13,7 @@ import (
 // 노선 → 가장 오래 받은 노선 순으로 budget 건까지 다시 받는다. 첫 패스는 실패한 노선 수만큼 건수를 남겨 두고 멈춰 그 몫으로
 // 한 번 더 받고, 그래도 실패하면 이전 파일을 그대로 쓴다(새 노선이면 파일이 없어 build 가 경고한다). 진행은 out 에 쓰고,
 // 끝까지 실패한 노선은 fetch 와 같은 "  <노선>(<id>): <오류>"·"  <노선>(<id>) 경로: <오류>" 줄로 남는다
-// (deploy/refresh-data.ps1 이 센다).
+// (deploy/refresh/checks.py 가 센다).
 func RefreshWithinBudget(client *Client, budget int, out io.Writer) error {
 	client.Refetch = true
 	routes, err := client.AllRoutes()

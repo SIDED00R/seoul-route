@@ -5,6 +5,7 @@ zip 을 주지 않으면 공공데이터포털에서 현재 판을 내려받는�
 파일 ID 가 바뀌므로 데이터 페이지에서 그때그때 찾는다.
 """
 
+import _csv
 import csv
 import io
 import os
@@ -14,6 +15,7 @@ import tempfile
 import urllib.parse
 import urllib.request
 import zipfile
+from collections.abc import Iterable
 
 PAGE = "https://www.data.go.kr/data/15083033/fileData.do"
 META_URL = "https://www.data.go.kr/tcs/dss/selectFileDataDownload.do"
@@ -65,7 +67,7 @@ def decode_zip_name(entry: zipfile.ZipInfo) -> str:
         return entry.filename
 
 
-def write_seoul_rows(rows, writer) -> tuple[int, int]:
+def write_seoul_rows(rows: Iterable[list[str]], writer: _csv.Writer) -> tuple[int, int]:
     """좌표와 이름이 있는 서울 상가 행만 쓰고 (쓴 행 수, 건너뛴 행 수)를 돌려준다."""
     kept = skipped = 0
     writer.writerow(["id", "name", "branch", "category", "address", "lon", "lat"])
