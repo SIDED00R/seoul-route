@@ -1,5 +1,5 @@
 ﻿# 경로 데이터 갱신을 작업 스케줄러에 등록한다. 다시 실행하면 같은 이름의 작업을 새로 쓴다.
-#   .\deploy\refresh\register-tasks.ps1
+#   .\deploy\refresh\register_tasks.ps1
 # - seoul-route 데이터 갱신: 매달 1일 14:00
 # - seoul-route 버스 노선 받기: 매달 28일 14:00(하루 조회 한도 때문에 1일과 나눠 받는다)
 # - seoul-route 데이터 갱신 복구: 로그온 5분 뒤

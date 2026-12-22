@@ -5,7 +5,7 @@
 # 수정된 추적 파일이 있으면 중단한다.
 param(
     [Parameter(Mandatory = $true)][ValidateSet('prod', 'dev')][string]$Env,
-    [switch]$SkipBackup # prod 배포 직전 DB 백업(backup-db.ps1)을 건너뛴다. Postgres 가 아직 없을 때만
+    [switch]$SkipBackup # prod 배포 직전 DB 백업(backup_db.ps1)을 건너뛴다. Postgres 가 아직 없을 때만
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -48,7 +48,7 @@ if (-not (Test-Path $environmentFile)) { Write-Host "중단: $environmentFile �
 Write-Host "== $Env 배포: $branch @ $env:GIT_SHA → $url"
 # 마이그레이션은 api 기동 때 자동 적용되고 되돌리는 기능이 없으므로 운영은 배포 직전에 백업을 뜬다.
 if ($Env -eq 'prod' -and -not $SkipBackup) {
-    & "$PSScriptRoot\backup-db.ps1"
+    & "$PSScriptRoot\backup_db.ps1"
     if ($LASTEXITCODE -ne 0) {
         Write-Host "중단: 배포 전 DB 백업 실패(Postgres 가 아직 없으면 -SkipBackup)" -ForegroundColor Red
         exit 1

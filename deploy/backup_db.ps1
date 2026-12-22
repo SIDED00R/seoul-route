@@ -1,7 +1,7 @@
 ﻿# 운영 Postgres 백업: 컨테이너 안에서 pg_dump -Fc 로 뜨고 목록 검사(pg_restore -l)를 통과하면 호스트 백업 폴더로
 # 복사한 뒤 최근 $Keep 개만 남긴다. 기본 폴더는 Docker 데이터(D:)와 다른 디스크(C:)다.
-#   .\deploy\backup-db.ps1             # 한 번 뜨기
-#   .\deploy\backup-db.ps1 -Register   # 작업 스케줄러 등록(로그인 5분 뒤 + 매일 21:00)
+#   .\deploy\backup_db.ps1             # 한 번 뜨기
+#   .\deploy\backup_db.ps1 -Register  # 작업 스케줄러 등록(로그인 5분 뒤 + 매일 21:00)
 # 복구·복구 연습: docs/db-backup.md
 param(
     [string]$Dir = "$env:USERPROFILE\seoul-route-db-backup",

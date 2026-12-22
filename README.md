@@ -148,7 +148,7 @@ bash deploy/smoke.sh http://localhost:8081            # 스모크만 다시 돌�
 
 스모크는 보호 경로가 404이면 실패합니다. 그 빌드에 API가 없다는 뜻입니다. `version`이 체크아웃 커밋과 다르면 다른 트리에서 빌드한 이미지입니다.
 
-운영 DB는 `.\deploy\backup-db.ps1`이 `%USERPROFILE%\seoul-route-db-backup`에 최근 14개를 남깁니다. `-Register`로 작업 스케줄러에 등록하면 로그인 5분 뒤와 매일 21:00에 돕니다. `release.ps1 prod`도 배포 직전에 한 번 뜹니다. 복구 절차는 [DB 백업과 복구](docs/db-backup.md)에 있습니다.
+운영 DB는 `.\deploy\backup_db.ps1`이 `%USERPROFILE%\seoul-route-db-backup`에 최근 14개를 남깁니다. `-Register`로 작업 스케줄러에 등록하면 로그인 5분 뒤와 매일 21:00에 돕니다. `release.ps1 prod`도 배포 직전에 한 번 뜹니다. 복구 절차는 [DB 백업과 복구](docs/db-backup.md)에 있습니다.
 
 경로 데이터(OSM, 지하철 시간표, 버스 노선)는 `deploy/refresh/refresh_data.py`가 매달 1일 다시 받습니다. 버스 노선은 하루 한도 때문에 28일과 나눠 받습니다. 받은 데이터로 GTFS와 그래프를 만들고, 개발 OTP에서 대표 OD 대조를 통과하면 운영에 반영합니다. 실패하거나 PC가 꺼져 중간에 끊기면 되돌립니다. 출구 번호를 카카오 장소와 대조한 보고서도 남깁니다. 등록 방법과 기준은 [경로 데이터 갱신](docs/data-refresh.md)에 있습니다.
 
