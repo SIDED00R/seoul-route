@@ -15,6 +15,12 @@ const _request = PlanRequest(
   ),
 );
 
+const _exitAndTransfer = [
+  FastExitFacility(name: '에스컬레이터', doors: ['3-3', '8-1', '9-4']),
+  FastExitFacility(name: '계단', doors: ['2-1']),
+  FastExitFacility(name: '환승통로 계단', doors: ['5-2']),
+];
+
 Leg _makeLeg(
   String mode, {
   bool transit = false,
@@ -62,12 +68,6 @@ Leg _makeLine2Leg(List<FastExitFacility> fastExit) => _makeLeg(
   toName: '잠실',
   fastExit: fastExit,
 );
-
-const _exitAndTransfer = [
-  FastExitFacility(name: '에스컬레이터', doors: ['3-3', '8-1', '9-4']),
-  FastExitFacility(name: '계단', doors: ['2-1']),
-  FastExitFacility(name: '환승통로 계단', doors: ['5-2']),
-];
 
 void main() {
   _registerStraightStepTests();

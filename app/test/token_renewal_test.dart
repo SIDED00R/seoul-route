@@ -14,6 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/memory_token_storage.dart';
 
+const _responseBody = '{"user_id":"u","favorites":[],"routes":[]}';
+
 Future<void> _getMe(MemoryTokenStorage storage, Map<String, String> headers) =>
     http.runWithClient(
       () => ApiClient(
@@ -25,8 +27,6 @@ Future<void> _getMe(MemoryTokenStorage storage, Map<String, String> headers) =>
         (_) async => http.Response('{"user_id":"u"}', 200, headers: headers),
       ),
     );
-
-const _responseBody = '{"user_id":"u","favorites":[],"routes":[]}';
 
 /// 연장 토큰 NEW 를 헤더에 실은 응답.
 http.Response _makeRenewedResponse() =>

@@ -7,6 +7,25 @@ import 'package:seoul_route/route/itinerary.dart';
 import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+final _request = PlanRequest(
+  origin: const Place(
+    name: '출발',
+    address: '서울 어딘가',
+    latitude: 37.5,
+    longitude: 127.0,
+  ),
+  destination: const Place(
+    name: '도착지',
+    address: '서울 어딘가',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
+  via: const [
+    Place(name: '경유', address: '', latitude: 37.501, longitude: 127.001),
+  ],
+  segmentModes: const [SegmentMode.walk, SegmentMode.bike],
+);
+
 Map<String, dynamic> _makeLegJson(
   String to,
   double toLatitude, {
@@ -45,25 +64,6 @@ Map<String, dynamic> _makeItineraryJson(List<Map<String, dynamic>> legs) => {
   'walk_distance_meters': 222,
   'legs': legs,
 };
-
-final _request = PlanRequest(
-  origin: const Place(
-    name: '출발',
-    address: '서울 어딘가',
-    latitude: 37.5,
-    longitude: 127.0,
-  ),
-  destination: const Place(
-    name: '도착지',
-    address: '서울 어딘가',
-    latitude: 37.502,
-    longitude: 127.0,
-  ),
-  via: const [
-    Place(name: '경유', address: '', latitude: 37.501, longitude: 127.001),
-  ],
-  segmentModes: const [SegmentMode.walk, SegmentMode.bike],
-);
 
 /// polyline 은 저장·되읽기만 볼 때는 아무 값이나 되지만, 안내로 이어받으려면 디코딩되는 값(빈 값 = 양끝 직선)
 GuideSnapshot _snap(

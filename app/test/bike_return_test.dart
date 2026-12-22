@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:seoul_route/guide/bike_return.dart';
 
+final start = DateTime(2026, 9, 30, 9);
+
 // 위도 0.00001도 ≈ 1.1m. 계획 대여소·경로선에서 충분히 떨어진 자리에서 북쪽으로 걷는다.
 void main() {
   _registerWalkAwayTests();
@@ -9,8 +11,6 @@ void main() {
   _registerMovementThresholdTests();
   _registerJumpAndAccuracyTests();
 }
-
-final start = DateTime(2026, 9, 30, 9);
 
 bool feed(
   BikeReturnDetector detector,

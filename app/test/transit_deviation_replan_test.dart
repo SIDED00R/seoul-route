@@ -19,6 +19,27 @@ import 'support/guide_harness.dart';
 import 'support/polyline_encode.dart';
 
 final _base = DateTime.now();
+
+// 합성 좌표. 지하철은 37.5 를 따라 동쪽으로 약 4.4km(탑승 127.0 → 하차 127.05), 내려서 북쪽 도착지까지 걷는다.
+final _itinerary = _makeItinerary([
+  _makeLeg('SUBWAY', 37.5, 127.0, 37.5, 127.05, 0, 12, route: '2호선'),
+  _makeLeg('WALK', 37.5, 127.05, 37.502, 127.05, 12, 15),
+], 15);
+
+const _request = PlanRequest(
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.05,
+  ),
+);
+
+late FakeGeolocator geo;
+late ReplanApi api;
+late DateTime clock;
+
 String _formatMinuteText(int minutes) =>
     _base.add(Duration(minutes: minutes)).toIso8601String();
 
@@ -63,12 +84,6 @@ Itinerary _makeItinerary(List<Leg> legs, int endMinutes) => Itinerary(
   legs: legs,
 );
 
-// 합성 좌표. 지하철은 37.5 를 따라 동쪽으로 약 4.4km(탑승 127.0 → 하차 127.05), 내려서 북쪽 도착지까지 걷는다.
-final _itinerary = _makeItinerary([
-  _makeLeg('SUBWAY', 37.5, 127.0, 37.5, 127.05, 0, 12, route: '2호선'),
-  _makeLeg('WALK', 37.5, 127.05, 37.502, 127.05, 12, 15),
-], 15);
-
 /// 첫 도보(남쪽에서 출입구 37.4995 까지) → 승강장(37.5,127.0)에서 동쪽으로 가는 지하철 또는 버스 → 도보.
 Itinerary _walkToBoard(String mode) => _makeItinerary([
   _makeLeg('WALK', 37.497, 127.0, 37.4995, 127.0, 0, 5),
@@ -100,20 +115,6 @@ PlanResult _walkFromMidStation() => PlanResult(
     ], 40),
   ],
 );
-
-const _request = PlanRequest(
-  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
-  destination: Place(
-    name: '도착지',
-    address: '',
-    latitude: 37.502,
-    longitude: 127.05,
-  ),
-);
-
-late FakeGeolocator geo;
-late ReplanApi api;
-late DateTime clock;
 
 void main() {
   const channel = MethodChannel('seoul_route/notification_permission');

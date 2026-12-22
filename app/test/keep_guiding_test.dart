@@ -15,6 +15,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/guide_harness.dart';
 
+final _base = DateTime.now();
+
+const _request = PlanRequest(
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
+);
+
 /// 샘플 업로드가 늘 실패하는 서버 — 종료가 못 보낸 샘플을 남기고 실패한다.
 class _UploadFailingApi extends ApiClient {
   _UploadFailingApi() : super(baseUrl: 'http://x', token: 't');
@@ -33,7 +45,6 @@ class _UploadFailingApi extends ApiClient {
   }
 }
 
-final _base = DateTime.now();
 String _formatMinuteText(int minutes) =>
     _base.add(Duration(minutes: minutes)).toIso8601String();
 
@@ -62,16 +73,6 @@ Itinerary _makeItinerary(double toLatitude) => Itinerary(
       end: _formatMinuteText(5),
     ),
   ],
-);
-
-const _request = PlanRequest(
-  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
-  destination: Place(
-    name: '도착',
-    address: '',
-    latitude: 37.502,
-    longitude: 127.0,
-  ),
 );
 
 Future<void> _settle(WidgetTester tester) async {

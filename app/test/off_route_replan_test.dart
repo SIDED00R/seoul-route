@@ -17,8 +17,6 @@ import 'support/guide_harness.dart';
 import 'support/polyline_encode.dart';
 
 final _base = DateTime.now();
-String _formatMinuteText(int minutes) =>
-    _base.add(Duration(minutes: minutes)).toIso8601String();
 
 // 37.5 에서 북쪽으로 곧게 가는 도보. 위도 0.001도 ≈ 111m.
 final _planned = encodePolyline([
@@ -31,6 +29,23 @@ final _fresh = encodePolyline([
   const LatLng(37.5, 127.002),
   const LatLng(37.502, 127.0),
 ]);
+
+const _request = PlanRequest(
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
+);
+
+late FakeGeolocator geo;
+late ReplanApi api;
+late DateTime clock;
+
+String _formatMinuteText(int minutes) =>
+    _base.add(Duration(minutes: minutes)).toIso8601String();
 
 Leg _makeLeg(
   String polyline, {
@@ -86,25 +101,11 @@ PlanResult _makeDetour(String name) => PlanResult(
   ],
 );
 
-const _request = PlanRequest(
-  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
-  destination: Place(
-    name: '도착지',
-    address: '',
-    latitude: 37.502,
-    longitude: 127.0,
-  ),
-);
-
 // 첫 구간 경로선에서 동쪽으로 약 176m 떨어진 자리. 연속 5회면 이탈로 본다.
 Position _makePositionOffFirstLeg() => makePosition(37.501, 127.002);
 
 // 둘째 구간 경로선에서 동쪽으로 약 176m 떨어진 자리.
 Position _makePositionOffSecondLeg() => makePosition(37.503, 127.002);
-
-late FakeGeolocator geo;
-late ReplanApi api;
-late DateTime clock;
 
 void main() {
   const channel = MethodChannel('seoul_route/notification_permission');
