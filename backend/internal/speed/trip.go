@@ -1,5 +1,5 @@
 // Package speed 는 안내 궤적에서 사용자별 걷기·자전거 속도를 학습한다.
-// trip 하나의 샘플 → 수단별 이동 중 중앙값(TripSpeeds) → 사용자 프로파일로 수축(Shrink).
+// trip 하나의 샘플 → 수단별 이동 중 중앙값(TripSpeeds) → 사용자 프로파일로 수축(Apply).
 package speed
 
 import (
@@ -36,7 +36,7 @@ type Sample struct {
 // 걷는 중으로 기록된 표본만 걷기 속도가 된다. 활동 인식이 없는 표본(빈 값)은 판단하지 않고 그대로 쓴다.
 func (s Sample) Mismatch() bool { return s.Activity != "" && s.Activity != s.Mode }
 
-// Estimate 는 한 trip 한 수단의 결과. PairCount 는 이동 중으로 센 연속 쌍 수, OK 는 MinPairCount 를 넘겼는지,
+// Estimate 는 한 trip 한 수단의 결과. PairCount 는 이동 중으로 센 연속 쌍 수, OK 는 그 수가 minPairCount 이상인지,
 // MismatchCount 는 활동 불일치로 뺀 쌍 수.
 type Estimate struct {
 	SpeedMetersPerSecond float64

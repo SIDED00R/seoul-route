@@ -14,8 +14,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
-// stationTimeout: 역 검색(보조 호출) 상한. 카카오 키워드 검색 응답은 보통 0.2초 안이다(실측). 넘기면 본 검색 순서로
-// 답한다(앱은 /places/search 를 15초에 끊는다).
+// stationTimeout: 역 검색(보조 호출) 상한. 넘기면 본 검색 순서로 답한다(앱은 /places/search 를 15초에 끊는다).
 const stationTimeout = 3 * time.Second
 
 // shopMax: 카카오가 검색어를 못 알아들었을 때 앞에 두는 상가 부분 일치 수. 나머지 자리는 카카오 결과다.
@@ -32,8 +31,7 @@ type place struct {
 }
 
 // handlePlacesSearch 는 카카오 로컬 키워드 검색을 서울 bbox 로 한정해 대신 호출하고 길찾기 용도 순서로 다시 세운다
-// (rankPlaces). latitude·longitude(선택)는 사용자 위치로 카카오에 x·y 로 넘긴다: 카카오 정확도순은 그때 체인·업종 검색
-// ("스타벅스"·"약국")을 가까운 곳부터 세우고(지역·명소 검색 "강남"·"홍대" 순서는 그대로, 실측) 거리를 붙인다.
+// (docs/place-search.md). latitude·longitude 는 사용자 위치이고 없어도 된다.
 // 카카오 REST 키는 서버 .env 에만 두므로 앱은 이 경로를 통해서만 검색한다.
 func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 	if s.KakaoKey == "" {
@@ -133,7 +131,8 @@ type searchPoint struct {
 	ok                  bool
 }
 
-// with 는 위치가 있으면 카카오 요청에 x(경도)·y(위도)를 더한다.
+// with 는 위치가 있으면 카카오 요청에 x(경도)·y(위도)를 더한다. 카카오 정확도순은 그때 체인·업종 검색("스타벅스"·"약국")만
+// 가까운 곳부터 세우고 지역·명소 검색("강남"·"홍대")의 순서는 그대로 두며, 모든 결과에 거리를 붙인다(실측).
 func (p searchPoint) with(values url.Values) url.Values {
 	if p.ok {
 		values.Set("x", strconv.FormatFloat(p.longitude, 'f', 7, 64))

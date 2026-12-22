@@ -8,7 +8,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// beyondCap 은 앞을 도보 후보로 채워 itineraries 를 보정 상한(MaxItineraries) 밖에 둔다.
+// beyondCap 은 앞을 도보 후보로 채워 itineraries 를 보정 상한(maxItineraries) 밖에 둔다.
 func beyondCap(itineraries ...otp.Itinerary) []otp.Itinerary {
 	walkOnly := otp.Itinerary{Start: at(0), End: at(600), DurationSeconds: 600,
 		Legs: []otp.Leg{{Mode: "WALK", DurationSeconds: 600}}}
@@ -20,7 +20,7 @@ func beyondCap(itineraries ...otp.Itinerary) []otp.Itinerary {
 }
 
 // 첫 탑승 버스가 그 정류장에서 "운행종료" 인 후보는 뺀다. 운행종료로 빼는 것은 막차대(12:00~03:00) 탑승의 일반 버스뿐이다:
-// 03:30 검색의 04:06 첫차 후보와 심야버스(N) 후보는 운행종료여도 남는다. 보정 상한(MaxItineraries) 밖 후보에도 같은 규칙을 쓴다.
+// 03:30 검색의 04:06 첫차 후보와 심야버스(N) 후보는 운행종료여도 남는다. 보정 상한(maxItineraries) 밖 후보에도 같은 규칙을 쓴다.
 func TestEndedDrops(t *testing.T) {
 	ctx := context.Background()
 

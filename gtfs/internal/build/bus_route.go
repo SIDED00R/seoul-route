@@ -54,16 +54,8 @@ type busResult struct {
 	report RouteReport
 }
 
-// addBusRoute 는 노선 하나를 routes/trips/stop_times/frequencies 행으로 바꾼다.
-// 회차 지점이 있으면 상행(`_T0`)·하행(`_T1`)으로 나누고, 없으면 접미사 없이 한 방향이다.
-// 방향마다 trip 은 `_T` 하나다: 방향 첫 정류장 00:00:00 기준 상대시각 + frequencies(첫차~막차를 정류장별 실제
-// 첫차·막차에 맞춰 좁힌 시간대(busWindow), exact_times=1). 시간대가 남지 않는 방향은 trip·shape·정류장 없이 뺀다.
-// exact_times=0 이면 OTP 2.10 이 승차마다 배차간격 전체를 대기로 더한다(출발 위상과 무관, 실측).
-// exact_times=1 은 첫차부터 배차간격 격자로 출발하는 고정 시간표로 다뤄 대기가 위상에 따라 0~배차간격이 된다.
-// GTFS 의 frequencies end_time 은 배타적이고 OTP 2.10 도 `< end` 로 비교하므로 막차 시각 자체의 출발은 생성되지 않는다.
-// 막차는 frequencies 의 end_time 으로만 표현한다. 막차 1회를 절대시각 stop_times 로 따로 두는 trip 은 OTP 2.10 이
-// frequencies 가 있는 패턴에서 경로 탐색에 쓰지 않아(실측) 만들지 않는다.
-// 가상·미정차 지점(busNoBoarding)은 승하차 불가(pickup_type·drop_off_type 1).
+// addBusRoute 는 노선 하나를 routes/trips/stop_times/frequencies 행으로 바꾼다(규칙은 docs/gtfs-generator.md).
+// 방향마다 trip 하나를 만든다: stop_times 는 첫 정류장 00:00:00 기준 상대시각이고, 운행 시간대는 frequencies 가 준다.
 func addBusRoute(bus BusRoute, routes [][]string, trips, stopTimes, frequencies, shapes *[][]string,
 	stops map[string][]string) busResult {
 	route := bus.Route
@@ -127,7 +119,7 @@ func (l *busLine) readService() string {
 	case err1 != nil || err2 != nil:
 		return "첫차/막차 시각 파싱 실패"
 	case first == last:
-		// API 는 첫차·막차를 모르면 둘 다 자정(…000000)으로 준다(실측 82노선, 전부 00:00:00). 24시간 운행이 아니다.
+		// API 는 첫차·막차를 모르면 둘 다 자정(…000000)으로 준다(실측). 24시간 운행이 아니다.
 		return "첫차·막차 시각 없음"
 	}
 	if last < first { // 막차가 자정 넘김
@@ -218,6 +210,9 @@ func (l *busLine) addDirection(direction busDirection) {
 		shapeDistancesMeters = nil
 	}
 	*l.trips = append(*l.trips, []string{l.routeID, "ALL", tripID, direction.headsign, direction.id, shapeID})
+	// exact_times 는 1 로 둔다. 0 이면 OTP 2.10 이 승차마다 배차간격 전체를 대기로 더한다(출발 위상과 무관, 실측).
+	// end_time 은 GTFS 에서 배타적이라 막차 시각 자체의 출발은 생기지 않는다. 막차만 따로 두는 시각표 trip 은 OTP 2.10 이
+	// frequencies 가 있는 패턴에서 경로 탐색에 쓰지 않아(실측) 만들지 않는다.
 	*l.frequencies = append(*l.frequencies,
 		[]string{tripID, formatTime(start), formatTime(end), strconv.Itoa(l.term * 60), "1"})
 	l.addStopTimes(tripID, inside, relative, shapeDistancesMeters)
@@ -226,9 +221,8 @@ func (l *busLine) addDirection(direction busDirection) {
 // serviceWindow 는 방향의 기록 정류장(inside)별 상대시각 relative, 기점에서 첫 기록 정류장까지의 소요 offset, frequencies
 // 운행 시간대 start~end 를 돌려준다.
 func (l *busLine) serviceWindow(inside []int) (relative []int, offset, start, end int) {
-	// 기점 출발 후 이 방향의 첫 기록 정류장까지 걸리는 시간. bbox 클리핑으로 앞이 잘리면 회차지가 아니라
-	// 첫 안쪽 정류장이 기준이다 — OTP 는 배차 trip 의 첫 stop_time 을 0 으로 정규화하므로(실측 441번: 누적
-	// 53분 18초가 사라져 04:20 출발) frequencies 시작도 그만큼 늦춰야 실제 통과 시각과 맞는다.
+	// bbox 클리핑으로 앞이 잘리면 회차지가 아니라 첫 안쪽 정류장이 기준이다. OTP 는 배차 trip 의 첫 stop_time 을 0 으로
+	// 정규화하므로(실측) frequencies 시작도 offset 만큼 늦춰야 실제 통과 시각과 맞는다.
 	offset = l.times[inside[0]]
 	relative = make([]int, len(inside))
 	begin, lastTimes := make([]int, len(inside)), make([]int, len(inside))
@@ -276,7 +270,7 @@ func insideBoundingBox(stop seoulbus.Stop) bool {
 		latitude >= boundingBoxMinLatitude && latitude <= boundingBoxMaxLatitude
 }
 
-// dwellSeconds 는 노선유형(API routeType)별 정류장 정차시간. 근거는 파일 머리 상수 주석.
+// dwellSeconds 는 노선유형(API routeType)별 정류장 정차시간이다.
 func dwellSeconds(routeType string) int {
 	switch strings.TrimSpace(routeType) {
 	case "3":

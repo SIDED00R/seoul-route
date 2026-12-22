@@ -38,7 +38,7 @@ type Train struct {
 type Timetable struct {
 	Trains       []Train // (Line, Day, Code) 순으로 정렬
 	PassingCount int     // 급행 통과역 행(한쪽 시각만 "00:00:00")으로 뺀 정차
-	NoTimeCount  int     // 도착·출발이 모두 결측("00:00:00" 포함)이라 뺀 정차(현 데이터 0)
+	NoTimeCount  int     // 도착·출발이 모두 결측("00:00:00" 포함)이라 뺀 정차
 }
 
 func blankZero(text string) string {

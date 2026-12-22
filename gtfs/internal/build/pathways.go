@@ -10,44 +10,30 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/osm"
 )
 
-// 역 구내 통로(pathways.txt) 상수. 수치 근거는 docs/gtfs-generator.md.
-//   - 부모역 안 자식 stop(노선별 승강장) 사이에 walkway pathway 를 둔다.
-//   - 환승 통과시간은 transfers.txt 값이 있으면 그 값, 없으면 직선거리÷pathwayWalkMetersPerSecond + pathwayStairSeconds.
-//     1.0 m/s·60초는 계단·개찰 포함 역 구내 보행 placeholder. 서울교통공사 환승 소요 자료로 재보정한다.
-//     거리 폴백은 pathwayFallbackMaxMeters 까지만 — 기준명+800m 로 묶인 부모역이 실제 환승역이라는 보장이 없다.
-//     상한에 걸린 쌍 수는 보고서에 남긴다.
-//   - 통로가 있는 역의 승강장은 OTP 가 도로에 직접 잇지 않고 출입구(location_type 2)만 잇는다. GTFS 검증기도 같은
-//     규칙이다(pathway_unreachable_location).
-//   - 출입구는 OSM railway=subway_entrance(otp/data/subway-entrances.csv)를 가장 가까운 승강장이
-//     EntranceMatchMeters 안에 있는 역에 붙인다. 출입구↔승강장 통로는 entranceEntrySeconds/entranceExitSeconds +
-//     통로 거리(platform_center.go 의 entranceWalkMeters)÷pathwayWalkMetersPerSecond 이고, 승강장 좌표가 출입구에서
-//     pathwayFallbackMaxMeters 안일 때만 만든다. OSM 출입구가 없는 역(bbox 밖 등)은 자식 2개 이상일
-//     때만 승강장 좌표에 출입구를 두고 진입 entrySeconds·이탈 exitSeconds 통로로 잇는다. 통로가 있는 역에서 출입구
-//     통로를 하나도 못 받은 승강장은 도로에 닿지 않으므로 그 수를 보고한다(NoEntrancePlatforms).
-//     entrySeconds/exitSeconds 는 backend/internal/route/station_slack.go 의
-//     StationEntrySeconds/StationExitSeconds 와 같은 값이다.
-//   - transfers.txt 쌍인데 부모역이 갈린 경우는 통로를 만들지 않고 개수만 보고한다(unpairedTransfers).
+// 역 구내 통로(pathways.txt)의 시간과 거리. 1.0m/s·60초는 계단·개찰을 포함한 역 구내 보행 초기값이라 환승 소요 자료로
+// 재보정한다. entrySeconds·exitSeconds 는 승강장 좌표 출입구의 진입·이탈 시간이고,
+// backend/internal/route/station_slack.go 의 stationEntrySeconds·stationExitSeconds 와 같은 값이다.
 const (
 	pathwayWalkMetersPerSecond = 1.0
 	pathwayStairSeconds        = 60
 	pathwayFallbackMaxMeters   = 500.0
 	entrySeconds               = 120
 	exitSeconds                = 60
-	// 청담·동작처럼 출구가 KTDB 승강장 좌표에서 250m 넘게 떨어진 역을 담는 값이다(실측).
-	// 상왕십리 4번 출구가 왕십리에 붙는 오부착은 감수한다.
+	// 출구가 승강장 좌표에서 멀리 떨어진 역(청담·동작)을 담는 값이다(실측).
+	// 그 대신 가까운 다른 역에 붙는 출구(상왕십리 4번 출구 → 왕십리)는 감수한다.
 	entranceMatchMeters  = 350.0
-	entranceEntrySeconds = 60 // 실제 출입구→승강장: 계단·개찰 상수 + 통로 거리÷PathwayWalkMetersPerSecond. placeholder, Phase 3 궤적으로 재보정
-	entranceExitSeconds  = 30 // 승강장→실제 출입구
+	entranceEntrySeconds = 60 // OSM 출입구→승강장 계단·개찰(초기값, 궤적으로 재보정). 통로 거리÷pathwayWalkMetersPerSecond 를 더한다
+	entranceExitSeconds  = 30 // 승강장→OSM 출입구. 더하는 값은 같다
 )
 
 var exitReferencePattern = regexp.MustCompile(`^[0-9]+(-[0-9]+)?$`)
 
 // pathwayStatistics 는 stationPathways 가 보고서용으로 센 수.
 type pathwayStatistics struct {
-	FarPairs             int // transfers 값 없이 PathwayFallbackMaxMeters 를 넘어 통로를 안 만든 승강장 쌍
+	FarPairs             int // transfers 값 없이 pathwayFallbackMaxMeters 를 넘어 통로를 안 만든 승강장 쌍
 	RealEntranceStations int // OSM 출입구가 붙은 부모역
 	FallbackStations     int // OSM 출입구가 없어 승강장 좌표 출입구로 대신한 부모역(자식 2개 이상)
-	// OSM 출입구가 붙은 역인데 PathwayFallbackMaxMeters 안에 출입구가 없어 통로를 못 받은 승강장. 0 이 아니면 그 승강장은
+	// OSM 출입구가 붙은 역인데 pathwayFallbackMaxMeters 안에 출입구가 없어 통로를 못 받은 승강장. 0 이 아니면 그 승강장은
 	// 고립된다
 	NoEntrancePlatforms int
 	StationCenters      int // 통로 거리를 OSM 역 노드 중심으로 잰 승강장(나머지는 승강장 좌표)
@@ -59,10 +45,7 @@ type pathwayStatistics struct {
 
 // stationPathways 는 부모역마다 출입구 stop 행(stop_id, stop_name, lat, lon, location_type 2, parent_station)과
 // 통로 행(pathway_id, from_stop_id, to_stop_id, pathway_mode 1, is_bidirectional, traversal_time 초)을 만든다.
-// OSM 출입구가 붙은 역은 출입구마다 PathwayFallbackMaxMeters 안 승강장과 진입·이탈 단방향 통로, 없으면 자식 2개 이상일
-// 때 승강장 좌표 출입구.
-// 자식 2개 이상이면 승강장 쌍마다 양방향 walkway. parents 는 stationGroups 의 부모 행. stations 는 승강장 중심을 고를
-// OSM 역 노드(없으면 nil → 승강장 좌표), lightStops 는 경전철 승강장 stop_id. stop_id·출구 번호 정렬로 출력이 결정적이다.
+// parents 는 stationGroups 의 부모 행, stations 는 승강장 중심을 고를 OSM 역 노드(없으면 nil), lightStops 는 경전철 승강장이다.
 func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]string, transfers []ktdb.Row,
 	osmEntrances []osm.Entrance, stations []osm.Station,
 	lightStops map[string]bool) (entrances, pathways [][]string, statistics pathwayStatistics) {
@@ -92,6 +75,8 @@ func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]s
 	for _, parent := range ids {
 		children := byParent[parent]
 		sort.Slice(children, func(i, j int) bool { return children[i]["stop_id"] < children[j]["stop_id"] })
+		// 통로가 있는 역의 승강장은 OTP 가 도로에 직접 잇지 않고 출입구(location_type 2)로만 잇는다. GTFS 검증기도 같은
+		// 규칙이다(pathway_unreachable_location). 그래서 승강장 사이 통로가 생기는 역에는 출입구를 꼭 둔다.
 		switch {
 		case len(matched[parent]) > 0:
 			builder.addOSMEntrances(parent, children, matched[parent])
@@ -115,7 +100,7 @@ type pathwayBuilder struct {
 }
 
 // addOSMEntrances 는 부모역 parent 의 OSM 출입구마다 출입구 행과,
-// PathwayFallbackMaxMeters 안 승강장으로 가는 진입·이탈 통로를 넣는다.
+// pathwayFallbackMaxMeters 안 승강장으로 가는 진입·이탈 통로를 넣는다.
 func (b *pathwayBuilder) addOSMEntrances(parent string, children []ktdb.Row, matched []osm.Entrance) {
 	b.statistics.RealEntranceStations++
 	linked := map[string]bool{}
@@ -174,6 +159,7 @@ func (b *pathwayBuilder) addTransfers(children []ktdb.Row) {
 			if !ok {
 				meters := haversineMeters(parseFloat(from["stop_lat"]), parseFloat(from["stop_lon"]),
 					parseFloat(to["stop_lat"]), parseFloat(to["stop_lon"]))
+				// 이름과 stationRadiusMeters 로 묶은 부모역이라 실제 환승역이라는 보장이 없다. 먼 쌍은 세기만 한다.
 				if meters > pathwayFallbackMaxMeters {
 					b.statistics.FarPairs++
 					continue
@@ -199,7 +185,7 @@ func entranceName(base string, entrance osm.Entrance) string {
 	}
 }
 
-// matchEntrances 는 OSM 출입구를 EntranceMatchMeters 안에서 가장 가까운 승강장의 부모역에 붙인다. 승강장은 stop_id 순으로
+// matchEntrances 는 OSM 출입구를 entranceMatchMeters 안에서 가장 가까운 승강장의 부모역에 붙인다. 승강장은 stop_id 순으로
 // 보아 동률에서도 결정적이다. 역마다 출구 번호(숫자 우선)·좌표순.
 func matchEntrances(stops []ktdb.Row, parentOf map[string]string, entrances []osm.Entrance) map[string][]osm.Entrance {
 	sorted := append([]ktdb.Row(nil), stops...)

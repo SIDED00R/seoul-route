@@ -13,7 +13,8 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/routestyle"
 )
 
-// 학습한 이동 속도를 OTP 라우팅 속도로 변환하는 계수다.
+// 받는 좌표의 범위(서울)와 OTP 요청 기본값이다. walkEffective·bikeEffective 는 OTP 실효 속도 ÷ 요청 속도라, 학습한 평균
+// 속도를 이 값으로 나눠 요청한다.
 const (
 	MinLongitude, MinLatitude, MaxLongitude, MaxLatitude = 126.70, 37.38, 127.25, 37.75
 	DefaultWalkSpeedMetersPerSecond                      = 1.23
@@ -43,7 +44,7 @@ type Point struct {
 	Name      string  `json:"name,omitempty"`
 	// StayMinutes 는 경유지에서 머무는 분(0 = 바로 통과). 경유지에만 쓰고 출발지·도착지 값은 무시한다.
 	StayMinutes int `json:"stay_minutes,omitempty"`
-	// OnBoard 는 출발지가 열차 안이라는 뜻이다(앱 안내가 열차로 계획과 다르게 간다고 볼 때). 출발지에만 쓴다. 규칙은 on_board.go
+	// OnBoard 는 출발지가 열차 안이라는 뜻이다(앱 안내가 열차로 계획과 다르게 간다고 볼 때). 출발지에만 쓴다.
 	OnBoard bool `json:"on_board,omitempty"`
 }
 
@@ -53,7 +54,7 @@ type PlanRequest struct {
 	Via         []Point       `json:"via"`
 	Modes       []SegmentMode `json:"segment_modes"`
 	Depart      *time.Time    `json:"depart"`
-	Arrive      *time.Time    `json:"arrive"` // 이 시각까지 도착. 규칙은 arrive_by.go
+	Arrive      *time.Time    `json:"arrive"` // 이 시각까지 도착. 함께 쓸 수 없는 필드는 validateArrive
 	// BikeLimitMinutes 는 따릉이 이용권의 대여 1회 한도(60 = 1시간권, 120 = 2시간권, 0 = 제한 없음).
 	BikeLimitMinutes         int     `json:"bike_limit_minutes"`
 	WalkSpeedMetersPerSecond float64 `json:"-"`
@@ -92,6 +93,7 @@ func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerar
 	if err := validateArrive(request, p.now()); err != nil {
 		return nil, err
 	}
+	// 역 없이 좌표로 찾으면 열차 안에서 지상을 걸어 나가는 경로가 나온다.
 	if request.Origin.OnBoard && p.anchor(request.Origin) == "" {
 		return nil, fmt.Errorf("%w: 열차 안 출발지 %dm 안에 역이 없습니다", otp.ErrNoRoute, onBoardRadiusMeters)
 	}
@@ -130,14 +132,15 @@ func (p *Planner) search(ctx context.Context, request PlanRequest) ([]otp.Itiner
 		return p.planSegmented(ctx, request)
 	case len(request.Via) == 0:
 		return p.planSingle(ctx, request)
-	case hasStay(request.Via):
+	case hasStay(request.Via): // OTP via 의 minimumWaitTime 은 기다림을 경유지가 아니라 다음 탑승 정류장에 둔다(실측)
 		return p.planSegmented(ctx, request)
 	default:
 		return p.viaBoth(ctx, request)
 	}
 }
 
-// applyTimes 는 찾은 후보에 역 진입·이탈 시간, 횡단보도 대기, 도착 시각 거르기, 첫 탑승 실시간 보정을 적용한다.
+// applyTimes 는 찾은 후보에 역 진입·이탈 시간, 횡단보도 대기, 도착 시각 거르기, 첫 탑승 실시간 보정(지금 출발만)을
+// 적용한다.
 func (p *Planner) applyTimes(
 	ctx context.Context, itineraries []otp.Itinerary, request PlanRequest,
 ) ([]otp.Itinerary, error) {

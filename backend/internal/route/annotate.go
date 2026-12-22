@@ -92,7 +92,7 @@ func (p *Planner) annotateBikeStations(itineraries []otp.Itinerary) {
 	}
 }
 
-// findStation 은 이름이 같은 대여소를, 없으면 BikeStationMatchMeters 안의 가장 가까운 대여소를 돌려준다.
+// findStation 은 이름이 같은 대여소를, 없으면 bikeStationMatchMeters 안의 가장 가까운 대여소를 돌려준다.
 func findStation(stations []gbfs.Station, name string, latitude, longitude float64) *gbfs.Station {
 	want := strings.TrimSpace(name)
 	best := -1

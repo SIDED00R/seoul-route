@@ -218,7 +218,7 @@ func TestHandleEndTrip(t *testing.T) {
 	t.Run("walk_speed_shrinks_into_profile", func(t *testing.T) {
 		checkEndTripWalkSpeedShrinksIntoProfile(t, handler, pool)
 	})
-	// 자전거 8개(7쌍)는 MinPairCount 에 못 미쳐 프로파일에 반영하지 않는다.
+	// 자전거 8개(7쌍)는 minPairCount 에 못 미쳐 프로파일에 반영하지 않는다.
 	t.Run("insufficient_bicycle_pairs_leave_profile_unchanged", func(t *testing.T) {
 		checkEndTripInsufficientBicyclePairsLeaveProfileUnchanged(t, handler, pool)
 	})

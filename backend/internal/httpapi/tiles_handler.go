@@ -19,7 +19,7 @@ const vworldBaseURL = "https://api.vworld.kr"
 // tileAttempts: 상류 요청 상한(처음 1회 + 재시도 1회). 타일 GET 은 같은 요청을 다시 보내도 결과가 같다.
 const tileAttempts = 2
 
-// tileAttemptTimeout: 시도 하나에 주는 시간. 요청 전체 데드라인(server.go 의 DefaultTimeout 30초)을 그대로 쓰면
+// tileAttemptTimeout: 시도 하나에 주는 시간. 요청 전체 데드라인(server.go 의 defaultTimeout)을 그대로 쓰면
 // 첫 시도가 그 데드라인으로 끝났을 때 남은 시간이 없어 재시도가 상류에 닿지 못한다. 두 번을 시도하고도 남게 잡는다.
 const tileAttemptTimeout = 10 * time.Second
 

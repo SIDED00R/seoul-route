@@ -3,10 +3,10 @@ package build
 import "testing"
 
 func TestBusSectionSpeedKilometersPerHour(t *testing.T) {
-	// A→B 3km/h 는 MinSectionSpeedKilometersPerHour 미만이라 폴백 18km/h: 360m 72초 + 정차 38 = 110.
+	// A→B 3km/h 는 minSectionSpeedKilometersPerHour 미만이라 폴백 18km/h: 360m 72초 + 정차 38 = 110.
 	// B→C 5km/h 는 그대로: 500m 360초 + 38.
 	t.Run("speed_below_minimum_uses_fallback_minimum_kept", checkBusSectionSpeedBelowMinimumUsesFallback)
-	// 간선 133km/h(142번 한남대교 구간)는 60km/h 로: 360m 22초 + 정차 38 = 60.
+	// 간선 133km/h 는 60km/h 로: 360m 22초 + 정차 38 = 60.
 	t.Run("city_route_speed_over_cap_clamped_to_60", checkBusSectionSpeedCityRouteClampedTo60KilometersPerHour)
 	// 광역(6)은 80km/h 까지: 360m 16초(정차 0). 값·유형의 공백은 무시한다.
 	t.Run("express_route_speed_over_cap_clamped_to_80", checkBusSectionSpeedExpressRouteClampedTo80KilometersPerHour)

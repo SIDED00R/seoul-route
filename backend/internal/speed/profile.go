@@ -11,12 +11,11 @@ import (
 const priorTripCount = 5.0
 
 // PriorSpeedMetersPerSecond: 수단별 학습 사전값(m/s). 표본에서 재는 이동 중 평균이라 OTP 에 넣는
-// route.DefaultWalkSpeedMetersPerSecond/DefaultBikeSpeedMetersPerSecond(평지 최대속도)와 의미가 다르다 — 걷기
-// 기본값은 이 값을 route.WalkOTPSpeed 로 바꾼 것이다.
-// 자전거는 표본이 0건이라 사전값 3.5 와 기본값 5.0 이 아직 서로 다른 출처다(docs/speed-learning.md).
+// route.DefaultWalkSpeedMetersPerSecond/DefaultBikeSpeedMetersPerSecond(평지 최대속도)와 의미가 다르다. 걷기 기본값은
+// 이 값을 route.WalkOTPSpeed 로 바꾼 것이고, 자전거는 사전값과 기본값의 근거가 다르다(docs/bicycle-routing.md).
 var PriorSpeedMetersPerSecond = map[string]float64{"walk": 1.2, "bicycle": 3.5}
 
-// DB 는 이 파일이 쓰는 만큼의 데이터베이스. pgxpool.Pool 과 pgx.Tx 가 모두 만족한다.
+// DB 는 LoadSamples 와 Apply 가 쓰는 데이터베이스다. pgxpool.Pool 과 pgx.Tx 가 모두 만족한다.
 type DB interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
@@ -44,9 +43,7 @@ func LoadSamples(ctx context.Context, db DB, tripID string) ([]Sample, error) {
 	return out, rows.Err()
 }
 
-// shrink 는 사용자 프로파일 속도 = (n0·μ0 + Σ v_trip) / (n0 + n). priorSpeedMetersPerSecond 는 수단 사전값
-// (PriorSpeedMetersPerSecond)이며 학습값과 같은 이동 중 속도다 — OTP 에 넣는
-// route.DefaultWalkSpeedMetersPerSecond/DefaultBikeSpeedMetersPerSecond 는 이 값을 변환한 것이라 다르다.
+// shrink 는 사용자 프로파일 속도 = (n0·μ0 + Σ v_trip) / (n0 + n). n0 는 priorTripCount, μ0 는 수단 사전값이다.
 func shrink(priorSpeedMetersPerSecond, speedSumMetersPerSecond float64, count int) float64 {
 	return (priorTripCount*priorSpeedMetersPerSecond + speedSumMetersPerSecond) /
 		(priorTripCount + float64(count))

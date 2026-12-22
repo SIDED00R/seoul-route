@@ -6,11 +6,9 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// trimStationWalk 는 역 안에서 끝나거나 시작하는 도보 구간을 출입구에서 자른다. 출입구 단계(ENTER_STATION·EXIT_STATION)
-// 중 마지막이 ENTER_STATION 이면 역으로 들어가는 구간이라 그 출입구에서 끝나고(도착 이름 = 출입구 이름), 첫째가
-// EXIT_STATION 이면 역에서 나오는 구간이라 그 출입구에서 시작한다. 역을 지나가기만 하는 도보(들어갔다 나옴)는 두
-// 조건에 걸리지 않아 그대로다. 출입구와 승강장 사이 역 안 통로는 경로선·steps 에서 빼고, 거리(Distance)·시각(Start·End)·
-// 소요는 OTP 값 그대로 둔다. 앱 안내는 구간 끝점 반경으로 다음 구간으로 넘기므로 출입구에 닿으면 대중교통 구간으로 넘어간다.
+// trimStationWalk 는 역 안에서 끝나거나 시작하는 도보 구간을 출입구에서 자른다. 앱 안내는 구간 끝점 반경으로 구간을 넘기므로
+// 출입구에 닿으면 대중교통 구간으로 넘어간다. 출입구와 승강장 사이 역 안 통로는 경로선·steps 에서만 빼고,
+// 거리(DistanceMeters)·시각(Start·End)·소요(DurationSeconds)는 OTP 값 그대로 둔다.
 func trimStationWalk(leg *Leg) {
 	if leg.Mode != "WALK" || len(leg.Steps) == 0 {
 		return
@@ -59,7 +57,8 @@ func trimPolyline(leg *Leg, enter, exit int) {
 	}
 }
 
-// stationGates 는 역으로 들어가는 출입구 단계 번호(enter)와 역에서 나오는 출입구 단계 번호(exit)다. 없으면 -1.
+// stationGates 는 역으로 들어가는 출입구 단계 번호(enter)와 역에서 나오는 출입구 단계 번호(exit)다. 없으면 -1 이고, 역을
+// 지나가기만 하는 도보(들어갔다 나옴)는 둘 다 -1 이다.
 func stationGates(steps []Step) (enter, exit int) {
 	var gates []int // 출입구 단계 번호
 	for i, step := range steps {

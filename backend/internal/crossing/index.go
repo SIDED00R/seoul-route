@@ -13,7 +13,8 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// 경로와 8m 안의 신호를 찾고, 15m 안의 연속 신호는 하나로 합친다.
+// matchRadiusMeters 는 경로가 지나는 신호로 볼 거리, mergeMeters 는 하나로 합칠 신호 사이의 거리다.
+// cycleSeconds·greenSeconds 는 모든 횡단보도에 가정하는 신호 주기와 녹색 시간이다(docs/crossing-wait.md).
 const (
 	matchRadiusMeters = 8.0
 	mergeMeters       = 15.0
@@ -94,7 +95,7 @@ func Load(path string) (*Index, error) {
 	return New(points), nil
 }
 
-// Count 는 폴리라인이 MatchRadiusMeters 안으로 지나는 신호 횡단보도 수. 같은 노드는 한 번, MergeMeters 안에 붙은 노드들은
+// Count 는 폴리라인이 matchRadiusMeters 안으로 지나는 신호 횡단보도 수. 같은 노드는 한 번, mergeMeters 안에 붙은 노드들은
 // 하나로 센다(중앙분리대 양쪽 노드).
 func (ix *Index) Count(polyline string) int {
 	return ix.CountAlong(geo.DecodePolyline(polyline))
@@ -122,7 +123,7 @@ func (ix *Index) CountAlong(path []geo.Point) int {
 	return len(kept)
 }
 
-// hitsAlong 은 경로에서 MatchRadiusMeters 안에 있는 횡단보도 노드를 겹치지 않게 모은다.
+// hitsAlong 은 경로에서 matchRadiusMeters 안에 있는 횡단보도 노드를 겹치지 않게 모은다.
 func (ix *Index) hitsAlong(path []geo.Point) []geo.Point {
 	var hits []geo.Point
 	seenCell := map[[2]int]bool{}

@@ -38,7 +38,7 @@ type StopTime struct {
 }
 
 type Train struct {
-	Line     string // Pilot 코드
+	Line     string // 파일럿 노선 코드
 	Day      string // 8 평일 / 7 토 / 9 휴일
 	No       string
 	Terminal string // 종점 역 코드
@@ -46,7 +46,7 @@ type Train struct {
 }
 
 type Timetable struct {
-	Lines          map[string]*Line // Pilot 코드 → 노선
+	Lines          map[string]*Line // 파일럿 노선 코드 → 노선
 	Trains         []Train          // (Line, Day, No) 순
 	DuplicateCount int              // 같은 열차가 같은 역에 두 번 있는 행(뒤 것을 버림)
 }

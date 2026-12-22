@@ -56,7 +56,7 @@ func NewPoller(key string, log *slog.Logger) *Poller {
 		Now: time.Now}
 }
 
-// Run 은 즉시 1회 수집한 뒤 PollInterval 마다 반복한다. ctx 취소로 끝난다.
+// Run 은 즉시 1회 수집한 뒤 pollInterval 마다 반복한다. ctx 취소로 끝난다.
 func (p *Poller) Run(ctx context.Context) {
 	p.pollOnce(ctx)
 	ticker := time.NewTicker(pollInterval)
@@ -88,7 +88,7 @@ func (p *Poller) pollOnce(ctx context.Context) {
 	p.log.Info("gbfs poll ok", "stations", len(stations))
 }
 
-// Current 는 마지막 정상 스냅샷과 stale 여부(MaxAge 초과 또는 스냅샷 없음)를 돌려준다.
+// Current 는 마지막 정상 스냅샷과 stale 여부(maxAge 초과 또는 스냅샷 없음)를 돌려준다.
 func (p *Poller) Current() (*Snapshot, bool) {
 	p.mutex.RLock()
 	defer p.mutex.RUnlock()

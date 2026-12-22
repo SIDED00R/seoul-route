@@ -104,7 +104,7 @@ func checkSplitRentalFarthestStationInTime(t *testing.T) {
 }
 
 func checkSplitRentalHeadOverLimitRetriesEarlierStation(t *testing.T) {
-	// S2 까지 다시 찾은 대여가 60분으로 예산 55분을 넘으면 SplitSlackSeconds 더 앞에서 고른 대여소 M(55% 지점)으로 나눈다.
+	// S2 까지 다시 찾은 대여가 60분으로 예산 55분을 넘으면 splitSlackSeconds 더 앞에서 고른 대여소 M(55% 지점)으로 나눈다.
 	middle := gbfs.Station{ID: "M", Name: "M", Latitude: 37.5005, Longitude: 127.01}
 	bikes := fakeBikes{snapshot: &gbfs.Snapshot{Stations: []gbfs.Station{stationS2, middle}}}
 	start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)

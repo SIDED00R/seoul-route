@@ -14,9 +14,9 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/speed"
 )
 
-// maxTraceBatch: 한 업로드의 샘플 상한. 앱은 20개(5초 간격 100초)마다 올리므로 재전송 누적을 넉넉히 받는다. 앱 TraceUploader.maxPerRequest 와 같은 값.
-// maxClockSkew: 샘플 ts 가 서버 시각보다 이만큼 넘게 미래면 저장하지 않는다. 궤적 30일 삭제(speed.PurgeOldTraces)가 ts 기준이라
-// 미래 ts 는 그만큼 오래 남기 때문. 5분은 휴대폰 시계 오차(보통 수 초)보다 넉넉한 값.
+// maxTraceBatch: 한 업로드의 샘플 상한. 앱이 실패분을 모아 다시 보낼 때의 크기이고 TraceUploader.maxPerRequest 와 같아야 한다.
+// maxClockSkew: 샘플 ts 가 서버 시각보다 이만큼 넘게 미래면 저장하지 않는다. 휴대폰 시계 오차는 받아 주되, 오래된 궤적
+// 삭제(speed.PurgeOldTraces)가 ts 기준이라 먼 미래 ts 는 그만큼 오래 남기 때문이다.
 const (
 	maxTraceBatch = 1000
 	maxClockSkew  = 5 * time.Minute
@@ -89,7 +89,7 @@ func (p traceSample) valid() bool {
 	return len(p.ActivityRaw) <= maxActivityRawLength && len(p.ActivityConfidence) <= maxActivityRawLength
 }
 
-// traceInserts 는 샘플을 INSERT 배치로 만든다. 서울 밖 좌표와 now 보다 MaxClockSkew 넘게 미래인 ts 는 그 샘플만
+// traceInserts 는 샘플을 INSERT 배치로 만든다. 서울 밖 좌표와 now 보다 maxClockSkew 넘게 미래인 ts 는 그 샘플만
 // 건너뛰고 건너뛴 수를 돌려준다.
 func traceInserts(tripID string, samples []traceSample, now time.Time) (*pgx.Batch, int) {
 	latest := now.Add(maxClockSkew)
@@ -209,10 +209,8 @@ func (s *Server) closeTrip(ctx context.Context, id, userID string, estimates map
 		return false, err
 	}
 	defer transaction.Rollback(ctx)
-	// 프로파일 반영과 종료는 speed.Apply 가 한다 — 오래 조용한 trip 을 자동으로 닫는 speed.CloseStaleTrips 와
-	// 같은 계산을 쓰게 한 곳에 뒀다. ended_at IS NULL 조건이 종료 권한이라, 같은 trip 의 /end 가 겹치면(앱 타임아웃
-	// 뒤 재시도) 뒤진 쪽은 false 를 받고 프로파일 갱신까지 롤백된다 — ownTrip 의 사전 검사는 트랜잭션 밖이라 이를
-	// 막지 못한다.
+	// 같은 trip 의 /end 가 겹치면(앱 타임아웃 뒤 재시도) 뒤진 쪽은 speed.Apply 에서 false 를 받고 프로파일 갱신까지
+	// 롤백된다. ownTrip 의 사전 검사는 트랜잭션 밖이라 이를 막지 못한다.
 	closed, err := speed.Apply(ctx, transaction, id, userID, estimates, speed.PriorSpeedMetersPerSecond)
 	if err != nil {
 		s.Log.Error("end trip apply", "err", err)

@@ -9,15 +9,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// 따릉이 대여 한도(PlanRequest.BikeLimitMinutes) 규칙.
-//   - 대여 1회 = 이어진 따릉이 대여 leg 묶음. 그 시간(leg 소요 + 경로선이 지나는 신호 횡단보도 기대 대기)이
-//     한도 − RentalMarginSeconds 를 넘으면 한도 초과다.
-//   - 한도를 넘는 후보 중 대중교통이 없고 가장 일찍 도착하는 하나를, 그 대여의 경로선 SplitStationMeters 안에서 한도보다
-//     SplitSlackSeconds 앞에 닿는 가장 먼 대여소에서 반납하고 다시 빌리는 후보로 바꾼다: 구간 출발 → 대여소, 대여소 → 구간
-//     도착을 따릉이 수단으로 다시 탐색해 잇는다. 뒤쪽도 넘으면 MaxRentalSplits 번까지 되풀이한다.
-//   - 대중교통이 섞인 후보가 한도를 넘으면 뺀다. 나눌 대여소를 못 찾거나 다시 탐색이 실패해도 뺀다.
-//   - 반납 후 재대여는 환승으로 세지 않는다.
-//   - OTP via 후보(경유지 있고 체류 없음)는 나누지 않고 한도를 넘으면 빼기만 한다. 구간별 탐색이 구간마다 나눈 후보를 낸다.
+// 따릉이 대여 한도(PlanRequest.BikeLimitMinutes) 규칙은 docs/via-stay-bike-limit.md 에 있다.
 
 const (
 	// rentalMarginSeconds: 한도에서 뺄 여유. 반납·대여 조작과 예상 소요 오차를 흡수하는 초기 제품값,
@@ -27,10 +19,9 @@ const (
 	splitStationMeters = 200.0
 	// maxRentalSplits: 한 구간에서 반납 후 재대여를 넣는 최대 횟수.
 	maxRentalSplits = 3
-	// splitSlackSeconds·SplitTries: 반납 대여소는 원래 경로에서 한도보다 splitSlackSeconds 앞에 닿는 곳에서 고르고, 그 대여소까지
-	// 다시 탐색한 대여가 한도를 넘으면 splitSlackSeconds 씩 더 앞에서 SplitTries 번까지 다시 고른다.
-	// 출처: 개발 스택 실측. 여유 0 이면 반납 대여소까지 다시 탐색한 대여가 한도를 넘어 경로 없음이 된다. 실제 대여
-	// 기록이 쌓이면 재보정한다.
+	// splitSlackSeconds·splitTries: 반납 대여소는 원래 경로에서 rentalLimitSeconds 보다 splitSlackSeconds 앞에 닿는 곳에서
+	// 고르고, 다시 탐색한 대여가 rentalLimitSeconds 를 넘으면 splitSlackSeconds 씩 더 앞에서 모두 splitTries 번까지 고른다.
+	// 여유가 0 이면 다시 탐색한 대여가 이를 넘어 경로 없음이 된다(실측). 실제 대여 기록이 쌓이면 재보정한다.
 	splitSlackSeconds = 300.0
 	splitTries        = 3
 )
@@ -195,7 +186,7 @@ func (p *Planner) fastestBike(ctx context.Context, request PlanRequest, from, to
 	return itineraries[best], true
 }
 
-// splitStation 은 run 대여 묶음의 경로선에서 대여 시작 뒤 limit 초 안에 닿는 지점의 SplitStationMeters 안에 있는 대여소 중
+// splitStation 은 run 대여 묶음의 경로선에서 대여 시작 뒤 limit 초 안에 닿는 지점의 splitStationMeters 안에 있는 대여소 중
 // 가장 늦게 닿는 곳. 한도의 절반도 못 가서 닿는 곳뿐이면 없다고 본다.
 func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point, bool) {
 	if p.Bikes == nil {
@@ -206,7 +197,7 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 		return Point{}, false
 	}
 	marks := p.rentalMarks(legs, run, limit)
-	// SplitStationMeters 를 위경도 차로 거칠게 먼저 거른다(서울 위도에서 위도 0.002° ≈ 222m, 경도 0.0025° ≈ 221m).
+	// splitStationMeters 를 위경도 차로 거칠게 먼저 거른다(서울 위도에서 위도 0.002° ≈ 222m, 경도 0.0025° ≈ 221m).
 	const deltaLatitudeDegrees, deltaLongitudeDegrees = 0.002, 0.0025
 	best, bestSeconds := -1, limit/2
 	for i, station := range snapshot.Stations {

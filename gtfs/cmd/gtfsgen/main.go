@@ -1,11 +1,8 @@
-// gtfsgen: 서울 운영 GTFS 생성기.
+// gtfsgen: 서울 운영 GTFS 생성기. 입력과 변환 규칙은 docs/gtfs-generator.md.
 //
-//	gtfsgen fetch   서울 버스 API(노선·정류장·노선 경로)를 호출해 gtfs/cache/ 에 저장한다(있으면 건너뜀). 한도를 넘긴 조회는
-//	                노선마다 HTTP 401 로 실패하고 나머지는 계속 받는다(client.go). 게이트웨이 한도 오류면 그 자리에서 멈춘다.
-//	                이어 받으려면 다음 날 다시 실행.
-//	gtfsgen fetch -budget N   캐시를 두고 노선 목록은 새로, 정류장·경로는 새 노선 → 오래 받은 노선 순으로 기능마다 N건까지
-//	                다시 받는다(월간 갱신용, internal/seoulbus/budget_refresh.go).
-//	gtfsgen build   캐시 + 국가교통DB 도시철도 파일럿(otp/data/202503_GTFS_DataSet) → gtfs/out/seoul-gtfs.zip
+//	gtfsgen fetch             서울 버스 API 응답을 gtfs/cache/ 에 받는다(있으면 건너뜀). 한도에 걸리면 다음 날 다시 실행
+//	gtfsgen fetch -budget N   캐시를 두고 기능마다 N건까지 다시 받는다(월간 갱신용)
+//	gtfsgen build             캐시와 otp/data 의 도시철도 자료 → gtfs/out/seoul-gtfs.zip
 //
 // 키는 .env 의 DATA_GO_KR_KEY. 키·URL 은 출력하지 않는다.
 package main
@@ -70,6 +67,8 @@ func main() {
 	}
 }
 
+// fetch 는 캐시에 없는 노선 목록·정류장·노선 경로를 받는다. 하루 한도를 넘긴 조회는 노선마다 HTTP 401 로 실패하고 나머지는
+// 계속 받으며, 게이트웨이 한도 오류(ErrQuota)면 그 자리에서 멈춘다.
 func fetch(client *seoulbus.Client) error {
 	routes, err := client.AllRoutes()
 	if err != nil {

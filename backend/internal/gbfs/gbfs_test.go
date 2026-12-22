@@ -120,7 +120,7 @@ func checkPollerShortPageEndsPagingWithAllStations(t *testing.T) {
 	}
 }
 
-// 총수가 정확히 PageSize 의 배수면 마지막 페이지가 꽉 차고 다음 요청은 평면 INFO-200(실측 본문)이다 → 빈 페이지로 끝나야 한다.
+// 총수가 정확히 pageSize 의 배수면 마지막 페이지가 꽉 차고 다음 요청은 평면 INFO-200(실측 본문)이다 → 빈 페이지로 끝나야 한다.
 func checkPollerInformation200AfterExactMultipleKeepsCollectedStations(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var start, end int

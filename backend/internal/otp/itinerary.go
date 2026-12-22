@@ -43,13 +43,13 @@ type Leg struct {
 	TextColor string `json:"text_color,omitempty"`
 	Steps     []Step `json:"steps,omitempty"` // 도보·자전거 leg 의 안내 단계
 	Stops     []Stop `json:"stops,omitempty"` // 대중교통 leg 의 중간 정차(탑승·하차 제외)
-	// 지하철 하차역에서 설비(계단·에스컬레이터·엘리베이터)가 있는 칸-문. 자료가 있는 역(1~8호선)만 채운다.
+	// 지하철 하차역에서 설비(계단·상행 에스컬레이터)가 있는 칸-문. 자료가 있는 역(1~8호선)만 채운다.
 	FastExit []fastexit.Facility `json:"fast_exit,omitempty"`
 	// 이 leg 끝이 체류하는 경유지면 그 경유지 번호(1부터)와 체류 초. 구간별 탐색이 경유지 이음에서 붙인다
-	// (route/via_stay.go). 앱 안내가 이 leg 를 마치면 체류 상태로 들어간다.
+	// (route/segmented_search.go). 앱 안내가 이 leg 를 마치면 체류 상태로 들어간다.
 	StayVia     int     `json:"stay_via,omitempty"`
 	StaySeconds float64 `json:"stay_seconds,omitempty"`
-	// 이 leg 끝이 역 ID 로 앵커링된 경유지(체류 0)면 다음 구간 출발 전에 둔 환승 여유 초(route.ViaTransferSeconds).
+	// 이 leg 끝이 역 ID 로 앵커링된 경유지(체류 0)면 다음 구간 출발 전에 둔 환승 여유 초(route 의 viaTransferSeconds).
 	// 실시간 보정이 탑승 가능 시각에 더한다. 응답에는 싣지 않는다.
 	ViaTransferSeconds float64 `json:"-"`
 }

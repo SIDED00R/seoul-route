@@ -126,7 +126,7 @@ func checkTripSpeedsPairBeyondMaxGapIgnoredEvenIfMismatched(t *testing.T) {
 // 수단이 바뀌는 쌍(walk→bicycle, bicycle→transit)은 세지 않고 transit 은 추정하지 않는다.
 func checkTripSpeedsPairsAcrossModeChangeExcludedAndTransitIgnored(t *testing.T) {
 	started := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
-	samples := walkSamples(started, "walk", 1.2, 5, 13, 5) // 12쌍 = MinPairCount 경계, 72m 북쪽에서 끝난다
+	samples := walkSamples(started, "walk", 1.2, 5, 13, 5) // 12쌍 = minPairCount 경계, 72m 북쪽에서 끝난다
 	// 자전거는 도보 끝에서 20m 북쪽(5초에 4 m/s)에서 시작한다. 수단이 바뀌는 쌍을 세면 자전거 쌍이 13이 된다.
 	samples = append(samples, shiftNorth(walkSamples(started.Add(65*time.Second), "bicycle", 4.0, 5, 13, 5), 92)...)
 	samples = append(samples, walkSamples(started.Add(130*time.Second), "transit", 10, 5, 2, 5)...)
@@ -146,7 +146,7 @@ func checkTripSpeedsFewerThanMinPairCountNotOKButKept(t *testing.T) {
 	}
 }
 
-// 자전거 0.4 m/s 는 정지로 본다(MinMovingSpeedMetersPerSecond 0.5).
+// 자전거 0.4 m/s 는 정지로 본다(minMovingSpeedMetersPerSecond 0.5).
 func checkTripSpeedsBicycleBelowMovingThresholdIgnored(t *testing.T) {
 	started := time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
 	if estimates := TripSpeeds(walkSamples(started, "bicycle", 0.4, 5, 30, 5)); len(estimates) != 0 {

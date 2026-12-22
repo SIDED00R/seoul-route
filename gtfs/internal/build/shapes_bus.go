@@ -8,13 +8,9 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulbus"
 )
 
-// 버스 경로선(shape) 상수. 서울 버스 API 의 노선 경로(getRoutePath)로 잰 값이고, 근거는
-// docs/gtfs-generator.md 에 있다. 노선 경로나 정류장 좌표 출처가 바뀌면 다시 잰다.
-//   - busSnapMeters 100: 정류장이 경로에서 이보다 멀면 경로에서 어긋난 정류장으로 센다.
-//   - busMaxOffStops 1, busFarMeters 300: 한 방향에서 어긋난 가운데 정류장이 이 수 이하이고, 양 끝을 포함한 모든
-//     정류장이 busFarMeters 안이면 경로를 쓴다. 양 끝 정류장(차고지 기점)은 어긋난 수에 세지 않는다.
-//   - 탐색 창: 앞 정류장 위치에서 구간거리(fullSectDist)×busWindowFactor+busWindowSlackMeters 안에서만 다음 정류장을
-//     찾는다.
+// 버스 경로선(shape) 상수. 서울 버스 API 의 노선 경로(getRoutePath)로 잰 값이라 노선 경로나 정류장 좌표 출처가 바뀌면 다시
+// 잰다. 경로에서 busSnapMeters 보다 먼 정류장이 어긋난 정류장이고, busMaxOffStops·busFarMeters 는 그래도 경로를 쓰는
+// 한계다(busMatchesUsable). busWindowFactor·busWindowSlackMeters 는 다음 정류장을 찾는 탐색 창이다(matchBusStops).
 const (
 	busSnapMeters        = 100.0
 	busMaxOffStops       = 1
@@ -47,7 +43,8 @@ func busPathPoints(path []seoulbus.PathPoint) []geo.Point {
 	return points
 }
 
-// matchBusStops 는 정류장을 순서대로 경로 위에 붙인다. 붙는 자리는 앞 정류장보다 뒤로 가지 않는다.
+// matchBusStops 는 정류장을 순서대로 경로 위에 붙인다. 붙는 자리는 앞 정류장보다 뒤로 가지 않고, 앞 정류장 자리에서
+// 구간거리(fullSectDist)×busWindowFactor+busWindowSlackMeters 안에서만 찾는다.
 func matchBusStops(points []geo.Point, cumulativeMeters []float64, stops []seoulbus.Stop) []busStopMatch {
 	out := make([]busStopMatch, len(stops))
 	segment, along := 0, 0.0
@@ -76,9 +73,7 @@ func matchBusStops(points []geo.Point, cumulativeMeters []float64, stops []seoul
 }
 
 // busShape 는 한 방향의 기록 정류장(inside, 정류장 번호)이 지나는 경로선과 정류장별 shape_dist_traveled 를 만든다.
-// 어긋난 가운데 정류장이 BusMaxOffStops 보다 많거나, 어느 정류장이든 BusFarMeters 보다 멀거나, 붙은 자리가 앞 정류장보다
-// 나아가지 않으면 false — 그 방향은 shape 없이 둔다. 어긋난 정류장은 경로선이 그 좌표를 들렀다 가게 한다(양 끝이면 끝에 붙인다):
-// OTP 는 shape_dist_traveled 자리가 정류장에서 150m 넘게 떨어진 trip 을 통째로 직선으로 되돌린다(2.10 실측).
+// 경로를 쓸 수 없으면(busMatchesUsable) false 이고 그 방향은 shape 없이 둔다.
 func busShape(points []geo.Point, cumulativeMeters []float64, matches []busStopMatch, stops []seoulbus.Stop,
 	inside []int) (shape []geo.Point, distancesMeters []float64, ok bool) {
 	if len(points) < 2 || len(inside) < 2 || !busMatchesUsable(matches, inside) {
@@ -95,6 +90,8 @@ func busShape(points []geo.Point, cumulativeMeters []float64, matches []busStopM
 		}
 		on := pointAt(points, cumulativeMeters, matches[i].alongMeters)
 		stop := geo.Point{Latitude: parseFloat(stops[i].Latitude), Longitude: parseFloat(stops[i].Longitude)}
+		// 어긋난 정류장은 경로선이 그 좌표를 들렀다 가게 한다(양 끝이면 끝에 붙인다). OTP 2.10 은 shape_dist_traveled 자리가
+		// 정류장에서 150m 넘게 떨어진 trip 을 통째로 직선으로 되돌린다(실측).
 		switch {
 		case matches[i].distanceMeters <= busSnapMeters:
 			shape = append(shape, on)
@@ -120,8 +117,8 @@ func busShape(points []geo.Point, cumulativeMeters []float64, matches []busStopM
 	return shape, distancesMeters, true
 }
 
-// busMatchesUsable 은 기록 정류장(inside)의 붙은 자리로 shape 를 만들 수 있는지 본다: BusFarMeters 보다 먼 정류장이 없고,
-// 어긋난 가운데 정류장이 BusMaxOffStops 이하이고, 붙은 자리가 앞 정류장보다 나아간다.
+// busMatchesUsable 은 기록 정류장(inside)의 붙은 자리로 shape 를 만들 수 있는지 본다: busFarMeters 보다 먼 정류장이 없고,
+// 어긋난 정류장이 busMaxOffStops 이하이고(양 끝은 차고지 기점일 수 있어 세지 않는다), 붙은 자리가 앞 정류장보다 나아간다.
 func busMatchesUsable(matches []busStopMatch, inside []int) bool {
 	first, last := inside[0], inside[len(inside)-1]
 	offStopCount := 0

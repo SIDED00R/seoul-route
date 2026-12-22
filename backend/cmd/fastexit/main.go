@@ -1,9 +1,8 @@
-// fastexit: 공공데이터포털 「서울교통공사_빠른하차정보」 전체를 받아 otp/data/fast-exit.json 으로 저장한다.
-// 서버는 기동할 때 이 파일만 읽는다(요청마다 API 를 부르지 않는다). 자료가 갱신되면 다시 실행한다.
+// fastexit: 빠른하차정보와 에스컬레이터 설치현황 전체를 받아 서버가 기동할 때 읽는 JSON 파일로 저장한다(docs/fast-exit.md).
 //
 //	cd backend && go run ./cmd/fastexit
 //
-// 키는 .env 의 DATA_GO_KR_KEY(포털에서 이 API 활용신청이 승인돼 있어야 한다). 키·URL 은 출력하지 않는다.
+// DATA_GO_KR_KEY 는 포털에서 「서울교통공사_빠른하차정보」 활용신청이 승인돼 있어야 한다. 키·URL 은 출력하지 않는다.
 package main
 
 import (

@@ -35,11 +35,9 @@ func busStopClock(text string, dayStart int) (int, bool) {
 	return seconds, true
 }
 
-// busWindow 는 배차 trip 의 운행 시간대(첫 기록 정류장 출발 기준, [start, end))를 정류장별 실제 첫차·막차에 맞춘다.
-// relative[n] 은 첫 기록 정류장부터 n 번째 기록 정류장까지 모델 소요,
-// 모델 첫차·막차는 first+offset+relative[n]·last+offset+relative[n] 이다.
-// 실제 − 모델 차이의 방향 안 중앙값만큼 옮긴다: 막차가 이르면 end 를 당기고 첫차가 늦으면 start 를 늦춘다(시간대를
-// 넓히지는 않는다). begin·last 는 정류장별 API 값(ok 가 false 면 없음).
+// busWindow 는 배차 trip 의 운행 시간대 [start, end)(첫 기록 정류장 출발 기준)를 정류장별 실제 첫차·막차에 맞춘다.
+// 실제 − 모델 차이의 방향 안 중앙값만큼 막차가 이르면 end 를 당기고 첫차가 늦으면 start 를 늦춘다. 시간대를 넓히지는 않는다.
+// relative[n] 은 첫 기록 정류장부터 n 번째 기록 정류장까지 모델 소요, begin·lastTimes 는 정류장별 API 값(OK 가 false 면 없음)이다.
 func busWindow(
 	first, last, offset int, relative []int, begin, lastTimes []int, beginOK, lastOK []bool,
 ) (start, end int) {

@@ -27,6 +27,7 @@ EN_ST_역삼_2,역삼 출입구,37.501000,127.036800,2,ST_역삼
 EN_ST_역삼_3,역삼(엘리베이터),37.500400,127.036000,2,ST_역삼
 `
 
+// 강남 2번 출구 ↔ 강남(2호선): 환승역이라 승강장 좌표 중심, 직선 127m → 통로 거리 (127−120)+82=89 → 진입 149, 이탈 119.
 const stationPathwaysOSMPathways = `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
 PWI_EN_ST_강남_1_RS_1,EN_ST_강남_1,RS_1,1,0,149
 PWO_EN_ST_강남_1_RS_1,RS_1,EN_ST_강남_1,1,0,119
@@ -75,7 +76,6 @@ func TestStationPathways(t *testing.T) {
 	// OSM 출입구가 어느 승강장 350m 안에 있으면 그 좌표에 출입구를 두고 승강장마다 진입(60+통로 거리)·이탈(30+통로
 	// 거리) 통로를 잇는다. 단일 승강장 역도 포함. 출구 번호는 숫자순, 숫자가 아닌 ref 는 OSM name, ref 가 비면 name 을
 	// 무시하고 "출입구". 출입구가 없는 다승강장 역(서울)은 승강장 좌표 폴백.
-	// 강남 2번 출구 ↔ 강남(2호선): 환승역이라 승강장 좌표 중심, 직선 127m → 통로 거리 (127−120)+82=89 → 진입 149, 이탈 119.
 	t.Run("osm_entrances_within_350m_numbered_and_linked", func(t *testing.T) {
 		checkStationPathwaysOSMEntrancesNumberedAndLinked(t, gangnam2, gangnamSB, yeoksam, seoul1, seoul4)
 	})

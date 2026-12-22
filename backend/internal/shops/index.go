@@ -102,7 +102,7 @@ type searchHit struct {
 
 // Search 는 이름(공백·대소문자 무시)이 query 를 품은 상가를 최대 limit 곳 돌려준다. 이름이 query 로 시작하는 곳이
 // 먼저이고, 그 안에서 located 면 (latitude, longitude) 에서 가까운 순, 아니면 이름이 짧은 순이다.
-// query 가 MinQueryRunes 글자보다 짧으면 nil.
+// query 가 minQueryRunes 글자보다 짧으면 nil.
 func (x *Index) Search(query string, latitude, longitude float64, located bool, limit int) []Match {
 	key := Key(query)
 	if utf8.RuneCountInString(key) < minQueryRunes {

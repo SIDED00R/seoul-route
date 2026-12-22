@@ -18,9 +18,7 @@ import (
 const favoriteNearRadiusMeters = 50
 
 // handlePlacesReverse 는 좌표를 이름·주소로 바꿔 준다. 앱의 "현재 위치" 출발지 표시에 쓴다.
-// 이름은 사용자 즐겨찾기(favoriteNear) > 카카오 건물 이름(같은 단지의 가장 가까운 VWorld 동으로 바꿔 끼움, sameComplexDong)
-// > 가장 가까운 VWorld 건물 이름 > 주소 순이고, 주소는 카카오 좌표→주소다. 카카오 건물 이름은 좌표가 건물 윤곽 밖(건물
-// 사이·단지 가장자리)이면 지번 필지의 대표 건물이라, 아파트 단지에서는 옆 동이 아닌 대표 동이 나온다.
+// 이름은 placeName 이 정하고 없으면 주소를 쓴다. 주소는 카카오 좌표→주소다.
 // 좌표는 요청 경로가 아니라 쿼리로 받으므로 접근 로그에 남지 않는다.
 func (s *Server) handlePlacesReverse(w http.ResponseWriter, r *http.Request) {
 	if s.KakaoKey == "" {
@@ -89,7 +87,9 @@ func (result kakaoAddressResult) first() (name, address string) {
 	return name, address
 }
 
-// placeName 은 카카오 건물 이름 kakaoName 을 즐겨찾기나 가까운 VWorld 건물로 바꿀 수 있으면 바꾼 이름을 돌려준다.
+// placeName 은 좌표의 이름을 즐겨찾기, 카카오 건물 이름 kakaoName, 가장 가까운 VWorld 건물 이름 순으로 고른다. 없으면 빈 문자열.
+// 카카오 이름은 좌표가 건물 윤곽 밖(건물 사이·단지 가장자리)이면 지번 필지의 대표 건물이라, 아파트 단지에서는 대표 동이
+// 나온다. 그래서 같은 단지의 가장 가까운 VWorld 동으로 바꿔 끼운다(sameComplexDong).
 func (s *Server) placeName(ctx context.Context, kakaoName string, latitude, longitude float64) string {
 	if favorite := s.favoriteNear(ctx, userIDFrom(ctx), latitude, longitude); favorite != "" {
 		return favorite

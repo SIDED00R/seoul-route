@@ -61,7 +61,7 @@ func (p *Planner) planSingle(ctx context.Context, request PlanRequest) ([]otp.It
 		// OTP via 후보는 경유지 사이에 구간을 나눌 수 없어 한도를 넘는 대여는 빼기만 한다(구간별 탐색이 나눈 후보를 낸다).
 		merged = p.dropLongRentals(request, merged)
 	case request.Arrive != nil:
-		merged = p.dropLongRentals(request, merged) // 나누기는 출발 시각에서 앞으로 다시 탐색한다(arrive_by.go)
+		merged = p.dropLongRentals(request, merged) // 나누기는 출발 시각에서 앞으로 다시 탐색하므로 도착 시각 요청에는 못 쓴다
 	default:
 		merged = p.fitRentals(ctx, request, request.Origin, request.Destination, request.Depart, merged)
 	}

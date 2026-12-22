@@ -10,9 +10,8 @@ import (
 // anchorRadiusMeters 는 장소명과 같은 부모역을 찾는 반경이다.
 const anchorRadiusMeters = 1000
 
-// anchor 는 장소명이 역이면 그 역의 gtfsId 를, 아니면 "" 를 돌려준다. 열차 안 출발지는 이름 대신 가장 가까운 역이다
-// (on_board.go).
-// 역 ID를 사용하면 OTP가 여정에 맞는 정차점을 고른다.
+// anchor 는 장소명이 역이면 그 역의 gtfsId 를, 아니면 "" 를 돌려준다. 열차 안 출발지는 이름과 상관없이 onBoardRadiusMeters
+// 안의 가장 가까운 역이다. 역 ID를 사용하면 OTP가 여정에 맞는 정차점을 고른다.
 func (p *Planner) anchor(point Point) string {
 	if point.OnBoard {
 		return p.nearestStation(point, onBoardRadiusMeters)

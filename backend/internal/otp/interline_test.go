@@ -31,8 +31,6 @@ func planInterlinedItinerary(t *testing.T) Itinerary {
 
 // 같은 열차를 이어 탄 구간(interlineWithPreviousLeg)은 앞 구간에 합쳐 한 구간이 된다. 이어 탄 역(성수)은 중간 정차가
 // 되고 뒤 정차의 초는 앞 구간 출발 기준으로 옮기며, 경로선은 이어 붙인다. 이어 타지 않은 구간은 그대로 둔다.
-// 경로선 odgdF{|jfWfuAk_AnPwt@ = (37.5612,127.0371) (37.5474,127.0474) (37.5446,127.056),
-// w|cdF_snfWfYoqA = (37.5446,127.056) (37.5404,127.0692).
 func TestJoinInterlined(t *testing.T) {
 	itinerary := planInterlinedItinerary(t)
 	if len(itinerary.Legs) != 3 {
@@ -61,6 +59,7 @@ func checkJoinInterlinedInterlinedLegMergedIntoPrevious(t *testing.T, itinerary 
 	if !reflect.DeepEqual(joined.Stops, wantStops) {
 		t.Errorf("Stops = %+v, want %+v", joined.Stops, wantStops)
 	}
+	// 두 경로선은 성수(37.5446,127.056)에서 만나고, 그 점은 한 번만 들어간다.
 	wantPoints := []geo.Point{{Latitude: 37.5612, Longitude: 127.0371}, {Latitude: 37.5474, Longitude: 127.0474},
 		{Latitude: 37.5446, Longitude: 127.056}, {Latitude: 37.5404, Longitude: 127.0692}}
 	if got := geo.DecodePolyline(joined.Polyline); !reflect.DeepEqual(got, wantPoints) {
