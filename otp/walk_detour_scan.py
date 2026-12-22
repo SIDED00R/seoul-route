@@ -178,7 +178,7 @@ def query_otp_walk(otp: str, origin: dict, destination: dict) -> float | None:
 
 
 def read_dotenv_value(path: str, key: str) -> str:
-    """.env 에서 key 값. 백엔드 config.readDotEnv 와 같게 첫 '=' 에서 나누고 양끝 같은 따옴표를 벗긴다. 없으면 빈 값."""
+    """.env 에서 key 값. 백엔드 config.readEnvironmentFile 과 같게 첫 '=' 에서 나누고 양끝 같은 따옴표를 벗긴다. 없으면 빈 값."""
     try:
         with open(path, encoding="utf-8") as f:
             lines = f.readlines()

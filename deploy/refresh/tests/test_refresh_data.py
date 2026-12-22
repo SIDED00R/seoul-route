@@ -1,8 +1,9 @@
 """refresh_data 의 되돌리기 검증. 받기와 docker 는 대역이고 파일은 임시 폴더에서 실제로 바꾼다.
 
-실행: cd deploy/refresh && python -m unittest
+실행: cd deploy/refresh && python -m unittest discover tests
 """
 
+import logging
 import sys
 import tempfile
 import unittest
@@ -20,6 +21,7 @@ class RefreshTest(unittest.TestCase):
     def setUp(self):
         temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(temporary_directory.cleanup)
+        self.addCleanup(logging.shutdown)  # 열린 error.log 가 임시 폴더 삭제를 막는다
         self.root = Path(temporary_directory.name)
         self.live_paths = {name: self.root / name for name in ("seoul.osm.pbf", "graph.obj")}
         for path in self.live_paths.values():
@@ -27,7 +29,8 @@ class RefreshTest(unittest.TestCase):
         self.refresh_directory = self.root / "refresh"
         self.restart = mock.Mock(return_value=True)
         self.patch(run_record, "REFRESH_DIRECTORY", self.refresh_directory)
-        self.patch(backup, "_LIVE_PATHS", self.live_paths)
+        self.patch(refresh_data, "REFRESH_DIRECTORY", self.refresh_directory)
+        self.patch(backup, "LIVE_PATHS", self.live_paths)
         self.patch(backup, "GRAPH_PATH", self.live_paths["graph.obj"])
         self.patch(refresh_data, "is_docker_running", lambda: True)
         self.patch(refresh_data, "restart_with_restored_data", self.restart)
@@ -87,6 +90,13 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual(self.read_live_files(), ["이전", "이전"])
         self.assertEqual((run_directory / "done").read_text(), "recovered")
         self.restart.assert_called_once_with(mock.ANY, [DEVELOPMENT, PRODUCTION])
+
+    def test_main_recover_interrupted_keeps_unfinished_backup(self):
+        run_directory = self.make_run("20260101-000000", "backup.ok")
+        self.patch(backup.shutil, "copy2", mock.Mock(side_effect=KeyboardInterrupt))
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_main("--recover", "--keep-runs", "1")
+        self.assertEqual((run_directory / "backup" / "graph.obj").read_text(), "이전")
 
     def test_main_recover_finished_or_not_backed_up_run_keeps_files(self):
         self.make_run("20260101-000000", "backup.ok", "done")

@@ -21,7 +21,7 @@ _DATA_FILE_NAMES = (
     "kric-timetable.csv",
     "seoul-gtfs.zip",
 )
-_LIVE_PATHS = {
+LIVE_PATHS = {
     **{name: DATA_DIRECTORY / name for name in _DATA_FILE_NAMES},
     "graph.obj": GRAPH_PATH,
     "gtfs-out.zip": GTFS_OUTPUT_PATH,
@@ -30,20 +30,20 @@ _LIVE_PATHS = {
 
 def back_up(backup_directory: Path) -> None:
     """있는 파일을 모두 복사한다. 그래프는 없으면 되돌릴 수 없으므로 오류로 멈춘다."""
-    for name, live_path in _LIVE_PATHS.items():
+    for name, live_path in LIVE_PATHS.items():
         if live_path.exists() or live_path == GRAPH_PATH:
             shutil.copy2(live_path, backup_directory / name)
 
 
 def restore(backup_directory: Path) -> list[str]:
-    """백업을 제자리에 되돌리고 되돌리지 못한 파일 이름을 돌려준다. 하나가 실패해도 나머지는 되돌린다."""
-    failed_names = []
-    for name, live_path in _LIVE_PATHS.items():
+    """백업을 제자리에 되돌리고 되돌리지 못한 파일을 이유와 함께 돌려준다. 하나가 실패해도 나머지는 되돌린다."""
+    failures = []
+    for name, live_path in LIVE_PATHS.items():
         backup_path = backup_directory / name
         if not backup_path.exists():
             continue
         try:
             shutil.copy2(backup_path, live_path)
-        except OSError:
-            failed_names.append(name)
-    return failed_names
+        except OSError as e:
+            failures.append(f"{name}({e.strerror})")
+    return failures

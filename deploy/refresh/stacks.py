@@ -37,14 +37,19 @@ def _is_development_otp_running() -> bool:
     return bool(_run_docker("ps", "-q", "-f", "name=seoul-route-dev-otp-1").stdout.strip())
 
 
-def _run_compose(stack: Stack, *arguments: str) -> int:
+def _run_compose(stack: Stack, *arguments: str) -> str | None:
+    """성공하면 None, 실패하면 종료 코드와 오류 출력의 마지막 줄을 돌려준다."""
     file_options = ["--env-file", stack.environment_file, "-f", stack.compose_file]
-    return _run_docker("compose", *file_options, *arguments).returncode
+    completed = _run_docker("compose", *file_options, *arguments)
+    if completed.returncode == 0:
+        return None
+    last_line = completed.stderr.decode("utf-8", errors="replace").rstrip().rpartition("\n")[2]
+    return f"종료 코드 {completed.returncode}: {last_line}"
 
 
 def compose_or_stop(stack: Stack, *arguments: str) -> None:
-    if exit_code := _run_compose(stack, *arguments):
-        raise RefreshError(f"{stack.label} docker compose {' '.join(arguments)} 종료 코드 {exit_code}")
+    if failure := _run_compose(stack, *arguments):
+        raise RefreshError(f"{stack.label} docker compose {' '.join(arguments)} {failure}")
 
 
 def wait_until_healthy(stack: Stack) -> None:
@@ -68,12 +73,13 @@ def restart_with_restored_data(record: RunRecord, stacks: list[Stack]) -> bool:
     for stack in stacks:
         if stack is DEVELOPMENT and not _is_development_otp_running():
             continue
-        exit_codes = [
+        results = [
             _run_compose(stack, "up", "-d", "--force-recreate", "otp"),
             _run_compose(stack, "restart", "api"),
         ]
-        if any(exit_codes):
-            record.log(f"{stack.label} OTP·api 를 다시 띄우지 못했다 — docker compose 로 손으로 띄운다")
+        if failures := [result for result in results if result]:
+            reason = " / ".join(failures)
+            record.log(f"{stack.label} OTP·api 를 다시 띄우지 못했다({reason}) — docker compose 로 손으로 띄운다")
             succeeded = False
         else:
             record.log(f"{stack.label} OTP·api 를 이전 데이터로 다시 띄움")

@@ -106,17 +106,23 @@ def _list_runs() -> list[Path]:
     return sorted(path for path in REFRESH_DIRECTORY.iterdir() if path.is_dir())
 
 
+def _is_unfinished(run_directory: Path) -> bool:
+    return (run_directory / "backup.ok").exists() and not (run_directory / "done").exists()
+
+
 def find_unfinished_run() -> Path | None:
     """PC 꺼짐이나 강제 종료로 끝나지 못해 검사받지 않은 데이터를 남긴 실행. 백업 전에 끊긴 실행은 바꾼 것이 없다."""
     for run_directory in _list_runs():
-        if (run_directory / "backup.ok").exists() and not (run_directory / "done").exists():
+        if _is_unfinished(run_directory):
             return run_directory
     return None
 
 
 def remove_old_runs(keep_count: int) -> None:
+    """최근 keep_count 개만 남긴다. 끝나지 못한 실행의 백업은 하나뿐인 정상 데이터라 복구가 끝 표시를 남길 때까지 둔다."""
     for run_directory in _list_runs()[::-1][keep_count:]:
-        shutil.rmtree(run_directory, ignore_errors=True)
+        if not _is_unfinished(run_directory):
+            shutil.rmtree(run_directory, ignore_errors=True)
 
 
 def read_last_success() -> dict | None:

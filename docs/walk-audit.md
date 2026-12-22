@@ -11,7 +11,7 @@ python otp/scan_closed_ways.py      # 1. 폐쇄 표시 조사 → docs/eval/osm-
 python otp/walk_detour_scan.py      # 3. 도보 우회 선별(개발 OTP 8083) → docs/eval/walk-detour-<날짜>.md, otp/data/walk-detour-flagged.json
 python otp/find_walk_gaps.py        # 2. 걸린 쌍의 원인 후보 순위 → docs/eval/walk-gaps-<날짜>.md, otp/data/walk-gaps.json
 # 반영: osm-overrides.json 편집 → python otp/patch_osm.py → 그래프 재빌드 → otp 컨테이너 --force-recreate → 3·2 다시
-python -m unittest test_walk_audit test_patch_osm   # otp/ 에서
+python -m unittest discover tests   # otp/ 에서
 ```
 
 - **1. 폐쇄 표시 조사** (`scan_closed_ways.py`): 길 성격 way 의 `foot=no`·`access=no`, `highway=construction`, 이름·메모의 공사·폐쇄·통제·임시를 편집일과 함께 목록화한다. 이것만으로는 무엇이 실제로 경로를 막는지 모른다.

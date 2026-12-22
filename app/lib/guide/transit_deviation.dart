@@ -18,8 +18,8 @@ class TransitDeviationDetector {
   /// 출발하는 열차를 놓친다.
   static const stepGap = Duration(seconds: 5);
 
-  /// 탑승역·하차역에서 이 안은 출입구와 승강장 사이 도보일 수 있어 구간 넘김에 맡긴다. 출입구는 승강장 350m 안의 것만
-  /// 잇는다(docs/gtfs-generator.md).
+  /// 탑승역·하차역에서 이 안은 출입구와 승강장 사이 도보일 수 있어 구간 넘김에 맡긴다. 출입구는 350m 안에서 가장 가까운
+  /// 승강장의 역에 붙인다(docs/gtfs-generator.md).
   static const stopClearMeters = 400.0;
   static const walkMetersPerSecond = 1.8;
   static const jitterMeters = 30.0;

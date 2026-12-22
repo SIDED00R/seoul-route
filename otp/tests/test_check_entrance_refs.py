@@ -1,4 +1,4 @@
-"""check_entrance_refs 검증. 실행: cd otp && python -m unittest test_check_entrance_refs"""
+"""check_entrance_refs 검증. 실행: cd otp && python -m unittest discover tests"""
 
 import io
 import json

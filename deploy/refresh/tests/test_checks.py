@@ -1,4 +1,4 @@
-"""checks 검증. 실행: cd deploy/refresh && python -m unittest"""
+"""checks 검증. 실행: cd deploy/refresh && python -m unittest discover tests"""
 
 import unittest
 from datetime import date
@@ -25,14 +25,17 @@ class BuildCountsTest(unittest.TestCase):
     def test_check_count_drop_at_limits_passes(self):
         checks.check_count_drop(checks.BuildCounts(900, 950, 950), LAST_SUCCESS)
 
-    def test_check_count_drop_below_limit_raises(self):
-        for counts in (
-            checks.BuildCounts(899, 950, 950),
-            checks.BuildCounts(900, 949, 950),
-            checks.BuildCounts(900, 950, 949),
-        ):
-            with self.subTest(counts=counts), self.assertRaises(RefreshError):
-                checks.check_count_drop(counts, LAST_SUCCESS)
+    def test_check_count_drop_bus_routes_below_limit_raises(self):
+        with self.assertRaises(RefreshError):
+            checks.check_count_drop(checks.BuildCounts(899, 950, 950), LAST_SUCCESS)
+
+    def test_check_count_drop_entrances_below_limit_raises(self):
+        with self.assertRaises(RefreshError):
+            checks.check_count_drop(checks.BuildCounts(900, 949, 950), LAST_SUCCESS)
+
+    def test_check_count_drop_stops_below_limit_raises(self):
+        with self.assertRaises(RefreshError):
+            checks.check_count_drop(checks.BuildCounts(900, 950, 949), LAST_SUCCESS)
 
 
 class AccuracyTest(unittest.TestCase):
@@ -40,14 +43,17 @@ class AccuracyTest(unittest.TestCase):
         summary = "OD 20쌍, 유효 20. 우리 쪽은 …\n- ODsay 1순위 수단열이 우리 상위 3개 안: 18/20 (90%)\n"
         self.assertEqual(checks.check_accuracy(summary), "OD 20 유효 20, 상위 3개 일치 18/20")
 
-    def test_check_accuracy_below_standard_or_unreadable_raises(self):
-        for summary in (
-            "OD 20쌍, 유효 20. 상위 3개 안: 17/20",
-            "OD 20쌍, 유효 19. 상위 3개 안: 19/19",
-            "OD 20쌍, 유효 20.",
-        ):
-            with self.subTest(summary=summary), self.assertRaises(RefreshError):
-                checks.check_accuracy(summary)
+    def test_check_accuracy_three_mismatches_raises(self):
+        with self.assertRaises(RefreshError):
+            checks.check_accuracy("OD 20쌍, 유효 20. 상위 3개 안: 17/20")
+
+    def test_check_accuracy_pair_without_route_raises(self):
+        with self.assertRaises(RefreshError):
+            checks.check_accuracy("OD 20쌍, 유효 19. 상위 3개 안: 19/19")
+
+    def test_check_accuracy_missing_match_line_raises(self):
+        with self.assertRaises(RefreshError):
+            checks.check_accuracy("OD 20쌍, 유효 20.")
 
 
 class LogLineTest(unittest.TestCase):

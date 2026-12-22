@@ -1,6 +1,6 @@
 """도보 OSM 결함 점검 도구(foot_graph·link_barriers·scan_closed_ways·walk_detour_scan·find_walk_gaps) 검증.
 
-실행: cd otp && python -m unittest test_walk_audit
+실행: cd otp && python -m unittest discover tests
 """
 
 import math

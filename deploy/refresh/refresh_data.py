@@ -1,10 +1,11 @@
 """경로 데이터를 새로 받아 GTFS 와 OTP 그래프를 다시 만들고, 검사를 통과하면 운영에 올린다.
 
 실패하면 받기 전 파일로 되돌리고 새 데이터로 띄운 컨테이너를 다시 띄운다. 순서와 기록 형식은 docs/data-refresh.md 에 있다.
-종료 코드: 0 성공, 2 성공했지만 경고 있음(refresh.log 의 '경고:' 줄), 1 실패.
+종료 코드: 0 성공, 3 성공했지만 경고 있음(refresh.log 의 '경고:' 줄), 1 실패.
 """
 
 import argparse
+import logging
 import os
 import subprocess
 import sys
@@ -40,8 +41,12 @@ from stacks import (
     wait_until_healthy,
 )
 
+_logger = logging.getLogger(__name__)
+
 # 서울시 노선정보조회의 기능별 하루 한도 1,000건에서 손으로 확인할 몫을 남긴 값이다. 한도나 노선 수가 바뀌면 다시 정한다.
 _DEFAULT_BUS_BUDGET = 950
+# 2 는 파이썬이 스크립트 파일을 찾지 못했거나 인자가 틀렸을 때 쓴다.
+_WARNING_EXIT_CODE = 3
 
 
 def _write_bus_only_log(header: str, output: bytes = b"") -> None:
@@ -60,12 +65,13 @@ def _fetch_bus_routes_only(budget: int) -> int:
     _write_bus_only_log(f"버스 노선만 받기(-budget {budget}), 종료 코드 {completed.returncode}", completed.stdout)
     if completed.returncode:
         return 1
-    return 2 if checks.count_failed_bus_lookups(completed.stdout.decode("utf-8", errors="replace")) else 0
+    failed_count = checks.count_failed_bus_lookups(completed.stdout.decode("utf-8", errors="replace"))
+    return _WARNING_EXIT_CODE if failed_count else 0
 
 
 def _restore(record: RunRecord, backup_directory: Path) -> None:
-    if failed_names := backup.restore(backup_directory):
-        record.log(f"되돌리지 못한 파일: {', '.join(failed_names)} — {backup_directory} 에서 손으로 복사한다")
+    if failures := backup.restore(backup_directory):
+        record.log(f"되돌리지 못한 파일: {', '.join(failures)} — {backup_directory} 에서 손으로 복사한다")
 
 
 def _recover(record: RunRecord, unfinished_run: Path) -> bool:
@@ -82,6 +88,7 @@ def _refresh(record: RunRecord, arguments: argparse.Namespace, touched_stacks: l
     """갱신 단계를 차례로 돈다. 새 데이터로 띄운 스택은 touched_stacks 에 넣어 실패했을 때 되돌리게 한다."""
     if not is_docker_running():
         raise RefreshError("Docker 가 꺼져 있다")
+    last_success = read_last_success()  # 손상됐으면 받기 전에 멈춘다
     backup.back_up(record.backup_directory)
     record.mark_backed_up()
     record.log("백업 완료")
@@ -92,7 +99,7 @@ def _refresh(record: RunRecord, arguments: argparse.Namespace, touched_stacks: l
     steps.fetch_bus_routes(record, arguments.bus_budget)
     counts = steps.build_graph(record)
     record.log(f"버스 노선 {counts.bus_routes}, 출입구 {counts.entrances}, 정류장 {counts.stops}")
-    if last_success := read_last_success():
+    if last_success:
         checks.check_count_drop(counts, last_success)
 
     touched_stacks.append(DEVELOPMENT)
@@ -130,7 +137,7 @@ def _record_success(record: RunRecord, counts: checks.BuildCounts) -> int:
     )
     if record.warning_count:
         record.log(f"갱신 완료(경고 {record.warning_count}개 — 위 '경고:' 줄)")
-        return 2
+        return _WARNING_EXIT_CODE
     record.log("갱신 완료")
     return 0
 
@@ -149,11 +156,11 @@ def _run(arguments: argparse.Namespace) -> int:
             record.mark_done("recover")
             return 0 if restarted else 1
         counts = _refresh(record, arguments, touched_stacks)
-    except Exception as e:  # noqa: BLE001 어떤 오류로 멈춰도 데이터를 되돌리고 끝 표시를 남긴다
+    except Exception as e:
         record.log(f"실패: {e if isinstance(e, RefreshError) else traceback.format_exc()}")
         _roll_back(record, touched_stacks)
         record.mark_done("failed")
-        return 1
+        raise
     else:
         return _record_success(record, counts)
     finally:
@@ -202,6 +209,15 @@ def main() -> int:
         print("중단: 다른 갱신이 돌고 있다", file=sys.stderr)
         if arguments.bus_only:
             _write_bus_only_log("버스 노선만 받기 건너뜀 — 다른 갱신이 돌고 있다")
+        return 1
+    except Exception:
+        # pythonw 로 돌면 stderr 가 없어 파일에 남기지 않은 오류는 사라진다.
+        log_path = REFRESH_DIRECTORY / ("bus-only.log" if arguments.bus_only else "error.log")
+        logging.basicConfig(
+            filename=log_path, filemode="w", encoding="utf-8", format="%(asctime)s %(message)s", force=True
+        )
+        _logger.exception("실패")
+        print(f"실패: {log_path} 에 오류를 남겼다", file=sys.stderr)
         return 1
 
 
