@@ -14,7 +14,7 @@ python otp/walk_audit/find_walk_gaps.py     # 2. 걸린 쌍의 원인 후보 순
 python -m pytest                            # otp/ 에서
 ```
 
-- **1. 폐쇄 표시 조사** (`scan_closed_ways.py`): 길 성격 way 의 `foot=no`·`access=no`, `highway=construction`, 이름·메모의 공사·폐쇄·통제·임시를 편집일과 함께 목록화한다. 이것만으로는 무엇이 실제로 경로를 막는지 모른다.
+- **1. 폐쇄 표시 조사** (`scan_closed_ways.py`): 길 성격 way 의 `foot=no`·`access=no`, `highway=construction`, 이름·메모의 공사·폐쇄·통제·임시·철거·closed·construction 을 편집일과 함께 목록화한다. 이것만으로는 무엇이 실제로 경로를 막는지 모른다.
 - **3. 도보 우회 선별** (`walk_detour_scan.py`): 지하철 출입구·따릉이 대여소에서 직선 250~1000m 안 상가·OSM 시설로 출발마다 4쌍을 뽑아 OTP 도보만 질의한다. OTP 거리 ÷ 직선 ≥ 2.0 이고 초과 ≥ 400m 이면 걸린다. `TMAP_APP_KEY` 가 있으면 걸린 쌍을 TMap 보행자 경로와도 대조한다. 같은 `--seed` 면 같은 쌍을 다시 재므로 전후 비교에 쓴다. OTP 주소는 `127.0.0.1` 로 준다(윈도우 파이썬은 `localhost` 를 IPv6 로 먼저 시도해 질의마다 2초씩 늦다).
 - **2. 끊김 후보 순위** (`find_walk_gaps.py`): 걸린 쌍마다 주변 보행 그래프에 후보를 넣어 본다. 막힌 way 다시 열기(R: 1단계의 막힌 way 와 보행 표시 없는 자전거길)와 막다른 길 끝 잇기(L: 60m 안, 램프·간선도로·다리 중간 제외, 담장·철로·물·고속도로를 건너면 제외). 후보 없이도 OTP 보다 짧으면 `model`(OTP 비용·통행 제한), 후보를 다 넣으면 짧아지면 `fixable` 이고 꼭 필요한 최소 묶음을 남긴다. 1단계 목록과 겹치는 R 이 "폐쇄 표시가 실제로 경로를 막는" 곳이다.
 

@@ -76,7 +76,7 @@ Copy-Item .env.example .env
 
 ## 데이터 준비
 
-OTP jar, South Korea OSM PBF, 국가교통DB GTFS 파일럿을 `otp/data/`에 준비한 뒤 필요한 데이터를 생성합니다.
+OTP jar는 `otp/`에, South Korea OSM PBF와 국가교통DB GTFS 파일럿은 `otp/data/`에 준비한 뒤 필요한 데이터를 생성합니다.
 
 ```powershell
 python otp/extract_seoul.py
@@ -132,7 +132,7 @@ docker compose --env-file .env.dev -f deploy/compose.dev.yml up -d   # 개발
 | `AUTH_ALLOWED_EMAILS` | 실제 개인 계정만 | 테스트 계정만 |
 | `JWT_SECRET` | 개발과 다른 값 | 운영과 다른 값(운영 토큰이 개발에서 안 통한다) |
 
-`.env.dev`는 `.env.example`을 한 번 더 복사해 만듭니다. 그래프와 `otp/data/`는 두 스택이 같은 `otp/`를 읽기 전용으로 공유하고, `OTP_DIR`로 다른 경로를 줄 수 있습니다. Compose 실행 전 `otp/graph.obj`와 `otp/data/` 생성물이 필요합니다. 모든 포트는 loopback에만 바인딩됩니다.
+`.env.dev`는 `.env.example`을 한 번 더 복사해 만듭니다. 그래프와 `otp/data/`는 두 스택이 같은 `otp/`를 읽기 전용으로 공유하고, 개발 스택은 `OTP_DIR`로 다른 경로를 줄 수 있습니다. Compose 실행 전 `otp/graph.obj`와 `otp/data/` 생성물이 필요합니다. 모든 포트는 loopback에만 바인딩됩니다.
 
 앱 실행 방법과 Google OAuth 설정은 [앱 README](app/README.md)를 따릅니다.
 
