@@ -17,6 +17,7 @@
 | `off_route.dart` | 도보 경로 이탈 판정 |
 | `bike_return.dart` | 따릉이를 다른 대여소에 반납했는지 판정 |
 | `transit_deviation.dart` | 지하철·철도 구간에서 다른 역에 내려 걷는지·다른 열차를 탔는지 판정 |
+| `leg_replanner.dart` | 재탐색 요청 만들기와 결과를 안내 구간에 갈아 끼우기(서버 요청과 문구 표시·음성 재생은 `guide_session.dart`) |
 | `boarding_detector.dart` | 지하철·철도를 타러 가는 도보 구간에서 그 열차를 이미 타고 가는지 판정 |
 | `arrival_detector.dart` | 목적지 도착 판정 |
 | `trace_uploader.dart` | 위치 샘플 배치 업로드 |

@@ -1,9 +1,9 @@
 """osm-overrides.json 의 오버라이드를 data/seoul.osm.pbf 에 적용한다. 다시 적용해도 결과는 같다.
 
 실행: python otp/patch_osm.py [--skip-missing]   (extract_seoul.py 뒤, 그래프 빌드 전)
-OSM 에 대상이 없는 항목이 하나라도 있으면 실패한다. --skip-missing 이면 그런 항목만 빼고 적용한다.
 """
 
+import argparse
 import json
 import os
 import re
@@ -222,10 +222,10 @@ def drop_missing(
 
 
 def main() -> int:
+    args = _parse_arguments()
     if not os.path.exists(PBF):
         print(f"입력 없음: {PBF} — extract_seoul.py 를 먼저 실행한다", file=sys.stderr)
         return 1
-    skip_missing = "--skip-missing" in sys.argv[1:]
     overrides = load_overrides(OVERRIDES)
     temporary_path = os.path.join(os.path.dirname(PBF), "seoul.patching.osm.pbf")  # osmium 은 확장자로 형식을 정한다
     if os.path.exists(temporary_path):
@@ -237,7 +237,7 @@ def main() -> int:
     empty_rules = [i for i, hit_count in enumerate(rule_hits) if hit_count == 0]
     if missing or missing_nodes or empty_rules or missing_tag_nodes:
         os.remove(temporary_path)
-        if not skip_missing:
+        if not args.skip_missing:
             print(
                 f"way 없음: {missing}, add_way 노드 없음: {sorted(missing_nodes)}, 걸린 way 없는 규칙(순번): "
                 f"{empty_rules}, node 없음: {missing_tag_nodes} — OSM 을 다시 받았으면 {OVERRIDES} 를 다시 확인한다",
@@ -256,6 +256,18 @@ def main() -> int:
         f"노드 {len(applied_nodes)}개 덮어씀, {len(overrides.add_nodes)}개 추가, {time.time() - started_at:.0f}초"
     )
     return 0
+
+
+def _parse_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="osm-overrides.json 의 오버라이드를 data/seoul.osm.pbf 에 적용한다", allow_abbrev=False
+    )
+    parser.add_argument(
+        "--skip-missing",
+        action="store_true",
+        help="OSM 에 대상이 없는 항목만 빼고 적용한다. 주지 않으면 그런 항목이 하나라도 있을 때 실패한다",
+    )
+    return parser.parse_args()
 
 
 def _print_applied(overrides: Overrides, applied: set[int], rule_hits: list[int], applied_nodes: set[int]) -> None:
