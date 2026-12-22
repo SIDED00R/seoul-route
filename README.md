@@ -61,12 +61,12 @@ Copy-Item .env.example .env
 
 | 변수 | 기능 |
 |---|---|
-| `SEOUL_OPENAPI_KEY` | 따릉이 GBFS |
-| `DATA_GO_KR_KEY` | 서울 버스 데이터와 실시간 도착 |
+| `SEOUL_OPENAPI_KEY` | 따릉이 GBFS, 에스컬레이터 방향 수집 |
+| `DATA_GO_KR_KEY` | 서울 버스 데이터와 실시간 도착, 빠른하차 정보 수집 |
 | `SEOUL_SUBWAY_REALTIME_KEY` | 지하철 실시간 도착 |
 | `KRIC_API_KEY` | 코레일과 민자 노선 시간표 |
 | `KAKAO_REST_API_KEY` | 장소 검색과 역지오코딩 |
-| `VWORLD_API_KEY` | 지도 타일 |
+| `VWORLD_API_KEY` | 지도 타일과 건물 이름 |
 | `GOOGLE_OAUTH_CLIENT_ID` | Google 로그인 |
 | `AUTH_ALLOWED_EMAILS` | Google 로그인 허용 계정(쉼표 구분). 비우면 전부 허용, 목록 밖은 403 |
 | `ODSAY_API_KEY` | 경로 정확도 대조 |

@@ -2,7 +2,7 @@
 //
 //	cd backend && go run ./cmd/fastexit
 //
-// DATA_GO_KR_KEY 는 포털에서 「서울교통공사_빠른하차정보」 활용신청이 승인돼 있어야 한다. 키·URL 은 출력하지 않는다.
+// DATA_GO_KR_KEY 는 포털에서 「서울교통공사_빠른하차정보」 활용신청이 승인돼 있어야 한다. 에스컬레이터 현황은 SEOUL_OPENAPI_KEY 로 받는다. 키·URL 은 출력하지 않는다.
 package main
 
 import (

@@ -45,15 +45,25 @@ func searchRouter(t *testing.T, base *Server, kakao *kakaoSearch, index *shops.I
 	return server.Router()
 }
 
+// placeResult 는 /places/search 응답의 장소 한 건이다.
+type placeResult struct {
+	Name           string  `json:"name"`
+	Address        string  `json:"address"`
+	Category       string  `json:"category"`
+	Latitude       float64 `json:"latitude"`
+	Longitude      float64 `json:"longitude"`
+	DistanceMeters int     `json:"distance_meters"`
+}
+
 // searchPlaces 는 /places/search 를 부르고 응답의 places 를 돌려준다.
-func searchPlaces(t *testing.T, handler http.Handler, token, query string) []place {
+func searchPlaces(t *testing.T, handler http.Handler, token, query string) []placeResult {
 	t.Helper()
 	recorder, _ := do(t, handler, http.MethodGet, "/places/search?"+query, "", token)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("code=%d body=%s", recorder.Code, recorder.Body)
 	}
 	var out struct {
-		Places []place `json:"places"`
+		Places []placeResult `json:"places"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &out); err != nil {
 		t.Fatalf("응답 파싱: %v", err)
@@ -96,7 +106,7 @@ func checkPlacesSearchKakaoDocumentsParseToPlaces(t *testing.T, base *Server, to
 			{"place_name":"주소만","road_address_name":"","address_name":"서울 중구 어딘가","x":"127.0","y":"37.5"},
 			{"place_name":"좌표 깨짐","address_name":"서울","x":"x","y":"y"}]}`}
 	got := searchPlaces(t, searchRouter(t, base, kakao, nil), token, "query="+url.QueryEscape("서울역"))
-	want := []place{
+	want := []placeResult{
 		{
 			Name:           "서울역",
 			Address:        "서울 중구 세종대로 2",

@@ -14,7 +14,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/speed"
 )
 
-// maxTraceBatch: 한 업로드의 샘플 상한. 앱이 실패분을 모아 다시 보낼 때의 크기이고 TraceUploader.maxPerRequest 와 같아야 한다.
+// maxTraceBatch: 한 업로드의 샘플 상한. 앱이 실패분을 모아 다시 보낼 때의 크기(app/lib/guide/trace_uploader.dart)와 같아야 한다.
 // maxClockSkew: 샘플 ts 가 서버 시각보다 이만큼 넘게 미래면 저장하지 않는다. 휴대폰 시계 오차는 받아 주되, 오래된 궤적
 // 삭제(speed.PurgeOldTraces)가 ts 기준이라 먼 미래 ts 는 그만큼 오래 남기 때문이다.
 const (

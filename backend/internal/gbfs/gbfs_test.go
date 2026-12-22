@@ -22,8 +22,8 @@ func fakeUpstream(t *testing.T, fail *bool) *httptest.Server {
 		}
 		var start, end int
 		fmt.Sscanf(strings.TrimPrefix(r.URL.Path, "/testkey/json/bikeList/"), "%d/%d/", &start, &end)
-		count := pageSize
-		if start > pageSize {
+		count := 1000
+		if start > 1000 {
 			count = 3
 		}
 		rows := make([]map[string]string, 0, count)
@@ -129,7 +129,7 @@ func checkPollerInformation200AfterExactMultipleKeepsCollectedStations(t *testin
 			w.Write([]byte(`{"CODE":"INFO-200","MESSAGE":"해당하는 데이터가 없습니다."}`))
 			return
 		}
-		rows := make([]map[string]string, 0, pageSize)
+		rows := make([]map[string]string, 0, 1000)
 		for id := start; id <= end && id <= 2000; id++ {
 			rows = append(rows, map[string]string{"stationId": fmt.Sprintf("ST-%d", id), "stationName": "s",
 				"stationLatitude": "37.55", "stationLongitude": "126.97", "rackTotCnt": "10", "parkingBikeTotCnt": "1"})
@@ -165,7 +165,7 @@ func checkPollerSnapshotOlderThanMaxAgeStale(t *testing.T) {
 	defer upstream.Close()
 	now := time.Now()
 	poller := polledPoller(upstream, &now)
-	now = now.Add(maxAge + time.Second)
+	now = now.Add(10*time.Minute + time.Second)
 	if _, stale := poller.Current(); !stale {
 		t.Fatal("stale=false, want true")
 	}
@@ -204,7 +204,7 @@ func TestHandler(t *testing.T) {
 	t.Run("stale_snapshot_stops_renting", func(t *testing.T) {
 		now := time.Now()
 		handler := &Handler{Poller: polledPoller(upstream, &now), BaseURL: "http://api/gbfs"}
-		now = now.Add(maxAge + time.Second)
+		now = now.Add(10*time.Minute + time.Second)
 		recorder, stations := stationStatuses(t, handler)
 		if recorder.Header().Get("X-GBFS-Stale") != "true" || stations[0].Rent {
 			t.Fatalf("X-GBFS-Stale=%q stations[0]=%+v, want true and not renting", recorder.Header().Get("X-GBFS-Stale"),

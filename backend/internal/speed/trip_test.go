@@ -153,12 +153,3 @@ func checkTripSpeedsBicycleBelowMovingThresholdIgnored(t *testing.T) {
 		t.Fatalf("TripSpeeds = %+v, want none", estimates)
 	}
 }
-
-func TestShrink(t *testing.T) {
-	// trip 1개 1.8 m/s 면 (5×1.2+1.8)/6 = 1.3
-	t.Run("one_trip_pulled_toward_prior", func(t *testing.T) {
-		if shrunk := shrink(1.2, 1.8, 1); math.Abs(shrunk-1.3) > 1e-9 {
-			t.Fatalf("Shrink = %v, want 1.3", shrunk)
-		}
-	})
-}

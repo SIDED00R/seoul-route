@@ -28,7 +28,7 @@ type pilotStop struct {
 }
 
 // addKRICTimetable 은 레일포털(KRIC) 시각표 trip 으로 코레일·민자 노선의 파일럿 trip 을 대체한다. 대상은 kric-stations.csv 에
-// 있는 노선(otp/fetch_kric_timetable.py 의 TARGETS)이고, 역·부모역·통로는 파일럿 것을 계속 쓴다. 열차가 하나도 없는 노선이
+// 있는 노선(otp/fetch_kric_timetable.py 산출)이고, 역·부모역·통로는 파일럿 것을 계속 쓴다. 열차가 하나도 없는 노선이
 // 있으면 오류다.
 func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string, lineStopIDs map[string]map[string]bool,
 	report *Report) error {

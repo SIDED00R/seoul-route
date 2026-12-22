@@ -10,7 +10,7 @@ import (
 
 // RefreshWithinBudget 은 노선 목록을 새로 받고 정류장·경로를 각각 budget 건까지 다시 받는다(gtfsgen fetch -budget). 진행은
 // out 에 쓴다. 서울시 노선정보조회는 상세기능마다 하루 1,000건이라(공공데이터포털) 모든 노선을 하루에 다 받지 못한다.
-// 끝까지 실패한 노선은 이전 캐시 파일이 그대로 남는다.
+// 끝까지 실패한 노선은 이전 캐시 파일이 그대로 남는다(새 노선이면 파일이 없어 build 가 경고한다).
 func RefreshWithinBudget(client *Client, budget int, out io.Writer) error {
 	client.Refetch = true
 	routes, err := client.AllRoutes()

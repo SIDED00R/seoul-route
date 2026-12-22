@@ -1,15 +1,60 @@
 package fastexit
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 )
 
+// apiRow 는 빠른하차 파일의 한 행이다.
+type apiRow struct {
+	Line           string `json:"lineNm"`
+	Station        string `json:"stnNm"`
+	Side           string `json:"upbdnbSe"`
+	Toward         string `json:"drtnInfo"`
+	Door           string `json:"qckgffVhclDoorNo"`
+	Facility       string `json:"plfmCmgFac"`
+	ElevatorNumber string `json:"elvtrNo"`
+	FacPstn        string `json:"facPstnNm"`
+}
+
+// apiEscalator 는 에스컬레이터 파일의 한 행이다.
+type apiEscalator struct {
+	No        string `json:"ESCAL_NO"`
+	Direction string `json:"DIRECTION"`
+	Position  string `json:"INSTL_PSTN"`
+}
+
+// loadIndex 는 두 행 목록을 파일로 저장하고 Load 로 읽는다.
+func loadIndex(t *testing.T, rows []apiRow, escalators []apiEscalator) *Index {
+	t.Helper()
+	directory := t.TempDir()
+	path, escalatorPath := filepath.Join(directory, "f.json"), filepath.Join(directory, "e.json")
+	writeRows(t, path, rows)
+	writeRows(t, escalatorPath, escalators)
+	index, err := Load(path, escalatorPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return index
+}
+
+func writeRows(t *testing.T, path string, rows any) {
+	t.Helper()
+	data, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // 에스컬레이터 행에는 승강기번호를 붙인다 — 그 번호로 운행방향을 찾는다.
-func row(line, station, side, toward, door, fac string) exitRow {
-	row := exitRow{Line: line, Station: station, Side: side, Toward: toward, Door: door, Facility: fac}
+func row(line, station, side, toward, door, fac string) apiRow {
+	row := apiRow{Line: line, Station: station, Side: side, Toward: toward, Door: door, Facility: fac}
 	if fac == "에스컬레이터" {
 		row.ElevatorNumber = "UP-" + station + door // sample() 의 방향표에서 전부 상행으로 둔다
 	}
@@ -17,19 +62,20 @@ func row(line, station, side, toward, door, fac string) exitRow {
 }
 
 // upEscalators 는 sample() 의 에스컬레이터를 전부 상행으로 두는 방향표.
-func upEscalators(rows []exitRow) map[string]escalatorRow {
-	out := map[string]escalatorRow{}
+func upEscalators(rows []apiRow) []apiEscalator {
+	var out []apiEscalator
 	for _, row := range rows {
 		if row.ElevatorNumber != "" {
-			out[row.ElevatorNumber] = escalatorRow{No: row.ElevatorNumber, Direction: "상행", Position: "1번 출입구"}
+			out = append(out, apiEscalator{No: row.ElevatorNumber, Direction: "상행", Position: "1번 출입구"})
 		}
 	}
 	return out
 }
 
 // 사당 2호선: 상행은 방배 방면, 하행은 낙성대 방면.
-func sample() *Index {
-	rows := []exitRow{
+func sample(t *testing.T) *Index {
+	t.Helper()
+	rows := []apiRow{
 		row("2호선", "사당", "상행", "방배", "8-1", "계단"),
 		row("2호선", "사당", "상행", "방배", "3-3", "계단"),
 		row("2호선", "사당", "상행", "방배", "3-3", "에스컬레이터"),
@@ -49,11 +95,11 @@ func sample() *Index {
 		row("3호선", "충무로", "상행", "을지로3가", "3-2,3-3 사이", "계단"),
 		row("3호선", "충무로", "하행", "동대입구", "5-2", "계단"),
 	}
-	return newIndex(rows, upEscalators(rows))
+	return loadIndex(t, rows, upEscalators(rows))
 }
 
 func TestIndexLookup(t *testing.T) {
-	index := sample()
+	index := sample(t)
 
 	t.Run("prev_stop_on_down_side_returns_up_side_facilities_in_order", func(t *testing.T) {
 		checkIndexLookupPreviousStopOnDownSideReturnsUpSideFacilitiesInOrder(t, index)
@@ -78,7 +124,7 @@ func TestIndexLookup(t *testing.T) {
 	t.Run("transfer_passage_facilities_grouped_separately", checkIndexLookupTransferPassageFacilitiesGroupedSeparately)
 }
 
-// 낙성대를 지나 사당에 내리면 방배 방면(상행) 승강장이다. 설비 순서는 에스컬레이터·계단·엘리베이터, 칸은 앞에서부터.
+// 낙성대를 지나 사당에 내리면 방배 방면(상행) 승강장이다. 설비 순서는 에스컬레이터·계단, 칸은 앞에서부터.
 func checkIndexLookupPreviousStopOnDownSideReturnsUpSideFacilitiesInOrder(t *testing.T, index *Index) {
 	want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"3-3", "8-1"}}} // 엘리베이터는 안 싣는다
 	if got := index.Lookup("2호선", "사당(2호선)", "낙성대"); !reflect.DeepEqual(got, want) {
@@ -125,7 +171,7 @@ func checkIndexLookupPreviousStopMatchingNoDirectionReturnsNil(t *testing.T, ind
 
 // 방면이 비어 있는 행이 있어도 직전 정차역을 모르면 방향을 정하지 않는다.
 func checkIndexLookupEmptyPreviousStopReturnsNil(t *testing.T) {
-	blankToward := newIndex([]exitRow{
+	blankToward := loadIndex(t, []apiRow{
 		{Line: "2호선", Station: "사당", Side: "상행", Toward: "", Door: "3-3", Facility: "계단"},
 		{Line: "2호선", Station: "사당", Side: "하행", Toward: "낙성대", Door: "5-2", Facility: "계단"},
 	}, nil)
@@ -136,7 +182,7 @@ func checkIndexLookupEmptyPreviousStopReturnsNil(t *testing.T) {
 
 // 에스컬레이터는 올라가는 것만 싣는다. 방향을 모르면 싣지 않는다.
 func checkIndexLookupDownAndUnknownEscalatorsDropped(t *testing.T) {
-	rows := []exitRow{
+	rows := []apiRow{
 		{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "1-1", Facility: "에스컬레이터",
 			ElevatorNumber: "DOWN"},
 		{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "3-3", Facility: "에스컬레이터",
@@ -146,9 +192,9 @@ func checkIndexLookupDownAndUnknownEscalatorsDropped(t *testing.T) {
 		{Line: "4호선", Station: "사당", Side: "하행", Toward: "남태령", Door: "5-2", Facility: "계단"},
 		{Line: "4호선", Station: "사당", Side: "상행", Toward: "총신대입구", Door: "9-1", Facility: "계단"},
 	}
-	escalators := newIndex(rows, map[string]escalatorRow{
-		"DOWN": {No: "DOWN", Direction: "하행", Position: "1번 출입구"},
-		"UP":   {No: "UP", Direction: "상행", Position: "2번 출입구"},
+	escalators := loadIndex(t, rows, []apiEscalator{
+		{No: "DOWN", Direction: "하행", Position: "1번 출입구"},
+		{No: "UP", Direction: "상행", Position: "2번 출입구"},
 	})
 	want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"5-2"}}}
 	if got := escalators.Lookup("4호선", "사당(4호선)", "총신대입구"); !reflect.DeepEqual(got, want) {
@@ -158,7 +204,7 @@ func checkIndexLookupDownAndUnknownEscalatorsDropped(t *testing.T) {
 
 // 환승 통로로 이어지는 설비는 따로 묶는다. 설치위치(에스컬레이터)나 설비 위치 설명(계단)에서 알아낸다.
 func checkIndexLookupTransferPassageFacilitiesGroupedSeparately(t *testing.T) {
-	rows := []exitRow{
+	rows := []apiRow{
 		{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "1-1", Facility: "에스컬레이터",
 			ElevatorNumber: "T"},
 		{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "4-2", Facility: "에스컬레이터",
@@ -167,9 +213,9 @@ func checkIndexLookupTransferPassageFacilitiesGroupedSeparately(t *testing.T) {
 			FacPstn: "환승통로(을지로3가 방면8-4)"},
 		{Line: "3호선", Station: "종로3가", Side: "상행", Toward: "안국", Door: "2-2", Facility: "계단"},
 	}
-	transfers := newIndex(rows, map[string]escalatorRow{
-		"T": {No: "T", Direction: "상행", Position: "환승통로(1,5호선)"},
-		"P": {No: "P", Direction: "상행", Position: "3번 출입구"},
+	transfers := loadIndex(t, rows, []apiEscalator{
+		{No: "T", Direction: "상행", Position: "환승통로(1,5호선)"},
+		{No: "P", Direction: "상행", Position: "3번 출입구"},
 	})
 	want := []Facility{{"에스컬레이터", []string{"4-2"}}, {"환승통로 에스컬레이터", []string{"1-1"}},
 		{"환승통로 계단", []string{"8-4"}}}
