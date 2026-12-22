@@ -26,8 +26,8 @@ class Replan {
   final bool Function(PlanResult result) apply;
 }
 
-/// 계획과 다르게 움직였을 때 무엇을 다시 찾을지와 결과를 어느 구간에 갈아 끼울지 정한다. 서버에 묻고 안내 상태를 바꾸는 일은
-/// GuideSession 이 한다.
+/// 계획과 다르게 움직였을 때 무엇을 다시 찾고 결과를 어느 구간에 갈아 끼울지 담은 Replan 을 만든다. 서버에 묻고, 문구를
+/// 보여 주고 읽고, Replan.apply 를 부르는 일은 GuideSession 이 한다.
 class LegReplanner {
   LegReplanner({
     required this._request,
@@ -44,8 +44,8 @@ class LegReplanner {
   /// 남은 여정을 통째로 다시 찾았으면 그 여정의 도착 시각(밀린 시간 더하기 전).
   DateTime? replannedEnd;
 
-  /// 남은 여정을 지금 자리에서 목적지까지 다시 찾은 여정으로 갈아 끼운다. onBoard 면 서버가 가까운 역에서 열차를 타고
-  /// 있는 것으로 찾고, 그 역에서 지하철·철도를 바로 타는 여정을 고른다(없으면 첫 여정). 서버 순서는 추천순이다.
+  /// 남은 여정을 지금 자리에서 목적지까지 다시 찾은 여정으로 갈아 끼우는 Replan 을 만든다. onBoard 면 서버가 가까운 역에서
+  /// 열차를 타고 있는 것으로 찾고, 그 역에서 지하철·철도를 바로 타는 여정을 고른다(없으면 첫 여정). 서버 순서는 추천순이다.
   /// 내려서 걸으면(onBoard 아님) 지금 구간은 마친 것으로 남기고 그 뒤를, 열차로 가면 지금 구간부터 갈아 끼운다.
   Replan buildTripReplan(LatLng from, {required bool onBoard}) => Replan(
     plan: PlanRequest(
@@ -88,7 +88,7 @@ class LegReplanner {
     return true;
   }
 
-  /// 현재 위치에서 이 구간의 도착지까지 도보로 다시 찾아 구간을 갈아 끼운다. 뒤 구간은 그대로 둔다 —
+  /// 현재 위치에서 이 구간의 도착지까지 도보로 다시 찾아 구간을 갈아 끼우는 Replan 을 만든다. 뒤 구간은 그대로 둔다 —
   /// 다시 찾은 결과로 뒤 탑승을 놓치는 경우는 보지 않는다.
   Replan buildLegReplan(LatLng from) => _buildWalkingReplan(
     from,
@@ -99,7 +99,7 @@ class LegReplanner {
   );
 
   /// 자전거 구간과 바로 뒤 도보 구간(있으면)을 현재 위치에서 그 도보 구간 끝(다음 탑승 정류장이나 목적지)까지 걷는 경로로
-  /// 갈아 끼운다.
+  /// 갈아 끼우는 Replan 을 만든다.
   Replan buildBikeReturnReplan(LatLng from) {
     final i = _tracker.index;
     final count =
@@ -115,7 +115,7 @@ class LegReplanner {
     );
   }
 
-  /// 현재 구간부터 count 개를 현재 위치에서 그 마지막 구간의 도착지까지 걷는 경로로 갈아 끼운다.
+  /// 현재 구간부터 count 개를 현재 위치에서 그 마지막 구간의 도착지까지 걷는 경로로 갈아 끼우는 Replan 을 만든다.
   Replan _buildWalkingReplan(
     LatLng from, {
     required int count,
