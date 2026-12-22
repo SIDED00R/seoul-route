@@ -15,15 +15,18 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulbus"
 )
 
-type fakeBusAPI struct {
-	calls map[string]int // 조회 이름 → 호출 수
-	fail  map[string]int // "operation/노선" → 앞으로 401 을 낼 횟수(-1 이면 계속)
-}
-
 const (
 	oldBody = `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[{"seq":"1","no":"1","stationNm":"OLD"}]}}`
 	newBody = `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[{"seq":"1","no":"1","stationNm":"NEW"}]}}`
 )
+
+// failedLines 는 deploy/refresh/checks.py 가 세는 끝까지 실패한 조회 줄 패턴이다.
+var failedLines = regexp.MustCompile(`(?m)^.*\(\d+\)( 경로)?: .*$`)
+
+type fakeBusAPI struct {
+	calls map[string]int // 조회 이름 → 호출 수
+	fail  map[string]int // "operation/노선" → 앞으로 401 을 낼 횟수(-1 이면 계속)
+}
 
 func reply(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}
@@ -82,9 +85,6 @@ func readCache(directory, name string) string {
 	data, _ := os.ReadFile(filepath.Join(directory, name))
 	return string(data)
 }
-
-// failedLines 는 deploy/refresh/checks.py 가 세는 끝까지 실패한 조회 줄 패턴이다.
-var failedLines = regexp.MustCompile(`(?m)^.*\(\d+\)( 경로)?: .*$`)
 
 func TestRefreshWithinBudget(t *testing.T) {
 	base := time.Now().Add(-30 * 24 * time.Hour)

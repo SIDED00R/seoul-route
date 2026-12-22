@@ -32,6 +32,11 @@ var railReferencesByName = map[string][]string{
 	"GTX-A": {"GTX-A"},
 }
 
+// RailStopSnapMeters: 선로에 붙은 자리가 역 좌표에서 이보다 멀면 shape 가 역 좌표를 거치게 한다. OTP 2.10 은
+// shape_dist_traveled 자리가 역에서 150m 넘게 떨어진 trip 을 통째로 직선으로 되돌린다(실측).
+// 역 좌표 출처나 OSM 추출본이 바뀌면 빌드 보고의 shape 경고 수로 다시 확인한다.
+const RailStopSnapMeters = 100.0
+
 // railReferences 는 노선의 OSM ref 들. 모르는 노선이면 nil.
 func railReferences(routeID, shortName string) []string {
 	if rest, ok := strings.CutPrefix(routeID, "M_"); ok { // M_<호선>, 급행은 M_<호선>_X
@@ -42,11 +47,6 @@ func railReferences(routeID, shortName string) []string {
 	}
 	return railReferencesByName[shortName]
 }
-
-// RailStopSnapMeters: 선로에 붙은 자리가 역 좌표에서 이보다 멀면 shape 가 역 좌표를 거치게 한다. OTP 2.10 은
-// shape_dist_traveled 자리가 역에서 150m 넘게 떨어진 trip 을 통째로 직선으로 되돌린다(실측).
-// 역 좌표 출처나 OSM 추출본이 바뀌면 빌드 보고의 shape 경고 수로 다시 확인한다.
-const RailStopSnapMeters = 100.0
 
 type railShapeStatistics struct {
 	Shapes       int // 만든 shape 수(노선·정차 순서가 같은 trip 은 하나를 같이 쓴다)

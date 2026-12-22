@@ -12,6 +12,13 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
+var (
+	kst       = time.FixedZone("KST", 9*3600)
+	rentFrom  = Point{Latitude: 37.5, Longitude: 126.899}
+	rentTo    = Point{Latitude: 37.5, Longitude: 127.101}
+	stationS2 = gbfs.Station{ID: "S2", Name: "S2", Latitude: 37.5005, Longitude: 127.04} // 경로의 70% 지점
+)
+
 // eastLine 은 위도 37.5 에서 경도 126.90 → 127.10 으로 곧게 가는 경로선(0.01° 간격 21점)이다.
 func eastLine() string {
 	var points []geo.Point
@@ -28,13 +35,6 @@ type fakeBikes struct {
 }
 
 func (f fakeBikes) Current() (*gbfs.Snapshot, bool) { return f.snapshot, f.stale }
-
-var (
-	kst       = time.FixedZone("KST", 9*3600)
-	rentFrom  = Point{Latitude: 37.5, Longitude: 126.899}
-	rentTo    = Point{Latitude: 37.5, Longitude: 127.101}
-	stationS2 = gbfs.Station{ID: "S2", Name: "S2", Latitude: 37.5005, Longitude: 127.04} // 경로의 70% 지점
-)
 
 // splitBikes 는 경로선 30%·70%·90% 지점 옆(50m 남짓) 대여소다. 60분권 예산 55분 / 대여 70분 = 78.6% 안에서 가장 먼
 // 곳은 70%(S2)다.

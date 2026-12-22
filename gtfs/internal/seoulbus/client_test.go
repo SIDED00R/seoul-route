@@ -11,6 +11,8 @@ import (
 	"testing"
 )
 
+const oldStops = `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[{"seq":"1","stationNm":"OLD"}]}}`
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
@@ -23,8 +25,6 @@ func clientReturning(directory string, status int, body string) *Client {
 	})}
 	return client
 }
-
-const oldStops = `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[{"seq":"1","stationNm":"OLD"}]}}`
 
 func TestClientRoutePath(t *testing.T) {
 	// 캐시가 있으면 API 를 부르지 않고 그 본문을 읽는다. 점은 no 순으로 정렬한다.

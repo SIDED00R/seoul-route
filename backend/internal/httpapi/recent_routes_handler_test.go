@@ -13,13 +13,6 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
-type okOTP struct{}
-
-func (okOTP) Plan(context.Context, otp.Request) ([]otp.Itinerary, error) {
-	return []otp.Itinerary{{Start: "2026-09-19T09:00:00+09:00", End: "2026-09-19T09:30:00+09:00", DurationSeconds: 1800,
-		Legs: []otp.Leg{{Mode: "WALK"}}}}, nil
-}
-
 const seoulToGangnam = `{"origin":{"latitude":37.5547,"longitude":126.9707,"name":"서울역"},` +
 	`"destination":{"latitude":37.4979,"longitude":127.0276,"name":"강남역"}}`
 
@@ -28,6 +21,13 @@ const (
 	seoulOrigin        = `"origin":{"latitude":37.5547,"longitude":126.9707}`
 	gangnamDestination = `"destination":{"latitude":37.4979,"longitude":127.0276}`
 )
+
+type okOTP struct{}
+
+func (okOTP) Plan(context.Context, otp.Request) ([]otp.Itinerary, error) {
+	return []otp.Itinerary{{Start: "2026-09-19T09:00:00+09:00", End: "2026-09-19T09:30:00+09:00", DurationSeconds: 1800,
+		Legs: []otp.Leg{{Mode: "WALK"}}}}, nil
+}
 
 // plan 은 /routes/plan 을 불러 성공했는지 확인한다(성공한 검색만 최근 경로에 남는다).
 func plan(t *testing.T, handler http.Handler, token, body string) {

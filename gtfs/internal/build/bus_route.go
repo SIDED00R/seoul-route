@@ -16,6 +16,13 @@ const (
 	DwellBranchSeconds = 30 // routeType 4 지선. 미측정 유형(순환·인천·경기·심야 등)도 정류장 간격이 비슷해 이 값을 쓴다
 )
 
+// 서울 OSM 추출 bbox(otp/extract_seoul.py, backend route.MinLongitude 등과 같은 값). 밖의 정류장은 도로망이 없어
+// OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
+const (
+	BoundingBoxMinLongitude, BoundingBoxMinLatitude = 126.70, 37.38
+	BoundingBoxMaxLongitude, BoundingBoxMaxLatitude = 127.25, 37.75
+)
+
 func addBuses(feed *feed, buses []BusRoute, report *Report) {
 	stops := map[string][]string{}
 	for _, bus := range buses {
@@ -258,13 +265,6 @@ func (l *busLine) addStopTimes(tripID string, inside, relative []int, shapeDista
 			formatTime(relative[position]), stopID, sequence, distance, pickupDropOff, pickupDropOff})
 	}
 }
-
-// 서울 OSM 추출 bbox(otp/extract_seoul.py, backend route.MinLongitude 등과 같은 값). 밖의 정류장은 도로망이 없어
-// OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
-const (
-	BoundingBoxMinLongitude, BoundingBoxMinLatitude = 126.70, 37.38
-	BoundingBoxMaxLongitude, BoundingBoxMaxLatitude = 127.25, 37.75
-)
 
 func insideBoundingBox(stop seoulbus.Stop) bool {
 	longitude, err1 := strconv.ParseFloat(strings.TrimSpace(stop.Longitude), 64)

@@ -11,13 +11,15 @@ import (
 	"net/http"
 )
 
+const stationsQuery = `{ stations { gtfsId name lat lon } }`
+
+// ErrNoRoute 는 OTP 가 routingErrors 만 돌려주고 경로가 없을 때.
+var ErrNoRoute = errors.New("경로 없음")
+
 type Client struct {
 	URL  string // 예: http://localhost:8080
 	HTTP *http.Client
 }
-
-// ErrNoRoute 는 OTP 가 routingErrors 만 돌려주고 경로가 없을 때.
-var ErrNoRoute = errors.New("경로 없음")
 
 // Plan 은 planConnection 을 호출해 itinerary 목록을 돌려준다. 경로가 없으면 ErrNoRoute(원인 포함).
 func (c *Client) Plan(ctx context.Context, request Request) ([]Itinerary, error) {
@@ -47,8 +49,6 @@ type Station struct {
 	Latitude  float64
 	Longitude float64
 }
-
-const stationsQuery = `{ stations { gtfsId name lat lon } }`
 
 // Stations 는 그래프의 부모역 전부를 돌려준다. 기동 시 한 번 불러 앵커링에 쓴다.
 func (c *Client) Stations(ctx context.Context) ([]Station, error) {

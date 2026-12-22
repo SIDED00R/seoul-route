@@ -23,8 +23,7 @@ const (
 	DefaultFirst                                         = 10
 )
 
-func WalkOTPSpeed(average float64) float64 { return average / walkEffective }
-func BikeOTPSpeed(average float64) float64 { return average / bikeEffective }
+var ErrBadRequest = errors.New("bad request")
 
 type SegmentMode string
 
@@ -34,6 +33,9 @@ const (
 	ModeBike    SegmentMode = "bike"
 	ModeTransit SegmentMode = "transit"
 )
+
+func WalkOTPSpeed(average float64) float64 { return average / walkEffective }
+func BikeOTPSpeed(average float64) float64 { return average / bikeEffective }
 
 type Point struct {
 	Latitude  float64 `json:"latitude"`
@@ -81,8 +83,6 @@ func (p *Planner) SetStations(stations []otp.Station) {
 	p.stations = stations
 	p.mutex.Unlock()
 }
-
-var ErrBadRequest = errors.New("bad request")
 
 // Plan 은 요청 형태에 맞는 탐색을 실행한 뒤 시간·실시간·표시 메타데이터를 적용한다.
 func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {

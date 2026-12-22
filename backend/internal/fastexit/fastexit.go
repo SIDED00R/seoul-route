@@ -11,6 +11,14 @@ import (
 	"strings"
 )
 
+// 역 이름이 바뀌었는데 생성 GTFS(국가교통DB 2025-03 기준 역 이름)에는 옛 이름으로 남은 역.
+// GTFS 역 이름 출처를 바꾸면 다시 대조한다.
+var renamed = map[string]string{"불암산": "당고개", "자양": "뚝섬유원지", "이수": "총신대입구"}
+
+// facilityOrder 는 응답에 싣는 설비와 표시 순서다.
+// "환승통로 …" 는 그 설비가 환승 통로로 이어질 때 쓰는 이름이다.
+var facilityOrder = []string{"에스컬레이터", "계단", "환승통로 에스컬레이터", "환승통로 계단"}
+
 // Row 는 API 의 한 행: 한 역·한 방향의 설비 하나.
 type Row struct {
 	Line           string `json:"lineNm"`           // "2호선"
@@ -34,14 +42,6 @@ type Index struct {
 	rows       map[[2]string][]Row
 	escalators map[string]Escalator
 }
-
-// 역 이름이 바뀌었는데 생성 GTFS(국가교통DB 2025-03 기준 역 이름)에는 옛 이름으로 남은 역.
-// GTFS 역 이름 출처를 바꾸면 다시 대조한다.
-var renamed = map[string]string{"불암산": "당고개", "자양": "뚝섬유원지", "이수": "총신대입구"}
-
-// facilityOrder 는 응답에 싣는 설비와 표시 순서다.
-// "환승통로 …" 는 그 설비가 환승 통로로 이어질 때 쓰는 이름이다.
-var facilityOrder = []string{"에스컬레이터", "계단", "환승통로 에스컬레이터", "환승통로 계단"}
 
 // Load 는 cmd/fastexit 이 저장한 두 JSON(빠른하차 행 배열, 에스컬레이터 행 배열)을 읽는다. 에스컬레이터 파일이
 // 없으면 계단만 싣는다.

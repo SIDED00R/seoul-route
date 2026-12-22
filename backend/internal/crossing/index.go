@@ -21,6 +21,8 @@ const (
 	GreenSeconds      = 30.0
 )
 
+const cellDegrees = 0.001
+
 // ExpectedWaitSeconds 는 임의 시각에 도착했을 때의 신호 대기 기대값(초)이다. 값은 38.
 var ExpectedWaitSeconds = math.Round(
 	(CycleSeconds - GreenSeconds) * (CycleSeconds - GreenSeconds) / (2 * CycleSeconds))
@@ -30,8 +32,6 @@ type Index struct {
 	cells map[[2]int][]geo.Point
 	count int
 }
-
-const cellDegrees = 0.001
 
 func cellOf(point geo.Point) [2]int {
 	return [2]int{int(math.Floor(point.Latitude / cellDegrees)), int(math.Floor(point.Longitude / cellDegrees))}

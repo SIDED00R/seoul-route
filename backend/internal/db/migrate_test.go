@@ -14,6 +14,24 @@ import (
 
 const recentRoutesRequestKeys = "migrations/0007_recent_routes_request_keys.sql"
 
+var savedWithOldKeys = map[string]string{
+	"with_via": `{"origin":{"lat":37.5547,"lon":126.9707,"name":"서울역","on_board":true},` +
+		`"destination":{"lat":37.4979,"lon":127.0276,"name":"강남역"},` +
+		`"via":[{"lat":37.52,"lon":126.92,"stay_min":30},{"lat":37.51,"lon":126.94}],` +
+		`"segment_modes":["walk","any","bike"]}`,
+	"without_via": `{"origin":{"lat":37.5547,"lon":126.9707},"destination":{"lat":37.4979,"lon":127.0276},` +
+		`"via":null,"segment_modes":null}`,
+}
+
+var wantWithNewKeys = map[string]string{
+	"with_via": `{"origin":{"latitude":37.5547,"longitude":126.9707,"name":"서울역","on_board":true},` +
+		`"destination":{"latitude":37.4979,"longitude":127.0276,"name":"강남역"},` +
+		`"via":[{"latitude":37.52,"longitude":126.92,"stay_minutes":30},{"latitude":37.51,"longitude":126.94}],` +
+		`"segment_modes":["walk","any","bike"]}`,
+	"without_via": `{"origin":{"latitude":37.5547,"longitude":126.9707},` +
+		`"destination":{"latitude":37.4979,"longitude":127.0276},"via":null,"segment_modes":null}`,
+}
+
 // 0007 이전 서버가 저장한 최근 경로는 좌표와 체류 시간을 옛 키로 들고 있다.
 func TestMigrate(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -47,24 +65,6 @@ func insertMigrateUser(t *testing.T, pool *pgxpool.Pool) string {
 		t.Fatal(err)
 	}
 	return userID
-}
-
-var savedWithOldKeys = map[string]string{
-	"with_via": `{"origin":{"lat":37.5547,"lon":126.9707,"name":"서울역","on_board":true},` +
-		`"destination":{"lat":37.4979,"lon":127.0276,"name":"강남역"},` +
-		`"via":[{"lat":37.52,"lon":126.92,"stay_min":30},{"lat":37.51,"lon":126.94}],` +
-		`"segment_modes":["walk","any","bike"]}`,
-	"without_via": `{"origin":{"lat":37.5547,"lon":126.9707},"destination":{"lat":37.4979,"lon":127.0276},` +
-		`"via":null,"segment_modes":null}`,
-}
-
-var wantWithNewKeys = map[string]string{
-	"with_via": `{"origin":{"latitude":37.5547,"longitude":126.9707,"name":"서울역","on_board":true},` +
-		`"destination":{"latitude":37.4979,"longitude":127.0276,"name":"강남역"},` +
-		`"via":[{"latitude":37.52,"longitude":126.92,"stay_minutes":30},{"latitude":37.51,"longitude":126.94}],` +
-		`"segment_modes":["walk","any","bike"]}`,
-	"without_via": `{"origin":{"latitude":37.5547,"longitude":126.9707},` +
-		`"destination":{"latitude":37.4979,"longitude":127.0276},"via":null,"segment_modes":null}`,
 }
 
 func checkMigrateRecentRouteSavedWithOldKeysGetsNewKeys(t *testing.T, pool *pgxpool.Pool) {

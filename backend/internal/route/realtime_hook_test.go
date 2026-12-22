@@ -11,6 +11,10 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/realtime"
 )
 
+// bus402InTenMinutes 는 정류장 1 에 402번이 10분 뒤 온다는 버스 도착정보 응답이다.
+const bus402InTenMinutes = `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
+ {"stId":"1","arrmsg1":"10분후[5번째 전]","exps1":"600","arrmsg2":"","exps2":""}]}}`
+
 // busCorrector 는 서울 버스 도착정보 API 대신 body 를 돌려주는 서버에 붙은 실시간 보정기다.
 func busCorrector(t *testing.T, now time.Time, body string) *realtime.Corrector {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -20,10 +24,6 @@ func busCorrector(t *testing.T, now time.Time, body string) *realtime.Corrector 
 	return &realtime.Corrector{Bus: &realtime.BusClient{Key: "k", HTTP: server.Client(), Base: server.URL},
 		Now: func() time.Time { return now }}
 }
-
-// bus402InTenMinutes 는 정류장 1 에 402번이 10분 뒤 온다는 버스 도착정보 응답이다.
-const bus402InTenMinutes = `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
- {"stId":"1","arrmsg1":"10분후[5번째 전]","exps1":"600","arrmsg2":"","exps2":""}]}}`
 
 // bus402AndSubway 는 14:00 에 정류장 1 에서 타는 38분 402번 버스와 subwayEnd 에 도착하는 4호선 여정이다.
 func bus402AndSubway(subwayEnd string) *fakeOTP {

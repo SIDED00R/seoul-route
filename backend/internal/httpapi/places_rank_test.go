@@ -10,29 +10,6 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
 
-// kakaoDocument 는 카카오 키워드 검색 결과 한 건의 JSON 이다. code 가 SW8 이면 지하철역이다.
-func kakaoDocument(id, name, code string) string {
-	return fmt.Sprintf(`{"id":%q,"place_name":%q,"category_group_code":%q,"x":"127.0","y":"37.5"}`, id, name, code)
-}
-
-// regionBody 는 카카오가 검색어 전체를 지역 이름으로 읽은 응답이다.
-func regionBody(documents ...string) string {
-	return `{"meta":{"same_name":{"keyword":"","selected_region":"서울 가나구"}},"documents":[` +
-		strings.Join(documents, ",") + `]}`
-}
-
-// keywordBody 는 카카오가 검색어를 키워드 query 로 읽은 응답이다.
-func keywordBody(query string, documents ...string) string {
-	return `{"meta":{"same_name":{"keyword":"` + query + `"}},"documents":[` + strings.Join(documents, ",") + `]}`
-}
-
-func documentsBody(documents ...string) string {
-	return `{"documents":[` + strings.Join(documents, ",") + `]}`
-}
-
-// kakaoPlace 는 kakaoDocument 로 만든 장소가 응답에 나오는 모양이다.
-func kakaoPlace(name string) Place { return Place{Name: name, Latitude: 37.5, Longitude: 127.0} }
-
 var gangnamStations = documentsBody(kakaoDocument("s1", "강남역 2호선", "SW8"), kakaoDocument("s2", "강남역 신분당선", "SW8"),
 	kakaoDocument("s3", "신논현역 9호선", "SW8"), kakaoDocument("s4", "강남구청역 7호선", "SW8"),
 	kakaoDocument("s5", "강남구청역 수인분당선", "SW8"))
@@ -110,6 +87,29 @@ var rankCases = []rankCase{
 		shops.New([]shops.Shop{{ID: "1", Name: "GS25 다라점", Latitude: 37.5, Longitude: 127.0}}),
 		[]Place{kakaoPlace("GS25 가나점")}},
 }
+
+// kakaoDocument 는 카카오 키워드 검색 결과 한 건의 JSON 이다. code 가 SW8 이면 지하철역이다.
+func kakaoDocument(id, name, code string) string {
+	return fmt.Sprintf(`{"id":%q,"place_name":%q,"category_group_code":%q,"x":"127.0","y":"37.5"}`, id, name, code)
+}
+
+// regionBody 는 카카오가 검색어 전체를 지역 이름으로 읽은 응답이다.
+func regionBody(documents ...string) string {
+	return `{"meta":{"same_name":{"keyword":"","selected_region":"서울 가나구"}},"documents":[` +
+		strings.Join(documents, ",") + `]}`
+}
+
+// keywordBody 는 카카오가 검색어를 키워드 query 로 읽은 응답이다.
+func keywordBody(query string, documents ...string) string {
+	return `{"meta":{"same_name":{"keyword":"` + query + `"}},"documents":[` + strings.Join(documents, ",") + `]}`
+}
+
+func documentsBody(documents ...string) string {
+	return `{"documents":[` + strings.Join(documents, ",") + `]}`
+}
+
+// kakaoPlace 는 kakaoDocument 로 만든 장소가 응답에 나오는 모양이다.
+func kakaoPlace(name string) Place { return Place{Name: name, Latitude: 37.5, Longitude: 127.0} }
 
 func TestRankPlaces(t *testing.T) {
 	base, pool := testServer(t)

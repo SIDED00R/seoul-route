@@ -40,6 +40,8 @@ const (
 	EntranceExitSeconds  = 30 // 승강장→실제 출입구
 )
 
+var exitReferencePattern = regexp.MustCompile(`^[0-9]+(-[0-9]+)?$`)
+
 // pathwayStatistics 는 stationPathways 가 보고서용으로 센 수.
 type pathwayStatistics struct {
 	FarPairs             int // transfers 값 없이 PathwayFallbackMaxMeters 를 넘어 통로를 안 만든 승강장 쌍
@@ -183,8 +185,6 @@ func (b *pathwayBuilder) addTransfers(children []ktdb.Row) {
 		}
 	}
 }
-
-var exitReferencePattern = regexp.MustCompile(`^[0-9]+(-[0-9]+)?$`)
 
 // entranceName: 출구 번호 형식("3", "5-1")이면 "<역명> N번 출구". 그 밖의 ref("엘리베이터", "한강진역 2번출구")는
 // OSM name 이 있으면 그대로, 없으면 "<역명> 출입구". ref 가 비면 name 을 보지 않고 "<역명> 출입구"(name 이 "3" 뿐인 노드 실재).

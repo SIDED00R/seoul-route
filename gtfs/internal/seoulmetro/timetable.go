@@ -13,6 +13,9 @@ import (
 	"strings"
 )
 
+var columns = []string{"호선", "역사코드", "역사명", "주중주말", "방향", "급행여부", "열차코드", "열차도착시간", "열차출발시간",
+	"출발역", "도착역"}
+
 // StopTime 은 한 열차의 한 정차. Arrival 은 기점에서, Departure 는 종점에서 빈 문자열. 시각은 "HH:MM:SS", 자정 넘김은 "24:xx:xx".
 type StopTime struct {
 	Code      string // 역사코드(4자리, 국가교통DB 파일럿 stop_id 뒷자리와 같다)
@@ -44,9 +47,6 @@ func blankZero(text string) string {
 	}
 	return text
 }
-
-var columns = []string{"호선", "역사코드", "역사명", "주중주말", "방향", "급행여부", "열차코드", "열차도착시간", "열차출발시간",
-	"출발역", "도착역"}
 
 // Load 는 CSV를 열차별로 묶고 정차 시각순으로 정렬한다.
 func Load(path string) (*Timetable, error) {

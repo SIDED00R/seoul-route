@@ -8,6 +8,52 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/osm"
 )
 
+const stationPathwaysOSMStops = `stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+RS_1,강남(2호선),37.4979,127.0276,,ST_강남
+RS_2,강남(신분당선),37.4966,127.0283,,ST_강남
+RS_3,역삼(2호선),37.5006,127.0364,,ST_역삼
+RS_4,서울(1호선),37.5546,126.9722,,ST_서울
+RS_5,서울(4호선),37.5530,126.9720,,ST_서울
+ST_강남,강남,37.497250,127.027950,1,
+ST_서울,서울,37.553800,126.972100,1,
+ST_역삼,역삼,37.500600,127.036400,1,
+EN_ST_강남_1,강남 2번 출구,37.496800,127.027200,2,ST_강남
+EN_ST_강남_2,강남 10번 출구,37.498000,127.029000,2,ST_강남
+EN_ST_강남_3,강남 11번 출구,37.493900,127.028300,2,ST_강남
+EN_RS_4,서울(1호선),37.5546,126.9722,2,ST_서울
+EN_RS_5,서울(4호선),37.5530,126.9720,2,ST_서울
+EN_ST_역삼_1,역삼 출입구,37.500800,127.037000,2,ST_역삼
+EN_ST_역삼_2,역삼 출입구,37.501000,127.036800,2,ST_역삼
+EN_ST_역삼_3,역삼(엘리베이터),37.500400,127.036000,2,ST_역삼
+`
+
+const stationPathwaysOSMPathways = `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
+PWI_EN_ST_강남_1_RS_1,EN_ST_강남_1,RS_1,1,0,149
+PWO_EN_ST_강남_1_RS_1,RS_1,EN_ST_강남_1,1,0,119
+PWI_EN_ST_강남_1_RS_2,EN_ST_강남_1,RS_2,1,0,142
+PWO_EN_ST_강남_1_RS_2,RS_2,EN_ST_강남_1,1,0,112
+PWI_EN_ST_강남_2_RS_1,EN_ST_강남_2,RS_1,1,0,146
+PWO_EN_ST_강남_2_RS_1,RS_1,EN_ST_강남_2,1,0,116
+PWI_EN_ST_강남_2_RS_2,EN_ST_강남_2,RS_2,1,0,189
+PWO_EN_ST_강남_2_RS_2,RS_2,EN_ST_강남_2,1,0,159
+PWI_EN_ST_강남_3_RS_1,EN_ST_강남_3,RS_1,1,0,471
+PWO_EN_ST_강남_3_RS_1,RS_1,EN_ST_강남_3,1,0,441
+PWI_EN_ST_강남_3_RS_2,EN_ST_강남_3,RS_2,1,0,322
+PWO_EN_ST_강남_3_RS_2,RS_2,EN_ST_강남_3,1,0,292
+PW_RS_1_RS_2,RS_1,RS_2,1,1,217
+PWI_RS_4,EN_RS_4,RS_4,1,0,120
+PWO_RS_4,RS_4,EN_RS_4,1,0,60
+PWI_RS_5,EN_RS_5,RS_5,1,0,120
+PWO_RS_5,RS_5,EN_RS_5,1,0,60
+PW_RS_4_RS_5,RS_4,RS_5,1,1,238
+PWI_EN_ST_역삼_1_RS_3,EN_ST_역삼_1,RS_3,1,0,142
+PWO_EN_ST_역삼_1_RS_3,RS_3,EN_ST_역삼_1,1,0,112
+PWI_EN_ST_역삼_2_RS_3,EN_ST_역삼_2,RS_3,1,0,142
+PWO_EN_ST_역삼_2_RS_3,RS_3,EN_ST_역삼_2,1,0,112
+PWI_EN_ST_역삼_3_RS_3,EN_ST_역삼_3,RS_3,1,0,142
+PWO_EN_ST_역삼_3_RS_3,RS_3,EN_ST_역삼_3,1,0,112
+`
+
 func TestStationPathways(t *testing.T) {
 	gangnam2 := ktdb.Row{"stop_id": "RS_1", "stop_name": "강남(2호선)", "stop_lat": "37.4979", "stop_lon": "127.0276"}
 	gangnamSB := ktdb.Row{"stop_id": "RS_2", "stop_name": "강남(신분당선)", "stop_lat": "37.4966", "stop_lon": "127.0283"}
@@ -103,52 +149,6 @@ func newStationPathwaysOSMEntrances() []osm.Entrance {
 		{Latitude: 37.5010, Longitude: 127.0368, Reference: "", Name: "3"},              // ref 없음 → name 을 보지 않는다
 	}
 }
-
-const stationPathwaysOSMStops = `stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
-RS_1,강남(2호선),37.4979,127.0276,,ST_강남
-RS_2,강남(신분당선),37.4966,127.0283,,ST_강남
-RS_3,역삼(2호선),37.5006,127.0364,,ST_역삼
-RS_4,서울(1호선),37.5546,126.9722,,ST_서울
-RS_5,서울(4호선),37.5530,126.9720,,ST_서울
-ST_강남,강남,37.497250,127.027950,1,
-ST_서울,서울,37.553800,126.972100,1,
-ST_역삼,역삼,37.500600,127.036400,1,
-EN_ST_강남_1,강남 2번 출구,37.496800,127.027200,2,ST_강남
-EN_ST_강남_2,강남 10번 출구,37.498000,127.029000,2,ST_강남
-EN_ST_강남_3,강남 11번 출구,37.493900,127.028300,2,ST_강남
-EN_RS_4,서울(1호선),37.5546,126.9722,2,ST_서울
-EN_RS_5,서울(4호선),37.5530,126.9720,2,ST_서울
-EN_ST_역삼_1,역삼 출입구,37.500800,127.037000,2,ST_역삼
-EN_ST_역삼_2,역삼 출입구,37.501000,127.036800,2,ST_역삼
-EN_ST_역삼_3,역삼(엘리베이터),37.500400,127.036000,2,ST_역삼
-`
-
-const stationPathwaysOSMPathways = `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
-PWI_EN_ST_강남_1_RS_1,EN_ST_강남_1,RS_1,1,0,149
-PWO_EN_ST_강남_1_RS_1,RS_1,EN_ST_강남_1,1,0,119
-PWI_EN_ST_강남_1_RS_2,EN_ST_강남_1,RS_2,1,0,142
-PWO_EN_ST_강남_1_RS_2,RS_2,EN_ST_강남_1,1,0,112
-PWI_EN_ST_강남_2_RS_1,EN_ST_강남_2,RS_1,1,0,146
-PWO_EN_ST_강남_2_RS_1,RS_1,EN_ST_강남_2,1,0,116
-PWI_EN_ST_강남_2_RS_2,EN_ST_강남_2,RS_2,1,0,189
-PWO_EN_ST_강남_2_RS_2,RS_2,EN_ST_강남_2,1,0,159
-PWI_EN_ST_강남_3_RS_1,EN_ST_강남_3,RS_1,1,0,471
-PWO_EN_ST_강남_3_RS_1,RS_1,EN_ST_강남_3,1,0,441
-PWI_EN_ST_강남_3_RS_2,EN_ST_강남_3,RS_2,1,0,322
-PWO_EN_ST_강남_3_RS_2,RS_2,EN_ST_강남_3,1,0,292
-PW_RS_1_RS_2,RS_1,RS_2,1,1,217
-PWI_RS_4,EN_RS_4,RS_4,1,0,120
-PWO_RS_4,RS_4,EN_RS_4,1,0,60
-PWI_RS_5,EN_RS_5,RS_5,1,0,120
-PWO_RS_5,RS_5,EN_RS_5,1,0,60
-PW_RS_4_RS_5,RS_4,RS_5,1,1,238
-PWI_EN_ST_역삼_1_RS_3,EN_ST_역삼_1,RS_3,1,0,142
-PWO_EN_ST_역삼_1_RS_3,RS_3,EN_ST_역삼_1,1,0,112
-PWI_EN_ST_역삼_2_RS_3,EN_ST_역삼_2,RS_3,1,0,142
-PWO_EN_ST_역삼_2_RS_3,RS_3,EN_ST_역삼_2,1,0,112
-PWI_EN_ST_역삼_3_RS_3,EN_ST_역삼_3,RS_3,1,0,142
-PWO_EN_ST_역삼_3_RS_3,RS_3,EN_ST_역삼_3,1,0,112
-`
 
 func checkStationPathwaysOSMEntrancesNumberedAndLinked(
 	t *testing.T, gangnam2, gangnamSB, yeoksam, seoul1, seoul4 ktdb.Row) {

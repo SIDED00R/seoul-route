@@ -15,6 +15,38 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulmetro"
 )
 
+// busOnlyFiles 는 버스만 넣고 shape 이 없을 때 zip 안 파일들이다.
+var busOnlyFiles = []string{"agency.txt", "calendar.txt", "routes.txt", "trips.txt", "stop_times.txt",
+	"frequencies.txt", "stops.txt"}
+
+// sampleStopTimes 는 sampleRoute 그대로일 때 stop_times.txt 다. 누적 0, 74, 212초.
+const sampleStopTimes = emptyStopTimes + `B_100100047_T,00:00:00,00:00:00,BS_106000101,1,,,
+B_100100047_T,00:01:14,00:01:14,BS_106000100,2,,,
+B_100100047_T,00:03:32,00:03:32,BS_106000097,3,,,
+`
+
+// sampleFrequencies 는 sampleRoute 그대로일 때 frequencies.txt 다. 막차 00:30 은 자정 넘김이라 24:30:00 이다.
+const sampleFrequencies = `trip_id,start_time,end_time,headway_secs,exact_times
+B_100100047_T,04:10:00,24:30:00,360,1
+`
+
+// 행이 없는 GTFS 파일들(헤더만).
+const emptyRoutes = `route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
+`
+
+const emptyTrips = `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
+`
+
+const emptyStopTimes = `trip_id,arrival_time,departure_time,stop_id,stop_sequence,` +
+	`shape_dist_traveled,pickup_type,drop_off_type
+`
+
+const emptyFrequencies = `trip_id,start_time,end_time,headway_secs,exact_times
+`
+
+const emptyStops = `stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+`
+
 // inputs 는 Build 의 입력이다. 비운 필드는 nil 로 넘긴다.
 type inputs struct {
 	buses     []BusRoute
@@ -72,10 +104,6 @@ func zipNames(t *testing.T, out string) []string {
 	return names
 }
 
-// busOnlyFiles 는 버스만 넣고 shape 이 없을 때 zip 안 파일들이다.
-var busOnlyFiles = []string{"agency.txt", "calendar.txt", "routes.txt", "trips.txt", "stop_times.txt",
-	"frequencies.txt", "stops.txt"}
-
 // 간선(정차 38초) 3정류장. A→B 360m@36km/h, B→C 500m(속도 결측 → 18km/h).
 func sampleRoute() BusRoute {
 	return BusRoute{
@@ -112,34 +140,6 @@ func sampleRoute() BusRoute {
 		},
 	}
 }
-
-// sampleStopTimes 는 sampleRoute 그대로일 때 stop_times.txt 다. 누적 0, 74, 212초.
-const sampleStopTimes = emptyStopTimes + `B_100100047_T,00:00:00,00:00:00,BS_106000101,1,,,
-B_100100047_T,00:01:14,00:01:14,BS_106000100,2,,,
-B_100100047_T,00:03:32,00:03:32,BS_106000097,3,,,
-`
-
-// sampleFrequencies 는 sampleRoute 그대로일 때 frequencies.txt 다. 막차 00:30 은 자정 넘김이라 24:30:00 이다.
-const sampleFrequencies = `trip_id,start_time,end_time,headway_secs,exact_times
-B_100100047_T,04:10:00,24:30:00,360,1
-`
-
-// 행이 없는 GTFS 파일들(헤더만).
-const emptyRoutes = `route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
-`
-
-const emptyTrips = `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
-`
-
-const emptyStopTimes = `trip_id,arrival_time,departure_time,stop_id,stop_sequence,` +
-	`shape_dist_traveled,pickup_type,drop_off_type
-`
-
-const emptyFrequencies = `trip_id,start_time,end_time,headway_secs,exact_times
-`
-
-const emptyStops = `stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
-`
 
 // pilotLines 는 파일럿 3호선·경의중앙선 노선 하나씩이다.
 func pilotLines() *ktdb.Subway {

@@ -22,6 +22,10 @@ const (
 	MaxClockSkew  = 5 * time.Minute
 )
 
+// MaxActivityRawLength 는 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
+// 20자를 넘지 않는다.
+const MaxActivityRawLength = 32
+
 // handleStartTrip 은 안내 1회를 trip 으로 발급한다. 앱은 이 id 로만 궤적을 올린다.
 func (s *Server) handleStartTrip(w http.ResponseWriter, r *http.Request) {
 	var id string
@@ -48,10 +52,6 @@ type traceSample struct {
 	ActivityRaw        string `json:"activity_raw"`
 	ActivityConfidence string `json:"activity_confidence"`
 }
-
-// MaxActivityRawLength 는 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
-// 20자를 넘지 않는다.
-const MaxActivityRawLength = 32
 
 // nullIfEmpty 는 빈 문자열을 NULL 로 넣는다(traces 의 선택 열은 NULL 이 "없음").
 func nullIfEmpty(value string) *string {

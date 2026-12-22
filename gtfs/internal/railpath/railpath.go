@@ -18,6 +18,8 @@ const (
 	DetourSlackMeters = 800.0
 )
 
+const cellDegrees = 0.003 // 격자 한 칸(위도 약 330m). SnapMeters 보다 커서 이웃 9칸이면 후보를 다 본다
+
 type edge struct {
 	to     int
 	meters float64
@@ -29,8 +31,6 @@ type Graph struct {
 	adjacency [][]edge
 	grid      map[[2]int][]int
 }
-
-const cellDegrees = 0.003 // 격자 한 칸(위도 약 330m). SnapMeters 보다 커서 이웃 9칸이면 후보를 다 본다
 
 // NewGraph 는 선로들을 StepMeters 간격으로 쪼개 그래프를 만든다. OSM 노드 ID 가 같으면 같은 정점이다.
 func NewGraph(ways []osm.RailWay) *Graph {

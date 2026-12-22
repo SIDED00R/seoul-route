@@ -11,6 +11,9 @@ import (
 	"strconv"
 )
 
+// LateNightHour 미만의 시각은 전날 운행의 심야로 본다.
+const LateNightHour = 3
+
 type Station struct {
 	Code      string // 레일포털 역 코드(예 K114). 파일럿 stop_id 와는 무관하다
 	Name      string
@@ -47,9 +50,6 @@ type Timetable struct {
 	Trains         []Train          // (Line, Day, No) 순
 	DuplicateCount int              // 같은 열차가 같은 역에 두 번 있는 행(뒤 것을 버림)
 }
-
-// LateNightHour 미만의 시각은 전날 운행의 심야로 본다.
-const LateNightHour = 3
 
 // Load 는 두 CSV 를 읽는다. 역 파일이 있어야 노선이 생기고, 그 노선의 시각표 행만 받는다.
 func Load(stationsPath, timetablePath string) (*Timetable, error) {

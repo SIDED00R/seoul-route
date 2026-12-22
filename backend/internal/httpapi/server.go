@@ -22,6 +22,22 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
 
+const (
+	DefaultTimeout = 30 * time.Second
+	// PlanTimeout: /routes/plan 의 요청 상한. OTP 클라이언트 타임아웃도 이 값 이상이어야 한다(main.go).
+	PlanTimeout = 60 * time.Second
+)
+
+// tilePattern 은 타일 라우트. 접근 로그가 좌표 대신 이 패턴을 남긴다(logRequests).
+const tilePattern = "/tiles/{z}/{x}/{y}.png"
+
+// renewedTokenHeader 는 만료가 다가온 토큰 대신 쓸 새 토큰을 싣는 응답 헤더다. 앱이 받아 저장한 토큰을 바꾼다.
+const renewedTokenHeader = "Renewed-Token"
+
+type ctxKey int
+
+const ctxUserID ctxKey = 1
+
 type Server struct {
 	DB     *pgxpool.Pool
 	JWT    *auth.JWT
@@ -89,22 +105,6 @@ func (s *Server) Router() http.Handler {
 	})
 	return router
 }
-
-// tilePattern 은 타일 라우트. 접근 로그가 좌표 대신 이 패턴을 남긴다(logRequests).
-const tilePattern = "/tiles/{z}/{x}/{y}.png"
-
-const (
-	DefaultTimeout = 30 * time.Second
-	// PlanTimeout: /routes/plan 의 요청 상한. OTP 클라이언트 타임아웃도 이 값 이상이어야 한다(main.go).
-	PlanTimeout = 60 * time.Second
-)
-
-type ctxKey int
-
-const ctxUserID ctxKey = 1
-
-// renewedTokenHeader 는 만료가 다가온 토큰 대신 쓸 새 토큰을 싣는 응답 헤더다. 앱이 받아 저장한 토큰을 바꾼다.
-const renewedTokenHeader = "Renewed-Token"
 
 // requireAuth 는 Bearer JWT 를 검증하고, 탈퇴한 사용자는 거부한다. 만료가 다가온 토큰에는 새 토큰을 응답 헤더로 준다.
 func (s *Server) requireAuth(next http.Handler) http.Handler {

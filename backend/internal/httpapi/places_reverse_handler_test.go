@@ -18,6 +18,21 @@ const (
 	seoulStation  = "/places/reverse?latitude=37.5547&longitude=126.9707"
 )
 
+type reverseFallbackCase struct {
+	name, body, wantName, wantAddress string
+}
+
+var reverseFallbackCases = []reverseFallbackCase{
+	{"empty_building_name_uses_road_address",
+		`{"documents":[{"road_address":{"building_name":"","address_name":"서울 중구 세종대로 2"},
+			 "address":{"address_name":"서울 중구 남대문로5가 73"}}]}`,
+		"서울 중구 세종대로 2", "서울 중구 세종대로 2"},
+	{"missing_road_address_uses_jibun_address",
+		`{"documents":[{"road_address":null,"address":{"address_name":"서울 중구 남대문로5가 73"}}]}`,
+		"서울 중구 남대문로5가 73", "서울 중구 남대문로5가 73"},
+	{"no_documents_return_empty_name_and_address", `{"documents":[]}`, "", ""},
+}
+
 func TestHandlePlacesReverse(t *testing.T) {
 	base, pool := testServer(t)
 	token, _ := login(t, base.Router(), pool, "")
@@ -83,21 +98,6 @@ func checkReverseKakaoRequestPutsLongitudeInX(t *testing.T, base *Server, token 
 	if query.Get("x") != "126.9707000" || query.Get("y") != "37.5547000" {
 		t.Fatalf("카카오 요청 쿼리=%v, want x=126.9707000 y=37.5547000", query)
 	}
-}
-
-type reverseFallbackCase struct {
-	name, body, wantName, wantAddress string
-}
-
-var reverseFallbackCases = []reverseFallbackCase{
-	{"empty_building_name_uses_road_address",
-		`{"documents":[{"road_address":{"building_name":"","address_name":"서울 중구 세종대로 2"},
-			 "address":{"address_name":"서울 중구 남대문로5가 73"}}]}`,
-		"서울 중구 세종대로 2", "서울 중구 세종대로 2"},
-	{"missing_road_address_uses_jibun_address",
-		`{"documents":[{"road_address":null,"address":{"address_name":"서울 중구 남대문로5가 73"}}]}`,
-		"서울 중구 남대문로5가 73", "서울 중구 남대문로5가 73"},
-	{"no_documents_return_empty_name_and_address", `{"documents":[]}`, "", ""},
 }
 
 func checkReverseFallback(

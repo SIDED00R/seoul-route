@@ -10,6 +10,12 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
+var (
+	seoul   = Point{Latitude: 37.5547, Longitude: 126.9707}
+	yeouido = Point{Latitude: 37.5216, Longitude: 126.9243}
+	gangnam = Point{Latitude: 37.4979, Longitude: 127.0276}
+)
+
 // fakeOTP 는 요청마다 answer 가 정한 itinerary 를 돌려준다. 탐색 변형·구간을 여러 goroutine 에서 부르므로 잠근다.
 type fakeOTP struct {
 	mutex  sync.Mutex
@@ -21,12 +27,6 @@ func (f *fakeOTP) Plan(_ context.Context, request otp.Request) ([]otp.Itinerary,
 	defer f.mutex.Unlock()
 	return f.answer(request)
 }
-
-var (
-	seoul   = Point{Latitude: 37.5547, Longitude: 126.9707}
-	yeouido = Point{Latitude: 37.5216, Longitude: 126.9243}
-	gangnam = Point{Latitude: 37.4979, Longitude: 127.0276}
-)
 
 // itineraryBetween 은 start~end 여정이다. Duration 은 두 시각의 차다.
 func itineraryBetween(start, end string, legs ...otp.Leg) otp.Itinerary {

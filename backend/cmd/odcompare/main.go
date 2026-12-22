@@ -22,6 +22,8 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
+var lineRe = regexp.MustCompile(`([0-9]+호선|신분당선|공항철도|수인분당선|분당선|경의중앙선|경춘선|경강선|우이신설선|서해선|GTX-A|김포골드라인|신림선)`)
+
 type row struct {
 	Name            string   `json:"name"`
 	OursMinutes     float64  `json:"ours_min"`      // 1순위 소요(출발부터 도착, 출발 대기 제외 — ODsay totalTime 과 같은 기준)
@@ -222,8 +224,6 @@ func oursSignature(itinerary otp.Itinerary) string {
 	}
 	return strings.Join(parts, ">")
 }
-
-var lineRe = regexp.MustCompile(`([0-9]+호선|신분당선|공항철도|수인분당선|분당선|경의중앙선|경춘선|경강선|우이신설선|서해선|GTX-A|김포골드라인|신림선)`)
 
 // normalizeLine 은 "서울4호선"·"수도권 4호선"·"9호선(급행)" → "4호선"/"9호선". 버스 번호는 그대로.
 func normalizeLine(text string) string {

@@ -7,26 +7,6 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/osm"
 )
 
-// 합성 좌표. 승강장 좌표가 승강장 남쪽 끝이고 같은 이름 OSM 역 노드가 승강장 가운데(북쪽 99m)에 있으면 그 노드에서 통로
-// 거리를 잰다. 통로 거리는 중심에서 120m 안이면 평균 걷기 82m, 밖이면 (직선−120)+82. 진입 60·이탈 30초를 더한다.
-func TestPlatformCenters(t *testing.T) {
-	gana := ktdb.Row{"stop_id": "RS_1", "stop_name": "가나(4호선)", "stop_lat": "37.500000", "stop_lon": "127.000000"}
-	entrances := []osm.Entrance{
-		{Latitude: 37.4996, Longitude: 127.0, Reference: "1"},   // 좌표에서 남쪽 44m, 노드에서 143m
-		{Latitude: 37.501817, Longitude: 127.0, Reference: "2"}, // 좌표에서 북쪽 202m, 노드에서 103m
-		{Latitude: 37.501619, Longitude: 127.0, Reference: "3"}, // 좌표에서 북쪽 180m, 노드에서 81m
-	}
-	for _, testCase := range newPlatformCenterCases() {
-		t.Run(testCase.name, func(t *testing.T) {
-			checkPlatformCentersCase(t, gana, entrances, testCase)
-		})
-	}
-	// 승강장이 둘인 역(환승역)은 같은 이름 노드가 있어도 승강장 좌표에서 잰다 — 노드가 다른 노선 승강장 쪽일 수 있다.
-	t.Run("transfer_station_measured_from_platform", func(t *testing.T) {
-		checkPlatformCentersTransferStationMeasuredFromPlatform(t, gana, entrances)
-	})
-}
-
 // 1번: (143−120)+82=105 → 진입 165·이탈 135. 2번·3번: 120m 안이라 82 → 142·112.
 const platformCenterFromNode = `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
 PWI_EN_ST_가나_1_RS_1,EN_ST_가나_1,RS_1,1,0,165
@@ -46,6 +26,26 @@ PWO_EN_ST_가나_2_RS_1,RS_1,EN_ST_가나_2,1,0,194
 PWI_EN_ST_가나_3_RS_1,EN_ST_가나_3,RS_1,1,0,202
 PWO_EN_ST_가나_3_RS_1,RS_1,EN_ST_가나_3,1,0,172
 `
+
+// 합성 좌표. 승강장 좌표가 승강장 남쪽 끝이고 같은 이름 OSM 역 노드가 승강장 가운데(북쪽 99m)에 있으면 그 노드에서 통로
+// 거리를 잰다. 통로 거리는 중심에서 120m 안이면 평균 걷기 82m, 밖이면 (직선−120)+82. 진입 60·이탈 30초를 더한다.
+func TestPlatformCenters(t *testing.T) {
+	gana := ktdb.Row{"stop_id": "RS_1", "stop_name": "가나(4호선)", "stop_lat": "37.500000", "stop_lon": "127.000000"}
+	entrances := []osm.Entrance{
+		{Latitude: 37.4996, Longitude: 127.0, Reference: "1"},   // 좌표에서 남쪽 44m, 노드에서 143m
+		{Latitude: 37.501817, Longitude: 127.0, Reference: "2"}, // 좌표에서 북쪽 202m, 노드에서 103m
+		{Latitude: 37.501619, Longitude: 127.0, Reference: "3"}, // 좌표에서 북쪽 180m, 노드에서 81m
+	}
+	for _, testCase := range newPlatformCenterCases() {
+		t.Run(testCase.name, func(t *testing.T) {
+			checkPlatformCentersCase(t, gana, entrances, testCase)
+		})
+	}
+	// 승강장이 둘인 역(환승역)은 같은 이름 노드가 있어도 승강장 좌표에서 잰다 — 노드가 다른 노선 승강장 쪽일 수 있다.
+	t.Run("transfer_station_measured_from_platform", func(t *testing.T) {
+		checkPlatformCentersTransferStationMeasuredFromPlatform(t, gana, entrances)
+	})
+}
 
 type platformCenterCase struct {
 	name     string
