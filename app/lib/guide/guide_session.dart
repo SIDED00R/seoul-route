@@ -9,7 +9,6 @@ import '../api_client.dart';
 import '../place/place.dart';
 import '../route/clock.dart';
 import '../route/itinerary.dart';
-import '../route/leg_detail.dart';
 import '../route/plan_request.dart';
 import '../settings/settings_store.dart';
 import 'activity_classifier.dart';
@@ -29,6 +28,7 @@ import 'trace_sample.dart';
 import 'trace_uploader.dart';
 import 'transit_deviation.dart';
 import 'tts_speaker.dart';
+import 'turn_landmarks.dart';
 import 'via_stay_instruction.dart';
 import 'voice_guide.dart';
 
@@ -160,8 +160,7 @@ class GuideSession extends ChangeNotifier {
   bool _ended = false;
   bool _closed = false;
   bool _overlayEnabled = false;
-  final Map<String, String?> _landmarks = {};
-  final Set<String> _landmarksRequested = {};
+  late final TurnLandmarks _landmarks = TurnLandmarks(api);
 
   Instruction get instr => _instr;
   LatLng? get here => _here;
@@ -230,7 +229,7 @@ class GuideSession extends ChangeNotifier {
     _ticker = Timer.periodic(tickInterval, (_) => _onTick());
     // 첫 발화부터 랜드마크를 쓰되 2초만 기다린다.
     // 늦게 도착한 결과는 진행 중인 안내에 비동기로 반영하고, 실패하면 거리 안내로 계속한다.
-    final firstLandmarks = _prefetchLandmarks();
+    final firstLandmarks = _landmarks.prefetch(tracker.current, _steps.index);
     try {
       await firstLandmarks.timeout(const Duration(seconds: 2));
     } on TimeoutException {
@@ -1020,45 +1019,12 @@ class GuideSession extends ChangeNotifier {
     endLongitude: leg.toLongitude,
   );
 
-  String _makeLandmarkKey(WalkStep step) =>
-      '${step.latitude.toStringAsFixed(5)},${step.longitude.toStringAsFixed(5)}';
-
-  Future<void> _prefetchLandmarks() async {
-    final leg = tracker.current;
-    if (leg.transitLeg || leg.steps.isEmpty) return;
-    final targets = <WalkStep>[];
-    var from = _steps.index;
-    while (targets.length < 3) {
-      final index = findNextTurnStepIndex(leg.steps, from);
-      if (index < 0) break;
-      targets.add(leg.steps[index]);
-      from = index;
-    }
-    await Future.wait(
-      targets.map((step) async {
-        final key = _makeLandmarkKey(step);
-        if (!_landmarksRequested.add(key)) return;
-        for (var attempt = 0; attempt < 2; attempt++) {
-          try {
-            _landmarks[key] = (await api.fetchLandmark(
-              step.latitude,
-              step.longitude,
-            ))?.name;
-            return;
-          } catch (_) {
-            if (attempt == 0) continue;
-            _landmarks.remove(key);
-            _landmarksRequested.remove(key);
-          }
-        }
-      }),
-    );
-  }
-
   Future<void> _refreshLandmarks([Future<void>? pending]) async {
     final before = _instr;
-    final hadLandmark = _findCurrentTurnLandmark().isNotEmpty;
-    await (pending ?? _prefetchLandmarks());
+    final hadLandmark = _landmarks
+        .findNextTurnName(tracker.current, _steps.index)
+        .isNotEmpty;
+    await (pending ?? _landmarks.prefetch(tracker.current, _steps.index));
     if (_closed || _ending) return;
     final after = _buildInstruction();
     // 같은 회전인데 랜드마크 이름이 새로 붙었을 때만 다시 읽는다. 거리(now)는 걷기만 해도 바뀌므로 비교 기준이 못 된다.
@@ -1066,21 +1032,13 @@ class GuideSession extends ChangeNotifier {
     if (_stayUntil != null ||
         after.cueKey != before.cueKey ||
         hadLandmark ||
-        _findCurrentTurnLandmark().isEmpty) {
+        _landmarks.findNextTurnName(tracker.current, _steps.index).isEmpty) {
       return;
     }
     _instr = after;
     // 현재 회전 조회가 늦게 끝난 경우에만 보강 문장을 한 번 읽는다. 평소에는 앞선 단계에서 미리 받아 이 경로를 타지 않는다.
     await _voice.say(after.utterance, cueKey: '${after.cueKey}:landmark');
     _notify();
-  }
-
-  /// 현재 구간의 다음 회전점에 붙은 랜드마크 이름. 없으면 빈 문자열.
-  String _findCurrentTurnLandmark() {
-    final leg = tracker.current;
-    if (leg.transitLeg || leg.steps.isEmpty) return '';
-    final turn = findNextTurnStepIndex(leg.steps, _steps.index);
-    return turn >= 0 ? _landmarks[_makeLandmarkKey(leg.steps[turn])] ?? '' : '';
   }
 
   Instruction _buildInstruction({LatLng? here}) {
@@ -1101,7 +1059,7 @@ class GuideSession extends ChangeNotifier {
 
   Instruction _buildLegInstruction({LatLng? here}) {
     final at = here ?? _here;
-    final landmark = _findCurrentTurnLandmark();
+    final landmark = _landmarks.findNextTurnName(tracker.current, _steps.index);
     return buildInstruction(
       request: request,
       itinerary: itinerary,

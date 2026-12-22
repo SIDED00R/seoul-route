@@ -11,6 +11,7 @@
 | `step_tracker.dart` | 도보·자전거 단계 진행 |
 | `stop_tracker.dart` | 대중교통 남은 정거장 |
 | `instruction.dart` | 화면·음성 안내 문구 |
+| `turn_landmarks.dart` | 회전점 근처 시설 이름 조회와 찾기 |
 | `guide_overlay.dart` | 다른 앱 위에 표시하는 미니 지도·안내 데이터와 UI |
 | `off_route.dart` | 도보 경로 이탈 판정 |
 | `bike_return.dart` | 따릉이를 다른 대여소에 반납했는지 판정 |
