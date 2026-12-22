@@ -20,7 +20,6 @@ const (
 	DefaultBikeSpeedMetersPerSecond                      = 5.0
 	walkEffective                                        = 0.973
 	bikeEffective                                        = 0.89
-	BeamWidth                                            = 3
 	DefaultFirst                                         = 10
 )
 
