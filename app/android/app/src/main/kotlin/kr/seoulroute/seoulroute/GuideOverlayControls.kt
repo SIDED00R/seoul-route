@@ -90,7 +90,7 @@ class GuideOverlayControls(
         this.expanded = expanded
         val view = if (expanded) buildStrip() else buildHandle()
         try {
-            manager.addView(view, buildLayoutParams(expanded))
+            manager.addView(view, buildLayoutParameters(expanded))
             root = view
         } catch (e: WindowManager.BadTokenException) {
             Log.w(TAG, "controls window rejected", e)
@@ -101,7 +101,7 @@ class GuideOverlayControls(
         if (expanded) handler.postDelayed(collapse, COLLAPSE_DELAY_MILLISECONDS)
     }
 
-    private fun buildLayoutParams(expanded: Boolean): WindowManager.LayoutParams {
+    private fun buildLayoutParameters(expanded: Boolean): WindowManager.LayoutParams {
         val height = convertDpToPixels(if (expanded) STRIP_DP else HANDLE_DP)
         val width = if (expanded) {
             WindowManager.LayoutParams.MATCH_PARENT
@@ -166,13 +166,13 @@ class GuideOverlayControls(
     private fun moveHandle(to: HandleOffset) {
         val view = root ?: return
         val manager = windowManager ?: return
-        val layoutParams = view.layoutParams as? WindowManager.LayoutParams ?: return
+        val layoutParameters = view.layoutParams as? WindowManager.LayoutParams ?: return
         handleAt = to
         val offset = resolveHandleOffset()
-        layoutParams.x = offset.right
-        layoutParams.y = offset.top
+        layoutParameters.x = offset.right
+        layoutParameters.y = offset.top
         try {
-            manager.updateViewLayout(view, layoutParams)
+            manager.updateViewLayout(view, layoutParameters)
         } catch (_: IllegalArgumentException) {
             // 창이 이미 제거됐다.
         }

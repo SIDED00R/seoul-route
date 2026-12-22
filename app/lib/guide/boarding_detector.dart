@@ -3,7 +3,7 @@ import 'transit_deviation.dart';
 
 /// 지하철·철도를 타러 가는 도보 구간에서 다음 구간의 열차를 이미 타고 가는지 위치로 판정한다(역 안·열차 안에서 안내를
 /// 시작했거나 계획한 출입구를 거치지 않고 탄 경우). 걸어서는 열차 속도로 탑승역을 지나갈 수 없다는 점을 쓴다.
-/// 판정 조건과 임계값의 근거는 docs/guide-navigation.md "구간 진행" 에 있다.
+/// 판정 조건은 docs/guide-navigation.md "구간 진행" 에 있다. 정확도, 속도, 횟수는 다른 열차 판정과 같은 값이라 함께 재보정한다.
 class BoardingDetector {
   static const _maxAccuracyMeters =
       TransitDeviationDetector.trainAccuracyMeters;
@@ -46,7 +46,7 @@ class BoardingDetector {
       return false;
     }
     final seconds = at.difference(referenceAt).inMilliseconds / 1000;
-    final moved =
+    final movedMeters =
         geo.measureDistanceMeters(
           _referenceLatitude,
           _referenceLongitude,
@@ -54,7 +54,7 @@ class BoardingDetector {
           longitude,
         ) -
         (_referenceAccuracy + accuracyMeters);
-    if (seconds <= 0 || moved <= _trainMetersPerSecond * seconds) {
+    if (seconds <= 0 || movedMeters <= _trainMetersPerSecond * seconds) {
       _hits = 0;
       return false;
     }

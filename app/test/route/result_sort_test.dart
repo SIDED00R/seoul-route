@@ -32,7 +32,7 @@ Map<String, dynamic> _makeItineraryJson(
 };
 
 List<String> _listRoutes(List<Itinerary> itineraries) => [
-  for (final it in itineraries) it.legs.first.route,
+  for (final itinerary in itineraries) itinerary.legs.first.route,
 ];
 
 /// r0~r39. 소요 시간은 번호를 3으로 나눈 나머지에 따라 60·61·62분이다.

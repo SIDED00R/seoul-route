@@ -225,7 +225,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 12),
           // 개발용 토큰 붙여넣기는 dev 에만. prod 는 Google 로그인이 채운 토큰만 보이지 않게 들고 있다.
-          if (!BuildEnvironment.isProd) _buildTokenField(),
+          if (!BuildEnvironment.isProduction) _buildTokenField(),
           const SizedBox(height: 8),
           ..._buildGuideOptions(),
           ..._buildBikePass(),
@@ -241,14 +241,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildServerField() {
     return TextField(
       controller: _url,
-      readOnly: BuildEnvironment.isProd,
+      readOnly: BuildEnvironment.isProduction,
       decoration: InputDecoration(
         labelText: '서버 주소',
-        helperText: BuildEnvironment.isProd
+        helperText: BuildEnvironment.isProduction
             ? '운영 빌드에 고정된 주소라 바꿀 수 없습니다'
             : '개발 스택 — 폰: http://<PC>.<tailnet>.ts.net:8082 · 에뮬레이터: http://10.0.2.2:8082 · '
                   'USB(adb reverse): http://127.0.0.1:8082',
-        errorText: BuildEnvironment.isProd && _url.text.isEmpty
+        errorText: BuildEnvironment.isProduction && _url.text.isEmpty
             ? '빌드에 서버 주소가 없습니다(env.prod.json 의 API_BASE_URL)'
             : null,
       ),

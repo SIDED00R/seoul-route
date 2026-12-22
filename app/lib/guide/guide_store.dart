@@ -73,7 +73,7 @@ class GuideStore {
 
   /// 시작한 지 이보다 오래된 안내는 되살리지 않는다. 서버가 조용한 trip 을 닫는 기준(backend speed.StaleAfter)과 같은
   /// 값이다. 서버는 마지막 표본부터, 여기는 시작 시각부터 세므로 기한 안이면 서버가 그 trip 을 닫았을 수 없다.
-  static const maxAge = Duration(hours: 6);
+  static const _maxAge = Duration(hours: 6);
 
   Future<void> save(GuideSnapshot snapshot) async {
     try {
@@ -103,7 +103,7 @@ class GuideStore {
       await preferences.remove(_key); // 형식이 바뀌었거나 깨진 값
       return null;
     }
-    if ((now ?? DateTime.now()).difference(snapshot.startedAt) > maxAge) {
+    if ((now ?? DateTime.now()).difference(snapshot.startedAt) > _maxAge) {
       await preferences.remove(_key);
       return null;
     }

@@ -5,9 +5,9 @@ import 'package:flutter/services.dart' show appFlavor;
 /// 운영 앱을 개발 서버에 붙이는 실수를 앱 쪽에서 막는다(서버 쪽은 AUTH_ALLOWED_EMAILS).
 abstract final class BuildEnvironment {
   /// flavor 이름. 테스트·flavor 없이 실행하면 null 이라 dev 로 본다.
-  static const String flavor = appFlavor ?? 'dev';
+  static const String _flavor = appFlavor ?? 'dev';
 
-  static const bool isProd = flavor == 'prod';
+  static const bool isProduction = _flavor == 'prod';
 
   /// prod 빌드에 박힌 서버 주소. prod 인데 비어 있으면 잘못 빌드된 것이라 설정 화면이 알려 준다.
   static const String fixedBaseUrl = String.fromEnvironment('API_BASE_URL');

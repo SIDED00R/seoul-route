@@ -35,14 +35,14 @@ void _registerVehicleTests() {
 
 /// 활동 인식 모의: IN_VEHICLE 을 먼저 주고, 돌려준 함수로 뒤 판정(STILL 등)을 흘린다.
 void Function(String type) mockActivity() {
-  const actMethod = MethodChannel('flutter_activity_recognition/method');
-  const actEvents = EventChannel('flutter_activity_recognition/updates');
+  const activityMethod = MethodChannel('flutter_activity_recognition/method');
+  const activityEvents = EventChannel('flutter_activity_recognition/updates');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   MockStreamHandlerEventSink? events;
-  messenger.setMockMethodCallHandler(actMethod, (_) async => 'GRANTED');
+  messenger.setMockMethodCallHandler(activityMethod, (_) async => 'GRANTED');
   messenger.setMockStreamHandler(
-    actEvents,
+    activityEvents,
     MockStreamHandler.inline(
       onListen: (_, sink) {
         events = sink;
@@ -51,8 +51,8 @@ void Function(String type) mockActivity() {
     ),
   );
   addTearDown(() {
-    messenger.setMockMethodCallHandler(actMethod, null);
-    messenger.setMockStreamHandler(actEvents, null);
+    messenger.setMockMethodCallHandler(activityMethod, null);
+    messenger.setMockStreamHandler(activityEvents, null);
   });
   return (type) =>
       events!.success(jsonEncode({'type': type, 'confidence': 'HIGH'}));
@@ -249,6 +249,6 @@ void _registerVehicleWalkStepTests() {
     await push(makePosition(37.5209, 127.0)); // 첫 모퉁이(LEFT) 위
 
     expect(session.activity, 'vehicle');
-    expect(session.instr.cueKey, 'L1:T1');
+    expect(session.instruction.cueKey, 'L1:T1');
   });
 }

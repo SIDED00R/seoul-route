@@ -71,7 +71,7 @@ Google 로그인 없이 개발할 때는 `backend`에서 `go run ./cmd/devtoken 
 ```text
 lib/home_screen.dart        홈(최근 경로, 현재 경로, 길찾기 탭과 설정 열기)
 lib/api_client.dart         서버 HTTP 호출
-lib/app_task.dart           안내 중 뒤로가기 때 앱을 뒤로 보내는 Android 채널
+lib/application_task.dart   안내 중 뒤로가기 때 앱을 뒤로 보내는 Android 채널
 lib/build_environment.dart  빌드 때 정해지는 flavor 와 서버 주소
 lib/auth/       Google 로그인
 lib/guide/      안내 세션, 위치 추적, 구간 추적, 정차 추적, 음성, 궤적 업로드, 안내 화면, 현재 경로 탭

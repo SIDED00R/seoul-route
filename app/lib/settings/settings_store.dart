@@ -11,7 +11,7 @@ class Settings {
     required this.token,
     this.voiceGuide = true,
     this.overlayGuide = false,
-    this.overlayOpacity = defaultOverlayOpacity,
+    this.overlayOpacity = _defaultOverlayOpacity,
     this.bikeLimitMinutes = _defaultBikeLimitMinutes,
   });
 
@@ -29,8 +29,8 @@ class Settings {
   static const bikeLimitChoices = [60, 120];
 
   // 화면은 5~100% 로 보여 주고 내부 알파는 0.04~0.8 이다(100% = 0.8 = Android 터치 차단 상한). 기본 50% = 0.4.
-  static const defaultOverlayOpacity = 0.4;
-  static const minOverlayOpacity = 0.04;
+  static const _defaultOverlayOpacity = 0.4;
+  static const _minOverlayOpacity = 0.04;
   static const _maxOverlayOpacity = 0.8;
   static const minOverlayPercent = 5;
 
@@ -72,7 +72,7 @@ class SettingsStore {
   static const _overlayOpacityKey = 'overlay_opacity';
   static const _bikeLimitMinutesKey = 'bike_limit_minutes';
   static const _legacyBikeLimitKey = 'bike_limit_min';
-  static const _prodTokenPurgedKey =
+  static const _productionTokenPurgedKey =
       'prod_token_purged'; // prod 첫 실행 토큰 폐기를 한 번만 하기 위한 표시
   final TokenStorage tokenStorage;
 
@@ -90,16 +90,16 @@ class SettingsStore {
     // prod 첫 실행 1회: flavor 가 없던 시절의 앱이 같은 패키지에 남긴 토큰(붙여 넣은 devtoken 일 수 있다)을 버린다.
     // prod 는 Google 로그인만 허용하므로 출처를 모르는 토큰은 쓰지 않는다. 홈이 "먼저 설정하세요" 를 띄워 재로그인을 이끈다.
     // 레거시 평문 토큰 수입(위) 뒤에 둬야 지운 직후 되살아나지 않는다.
-    if (BuildEnvironment.isProd &&
-        !(preferences.getBool(_prodTokenPurgedKey) ?? false)) {
+    if (BuildEnvironment.isProduction &&
+        !(preferences.getBool(_productionTokenPurgedKey) ?? false)) {
       await tokenStorage.delete();
       token = null;
-      await preferences.setBool(_prodTokenPurgedKey, true);
+      await preferences.setBool(_productionTokenPurgedKey, true);
     }
     await _moveLegacyBikeLimit(preferences);
     return Settings(
       // prod 는 저장값을 무시하고 빌드에 박힌 주소만 쓴다(설정 화면에서도 못 바꾼다).
-      baseUrl: BuildEnvironment.isProd
+      baseUrl: BuildEnvironment.isProduction
           ? BuildEnvironment.fixedBaseUrl
           : (preferences.getString(_baseUrlKey) ?? Settings._defaultBaseUrl),
       token: token ?? '',
@@ -130,8 +130,8 @@ class SettingsStore {
       : Settings._defaultBikeLimitMinutes;
 
   static double _clampOpacity(double? value) =>
-      (value ?? Settings.defaultOverlayOpacity).clamp(
-        Settings.minOverlayOpacity,
+      (value ?? Settings._defaultOverlayOpacity).clamp(
+        Settings._minOverlayOpacity,
         Settings._maxOverlayOpacity,
       );
 
@@ -154,7 +154,7 @@ class SettingsStore {
         (await SharedPreferences.getInstance()).getDouble(_overlayOpacityKey),
       );
     } catch (_) {
-      return Settings.defaultOverlayOpacity;
+      return Settings._defaultOverlayOpacity;
     }
   }
 

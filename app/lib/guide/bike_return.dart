@@ -11,7 +11,7 @@ class BikeReturnDetector {
   static const _offRouteMeters = 60.0;
   static const _walkMetersPerSecond = 1.8;
 
-  /// 걷는 표본도 제공자가 계산한 속도가 튀므로(실측) 초과 표본이 이만큼 이어져야 창을 지운다.
+  /// 걷는 표본도 제공자가 계산한 속도가 튀므로(에뮬레이터 실측) 초과 표본이 이만큼 이어져야 창을 지운다.
   static const _overSamples = 5;
   static const _maxAccuracyMeters = 50.0;
   static const _minMovedMeters = 60.0;
@@ -51,19 +51,20 @@ class BikeReturnDetector {
       return false;
     }
     final elapsed = at.difference(since);
-    final moved = geo.measureDistanceMeters(
+    final movedMeters = geo.measureDistanceMeters(
       _originLatitude,
       _originLongitude,
       latitude,
       longitude,
     );
-    if (moved > _walkMetersPerSecond * elapsed.inSeconds + _jitterMeters) {
+    if (movedMeters >
+        _walkMetersPerSecond * elapsed.inSeconds + _jitterMeters) {
       reset();
       return false;
     }
     if (elapsed < _minDuration ||
-        moved < _minMovedMeters ||
-        moved > _walkMetersPerSecond * elapsed.inSeconds) {
+        movedMeters < _minMovedMeters ||
+        movedMeters > _walkMetersPerSecond * elapsed.inSeconds) {
       return false;
     }
     reset();

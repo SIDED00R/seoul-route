@@ -40,7 +40,7 @@ const _request = PlanRequest(
   ),
 );
 
-late FakeGeolocator geo;
+late FakeGeolocator geolocator;
 late ReplanApi api;
 late DateTime clock;
 
@@ -115,8 +115,8 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async => true);
-    geo = FakeGeolocator();
-    GeolocatorPlatform.instance = geo;
+    geolocator = FakeGeolocator();
+    GeolocatorPlatform.instance = geolocator;
     api = ReplanApi();
     clock = _base;
   });
@@ -142,7 +142,7 @@ Future<void> push(
   int count = 1,
 }) async {
   for (var i = 0; i < count; i++) {
-    geo.controller.add(position);
+    geolocator.controller.add(position);
     await settle(tester);
   }
 }

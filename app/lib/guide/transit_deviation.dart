@@ -164,7 +164,7 @@ class TransitDeviationDetector {
     final seconds = since == null
         ? 0
         : at.difference(since).inMilliseconds / 1000;
-    final moved = since == null
+    final movedMeters = since == null
         ? 0
         : geo.measureDistanceMeters(
             _originLatitude,
@@ -173,7 +173,7 @@ class TransitDeviationDetector {
             longitude,
           );
     if (since == null ||
-        moved > _walkMetersPerSecond * seconds + _jitterMeters) {
+        movedMeters > _walkMetersPerSecond * seconds + _jitterMeters) {
       _since = at;
       _originLatitude = latitude;
       _originLongitude = longitude;
@@ -182,8 +182,8 @@ class TransitDeviationDetector {
     }
     _fixes++;
     return seconds >= _walkDuration.inSeconds &&
-        moved >= _walkMovedMeters &&
-        moved <= _walkMetersPerSecond * seconds &&
+        movedMeters >= _walkMovedMeters &&
+        movedMeters <= _walkMetersPerSecond * seconds &&
         _fixes >= _walkFixes;
   }
 
@@ -205,7 +205,7 @@ class TransitDeviationDetector {
       return false;
     }
     final seconds = at.difference(referenceAt).inMilliseconds / 1000;
-    final moved =
+    final movedMeters =
         geo.measureDistanceMeters(
           _referenceLatitude,
           _referenceLongitude,
@@ -213,7 +213,7 @@ class TransitDeviationDetector {
           longitude,
         ) -
         (_referenceAccuracy + accuracyMeters);
-    if (seconds <= 0 || moved / seconds < trainMetersPerSecond) {
+    if (seconds <= 0 || movedMeters / seconds < trainMetersPerSecond) {
       _offHits = 0;
       return false;
     }

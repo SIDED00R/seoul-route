@@ -46,15 +46,15 @@ class TraceUploader {
   }
 
   // 한 요청 상한. 서버 httpapi 패키지의 업로드 샘플 상한과 같은 값 — 넘기면 400 이다.
-  static const maxPerRequest = 1000;
+  static const _maxPerRequest = 1000;
 
   Future<void> _send() async {
     if (_sending || _pending.isEmpty) return;
     _sending = true;
-    // 전송 중 들어온 샘플은 _pending 뒤에 남는다. 보낼 묶음(앞에서 최대 maxPerRequest)만 떼어 두고 실패하면 앞에 되돌린다.
-    final count = _pending.length < maxPerRequest
+    // 전송 중 들어온 샘플은 _pending 뒤에 남는다. 보낼 묶음(앞에서 최대 _maxPerRequest)만 떼어 두고 실패하면 앞에 되돌린다.
+    final count = _pending.length < _maxPerRequest
         ? _pending.length
-        : maxPerRequest;
+        : _maxPerRequest;
     final batch = _pending.sublist(0, count);
     _pending.removeRange(0, count);
     try {
@@ -79,7 +79,7 @@ class TraceUploader {
     }
   }
 
-  /// 남은 샘플을 줄어드는 동안 계속 보낸다(요청당 maxPerRequest). 실패하면 pending 에 남긴 채 돌아온다(호출자가 표시).
+  /// 남은 샘플을 줄어드는 동안 계속 보낸다(요청당 _maxPerRequest). 실패하면 pending 에 남긴 채 돌아온다(호출자가 표시).
   Future<void> flush() async {
     _timer?.cancel();
     _timer = null;

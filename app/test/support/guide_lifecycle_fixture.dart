@@ -40,7 +40,7 @@ const guideRequest = PlanRequest(
 const store = GuideStore();
 const _statusChannel = MethodChannel('seoul_route/guide_status');
 const _permissionChannel = MethodChannel('seoul_route/notification_permission');
-late FakeGeolocator geo;
+late FakeGeolocator geolocator;
 late LifecycleApi api;
 
 class LifecycleApi extends ApiClient {
@@ -140,8 +140,8 @@ void useGuideFixture() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_statusChannel, (_) async => null);
     messenger.setMockMethodCallHandler(_permissionChannel, (_) async => true);
-    geo = FakeGeolocator();
-    GeolocatorPlatform.instance = geo;
+    geolocator = FakeGeolocator();
+    GeolocatorPlatform.instance = geolocator;
     api = LifecycleApi();
   });
 
@@ -182,7 +182,7 @@ Future<GuideSession> startSession(
 
 Future<void> push(Position position, {int count = 1}) async {
   for (var i = 0; i < count; i++) {
-    geo.controller.add(position);
+    geolocator.controller.add(position);
     await pumpEventQueue();
   }
 }
@@ -212,7 +212,7 @@ Future<GuideSession> startTicking(
 
 Future<void> arrive(WidgetTester tester) async {
   for (var i = 0; i < 3; i++) {
-    geo.controller.add(makePositionAtDestination());
+    geolocator.controller.add(makePositionAtDestination());
     await settle(tester);
   }
 }

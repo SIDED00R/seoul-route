@@ -38,7 +38,7 @@ const _request = PlanRequest(
   ),
 );
 
-late FakeGeolocator geo;
+late FakeGeolocator geolocator;
 late _Api _api;
 
 class _Api extends ApiClient {
@@ -102,8 +102,8 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(statusChannel, (_) async => null);
     messenger.setMockMethodCallHandler(permissionChannel, (_) async => true);
-    geo = FakeGeolocator();
-    GeolocatorPlatform.instance = geo;
+    geolocator = FakeGeolocator();
+    GeolocatorPlatform.instance = geolocator;
     _api = _Api();
   });
 
@@ -144,7 +144,7 @@ Future<void> failEndThenSample(WidgetTester tester) async {
   await settle(tester);
   unawaited(session.end());
   await settle(tester);
-  geo.controller.add(makePosition(37.5003, 127.0));
+  geolocator.controller.add(makePosition(37.5003, 127.0));
   await settle(tester);
 }
 
@@ -184,7 +184,7 @@ void _registerUploadFailureTests() {
     unawaited(session.start());
     await settle(tester);
     _api.uploadFails = true;
-    geo.controller.add(makePosition(37.5003, 127.0));
+    geolocator.controller.add(makePosition(37.5003, 127.0));
     await settle(tester);
     unawaited(session.end());
     await settle(tester);

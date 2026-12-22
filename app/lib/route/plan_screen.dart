@@ -69,7 +69,8 @@ class _PlanScreenState extends State<PlanScreen> {
   PlanTime _time = PlanTime.now;
   bool _busy = false;
   bool _locating = false;
-  bool _autoLocating = false; // 화면을 열 때 받는 현재 위치. _locating 과 달리 입력을 막지 않는다
+  // 화면을 열 때 받는 현재 위치. _locating 과 달리 입력을 막지 않는다
+  bool _locatingAutomatically = false;
   String _error = '';
   List<FavoritePlace>? _favorites;
   String _favoritesError = '';
@@ -93,14 +94,14 @@ class _PlanScreenState extends State<PlanScreen> {
   Future<void> _locateAutomatically(
     Future<Place> Function(ApiClient api) locate,
   ) async {
-    _autoLocating = true;
+    _locatingAutomatically = true;
     try {
       final place = await locate(widget.api);
       if (mounted && _origin == null && !_busy) setState(() => _origin = place);
     } catch (_) {
       // 버튼으로 다시 받을 수 있다
     } finally {
-      if (mounted) setState(() => _autoLocating = false);
+      if (mounted) setState(() => _locatingAutomatically = false);
     }
   }
 
@@ -125,7 +126,7 @@ class _PlanScreenState extends State<PlanScreen> {
         !old.settings.ready &&
         widget.settings.ready &&
         _origin == null &&
-        !_autoLocating) {
+        !_locatingAutomatically) {
       _locateAutomatically(locate);
     }
   }
@@ -376,7 +377,7 @@ class _PlanScreenState extends State<PlanScreen> {
                   ? null
                   : _useCurrentLocation, // 탐색 요청 중에는 출발지를 바꾸지 않는다
             ),
-      placeholder: _autoLocating ? '현재 위치 찾는 중…' : null,
+      placeholder: _locatingAutomatically ? '현재 위치 찾는 중…' : null,
     );
   }
 

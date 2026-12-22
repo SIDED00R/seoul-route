@@ -29,16 +29,16 @@ void _registerAutomaticEndTests() {
     expect(session.ended, isTrue);
   });
 
-  // 위치 스트림은 포그라운드 서비스라, 종료 요청보다 먼저 끊으면 백그라운드 앱은 네트워크를 잃어 요청이 나가지 못한다.
+  // 위치 스트림은 포그라운드 서비스라, 종료 요청보다 먼저 끊으면 백그라운드 앱은 네트워크를 잃어 요청이 나가지 못한다. (회귀 #127)
   test('GuideSession ending the trip keeps the position stream until the end '
       'request succeeds', () async {
     final listeningAtRequest = <bool>[];
-    api.onEnd = () => listeningAtRequest.add(geo.controller.hasListener);
+    api.onEnd = () => listeningAtRequest.add(geolocator.controller.hasListener);
     await startSession(oneLeg);
     await push(makePositionAtDestination(), count: 3);
 
     expect(listeningAtRequest, [true]);
-    expect(geo.controller.hasListener, isFalse);
+    expect(geolocator.controller.hasListener, isFalse);
   });
 
   // 다시 보내는 것은 10초 점검이 맡는다.
@@ -50,7 +50,7 @@ void _registerAutomaticEndTests() {
 
     expect(api.ended, ['T1']);
     expect(session.ended, isFalse);
-    expect(geo.controller.hasListener, isTrue);
+    expect(geolocator.controller.hasListener, isTrue);
   });
 }
 
@@ -167,7 +167,7 @@ void _registerEndRetryTests() {
 
     expect(api.ended, ['T1', 'T1']);
     expect(session.ended, isTrue);
-    expect(geo.controller.hasListener, isFalse);
+    expect(geolocator.controller.hasListener, isFalse);
 
     await stopTicking(tester);
   });
@@ -181,7 +181,7 @@ void _registerEndRetryTests() {
     now = DateTime(2026, 9, 20, 9, 9, 59);
     await tick(tester);
 
-    expect(geo.controller.hasListener, isTrue);
+    expect(geolocator.controller.hasListener, isTrue);
 
     await stopTicking(tester);
   });
@@ -199,7 +199,7 @@ void _registerRetryDeadlineTests() {
     now = DateTime(2026, 9, 20, 9, 10, 10);
     await tick(tester);
 
-    expect(geo.controller.hasListener, isFalse);
+    expect(geolocator.controller.hasListener, isFalse);
     expect(api.ended, ['T1', 'T1']);
     expect(session.ended, isFalse);
 
@@ -229,7 +229,7 @@ void _registerTickAdvanceTests() {
     var now = DateTime(2026, 9, 20, 9, 5);
     api.endFails = true;
     final session = await startTicking(tester, twoLegs, () => now);
-    geo.controller.add(makePosition(37.50095, 127.0)); // 마지막 구간으로
+    geolocator.controller.add(makePosition(37.50095, 127.0)); // 마지막 구간으로
     await settle(tester);
     await arrive(tester);
     session.goToPreviousLeg();
@@ -287,6 +287,6 @@ void _registerWalkStepTests() {
     ]);
     await push(makePosition(37.5209, 127.0, accuracy: 100)); // 첫 모퉁이(LEFT) 위
 
-    expect(session.instr.cueKey, 'L0:T1');
+    expect(session.instruction.cueKey, 'L0:T1');
   });
 }

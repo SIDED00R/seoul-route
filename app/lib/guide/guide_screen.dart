@@ -172,8 +172,8 @@ class _GuideScreenState extends State<GuideScreen> {
             color: resolveModeColor(leg),
             arrival: session.arrival,
             remainMinutes: session.remainMinutes,
-            now: session.instr.now,
-            next: session.instr.next,
+            now: session.instruction.now,
+            next: session.instruction.next,
           ),
           ..._buildActions(),
           Expanded(
@@ -383,7 +383,7 @@ class _GuideScreenState extends State<GuideScreen> {
   /// 활동이 구간과 다르다는 경고(있을 때)와 수집 상태 한 줄.
   List<Widget> _buildStatus(BuildContext context) {
     final session = _session;
-    final up = session.uploader;
+    final uploader = session.uploader;
     return [
       if (session.activityMismatch)
         Text(
@@ -395,8 +395,8 @@ class _GuideScreenState extends State<GuideScreen> {
         '${session.status} · 샘플 ${session.samples}'
         '${session.activityOn ? ' · 활동 ${ActivityClassifier.label(session.activity)}' : ''}'
         '${session.accuracyMeters == null ? '' : ' · 정확도 ${session.accuracyMeters!.round()}m'}'
-        '${up == null ? '' : ' · 업로드 ${up.uploaded} · 대기 ${up.pending}'
-                  '${up.failures > 0 ? ' · 실패 ${up.failures}' : ''}'}',
+        '${uploader == null ? '' : ' · 업로드 ${uploader.uploaded} · 대기 ${uploader.pending}'
+                  '${uploader.failures > 0 ? ' · 실패 ${uploader.failures}' : ''}'}',
         style: Theme.of(context).textTheme.bodySmall,
       ),
     ];
