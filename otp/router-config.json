@@ -1,6 +1,6 @@
 // OTP 라우터 설정.
 // 백엔드가 이 파일을 엄격 JSON 파서로 읽게 되면 주석을 걷어내야 한다.
-// transferSlack 은 설정하지 않아 OTP 기본 2분이다. 백엔드 realtime.TransferSlackSec(120) 가 이 값을 가정하므로
+// transferSlack 은 설정하지 않아 OTP 기본 2분이다. 백엔드 realtime.TransferSlackSeconds(120) 가 이 값을 가정하므로
 // 여기서 바꾸면 그 상수도 같이 바꾼다(deploy/otp/router-config.json 도 같다).
 {
   "routingDefaults": {
@@ -9,7 +9,7 @@
     "walk": { "speed": 1.23 },
     "bicycle": {
       // 5.0 m/s: OTP 기본값. 이 값은 평지 최대속도이고 학습값은 GPS 평균이라, 백엔드가 요청마다
-      // route.BikeOTPSpeed 로 바꿔 덮어쓴다. 최적화 기준·끌기 비용도 백엔드가 요청에 담는다(internal/otp/client.go).
+      // route.BikeOTPSpeed 로 바꿔 덮어쓴다. 최적화 기준·끌기 비용도 백엔드가 요청에 담는다(internal/otp/plan_request.go).
       "speed": 5.0,
       "rental": {
         // pickupTime PT1M: OTP 2.10 기본값과 동일. dropOffTime PT1M: OTP 기본 30초에서 올렸으나 근거 미정,

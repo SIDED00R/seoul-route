@@ -6,16 +6,16 @@ PC 를 끄면 Docker VM 이 통째로 멈춰 Postgres 는 다음 기동 때 "비
 
 ## 백업
 
-- `deploy/backup-db.ps1`: 컨테이너 안에서 `pg_dump -Fc` → `pg_restore -l` 로 목록 검사 → `%USERPROFILE%\seoul-route-db-backup\seoul_route-<시각>.dump`
+- `deploy/backup_db.ps1`: 컨테이너 안에서 `pg_dump -Fc` → `pg_restore -l` 로 목록 검사 → `%USERPROFILE%\seoul-route-db-backup\seoul_route-<시각>.dump`
   로 복사 → 최근 14개만 남긴다. 기록은 같은 폴더 `backup.log`. Docker 데이터(D:)와 다른 디스크(C:)다.
-- 작업 스케줄러 `seoul-route DB 백업`: 로그인 5분 뒤 + 매일 21:00(`.\deploy\backup-db.ps1 -Register` 로 등록). Postgres 가 healthy 가
+- 작업 스케줄러 `seoul-route DB 백업`: 로그인 5분 뒤 + 매일 21:00(`.\deploy\backup_db.ps1 -Register` 로 등록). Postgres 가 healthy 가
   아니면 건너뛰고 로그에 남긴다.
 - `deploy/release.ps1 prod` 는 배포 직전에 한 번 뜬다(마이그레이션은 api 기동 때 자동 적용되고 되돌리는 기능이 없다).
   Postgres 가 아직 없으면 `-SkipBackup`.
 
 ## 복구
 
-복원은 DB 를 지우므로 먼저 `.\deploy\backup-db.ps1` 로 지금 상태를 한 번 떠 둔다(보관 14개 규칙에 복원할 파일이 밀려
+복원은 DB 를 지우므로 먼저 `.\deploy\backup_db.ps1` 로 지금 상태를 한 번 떠 둔다(보관 14개 규칙에 복원할 파일이 밀려
 지워지지 않는지도 본다). PowerShell 은 네이티브 명령이 실패해도 다음 줄로 가므로 줄마다 `$LASTEXITCODE` 를 본다.
 
 ```powershell

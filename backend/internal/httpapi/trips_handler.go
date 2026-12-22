@@ -14,20 +14,17 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/speed"
 )
 
-// MaxTraceBatch: 한 업로드의 샘플 상한. 앱은 20개(5초 간격 100초)마다 올리므로 재전송 누적을 넉넉히 받는다. 앱 TraceUploader.maxPerRequest 와 같은 값.
-// MaxClockSkew: 샘플 ts 가 서버 시각보다 이만큼 넘게 미래면 저장하지 않는다. 궤적 30일 삭제(speed.PurgeOldTraces)가 ts 기준이라
-// 미래 ts 는 그만큼 오래 남기 때문. 5분은 휴대폰 시계 오차(보통 수 초)보다 넉넉한 값.
+// maxTraceBatch: 한 업로드의 샘플 상한. 앱이 실패분을 모아 다시 보낼 때의 크기(app/lib/guide/trace_uploader.dart)와 같아야 한다.
+// maxClockSkew: 샘플 ts 가 서버 시각보다 이만큼 넘게 미래면 저장하지 않는다. 휴대폰 시계 오차는 받아 주되, 오래된 궤적
+// 삭제(speed.PurgeOldTraces)가 ts 기준이라 먼 미래 ts 는 그만큼 오래 남기 때문이다.
 const (
-	MaxTraceBatch = 1000
-	MaxClockSkew  = 5 * time.Minute
+	maxTraceBatch = 1000
+	maxClockSkew  = 5 * time.Minute
 )
 
-// PriorSpeedMetersPerSecond: 수단별 학습 사전값(m/s). 표본에서 재는 이동 중 평균이라 OTP 에 넣는
-// route.DefaultWalkSpeedMetersPerSecond/DefaultBikeSpeedMetersPerSecond(평지 최대속도)와 의미가 다르다 — 걷기
-// 기본값은 이 값을 route.WalkOTPSpeed 로 바꾼 것이다.
-// 자전거는 표본이 0건이라 사전값 3.5 와 기본값 5.0 이 아직 서로 다른 출처다(docs/speed-learning.md).
-// cmd/api 의 오래 조용한 trip 마감도 같은 값을 써야 해서 내보낸다.
-var PriorSpeedMetersPerSecond = map[string]float64{"walk": 1.2, "bicycle": 3.5}
+// maxActivityRawLength 는 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
+// 20자를 넘지 않는다.
+const maxActivityRawLength = 32
 
 // handleStartTrip 은 안내 1회를 trip 으로 발급한다. 앱은 이 id 로만 궤적을 올린다.
 func (s *Server) handleStartTrip(w http.ResponseWriter, r *http.Request) {
@@ -55,10 +52,6 @@ type traceSample struct {
 	ActivityRaw        string `json:"activity_raw"`
 	ActivityConfidence string `json:"activity_confidence"`
 }
-
-// MaxActivityRawLength 는 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
-// 20자를 넘지 않는다.
-const MaxActivityRawLength = 32
 
 // nullIfEmpty 는 빈 문자열을 NULL 로 넣는다(traces 의 선택 열은 NULL 이 "없음").
 func nullIfEmpty(value string) *string {
@@ -93,13 +86,13 @@ func (p traceSample) valid() bool {
 		p.Activity != "" && !speed.Activities[p.Activity] {
 		return false
 	}
-	return len(p.ActivityRaw) <= MaxActivityRawLength && len(p.ActivityConfidence) <= MaxActivityRawLength
+	return len(p.ActivityRaw) <= maxActivityRawLength && len(p.ActivityConfidence) <= maxActivityRawLength
 }
 
-// traceInserts 는 샘플을 INSERT 배치로 만든다. 서울 밖 좌표와 now 보다 MaxClockSkew 넘게 미래인 ts 는 그 샘플만
+// traceInserts 는 샘플을 INSERT 배치로 만든다. 서울 밖 좌표와 now 보다 maxClockSkew 넘게 미래인 ts 는 그 샘플만
 // 건너뛰고 건너뛴 수를 돌려준다.
 func traceInserts(tripID string, samples []traceSample, now time.Time) (*pgx.Batch, int) {
-	latest := now.Add(MaxClockSkew)
+	latest := now.Add(maxClockSkew)
 	batch := &pgx.Batch{}
 	skipped := 0
 	for _, sample := range samples {
@@ -133,7 +126,7 @@ func (s *Server) handleUploadTraces(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "요청 본문 오류")
 		return
 	}
-	if len(body.Samples) == 0 || len(body.Samples) > MaxTraceBatch {
+	if len(body.Samples) == 0 || len(body.Samples) > maxTraceBatch {
 		writeError(w, http.StatusBadRequest, "samples 는 1~1000개")
 		return
 	}
@@ -216,11 +209,9 @@ func (s *Server) closeTrip(ctx context.Context, id, userID string, estimates map
 		return false, err
 	}
 	defer transaction.Rollback(ctx)
-	// 프로파일 반영과 종료는 speed.Apply 가 한다 — 오래 조용한 trip 을 자동으로 닫는 speed.CloseStaleTrips 와
-	// 같은 계산을 쓰게 한 곳에 뒀다. ended_at IS NULL 조건이 종료 권한이라, 같은 trip 의 /end 가 겹치면(앱 타임아웃
-	// 뒤 재시도) 뒤진 쪽은 false 를 받고 프로파일 갱신까지 롤백된다 — ownTrip 의 사전 검사는 트랜잭션 밖이라 이를
-	// 막지 못한다.
-	closed, err := speed.Apply(ctx, transaction, id, userID, estimates, PriorSpeedMetersPerSecond)
+	// 같은 trip 의 /end 가 겹치면(앱 타임아웃 뒤 재시도) 뒤진 쪽은 speed.Apply 에서 false 를 받고 프로파일 갱신까지
+	// 롤백된다. ownTrip 의 사전 검사는 트랜잭션 밖이라 이를 막지 못한다.
+	closed, err := speed.Apply(ctx, transaction, id, userID, estimates, speed.PriorSpeedMetersPerSecond)
 	if err != nil {
 		s.Log.Error("end trip apply", "err", err)
 		return false, err
@@ -244,7 +235,7 @@ func (s *Server) handleGetSpeed(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) speedProfile(r *http.Request) (map[string]any, error) {
 	out := map[string]any{}
-	for mode, priorSpeedMetersPerSecond := range PriorSpeedMetersPerSecond {
+	for mode, priorSpeedMetersPerSecond := range speed.PriorSpeedMetersPerSecond {
 		out[mode] = map[string]any{"speed_mps": priorSpeedMetersPerSecond, "trip_count": 0,
 			"prior_mps": priorSpeedMetersPerSecond}
 	}
@@ -263,7 +254,7 @@ func (s *Server) speedProfile(r *http.Request) (map[string]any, error) {
 			return nil, err
 		}
 		out[mode] = map[string]any{"speed_mps": speedMetersPerSecond, "trip_count": tripCount,
-			"prior_mps": PriorSpeedMetersPerSecond[mode]}
+			"prior_mps": speed.PriorSpeedMetersPerSecond[mode]}
 	}
 	return out, rows.Err()
 }

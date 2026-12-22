@@ -1,4 +1,4 @@
-// Package osm 은 otp/extract_entrances.py 가 OSM 에서 뽑은 지하철 출입구 CSV 를 읽는다.
+// Package osm 은 otp/ 의 스크립트가 OSM 에서 뽑은 지하철 출입구·역·선로 CSV 를 읽는다.
 package osm
 
 import (

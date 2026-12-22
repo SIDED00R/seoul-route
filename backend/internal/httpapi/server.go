@@ -22,6 +22,22 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
 
+const (
+	defaultTimeout = 30 * time.Second
+	// PlanTimeout: /routes/plan 의 요청 상한. OTP 클라이언트 타임아웃도 이 값 이상이어야 한다(main.go).
+	PlanTimeout = 60 * time.Second
+)
+
+// tilePattern 은 타일 라우트. 접근 로그가 좌표 대신 이 패턴을 남긴다(logRequests).
+const tilePattern = "/tiles/{z}/{x}/{y}.png"
+
+// renewedTokenHeader 는 만료가 다가온 토큰 대신 쓸 새 토큰을 싣는 응답 헤더다. 앱이 받아 저장한 토큰을 바꾼다.
+const renewedTokenHeader = "Renewed-Token"
+
+type ctxKey int
+
+const ctxUserID ctxKey = 1
+
 type Server struct {
 	DB     *pgxpool.Pool
 	JWT    *auth.JWT
@@ -38,9 +54,9 @@ type Server struct {
 	Planner    *route.Planner
 	GBFS       http.Handler // nil 이면 /gbfs/* 은 503
 	KakaoKey   string       // 비면 /places/search·/places/reverse·/places/landmark 503
-	KakaoBase  string       // 카카오 로컬 API 주소. 비면 KakaoBaseURL(테스트에서만 바꾼다)
+	KakaoBase  string       // 카카오 로컬 API 주소. 비면 kakaoBaseURL(테스트에서만 바꾼다)
 	VWorldKey  string       // 비면 /tiles/* 503, /places/reverse 는 VWorld 건물 이름 없이 답한다
-	VWorldBase string       // VWorld API 주소. 비면 VWorldBaseURL(테스트에서만 바꾼다)
+	VWorldBase string       // VWorld API 주소. 비면 vworldBaseURL(테스트에서만 바꾼다)
 	Shops      *shops.Index // nil 이면 /places/search 는 카카오 결과만 쓴다(부분 일치 없음)
 	// Now 는 랜드마크 캐시가 쓰는 현재 시각이다. 비면 time.Now(테스트에서만 바꾼다)
 	Now func() time.Time
@@ -54,7 +70,7 @@ func (s *Server) Router() http.Handler {
 	router.Use(middleware.RequestID, middleware.Recoverer)
 	router.Use(s.logRequests)
 	// chi Timeout 은 부모 컨텍스트 데드라인을 늘릴 수 없으므로 전역에 걸지 않고 라우트별로 건다.
-	short := middleware.Timeout(DefaultTimeout)
+	short := middleware.Timeout(defaultTimeout)
 	router.With(short).Get("/health", s.handleHealth)
 	router.With(short).Get("/auth/config", s.handleAuthConfig)
 	router.With(short).Post("/auth/google", s.handleAuthGoogle)
@@ -89,22 +105,6 @@ func (s *Server) Router() http.Handler {
 	})
 	return router
 }
-
-// tilePattern 은 타일 라우트. 접근 로그가 좌표 대신 이 패턴을 남긴다(logRequests).
-const tilePattern = "/tiles/{z}/{x}/{y}.png"
-
-const (
-	DefaultTimeout = 30 * time.Second
-	// PlanTimeout: /routes/plan 의 요청 상한. OTP 클라이언트 타임아웃도 이 값 이상이어야 한다(main.go).
-	PlanTimeout = 60 * time.Second
-)
-
-type ctxKey int
-
-const ctxUserID ctxKey = 1
-
-// renewedTokenHeader 는 만료가 다가온 토큰 대신 쓸 새 토큰을 싣는 응답 헤더다. 앱이 받아 저장한 토큰을 바꾼다.
-const renewedTokenHeader = "Renewed-Token"
 
 // requireAuth 는 Bearer JWT 를 검증하고, 탈퇴한 사용자는 거부한다. 만료가 다가온 토큰에는 새 토큰을 응답 헤더로 준다.
 func (s *Server) requireAuth(next http.Handler) http.Handler {

@@ -9,8 +9,8 @@ import (
 	"net/url"
 )
 
-// KakaoBaseURL 은 카카오 로컬 API 주소. 테스트에서 Server.KakaoBase 로 바꿔 끼운다.
-const KakaoBaseURL = "https://dapi.kakao.com"
+// kakaoBaseURL 은 카카오 로컬 API 주소. 테스트에서 Server.KakaoBase 로 바꿔 끼운다.
+const kakaoBaseURL = "https://dapi.kakao.com"
 
 // kakaoFail 은 카카오 호출이 어디서 실패했는지다. 문구는 경로마다 다르므로 호출자가 정한다.
 type kakaoFail int
@@ -26,7 +26,7 @@ func (s *Server) kakaoBase() string {
 	if s.KakaoBase != "" {
 		return s.KakaoBase
 	}
-	return KakaoBaseURL
+	return kakaoBaseURL
 }
 
 // kakaoGet 은 카카오 로컬 API 를 호출해 JSON 을 out 에 담는다. operation 은 로그에 남길 이름이다.

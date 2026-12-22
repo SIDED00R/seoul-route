@@ -86,12 +86,12 @@ class _SummaryState extends State<_Summary> {
           child: ListTile(
             leading: Icon(resolveModeIcon(leg), color: resolveModeColor(leg)),
             title: Text(
-              session.instr.now,
+              session.instruction.now,
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             subtitle: Text(
               '${arrival == null ? '' : '도착 예정 ${formatClock(arrival.toLocal())} · '}남은 ${session.remainMinutes}분\n'
-              '다음: ${session.instr.next}',
+              '다음: ${session.instruction.next}',
             ),
             isThreeLine: true,
           ),

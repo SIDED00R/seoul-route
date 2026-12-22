@@ -12,6 +12,24 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// trace0 은 표본 시각의 기준이다. 업로드는 미래 시각만 거르므로 과거 고정 시각을 쓴다.
+var trace0 = time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
+
+const sampleStart = `{"samples":[{"timestamp":"2026-09-13T09:00:00Z","latitude":37.55,"longitude":126.97,` +
+	`"accuracy_meters":5,`
+
+type invalidUploadCase struct {
+	name, body string
+}
+
+var invalidUploadCases = []invalidUploadCase{
+	{"unknown_mode_returns_400", sampleStart + `"mode":"run"}]}`},
+	{"unknown_activity_returns_400", sampleStart + `"mode":"walk","activity":"driving"}]}`},
+	// 원시 판정은 값 목록을 검사하지 않지만 길이 상한은 있다.
+	{"overlong_activity_raw_returns_400",
+		fmt.Sprintf(sampleStart+`"mode":"walk","activity_raw":%q}]}`, strings.Repeat("A", 33))},
+}
+
 // 북쪽으로 speedMetersPerSecond m/s, 5초 간격 count 개 샘플 JSON. 위도 1도 ≈ 111,195m. 서울 안 좌표(37.55, 126.97).
 func samplesJSON(started time.Time, mode string, speedMetersPerSecond float64, count int,
 	accuracyMeters float64) string {
@@ -24,9 +42,6 @@ func samplesJSON(started time.Time, mode string, speedMetersPerSecond float64, c
 	}
 	return `{"samples":[` + strings.Join(parts, ",") + `]}`
 }
-
-// trace0 은 표본 시각의 기준이다. 업로드는 미래 시각만 거르므로 과거 고정 시각을 쓴다.
-var trace0 = time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
 
 // startTrip 은 새 trip 을 발급받아 id 를 돌려준다.
 func startTrip(t *testing.T, handler http.Handler, token string) string {
@@ -114,26 +129,11 @@ func checkUploadTracesOutsideSeoulSamplesSkipped(t *testing.T, handler http.Hand
 func checkUploadTracesFutureSamplesBeyondClockSkewSkipped(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
 	token, _ := login(t, handler, pool, "")
 	tripID := startTrip(t, handler, token)
-	code, out := upload(t, handler, token, tripID, samplesJSON(time.Now().Add(MaxClockSkew+time.Minute), "walk", 1, 1, 5))
+	code, out := upload(t, handler, token, tripID, samplesJSON(time.Now().Add(6*time.Minute), "walk", 1, 1, 5))
 	if stored := storedTraces(t, pool, tripID); code != http.StatusOK || out["accepted"] != float64(0) ||
 		out["skipped"] != float64(1) || stored != 0 {
 		t.Fatalf("code=%d body=%v traces=%d, want 200 accepted 0 skipped 1 traces 0", code, out, stored)
 	}
-}
-
-const sampleStart = `{"samples":[{"timestamp":"2026-09-13T09:00:00Z","latitude":37.55,"longitude":126.97,` +
-	`"accuracy_meters":5,`
-
-type invalidUploadCase struct {
-	name, body string
-}
-
-var invalidUploadCases = []invalidUploadCase{
-	{"unknown_mode_returns_400", sampleStart + `"mode":"run"}]}`},
-	{"unknown_activity_returns_400", sampleStart + `"mode":"walk","activity":"driving"}]}`},
-	// 원시 판정은 값 목록을 검사하지 않지만 길이 상한은 있다.
-	{"overlong_activity_raw_returns_400",
-		fmt.Sprintf(sampleStart+`"mode":"walk","activity_raw":%q}]}`, strings.Repeat("A", MaxActivityRawLength+1))},
 }
 
 func checkUploadTracesInvalid(t *testing.T, handler http.Handler, pool *pgxpool.Pool, testCase invalidUploadCase) {
@@ -218,7 +218,7 @@ func TestHandleEndTrip(t *testing.T) {
 	t.Run("walk_speed_shrinks_into_profile", func(t *testing.T) {
 		checkEndTripWalkSpeedShrinksIntoProfile(t, handler, pool)
 	})
-	// 자전거 8개(7쌍)는 MinPairCount 에 못 미쳐 프로파일에 반영하지 않는다.
+	// 자전거 8개(7쌍)는 minPairCount 에 못 미쳐 프로파일에 반영하지 않는다.
 	t.Run("insufficient_bicycle_pairs_leave_profile_unchanged", func(t *testing.T) {
 		checkEndTripInsufficientBicyclePairsLeaveProfileUnchanged(t, handler, pool)
 	})

@@ -18,12 +18,12 @@ import (
 
 // 열린데이터광장을 페이지 단위로 갱신하고 오래된 스냅샷의 대여를 막는다.
 const (
-	PageSize     = 1000
-	PollInterval = 60 * time.Second
-	MaxAge       = 10 * time.Minute
-	SystemID     = "ttareungi"
+	pageSize     = 1000
+	pollInterval = 60 * time.Second
+	maxAge       = 10 * time.Minute
+	systemID     = "ttareungi"
 	// 키가 URL 경로에 들어가므로 요청 URL은 기록하지 않는다.
-	DefaultBaseURL = "http://openapi.seoul.go.kr:8088"
+	defaultBaseURL = "http://openapi.seoul.go.kr:8088"
 )
 
 type Station struct {
@@ -52,14 +52,14 @@ type Poller struct {
 }
 
 func NewPoller(key string, log *slog.Logger) *Poller {
-	return &Poller{BaseURL: DefaultBaseURL, key: key, http: &http.Client{Timeout: 30 * time.Second}, log: log,
+	return &Poller{BaseURL: defaultBaseURL, key: key, http: &http.Client{Timeout: 30 * time.Second}, log: log,
 		Now: time.Now}
 }
 
-// Run 은 즉시 1회 수집한 뒤 PollInterval 마다 반복한다. ctx 취소로 끝난다.
+// Run 은 즉시 1회 수집한 뒤 pollInterval 마다 반복한다. ctx 취소로 끝난다.
 func (p *Poller) Run(ctx context.Context) {
 	p.pollOnce(ctx)
-	ticker := time.NewTicker(PollInterval)
+	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -88,14 +88,14 @@ func (p *Poller) pollOnce(ctx context.Context) {
 	p.log.Info("gbfs poll ok", "stations", len(stations))
 }
 
-// Current 는 마지막 정상 스냅샷과 stale 여부(MaxAge 초과 또는 스냅샷 없음)를 돌려준다.
+// Current 는 마지막 정상 스냅샷과 stale 여부(maxAge 초과 또는 스냅샷 없음)를 돌려준다.
 func (p *Poller) Current() (*Snapshot, bool) {
 	p.mutex.RLock()
 	defer p.mutex.RUnlock()
 	if p.snapshot == nil {
 		return nil, true
 	}
-	return p.snapshot, p.Now().Sub(p.snapshot.FetchedAt) > MaxAge
+	return p.snapshot, p.Now().Sub(p.snapshot.FetchedAt) > maxAge
 }
 
 // fetchAll 은 짧은 페이지가 나올 때까지 모든 페이지를 읽는다.
@@ -103,7 +103,7 @@ func (p *Poller) fetchAll(ctx context.Context) ([]Station, error) {
 	var all []Station
 	seen := map[string]bool{}
 	for page := 1; page <= 10; page++ {
-		rows, err := p.fetchPage(ctx, (page-1)*PageSize+1, page*PageSize)
+		rows, err := p.fetchPage(ctx, (page-1)*pageSize+1, page*pageSize)
 		if err != nil {
 			return nil, fmt.Errorf("page %d: %w", page, err)
 		}
@@ -115,7 +115,7 @@ func (p *Poller) fetchAll(ctx context.Context) ([]Station, error) {
 			seen[station.ID] = true
 			all = append(all, station)
 		}
-		if len(rows) < PageSize {
+		if len(rows) < pageSize {
 			break
 		}
 	}

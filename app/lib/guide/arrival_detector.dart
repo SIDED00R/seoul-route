@@ -11,11 +11,10 @@ class ArrivalDetector {
   final double maxAccuracyMeters;
 
   int _near = 0;
-
-  /// 목적지까지 거리가 distanceMeters 인 표본을 넣는다. 도착이 막 확정되면 true.
-  /// 한 번 true 를 준 뒤에는 다시 주지 않는다.
   bool _fired = false;
 
+  /// 목적지까지 거리가 distanceMeters 인 표본을 넣는다. 도착이 막 확정되면 true.
+  /// 한 번 true 를 준 뒤에는 reset 을 부르기 전까지 다시 주지 않는다.
   bool update(double distanceMeters, double accuracyMeters) {
     if (_fired || accuracyMeters > maxAccuracyMeters) return false;
     if (distanceMeters > nearMeters) {

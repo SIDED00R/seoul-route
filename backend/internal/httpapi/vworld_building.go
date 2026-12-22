@@ -21,8 +21,8 @@ import (
 // 건물 사이 좌표에서 이름이 주소로 떨어지면 늘리고, 옆 건물 이름이 나오면 줄인다.
 const buildingRadiusMeters = 30
 
-// buildingTimeout: VWorld 건물 조회 한 번의 상한. 응답은 보통 0.3초 안이다(실측). 넘기면 buildingsNear 는 nil 이고
-// 핸들러는 카카오 이름으로 답한다(앱은 /places/reverse 를 10초에 끊는다).
+// buildingTimeout: VWorld 건물 조회 한 번의 상한. 넘기면 buildingsNear 는 nil 이고 핸들러는 카카오 이름으로 답한다
+// (앱은 /places/reverse 를 10초에 끊는다).
 const buildingTimeout = 3 * time.Second
 
 // vworldBuildings 는 VWorld 2D 데이터 API 도로명주소건물(LT_C_SPBD) 응답 중 쓰는 필드다.

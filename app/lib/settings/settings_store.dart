@@ -11,8 +11,8 @@ class Settings {
     required this.token,
     this.voiceGuide = true,
     this.overlayGuide = false,
-    this.overlayOpacity = defaultOverlayOpacity,
-    this.bikeLimitMinutes = defaultBikeLimitMinutes,
+    this.overlayOpacity = _defaultOverlayOpacity,
+    this.bikeLimitMinutes = _defaultBikeLimitMinutes,
   });
 
   final String baseUrl;
@@ -25,25 +25,25 @@ class Settings {
   // 따릉이 이용권의 대여 1회 한도(분). 60 = 1시간권, 120 = 2시간권. 경로 요청 bike_limit_minutes 로 보낸다.
   final int bikeLimitMinutes;
 
-  static const defaultBikeLimitMinutes = 60;
+  static const _defaultBikeLimitMinutes = 60;
   static const bikeLimitChoices = [60, 120];
 
   // 화면은 5~100% 로 보여 주고 내부 알파는 0.04~0.8 이다(100% = 0.8 = Android 터치 차단 상한). 기본 50% = 0.4.
-  static const defaultOverlayOpacity = 0.4;
-  static const minOverlayOpacity = 0.04;
-  static const maxOverlayOpacity = 0.8;
+  static const _defaultOverlayOpacity = 0.4;
+  static const _minOverlayOpacity = 0.04;
+  static const _maxOverlayOpacity = 0.8;
   static const minOverlayPercent = 5;
 
   /// 알파 → 화면 퍼센트(0.8 을 100 으로).
   static int toOverlayPercent(double alpha) =>
-      (alpha / maxOverlayOpacity * 100).round();
+      (alpha / _maxOverlayOpacity * 100).round();
 
   /// 화면 퍼센트 → 알파.
   static double toOverlayAlpha(num percent) =>
-      percent / 100 * maxOverlayOpacity;
+      percent / 100 * _maxOverlayOpacity;
 
   // dev flavor 는 서버 주소를 비워 두고 사용자가 넣게 한다. 비어 있으면 홈이 "먼저 설정하세요"를 띄운다.
-  static const defaultBaseUrl = '';
+  static const _defaultBaseUrl = '';
 
   bool get ready => baseUrl.isNotEmpty && token.isNotEmpty;
 
@@ -72,7 +72,7 @@ class SettingsStore {
   static const _overlayOpacityKey = 'overlay_opacity';
   static const _bikeLimitMinutesKey = 'bike_limit_minutes';
   static const _legacyBikeLimitKey = 'bike_limit_min';
-  static const _prodTokenPurgedKey =
+  static const _productionTokenPurgedKey =
       'prod_token_purged'; // prod 첫 실행 토큰 폐기를 한 번만 하기 위한 표시
   final TokenStorage tokenStorage;
 
@@ -90,18 +90,18 @@ class SettingsStore {
     // prod 첫 실행 1회: flavor 가 없던 시절의 앱이 같은 패키지에 남긴 토큰(붙여 넣은 devtoken 일 수 있다)을 버린다.
     // prod 는 Google 로그인만 허용하므로 출처를 모르는 토큰은 쓰지 않는다. 홈이 "먼저 설정하세요" 를 띄워 재로그인을 이끈다.
     // 레거시 평문 토큰 수입(위) 뒤에 둬야 지운 직후 되살아나지 않는다.
-    if (BuildEnvironment.isProd &&
-        !(preferences.getBool(_prodTokenPurgedKey) ?? false)) {
+    if (BuildEnvironment.isProduction &&
+        !(preferences.getBool(_productionTokenPurgedKey) ?? false)) {
       await tokenStorage.delete();
       token = null;
-      await preferences.setBool(_prodTokenPurgedKey, true);
+      await preferences.setBool(_productionTokenPurgedKey, true);
     }
     await _moveLegacyBikeLimit(preferences);
     return Settings(
       // prod 는 저장값을 무시하고 빌드에 박힌 주소만 쓴다(설정 화면에서도 못 바꾼다).
-      baseUrl: BuildEnvironment.isProd
+      baseUrl: BuildEnvironment.isProduction
           ? BuildEnvironment.fixedBaseUrl
-          : (preferences.getString(_baseUrlKey) ?? Settings.defaultBaseUrl),
+          : (preferences.getString(_baseUrlKey) ?? Settings._defaultBaseUrl),
       token: token ?? '',
       voiceGuide: preferences.getBool(_voiceGuideKey) ?? true,
       overlayGuide: preferences.getBool(_overlayGuideKey) ?? false,
@@ -127,12 +127,12 @@ class SettingsStore {
   static int _normalizeBikeLimit(int? value) =>
       Settings.bikeLimitChoices.contains(value)
       ? value!
-      : Settings.defaultBikeLimitMinutes;
+      : Settings._defaultBikeLimitMinutes;
 
   static double _clampOpacity(double? value) =>
-      (value ?? Settings.defaultOverlayOpacity).clamp(
-        Settings.minOverlayOpacity,
-        Settings.maxOverlayOpacity,
+      (value ?? Settings._defaultOverlayOpacity).clamp(
+        Settings._minOverlayOpacity,
+        Settings._maxOverlayOpacity,
       );
 
   /// 미니 지도 불투명도만 저장한다(안내 중 미니 지도 손잡이 슬라이더에서 바꾼 값). 범위 밖은 자른다.
@@ -154,7 +154,7 @@ class SettingsStore {
         (await SharedPreferences.getInstance()).getDouble(_overlayOpacityKey),
       );
     } catch (_) {
-      return Settings.defaultOverlayOpacity;
+      return Settings._defaultOverlayOpacity;
     }
   }
 

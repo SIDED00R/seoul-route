@@ -38,7 +38,7 @@ OTP의 요청 속도는 평지 최대속도이고 GPS 학습값은 실제 이동
 
 ## 활동 판정
 
-앱은 높은 신뢰도의 걷기·자전거·차량 판정이 20초 유지되면 확정합니다. `still`이 2분 유지되면 확정 활동을 `unknown`으로 되돌립니다. 이 값들은 실제 외출 궤적에서 오분류와 신호 대기를 다시 확인해 조정합니다.
+앱은 걷기·자전거·차량 판정(신뢰도 LOW 는 버림)이 20초 유지되면 확정합니다. `still`이 2분 유지되면 확정 활동을 `unknown`으로 되돌립니다. 이 값들은 실제 외출 궤적에서 오분류와 신호 대기를 다시 확인해 조정합니다.
 
 ## 보관과 종료
 
@@ -54,7 +54,7 @@ $env:TEST_DATABASE_URL='postgres://seoul:seoul@localhost:5433/seoul_route_test?s
 go test ./internal/speed ./internal/httpapi
 
 Set-Location ../app
-flutter test test/trace_uploader_test.dart test/activity_classifier_test.dart test/guide_arrival_test.dart
+flutter test test/guide/trace_uploader_test.dart test/guide/activity_classifier_test.dart test/guide/guide_arrival_test.dart
 ```
 
 실기기 검증에서는 화면을 끈 상태의 업로드, 활동 불일치 제외, 종료 재시도, 프로파일 반영 뒤 경로 응답의 `walk_speed_mps`·`bike_speed_mps`를 확인합니다.

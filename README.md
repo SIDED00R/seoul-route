@@ -61,22 +61,22 @@ Copy-Item .env.example .env
 
 | 변수 | 기능 |
 |---|---|
-| `SEOUL_OPENAPI_KEY` | 따릉이 GBFS |
-| `DATA_GO_KR_KEY` | 서울 버스 데이터와 실시간 도착 |
+| `SEOUL_OPENAPI_KEY` | 따릉이 GBFS, 에스컬레이터 방향 수집 |
+| `DATA_GO_KR_KEY` | 서울 버스 데이터와 실시간 도착, 빠른하차 정보 수집 |
 | `SEOUL_SUBWAY_REALTIME_KEY` | 지하철 실시간 도착 |
 | `KRIC_API_KEY` | 코레일과 민자 노선 시간표 |
 | `KAKAO_REST_API_KEY` | 장소 검색과 역지오코딩 |
-| `VWORLD_API_KEY` | 지도 타일 |
+| `VWORLD_API_KEY` | 지도 타일과 건물 이름 |
 | `GOOGLE_OAUTH_CLIENT_ID` | Google 로그인 |
 | `AUTH_ALLOWED_EMAILS` | Google 로그인 허용 계정(쉼표 구분). 비우면 전부 허용, 목록 밖은 403 |
 | `ODSAY_API_KEY` | 경로 정확도 대조 |
-| `TMAP_APP_KEY` | 도보 우회 대조(`otp/walk_detour_scan.py`만 읽음) |
+| `TMAP_APP_KEY` | 도보 우회 대조(`otp/walk_audit/walk_detour_scan.py`를 실행할 때만 씀) |
 
 값에 `$`가 있으면 Compose 보간을 막도록 작은따옴표로 감쌉니다. `.env`, API 키, OTP jar, 원천 데이터와 생성물은 커밋하지 않습니다.
 
 ## 데이터 준비
 
-OTP jar, South Korea OSM PBF, 국가교통DB GTFS 파일럿을 `otp/data/`에 준비한 뒤 필요한 데이터를 생성합니다.
+OTP jar는 `otp/`에, South Korea OSM PBF와 국가교통DB GTFS 파일럿은 `otp/data/`에 준비한 뒤 필요한 데이터를 생성합니다.
 
 ```powershell
 python otp/extract_seoul.py
@@ -132,7 +132,7 @@ docker compose --env-file .env.dev -f deploy/compose.dev.yml up -d   # 개발
 | `AUTH_ALLOWED_EMAILS` | 실제 개인 계정만 | 테스트 계정만 |
 | `JWT_SECRET` | 개발과 다른 값 | 운영과 다른 값(운영 토큰이 개발에서 안 통한다) |
 
-`.env.dev`는 `.env.example`을 한 번 더 복사해 만듭니다. 그래프와 `otp/data/`는 두 스택이 같은 `otp/`를 읽기 전용으로 공유하고, `OTP_DIR`로 다른 경로를 줄 수 있습니다. Compose 실행 전 `otp/graph.obj`와 `otp/data/` 생성물이 필요합니다. 모든 포트는 loopback에만 바인딩됩니다.
+`.env.dev`는 `.env.example`을 한 번 더 복사해 만듭니다. 그래프와 `otp/data/`는 두 스택이 같은 `otp/`를 읽기 전용으로 공유하고, 개발 스택은 `OTP_DIR`로 다른 경로를 줄 수 있습니다. Compose 실행 전 `otp/graph.obj`와 `otp/data/` 생성물이 필요합니다. 모든 포트는 loopback에만 바인딩됩니다.
 
 앱 실행 방법과 Google OAuth 설정은 [앱 README](app/README.md)를 따릅니다.
 
@@ -148,7 +148,7 @@ bash deploy/smoke.sh http://localhost:8081            # 스모크만 다시 돌�
 
 스모크는 보호 경로가 404이면 실패합니다. 그 빌드에 API가 없다는 뜻입니다. `version`이 체크아웃 커밋과 다르면 다른 트리에서 빌드한 이미지입니다.
 
-운영 DB는 `.\deploy\backup-db.ps1`이 `%USERPROFILE%\seoul-route-db-backup`에 최근 14개를 남깁니다. `-Register`로 작업 스케줄러에 등록하면 로그인 5분 뒤와 매일 21:00에 돕니다. `release.ps1 prod`도 배포 직전에 한 번 뜹니다. 복구 절차는 [DB 백업과 복구](docs/db-backup.md)에 있습니다.
+운영 DB는 `.\deploy\backup_db.ps1`이 `%USERPROFILE%\seoul-route-db-backup`에 최근 14개를 남깁니다. `-Register`로 작업 스케줄러에 등록하면 로그인 5분 뒤와 매일 21:00에 돕니다. `release.ps1 prod`도 배포 직전에 한 번 뜹니다. 복구 절차는 [DB 백업과 복구](docs/db-backup.md)에 있습니다.
 
 경로 데이터(OSM, 지하철 시간표, 버스 노선)는 `deploy/refresh/refresh_data.py`가 매달 1일 다시 받습니다. 버스 노선은 하루 한도 때문에 28일과 나눠 받습니다. 받은 데이터로 GTFS와 그래프를 만들고, 개발 OTP에서 대표 OD 대조를 통과하면 운영에 반영합니다. 실패하거나 PC가 꺼져 중간에 끊기면 되돌립니다. 출구 번호를 카카오 장소와 대조한 보고서도 남깁니다. 등록 방법과 기준은 [경로 데이터 갱신](docs/data-refresh.md)에 있습니다.
 

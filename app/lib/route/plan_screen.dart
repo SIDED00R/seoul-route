@@ -49,8 +49,8 @@ class PlanScreen extends StatefulWidget {
   /// 현재 위치를 Place 로 받는다. 실패하면 LocationException. 테스트가 가짜로 바꾼다.
   final Future<Place> Function(ApiClient api) locate;
 
-  /// 화면을 열 때(설정이 나중에 채워지면 그때) 출발지를 채울 현재 위치. null 이면 채우지 않는다(홈은 권한을 묻지 않는
-  /// locateCurrentPlace 를 준다).
+  /// 화면을 열 때(설정이 나중에 채워지면 그때) 출발지를 채울 현재 위치. null 이면 채우지 않는다.
+  /// 홈은 권한을 묻지 않는 locateCurrentPlaceQuietly 를 준다.
   final Future<Place> Function(ApiClient api)? locateOnOpen;
 
   /// 지금 시각. 출발·도착 시각의 기본값과 지난 시각 검사에 쓴다. 테스트가 바꾼다.
@@ -69,13 +69,14 @@ class _PlanScreenState extends State<PlanScreen> {
   PlanTime _time = PlanTime.now;
   bool _busy = false;
   bool _locating = false;
-  bool _autoLocating = false; // 화면을 열 때 받는 현재 위치. _locating 과 달리 입력을 막지 않는다
+  // 화면을 열 때 받는 현재 위치. _locating 과 달리 입력을 막지 않는다
+  bool _locatingAutomatically = false;
   String _error = '';
   List<FavoritePlace>? _favorites;
   String _favoritesError = '';
   int _favoritesLoadGeneration = 0;
 
-  static const maxVia = 5;
+  static const _maxVia = 5;
 
   @override
   void initState() {
@@ -93,14 +94,14 @@ class _PlanScreenState extends State<PlanScreen> {
   Future<void> _locateAutomatically(
     Future<Place> Function(ApiClient api) locate,
   ) async {
-    _autoLocating = true;
+    _locatingAutomatically = true;
     try {
       final place = await locate(widget.api);
       if (mounted && _origin == null && !_busy) setState(() => _origin = place);
     } catch (_) {
       // 버튼으로 다시 받을 수 있다
     } finally {
-      if (mounted) setState(() => _autoLocating = false);
+      if (mounted) setState(() => _locatingAutomatically = false);
     }
   }
 
@@ -125,7 +126,7 @@ class _PlanScreenState extends State<PlanScreen> {
         !old.settings.ready &&
         widget.settings.ready &&
         _origin == null &&
-        !_autoLocating) {
+        !_locatingAutomatically) {
       _locateAutomatically(locate);
     }
   }
@@ -327,7 +328,7 @@ class _PlanScreenState extends State<PlanScreen> {
           _buildOriginTile(),
           _buildSegmentMode(0),
           for (var i = 0; i < _via.length; i++) ..._buildVia(i),
-          if (_via.length < maxVia) _buildAddVia(),
+          if (_via.length < _maxVia) _buildAddVia(),
           _buildDestinationTile(),
           if (widget.settings.ready) _buildFavoriteDestinations(),
           PlanTimePicker(
@@ -376,7 +377,7 @@ class _PlanScreenState extends State<PlanScreen> {
                   ? null
                   : _useCurrentLocation, // 탐색 요청 중에는 출발지를 바꾸지 않는다
             ),
-      placeholder: _autoLocating ? '현재 위치 찾는 중…' : null,
+      placeholder: _locatingAutomatically ? '현재 위치 찾는 중…' : null,
     );
   }
 

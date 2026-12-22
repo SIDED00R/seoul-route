@@ -1,6 +1,5 @@
-// Package fastexit 은 지하철 하차역에서 계단·에스컬레이터·엘리베이터가 어느 칸-문 앞에 있는지 찾는다.
-// 자료는 공공데이터포털 「서울교통공사_빠른하차정보」(1~8호선)를 cmd/fastexit 이 받아 둔 JSON 파일이다.
-// 이 자료에는 설비가 어느 출구·환승 통로로 이어지는지가 없어 설비 종류와 칸-문 번호만 준다.
+// Package fastexit 은 지하철 하차역에서 계단·상행 에스컬레이터가 어느 칸-문 앞에 있는지 찾는다.
+// 자료는 cmd/fastexit 이 받아 둔 「서울교통공사_빠른하차정보」(1~8호선)와 에스컬레이터 설치현황 JSON 파일이다.
 package fastexit
 
 import (
@@ -11,8 +10,16 @@ import (
 	"strings"
 )
 
-// Row 는 API 의 한 행: 한 역·한 방향의 설비 하나.
-type Row struct {
+// 역 이름이 바뀌었는데 생성 GTFS(국가교통DB 2025-03 기준 역 이름)에는 옛 이름으로 남은 역.
+// GTFS 역 이름 출처를 바꾸면 다시 대조한다.
+var renamed = map[string]string{"불암산": "당고개", "자양": "뚝섬유원지", "이수": "총신대입구"}
+
+// facilityOrder 는 응답에 싣는 설비와 표시 순서다.
+// "환승통로 …" 는 그 설비가 환승 통로로 이어질 때 쓰는 이름이다.
+var facilityOrder = []string{"에스컬레이터", "계단", "환승통로 에스컬레이터", "환승통로 계단"}
+
+// exitRow 는 API 의 한 행: 한 역·한 방향의 설비 하나.
+type exitRow struct {
 	Line           string `json:"lineNm"`           // "2호선"
 	Station        string `json:"stnNm"`            // "사당", "서울역"
 	Side           string `json:"upbdnbSe"`         // 상행·하행
@@ -31,17 +38,9 @@ type Facility struct {
 
 // Index 는 (노선, 역) → 행. escalators 는 승강기번호 → 에스컬레이터(운행방향). 비어 있으면 에스컬레이터를 싣지 않는다.
 type Index struct {
-	rows       map[[2]string][]Row
-	escalators map[string]Escalator
+	rows       map[[2]string][]exitRow
+	escalators map[string]escalatorRow
 }
-
-// 역 이름이 바뀌었는데 생성 GTFS(국가교통DB 2025-03 기준 역 이름)에는 옛 이름으로 남은 역.
-// GTFS 역 이름 출처를 바꾸면 다시 대조한다.
-var renamed = map[string]string{"불암산": "당고개", "자양": "뚝섬유원지", "이수": "총신대입구"}
-
-// facilityOrder 는 응답에 싣는 설비와 표시 순서다.
-// "환승통로 …" 는 그 설비가 환승 통로로 이어질 때 쓰는 이름이다.
-var facilityOrder = []string{"에스컬레이터", "계단", "환승통로 에스컬레이터", "환승통로 계단"}
 
 // Load 는 cmd/fastexit 이 저장한 두 JSON(빠른하차 행 배열, 에스컬레이터 행 배열)을 읽는다. 에스컬레이터 파일이
 // 없으면 계단만 싣는다.
@@ -50,20 +49,20 @@ func Load(path, escalatorPath string) (*Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	var rows []Row
+	var rows []exitRow
 	if err := json.Unmarshal(data, &rows); err != nil {
 		return nil, err
 	}
-	escalators, err := LoadEscalators(escalatorPath)
+	escalators, err := loadEscalators(escalatorPath)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
-	return NewIndex(rows, escalators), nil
+	return newIndex(rows, escalators), nil
 }
 
-// NewIndex 는 빠른하차 행과 에스컬레이터 운행방향표로 색인을 만든다. escalators 가 비면 에스컬레이터는 싣지 않는다.
-func NewIndex(rows []Row, escalators map[string]Escalator) *Index {
-	index := &Index{rows: map[[2]string][]Row{}, escalators: escalators}
+// newIndex 는 빠른하차 행과 에스컬레이터 운행방향표로 색인을 만든다. escalators 가 비면 에스컬레이터는 싣지 않는다.
+func newIndex(rows []exitRow, escalators map[string]escalatorRow) *Index {
+	index := &Index{rows: map[[2]string][]exitRow{}, escalators: escalators}
 	for _, row := range rows {
 		pair := [2]string{strings.TrimSpace(row.Line), normalizeStationName(row.Station)}
 		index.rows[pair] = append(index.rows[pair], row)
@@ -115,7 +114,7 @@ func (ix *Index) Lookup(line, station, previousStop string) []Facility {
 
 // facilityName 은 이 행을 어떤 이름으로 실을지. 에스컬레이터는 올라가는 것만 싣고(내릴 때 쓰는 안내다), 운행방향을
 // 모르면 싣지 않는다. 환승 통로로 이어지는 설비는 "환승통로 …" 로 따로 묶는다.
-func (ix *Index) facilityName(row Row) (string, bool) {
+func (ix *Index) facilityName(row exitRow) (string, bool) {
 	name := strings.TrimSpace(row.Facility)
 	transfer := strings.HasPrefix(strings.TrimSpace(row.FacPstn), "환승통로")
 	if name == "에스컬레이터" {

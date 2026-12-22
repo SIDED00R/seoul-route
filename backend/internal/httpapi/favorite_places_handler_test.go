@@ -14,6 +14,16 @@ const (
 	favoriteCustom = `{"kind":"custom","label":"테스트","place":{"name":"강남역","latitude":37.4979,"longitude":127.0276}}`
 )
 
+type invalidFavoriteCase struct {
+	name, body string
+}
+
+var invalidFavoriteCases = []invalidFavoriteCase{
+	{"unknown_kind_returns_400", `{"kind":"auto","label":"장소","place":{"name":"A","latitude":37.5,"longitude":127}}`},
+	{"empty_label_returns_400", `{"kind":"custom","label":"","place":{"name":"A","latitude":37.5,"longitude":127}}`},
+	{"outside_seoul_returns_400", `{"kind":"custom","label":"장소","place":{"name":"A","latitude":35.1,"longitude":129}}`},
+}
+
 // createFavorite 는 즐겨찾기를 만들고 id 를 돌려준다.
 func createFavorite(t *testing.T, handler http.Handler, token, body string) string {
 	t.Helper()
@@ -70,16 +80,6 @@ func checkCreateFavoritePlaceSecondHomeReturns409(t *testing.T, handler http.Han
 		http.StatusConflict {
 		t.Fatalf("code=%d body=%v, want 409", recorder.Code, out)
 	}
-}
-
-type invalidFavoriteCase struct {
-	name, body string
-}
-
-var invalidFavoriteCases = []invalidFavoriteCase{
-	{"unknown_kind_returns_400", `{"kind":"auto","label":"장소","place":{"name":"A","latitude":37.5,"longitude":127}}`},
-	{"empty_label_returns_400", `{"kind":"custom","label":"","place":{"name":"A","latitude":37.5,"longitude":127}}`},
-	{"outside_seoul_returns_400", `{"kind":"custom","label":"장소","place":{"name":"A","latitude":35.1,"longitude":129}}`},
 }
 
 func checkCreateFavoritePlaceInvalid(

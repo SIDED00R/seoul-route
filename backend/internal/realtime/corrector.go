@@ -10,10 +10,10 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// MaxItineraries: 검색당 실시간 보정(탑승·도착 시각 이동)을 거는 상위 후보 수. 그 밖의 후보도 첫 탑승 버스가
+// maxItineraries: 검색당 실시간 보정(탑승·도착 시각 이동)을 거는 상위 후보 수. 그 밖의 후보도 첫 탑승 버스가
 // endedDrops 조건(막차대, 심야버스 제외)이면 운행종료를 보려고 노선 도착정보를 조회하므로(firstBusEnded, 노선 캐시 공유)
 // 검색당 콜 수의 상한은 아니다.
-const MaxItineraries = 8
+const maxItineraries = 8
 
 // Corrector 는 itinerary 의 첫 대중교통 탑승 대기를 실시간 도착으로 바꾼다. Bus/Subway 가 nil 이면 그 수단은 건너뛴다.
 type Corrector struct {
@@ -23,7 +23,7 @@ type Corrector struct {
 	Now    func() time.Time // 테스트용. nil 이면 time.Now
 }
 
-// Adjust 는 "지금 출발" 후보들의 상위 MaxItineraries 개의 첫 탑승을 보정한 사본을 돌려준다. 실패한 후보는 시간표 값
+// Adjust 는 "지금 출발" 후보들의 상위 maxItineraries 개의 첫 탑승을 보정한 사본을 돌려준다. 실패한 후보는 시간표 값
 // 그대로. 모든 후보 중 첫 탑승 버스가 그 정류장에서 실시간 "운행종료" 인 후보는 뺀다(막차대·심야버스 조건 endedDrops).
 func (c *Corrector) Adjust(ctx context.Context, itineraries []otp.Itinerary) []otp.Itinerary {
 	now := time.Now()
@@ -33,7 +33,7 @@ func (c *Corrector) Adjust(ctx context.Context, itineraries []otp.Itinerary) []o
 	out := make([]otp.Itinerary, 0, len(itineraries))
 	for i, itinerary := range itineraries {
 		var ended bool
-		if i < MaxItineraries {
+		if i < maxItineraries {
 			itinerary, _, ended = c.adjustOne(ctx, now, itinerary) // 보정 실패라도 실시간 다음 차 목록은 실릴 수 있다
 		} else {
 			ended = c.firstBusEnded(ctx, itinerary)
@@ -123,18 +123,15 @@ func accessSeconds(itinerary otp.Itinerary, k int) float64 {
 	return access
 }
 
-// shiftToBoarding 은 k 번째 leg 의 탑승이 delta 만큼 옮겨진 여정과, 옮겼는지를 돌려준다.
+// shiftToBoarding 은 k 번째 leg 의 탑승이 delta 만큼 옮겨진 여정과, 옮겼는지를 돌려준다. 탑승 전 leg 와 출발도 같이 옮기되
+// 출발이 now 보다 앞서지 않게 하고(그만큼은 정류장에서 기다린다), 그 뒤 leg 와 도착은 laterShifts 가 정한 만큼 옮긴다.
 func shiftToBoarding(itinerary otp.Itinerary, k int, delta time.Duration, now time.Time) (otp.Itinerary, bool) {
-	// 첫 탑승 leg 부터 다음 대중교통 탑승 직전 leg 까지는 delta 만큼 옮기고, 탑승 전 leg 와 출발도 같이 옮기되
-	// 출발이 now 보다 앞서지는 않게 한다(그만큼은 정류장에서 기다린다). 다음 대중교통 탑승부터의 leg 와 End 의
-	// 이동량은 laterShifts(transfer_connect.go)가 정한다. RealtimeDeltaSeconds 는 End 이동량(tail)이다.
-	// 소요시간은 옮긴 Start·End 로 다시 재되, Start·End 차이에 들어 있지 않은 몫(대중교통 탑승 앞 도보의 횡단보도
-	// 대기)은 그대로 얹는다.
 	later, tail := laterShifts(itinerary.Legs, k, delta)
 	start, err := time.Parse(time.RFC3339, itinerary.Start)
 	if err != nil {
 		return itinerary, false
 	}
+	// Start·End 차이에 들어 있지 않은 소요(대중교통 탑승 앞 도보의 횡단보도 대기)는 옮긴 뒤에도 그대로 얹는다.
 	extra := 0.0
 	if end, err0 := time.Parse(time.RFC3339, itinerary.End); err0 == nil {
 		extra = itinerary.DurationSeconds - end.Sub(start).Seconds()
@@ -187,7 +184,7 @@ func (c *Corrector) busETA(ctx context.Context, leg otp.Leg) ([]int, bool) {
 
 // subwayETA: 역 기준명("서울(4호선)" → "서울")의 열차 중 같은 노선(subwayId)·같은 방면(다음 정차역)인 것.
 func (c *Corrector) subwayETA(ctx context.Context, leg otp.Leg) []int {
-	id := SubwayIDFor(leg.Route)
+	id := subwayIDFor(leg.Route)
 	if id == "" {
 		return nil
 	}

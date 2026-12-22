@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
 func planStationWalkItinerary(t *testing.T) Itinerary {
@@ -73,12 +73,12 @@ func checkTrimStationWalkIntoStationEndsAtEntrance(t *testing.T, itinerary Itine
 		walk.End != "2026-01-05T08:08:00+09:00" || walk.DurationSeconds != 480 {
 		t.Errorf("들어가는 도보: %+v", walk)
 	}
-	want := []crossing.Point{
+	want := []geo.Point{
 		{Latitude: 37.5630, Longitude: 126.9740},
 		{Latitude: 37.5640, Longitude: 126.9755},
 		{Latitude: 37.5650, Longitude: 126.9765},
 	}
-	if got := crossing.DecodePolyline(walk.Polyline); !reflect.DeepEqual(got, want) {
+	if got := geo.DecodePolyline(walk.Polyline); !reflect.DeepEqual(got, want) {
 		t.Errorf("경로선 = %v, want %v", got, want)
 	}
 }
@@ -89,12 +89,12 @@ func checkTrimStationWalkOutOfStationStartsAtExit(t *testing.T, itinerary Itiner
 		walk.DistanceMeters != 704 || walk.ToName != "Destination" {
 		t.Errorf("나오는 도보: %+v", walk)
 	}
-	want := []crossing.Point{
+	want := []geo.Point{
 		{Latitude: 37.5663, Longitude: 126.9832},
 		{Latitude: 37.5665, Longitude: 126.9850},
 		{Latitude: 37.5670, Longitude: 126.9900},
 	}
-	if got := crossing.DecodePolyline(walk.Polyline); !reflect.DeepEqual(got, want) {
+	if got := geo.DecodePolyline(walk.Polyline); !reflect.DeepEqual(got, want) {
 		t.Errorf("경로선 = %v, want %v", got, want)
 	}
 }
@@ -104,8 +104,8 @@ func checkTrimStationWalkTransferWalkTrimmedAtBothEntrances(t *testing.T, itiner
 	if walk.FromName != "A 1번 출구" || walk.ToName != "B 2번 출구" || len(walk.Steps) != 3 || walk.DistanceMeters != 320 {
 		t.Errorf("환승 도보: %+v", walk)
 	}
-	want := []crossing.Point{{Latitude: 37.501, Longitude: 127.001}, {Latitude: 37.503, Longitude: 127.003}}
-	if got := crossing.DecodePolyline(walk.Polyline); !reflect.DeepEqual(got, want) {
+	want := []geo.Point{{Latitude: 37.501, Longitude: 127.001}, {Latitude: 37.503, Longitude: 127.003}}
+	if got := geo.DecodePolyline(walk.Polyline); !reflect.DeepEqual(got, want) {
 		t.Errorf("경로선 = %v, want %v", got, want)
 	}
 }

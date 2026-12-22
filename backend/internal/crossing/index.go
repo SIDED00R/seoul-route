@@ -1,3 +1,5 @@
+// Package crossing 은 도보·따릉이 구간이 지나는 신호 횡단보도를 세고 기대 대기를 더한다.
+// 입력은 otp/extract_crossings.py 가 서울 OSM 에서 뽑은 crossings.csv(신호 있는 횡단보도 노드 좌표).
 package crossing
 
 import (
@@ -7,35 +9,38 @@ import (
 	"math"
 	"os"
 	"strconv"
+
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// 경로와 8m 안의 신호를 찾고, 15m 안의 연속 신호는 하나로 합친다.
+// matchRadiusMeters 는 경로가 지나는 신호로 볼 거리, mergeMeters 는 하나로 합칠 신호 사이의 거리다.
+// cycleSeconds·greenSeconds 는 모든 횡단보도에 가정하는 신호 주기와 녹색 시간이다(docs/crossing-wait.md).
 const (
-	MatchRadiusMeters = 8.0
-	MergeMeters       = 15.0
-	CycleSeconds      = 130.0
-	GreenSeconds      = 30.0
+	matchRadiusMeters = 8.0
+	mergeMeters       = 15.0
+	cycleSeconds      = 130.0
+	greenSeconds      = 30.0
 )
-
-// ExpectedWaitSeconds 는 임의 시각에 도착했을 때의 신호 대기 기대값(초)이다. 값은 38.
-var ExpectedWaitSeconds = math.Round(
-	(CycleSeconds - GreenSeconds) * (CycleSeconds - GreenSeconds) / (2 * CycleSeconds))
-
-// Index 는 신호 횡단보도 좌표를 격자로 담는다. 격자 한 칸은 위경도 0.001도(약 111m×89m).
-type Index struct {
-	cells map[[2]int][]Point
-	count int
-}
 
 const cellDegrees = 0.001
 
-func cellOf(point Point) [2]int {
+// ExpectedWaitSeconds 는 임의 시각에 도착했을 때의 신호 대기 기대값(초)이다. 값은 38.
+var ExpectedWaitSeconds = math.Round(
+	(cycleSeconds - greenSeconds) * (cycleSeconds - greenSeconds) / (2 * cycleSeconds))
+
+// Index 는 신호 횡단보도 좌표를 격자로 담는다. 격자 한 칸은 위경도 0.001도(약 111m×89m).
+type Index struct {
+	cells map[[2]int][]geo.Point
+	count int
+}
+
+func cellOf(point geo.Point) [2]int {
 	return [2]int{int(math.Floor(point.Latitude / cellDegrees)), int(math.Floor(point.Longitude / cellDegrees))}
 }
 
 // New 는 점 목록으로 색인을 만든다.
-func New(points []Point) *Index {
-	index := &Index{cells: map[[2]int][]Point{}}
+func New(points []geo.Point) *Index {
+	index := &Index{cells: map[[2]int][]geo.Point{}}
 	for _, point := range points {
 		cell := cellOf(point)
 		index.cells[cell] = append(index.cells[cell], point)
@@ -71,7 +76,7 @@ func Load(path string) (*Index, error) {
 	if latitudeColumn < 0 || longitudeColumn < 0 {
 		return nil, fmt.Errorf("%s: lat/lon 열 없음", path)
 	}
-	var points []Point
+	var points []geo.Point
 	for {
 		record, err := reader.Read()
 		if err == io.EOF {
@@ -85,28 +90,28 @@ func Load(path string) (*Index, error) {
 		if err1 != nil || err2 != nil {
 			return nil, fmt.Errorf("%s: 좌표 파싱 실패: %v", path, record)
 		}
-		points = append(points, Point{Latitude: latitude, Longitude: longitude})
+		points = append(points, geo.Point{Latitude: latitude, Longitude: longitude})
 	}
 	return New(points), nil
 }
 
-// Count 는 폴리라인이 MatchRadiusMeters 안으로 지나는 신호 횡단보도 수. 같은 노드는 한 번, MergeMeters 안에 붙은 노드들은
+// Count 는 폴리라인이 matchRadiusMeters 안으로 지나는 신호 횡단보도 수. 같은 노드는 한 번, mergeMeters 안에 붙은 노드들은
 // 하나로 센다(중앙분리대 양쪽 노드).
 func (ix *Index) Count(polyline string) int {
-	return ix.CountAlong(DecodePolyline(polyline))
+	return ix.CountAlong(geo.DecodePolyline(polyline))
 }
 
 // CountAlong 은 점 목록(경로)에 대해 Count 와 같다.
-func (ix *Index) CountAlong(path []Point) int {
+func (ix *Index) CountAlong(path []geo.Point) int {
 	if ix == nil || len(path) < 2 {
 		return 0
 	}
 	// 붙어 있는 노드 병합
-	var kept []Point
+	var kept []geo.Point
 	for _, hit := range ix.hitsAlong(path) {
 		merged := false
 		for _, keptPoint := range kept {
-			if distanceMeters(hit, keptPoint) <= MergeMeters {
+			if distanceMeters(hit, keptPoint) <= mergeMeters {
 				merged = true
 				break
 			}
@@ -118,9 +123,9 @@ func (ix *Index) CountAlong(path []Point) int {
 	return len(kept)
 }
 
-// hitsAlong 은 경로에서 MatchRadiusMeters 안에 있는 횡단보도 노드를 겹치지 않게 모은다.
-func (ix *Index) hitsAlong(path []Point) []Point {
-	var hits []Point
+// hitsAlong 은 경로에서 matchRadiusMeters 안에 있는 횡단보도 노드를 겹치지 않게 모은다.
+func (ix *Index) hitsAlong(path []geo.Point) []geo.Point {
+	var hits []geo.Point
 	seenCell := map[[2]int]bool{}
 	for i := 1; i < len(path); i++ {
 		first, second := path[i-1], path[i]
@@ -131,7 +136,7 @@ func (ix *Index) hitsAlong(path []Point) []Point {
 		for row := lowRow; row <= highRow; row++ {
 			for column := lowColumn; column <= highColumn; column++ {
 				for _, point := range ix.cells[[2]int{row, column}] {
-					if segmentDistanceMeters(point, first, second) > MatchRadiusMeters {
+					if segmentDistanceMeters(point, first, second) > matchRadiusMeters {
 						continue
 					}
 					cell := [2]int{int(point.Latitude * 1e6), int(point.Longitude * 1e6)}
@@ -148,7 +153,7 @@ func (ix *Index) hitsAlong(path []Point) []Point {
 }
 
 // segmentDistanceMeters 는 점 point 에서 선분 first-second 까지의 거리(m). 서울 위도의 등장방형 근사(오차 0.1% 미만).
-func segmentDistanceMeters(point, first, second Point) float64 {
+func segmentDistanceMeters(point, first, second geo.Point) float64 {
 	metersPerLongitudeDegree := 111320.0 * math.Cos(first.Latitude*math.Pi/180)
 	metersPerLatitudeDegree := 110574.0
 	pointX := (point.Longitude - first.Longitude) * metersPerLongitudeDegree
@@ -169,4 +174,6 @@ func segmentDistanceMeters(point, first, second Point) float64 {
 	return math.Sqrt(deltaX*deltaX + deltaY*deltaY)
 }
 
-func distanceMeters(first, second Point) float64 { return segmentDistanceMeters(first, second, second) }
+func distanceMeters(first, second geo.Point) float64 {
+	return segmentDistanceMeters(first, second, second)
+}

@@ -15,14 +15,13 @@ var koreanHolidays = []string{
 	"20280606", "20280717", "20280815", "20281002", "20281003", "20281004", "20281005", "20281009", "20281225",
 }
 
-// holidayCalendarDates 는 요일별 시각표(WEEKDAY·SAT·SUN, needsSaturdaySunday 면 SATSUN 도)가 공휴일에 휴일 시각표로 다니게 하는
-// calendar_dates 행(service_id, date, exception_type 1=추가·2=제외)이다. 서울교통공사 시각표 구분이 평일·토요일·
-// "일요일 및 공휴일"이다. 평일 공휴일: WEEKDAY 제외, SUN·SATSUN 추가. 토요일 공휴일: SAT 제외, SUN 추가(SATSUN 은 이미
-// 운행). 일요일 공휴일은 그대로. 서비스 기간(ServiceStart~ServiceEnd) 밖은 뺀다. 버스·파일럿(ALL)은 요일 구분이 없어 그대로다.
+// holidayCalendarDates 는 공휴일에 휴일 시각표로 다니게 하는 calendar_dates 행(service_id, date, exception_type 1=추가·2=제외)이다.
+// 서울교통공사 시각표 구분이 평일·토요일·"일요일 및 공휴일"이라, 그날의 service 를 빼고 SUN 을 넣는다(needsSaturdaySunday 면
+// 평일 공휴일에 SATSUN 도 넣는다. 토요일에는 이미 운행한다). 버스·파일럿(ALL)은 요일 구분이 없어 그대로다.
 func holidayCalendarDates(needsSaturdaySunday bool) [][]string {
 	var rows [][]string
 	for _, day := range koreanHolidays {
-		if day < ServiceStart || day > ServiceEnd {
+		if day < serviceStart || day > serviceEnd {
 			continue
 		}
 		date, err := time.Parse("20060102", day)

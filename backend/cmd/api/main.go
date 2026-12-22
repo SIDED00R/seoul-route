@@ -98,8 +98,7 @@ func serve(ctx context.Context, apiServer *httpapi.Server, settings config.Confi
 	return nil
 }
 
-// cleanHourly 는 원본 궤적 30일 보관(speed.TraceRetention)과 오래 조용한 trip 마감(speed.StaleAfter)을 기동 직후 한 번,
-// 이후 1시간마다 한다.
+// cleanHourly 는 보관 기간이 지난 원본 궤적 삭제와 오래 조용한 trip 마감을 기동 직후 한 번, 이후 1시간마다 한다.
 func cleanHourly(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
 	for {
 		if count, err := speed.PurgeOldTraces(ctx, pool, time.Now()); err != nil {
@@ -107,7 +106,7 @@ func cleanHourly(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
 		} else if count > 0 {
 			log.Info("trace purge", "deleted", count)
 		}
-		if count, err := speed.CloseStaleTrips(ctx, pool, httpapi.PriorSpeedMetersPerSecond, time.Now()); err != nil {
+		if count, err := speed.CloseStaleTrips(ctx, pool, speed.PriorSpeedMetersPerSecond, time.Now()); err != nil {
 			log.Warn("stale trip close", "err", err)
 		} else if count > 0 {
 			log.Info("stale trip close", "closed", count)

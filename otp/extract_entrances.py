@@ -6,11 +6,11 @@ import sys
 
 import osmium
 
-SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
-OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "subway-entrances.csv")
+_SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
+_OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "subway-entrances.csv")
 
 
-class Handler(osmium.SimpleHandler):
+class _Handler(osmium.SimpleHandler):
     def __init__(self):
         super().__init__()
         self.rows = []
@@ -34,17 +34,17 @@ class Handler(osmium.SimpleHandler):
 
 
 def main() -> int:
-    if not os.path.exists(SOURCE_PATH):
-        print(f"입력 없음: {SOURCE_PATH}", file=sys.stderr)
+    if not os.path.exists(_SOURCE_PATH):
+        print(f"입력 없음: {_SOURCE_PATH}", file=sys.stderr)
         return 1
-    handler = Handler()
-    handler.apply_file(SOURCE_PATH)
+    handler = _Handler()
+    handler.apply_file(_SOURCE_PATH)
     handler.rows.sort()
-    with open(OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
+    with open(_OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["lat", "lon", "ref", "name"])
         writer.writerows(handler.rows)
-    print(f"출입구 {len(handler.rows)}개 → {OUTPUT_PATH}")
+    print(f"출입구 {len(handler.rows)}개 → {_OUTPUT_PATH}")
     return 0
 
 

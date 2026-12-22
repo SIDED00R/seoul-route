@@ -8,12 +8,49 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/ktdb"
 )
 
-// StationRadiusMeters: 같은 기준명 stop 을 한 역으로 묶는 반경. 지하철 stop 실측에서 그룹 내 최대 이격(신촌 2호선↔
-// 경의중앙선)보다 크고, 이 반경을 넘는 같은 기준명은 동명이역(양평)뿐이다(도봉·도봉산 좌표 ktdb 보정 뒤).
-const StationRadiusMeters = 800
+// stationRadiusMeters: 같은 기준명 stop 을 한 역으로 묶는 반경. 한 역 승강장 사이 최대 거리(신촌 2호선↔경의중앙선)보다 크고,
+// 이 반경을 넘는 같은 기준명은 동명이역(양평)뿐이다(ktdb 가 좌표를 고친 뒤 실측).
+const stationRadiusMeters = 800
+
+// addStations 는 승강장·부모역·출입구 행을 넣고 transfers.txt 와 pathways.txt 를 쓴다.
+func addStations(writer *writer, feed *feed, sources sources, report *Report) {
+	subway := sources.subway
+	parents, parentOf := stationGroups(subway.Stops)
+	for _, stop := range subway.Stops {
+		feed.stopRows = append(feed.stopRows,
+			[]string{stop["stop_id"], stop["stop_name"], stop["stop_lat"], stop["stop_lon"], "", parentOf[stop["stop_id"]]})
+	}
+	for _, parent := range parents {
+		feed.stopRows = append(feed.stopRows, append(parent, "1", ""))
+	}
+	transferRows := [][]string{}
+	for _, trip := range subway.Transfers {
+		transferRows = append(transferRows,
+			[]string{trip["from_stop_id"], trip["to_stop_id"], trip["transfer_type"], trip["min_transfer_time"]})
+	}
+	transferHeader := []string{"from_stop_id", "to_stop_id", "transfer_type", "min_transfer_time"}
+	writer.writeTable("transfers.txt", transferHeader, transferRows)
+	entranceRows, pathwayRows, statistics := stationPathways(subway.Stops, parents, parentOf, subway.Transfers,
+		sources.entrances, sources.stations, lightRailStops(subway))
+	feed.stopRows = append(feed.stopRows, entranceRows...)
+	writer.writeTable("pathways.txt", []string{"pathway_id", "from_stop_id", "to_stop_id", "pathway_mode",
+		"is_bidirectional", "traversal_time"}, pathwayRows)
+	report.EntranceCount = len(entranceRows)
+	report.PathwayCount = len(pathwayRows)
+	report.UnpairedTransferCount = unpairedTransfers(subway.Transfers, parentOf)
+	report.FarPairCount = statistics.FarPairs
+	report.RealEntranceStationCount = statistics.RealEntranceStations
+	report.FallbackEntranceStationCount = statistics.FallbackStations
+	report.NoEntrancePlatformCount = statistics.NoEntrancePlatforms
+	report.StationCenterCount = statistics.StationCenters
+	if statistics.EntrancePairs > 0 {
+		report.EntranceStraightMeanMeters = statistics.StraightSumMeters / float64(statistics.EntrancePairs)
+		report.EntranceWalkMeanMeters = statistics.WalkSumMeters / float64(statistics.EntrancePairs)
+	}
+}
 
 // stationGroups 는 지하철 stop 을 부모역(location_type=1)으로 묶는다. 규칙: 괄호 앞 기준명이 같고 서로
-// StationRadiusMeters 이내. 부모 좌표는 자식 평균. 반환: 부모 행(stop_id, stop_name, lat, lon), stop_id → 부모 id.
+// stationRadiusMeters 이내. 부모 좌표는 자식 평균. 반환: 부모 행(stop_id, stop_name, lat, lon), stop_id → 부모 id.
 // 역 단위로 묶어 두면 OTP 가 stopLocation 요청에서 여정에 맞는 stop 을 고른다.
 func stationGroups(stops []ktdb.Row) (parents [][]string, parentOf map[string]string) {
 	byBase, order := clusterStations(stops)
@@ -54,7 +91,7 @@ func clusterStations(stops []ktdb.Row) (byBase map[string][]*stationCluster, ord
 		var joined *stationCluster
 		for _, cluster := range byBase[base] {
 			count := float64(len(cluster.ids))
-			if haversineMeters(latitude, longitude, cluster.latitude/count, cluster.longitude/count) <= StationRadiusMeters {
+			if haversineMeters(latitude, longitude, cluster.latitude/count, cluster.longitude/count) <= stationRadiusMeters {
 				joined = cluster
 				break
 			}

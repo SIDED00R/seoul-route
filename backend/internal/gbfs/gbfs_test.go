@@ -22,8 +22,8 @@ func fakeUpstream(t *testing.T, fail *bool) *httptest.Server {
 		}
 		var start, end int
 		fmt.Sscanf(strings.TrimPrefix(r.URL.Path, "/testkey/json/bikeList/"), "%d/%d/", &start, &end)
-		count := PageSize
-		if start > PageSize {
+		count := 1000
+		if start > 1000 {
 			count = 3
 		}
 		rows := make([]map[string]string, 0, count)
@@ -120,7 +120,7 @@ func checkPollerShortPageEndsPagingWithAllStations(t *testing.T) {
 	}
 }
 
-// 총수가 정확히 PageSize 의 배수면 마지막 페이지가 꽉 차고 다음 요청은 평면 INFO-200(실측 본문)이다 → 빈 페이지로 끝나야 한다.
+// 총수가 정확히 pageSize 의 배수면 마지막 페이지가 꽉 차고 다음 요청은 평면 INFO-200(실측 본문)이다 → 빈 페이지로 끝나야 한다.
 func checkPollerInformation200AfterExactMultipleKeepsCollectedStations(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var start, end int
@@ -129,7 +129,7 @@ func checkPollerInformation200AfterExactMultipleKeepsCollectedStations(t *testin
 			w.Write([]byte(`{"CODE":"INFO-200","MESSAGE":"해당하는 데이터가 없습니다."}`))
 			return
 		}
-		rows := make([]map[string]string, 0, PageSize)
+		rows := make([]map[string]string, 0, 1000)
 		for id := start; id <= end && id <= 2000; id++ {
 			rows = append(rows, map[string]string{"stationId": fmt.Sprintf("ST-%d", id), "stationName": "s",
 				"stationLatitude": "37.55", "stationLongitude": "126.97", "rackTotCnt": "10", "parkingBikeTotCnt": "1"})
@@ -165,7 +165,7 @@ func checkPollerSnapshotOlderThanMaxAgeStale(t *testing.T) {
 	defer upstream.Close()
 	now := time.Now()
 	poller := polledPoller(upstream, &now)
-	now = now.Add(MaxAge + time.Second)
+	now = now.Add(10*time.Minute + time.Second)
 	if _, stale := poller.Current(); !stale {
 		t.Fatal("stale=false, want true")
 	}
@@ -204,7 +204,7 @@ func TestHandler(t *testing.T) {
 	t.Run("stale_snapshot_stops_renting", func(t *testing.T) {
 		now := time.Now()
 		handler := &Handler{Poller: polledPoller(upstream, &now), BaseURL: "http://api/gbfs"}
-		now = now.Add(MaxAge + time.Second)
+		now = now.Add(10*time.Minute + time.Second)
 		recorder, stations := stationStatuses(t, handler)
 		if recorder.Header().Get("X-GBFS-Stale") != "true" || stations[0].Rent {
 			t.Fatalf("X-GBFS-Stale=%q stations[0]=%+v, want true and not renting", recorder.Header().Get("X-GBFS-Stale"),

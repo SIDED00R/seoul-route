@@ -29,7 +29,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		data = map[string]any{"ko": map[string]any{"feeds": feeds}}
 	case "system_information.json":
-		data = map[string]any{"system_id": SystemID, "language": "ko", "name": "서울 따릉이", "timezone": "Asia/Seoul"}
+		data = map[string]any{"system_id": systemID, "language": "ko", "name": "서울 따릉이", "timezone": "Asia/Seoul"}
 	case "station_information.json":
 		data = map[string]any{"stations": stationInformation(snapshot)}
 	case "station_status.json":
@@ -43,7 +43,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-GBFS-Stale", "true")
 	}
 	json.NewEncoder(w).Encode(map[string]any{
-		"last_updated": timestamp, "ttl": int(PollInterval.Seconds()), "version": "2.3", "data": data,
+		"last_updated": timestamp, "ttl": int(pollInterval.Seconds()), "version": "2.3", "data": data,
 	})
 }
 

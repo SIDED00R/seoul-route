@@ -71,15 +71,16 @@ Google 로그인 없이 개발할 때는 `backend`에서 `go run ./cmd/devtoken 
 ```text
 lib/home_screen.dart        홈(최근 경로, 현재 경로, 길찾기 탭과 설정 열기)
 lib/api_client.dart         서버 HTTP 호출
-lib/app_task.dart           안내 중 뒤로가기 때 앱을 뒤로 보내는 Android 채널
+lib/application_task.dart   안내 중 뒤로가기 때 앱을 뒤로 보내는 Android 채널
 lib/build_environment.dart  빌드 때 정해지는 flavor 와 서버 주소
 lib/auth/       Google 로그인
 lib/guide/      안내 세션, 위치 추적, 구간 추적, 정차 추적, 음성, 궤적 업로드, 안내 화면, 현재 경로 탭
 lib/location/   현재 위치 선택
-lib/place/      장소 검색 결과와 검색 화면, 자주 가는 곳과 그 화면, 직선거리 표시 문구
+lib/place/      장소 검색 결과와 검색 화면, 자주 가는 곳과 그 화면
 lib/route/      경로 찾기 요청과 시각 조건, 경로 결과와 정렬, 지난 검색, 길찾기 화면, 결과 화면, 상세 화면, 최근 경로 탭, OTP 경로선(encoded polyline) 풀기, 표시 문구(시각, 체류, 구간 끝 이름)
 lib/settings/   API 주소와 JWT 저장, 설정 화면
-test/           모델, 화면, 안내 회귀 테스트
+test/           lib 와 같은 폴더로 나눈 모델, 화면, 안내 회귀 테스트
+test/support/   여러 테스트가 쓰는 대역과 픽스처
 ```
 
 폴더는 도메인으로 나누고, 그 도메인의 화면과 위젯도 같은 폴더에 둡니다.
@@ -89,7 +90,7 @@ test/           모델, 화면, 안내 회귀 테스트
 prod flavor 전용 테스트(첫 실행 토큰 폐기, 고정 주소)는 기본 `flutter test`에서 skip되므로 따로 돌립니다.
 
 ```powershell
-flutter test --flavor prod --dart-define=API_BASE_URL=http://prod.example:8081 test/prod_flavor_test.dart
+flutter test --flavor prod --dart-define=API_BASE_URL=http://prod.example:8081 test/settings/prod_flavor_test.dart
 ```
 
 1. 설정 화면에서 `/health`, `/users/me`, `/users/me/speed` 연결 확인

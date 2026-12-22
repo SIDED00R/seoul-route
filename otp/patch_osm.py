@@ -1,23 +1,7 @@
-"""osm-overrides.json 의 오버라이드를 data/seoul.osm.pbf 에 적용한다.
+"""osm-overrides.json 의 오버라이드를 data/seoul.osm.pbf 에 적용한다. 다시 적용해도 결과는 같다.
 
-extract_seoul.py 뒤, 그래프 빌드 전에 실행한다. OSM 원본의 낡은 태그(예: 끝난 공사의 foot=no)나 빠진 연결을
-원본 수정과 재배포를 기다리지 않고 바로잡는 용도다. 같은 목록을 다시 적용해도 결과는 같다.
-
-목록 항목 다섯 종류(공통: "reason" 근거, "checked" 확인일):
-  {"way": id, "tags": {키: 값}}                 기존 way 의 태그를 덮어쓴다(나머지 태그는 유지)
-  {"add_way": id, "nodes": [노드 id…], "tags": {…}}  파일에 있는 노드들을 잇는 way 를 새로 만든다.
-                                                  id 는 OSM 에 없는 값(9e11 대)을 쓴다
-  {"rule": {"match": {키: 값}, "name_regex": 정규식, "unset": [키…]}, "tags": {…}}
-        match 태그가 모두 같고 name 이 정규식에 걸리며 unset 키가 없는 way 전부의 태그를 덮어쓴다. OSM 을 새로
-        받아도 새 way 까지 덮이므로 같은 성격의 결함이 여럿일 때 쓴다. 규칙 → way 순으로 적용한다
-  {"node": id, "tags": {…}}                     기존 노드의 태그를 덮어쓴다(예: 지하철 출입구 번호 ref)
-  {"add_node": id, "lat": 위도, "lon": 경도, "tags": {…}}  어느 way 에도 안 붙은 노드를 새로 만든다(예: OSM 에 없는
-                                                  지하철 출입구). id 는 OSM 에 없는 값(9e11 대)을 쓴다
-목록의 way·노드가 파일에 없거나 규칙에 걸린 way 가 하나도 없으면 실패한다 — OSM 을 다시 받으면 way 가 갈라지거나
-지워질 수 있으니 목록을 다시 확인한다. --skip-missing 이면 그런 항목만 빼고(노드가 빠진 add_way 포함) 나머지를
-적용한 뒤 "건너뜀(OSM 에 대상 없음): …" 줄로 알린다(월간 자동 갱신 deploy/refresh 가 읽는다).
-이미 패치된 파일에 다시 돌리면 add_way·add_node 는 목록의 것으로 바뀌고, 규칙은 unset 키가 규칙이 쓰는 값과 같은 way 도
-걸린 것으로 센다.
+실행: python otp/patch_osm.py [--skip-missing]   (extract_seoul.py 뒤, 그래프 빌드 전)
+OSM 에 대상이 없는 항목이 하나라도 있으면 실패한다. --skip-missing 이면 그런 항목만 빼고 적용한다.
 """
 
 import json
@@ -29,10 +13,10 @@ from dataclasses import dataclass, field
 
 import osmium
 
-DIRECTORY = os.path.dirname(os.path.abspath(__file__))
-PBF = os.path.join(DIRECTORY, "data", "seoul.osm.pbf")
-OVERRIDES = os.path.join(DIRECTORY, "osm-overrides.json")
-NEW_ID_MIN = 900_000_000_000  # add_node id 하한. OSM 실제 노드 id 와 겹치지 않는 대역
+_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
+PBF = os.path.join(_DIRECTORY, "data", "seoul.osm.pbf")
+OVERRIDES = os.path.join(_DIRECTORY, "osm-overrides.json")
+_NEW_ID_MIN = 900_000_000_000  # add_node id 하한. OSM 실제 노드 id 와 겹치지 않는 대역
 
 
 @dataclass
@@ -47,6 +31,7 @@ class Rule:
             return False
         if self.name_regex and not self.name_regex.search(tags.get("name", "")):
             return False
+        # 이미 이 규칙이 쓴 값이면 걸린 것으로 센다(패치된 파일에 다시 적용할 때).
         return all(key not in tags or tags[key] == self.tags.get(key) for key in self.unset)
 
 
@@ -79,6 +64,12 @@ def _parse_rule(item: dict) -> Rule:
 
 
 def load_overrides(path: str) -> Overrides:
+    """오버라이드 목록을 읽는다. 항목 형식: docs/walk-audit.md
+
+    Raises:
+        ValueError: 같은 대상이 두 번 있거나, 태그·노드 수·좌표·add_node id 가 맞지 않거나, add_way 가 add_node 노드를
+            잇거나, 모르는 종류다.
+    """
     with open(path, encoding="utf-8") as f:
         items = json.load(f)
     out = Overrides()
@@ -106,10 +97,10 @@ def load_overrides(path: str) -> Overrides:
             latitude, longitude = float(item["lat"]), float(item["lon"])
             if (
                 node_id in out.add_nodes
-                or node_id < NEW_ID_MIN
+                or node_id < _NEW_ID_MIN
                 or not (-90 <= latitude <= 90 and -180 <= longitude <= 180)
             ):
-                raise ValueError(f"add_node {node_id}: id 중복이거나 {NEW_ID_MIN} 미만이거나 좌표가 범위 밖")
+                raise ValueError(f"add_node {node_id}: id 중복이거나 {_NEW_ID_MIN} 미만이거나 좌표가 범위 밖")
             out.add_nodes[node_id] = (latitude, longitude, _check_tags(f"add_node {node_id}", item["tags"]))
         else:
             raise ValueError(f"항목에 way·add_way·rule·node·add_node 가 없다: {item}")
@@ -122,11 +113,11 @@ def load_overrides(path: str) -> Overrides:
 
 
 def apply(source_path: str, output_path: str, overrides: Overrides) -> tuple[set[int], set[int], list[int], set[int]]:
-    """source_path 의 모든 객체를 output_path 로 쓰되 규칙·overrides.tags 로 way 태그를, overrides.node_tags 로 노드
-    태그를 덮어쓰고 overrides.add_nodes 의 노드를 마지막 노드 뒤에, overrides.add 의 way 를 마지막 way 뒤에 만든다.
+    """source_path 에 overrides 를 적용해 output_path 에 쓴다. 새로 만들 id 가 이미 파일에 있으면 목록의 것으로 바꾼다.
 
-    (실제로 만난 태그 오버라이드 way id, 파일에 없던 add_way 노드 id, 규칙마다 걸린 way 수, 실제로 만난 태그 오버라이드
-    노드 id) 를 돌려준다. add_way·add_node 의 id 가 이미 파일에 있으면(이미 패치된 파일에 다시 적용) 목록의 것으로 바꾼다.
+    Returns:
+        (파일에 있던 overrides.tags 의 way id, 파일에 없던 overrides.add 의 노드 id, 규칙마다 걸린 way 수,
+        파일에 있던 overrides.node_tags 의 노드 id)
     """
     applied: set[int] = set()
     applied_nodes: set[int] = set()
@@ -161,7 +152,10 @@ def apply(source_path: str, output_path: str, overrides: Overrides) -> tuple[set
 
 
 class _Additions:
-    """overrides.add_nodes 의 노드와 overrides.add 의 way 를 각각 한 번만 쓴다."""
+    """overrides.add_nodes 의 노드와 overrides.add 의 way 를 각각 한 번만 쓴다.
+
+    pbf 의 노드, way, relation 순서를 지키도록 노드는 첫 way 앞에, way 는 첫 relation 앞에 쓴다.
+    """
 
     def __init__(self, writer, overrides: Overrides) -> None:
         self._writer = writer
@@ -185,7 +179,8 @@ class _Additions:
 
 
 def _override_way_tags(way, overrides: Overrides, rule_hits: list[int], applied: set[int]) -> dict[str, str] | None:
-    """규칙과 overrides.tags 를 적용한 way 태그. 바뀐 것이 없으면 None 이다. 걸린 규칙은 rule_hits 에, way id 는 applied 에 적는다."""
+    """규칙, overrides.tags 순으로 적용한 way 태그. 둘 다 걸리지 않으면 None 이다. 걸린 규칙은 rule_hits 에, overrides.tags 에
+    있던 way id 는 applied 에 적는다."""
     tags = dict(way.tags)
     changed = False
     for i, rule in enumerate(overrides.rules):
@@ -252,6 +247,7 @@ def main() -> int:
         overrides, skipped = drop_missing(overrides, applied, missing_nodes, rule_hits, applied_nodes)
         applied, missing_nodes, rule_hits, applied_nodes = apply(PBF, temporary_path, overrides)
         for skipped_item in skipped:
+            # deploy/refresh 가 이 줄을 읽어 경고로 남긴다.
             print(f"건너뜀(OSM 에 대상 없음): {skipped_item}")
     os.replace(temporary_path, PBF)
     _print_applied(overrides, applied, rule_hits, applied_nodes)

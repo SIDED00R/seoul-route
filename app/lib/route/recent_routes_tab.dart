@@ -51,7 +51,7 @@ class _RecentRoutesTabState extends State<RecentRoutesTab> {
       _load();
       return;
     }
-    // 설정을 채운 직후, 그리고 이 탭에 들어올 때마다(길찾기 탭에서 방금 찾은 경로가 보이게) 새로 받는다.
+    // 설정을 막 채웠거나 이 탭에 다시 들어왔다.
     if (!old.ready || widget.refreshKey != old.refreshKey) _load();
   }
 

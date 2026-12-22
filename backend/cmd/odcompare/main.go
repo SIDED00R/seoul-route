@@ -7,14 +7,11 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -25,37 +22,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
-// od 는 대표 구간. 이름은 앱과 같은 카카오 장소명 형식("…역")이라 역 앵커링이 걸린다. 좌표는 역 출입구 근처.
-// 층화: 지하철 직행 / 환승 / 버스 우세 / 한강 횡단 / 외곽 / 대형역.
-type od struct {
-	Name                                      string
-	OriginLatitude, OriginLongitude           float64
-	DestinationLatitude, DestinationLongitude float64
-	OriginName, DestinationName               string
-}
-
-var ods = []od{
-	{"서울역→강남역", 37.55406888733184, 126.97070335253385, 37.49808633653005, 127.02800140627488, "서울역", "강남역 2호선"},
-	{"홍대입구→잠실", 37.5574, 126.9245, 37.5133, 127.1001, "홍대입구역 2호선", "잠실역 2호선"},
-	{"여의도→수서", 37.5216, 126.9243, 37.4873, 127.1017, "여의도역 5호선", "수서역 3호선"},
-	{"신촌→성수", 37.5551, 126.9368, 37.5445, 127.0559, "신촌역 2호선", "성수역 2호선"},
-	{"종로3가→건대입구", 37.5713, 126.9915, 37.5403, 127.0700, "종로3가역 1호선", "건대입구역 2호선"},
-	{"노원→왕십리", 37.6553, 127.0613, 37.5613, 127.0371, "노원역 4호선", "왕십리역 2호선"},
-	{"사당→강남", 37.4766, 126.9816, 37.4979, 127.0276, "사당역 2호선", "강남역 2호선"},
-	{"김포공항→여의도", 37.5623, 126.8010, 37.5216, 126.9243, "김포공항역 5호선", "여의도역 5호선"},
-	{"용산→고속터미널", 37.5298, 126.9648, 37.5049, 127.0049, "용산역 1호선", "고속터미널역 3호선"},
-	{"수유→종로3가", 37.6380, 127.0250, 37.5713, 126.9915, "수유역 4호선", "종로3가역 1호선"},
-	{"구로디지털단지→신논현", 37.4852, 126.9015, 37.5045, 127.0250, "구로디지털단지역 2호선", "신논현역 9호선"},
-	{"천호→시청", 37.5386, 127.1237, 37.5657, 126.9769, "천호역 5호선", "시청역 2호선"},
-	{"상암→광화문", 37.5788, 126.8930, 37.5710, 126.9769, "디지털미디어시티역 6호선", "광화문역 5호선"},
-	{"목동→압구정", 37.5262, 126.8646, 37.5271, 127.0284, "목동역 5호선", "압구정역 3호선"},
-	{"석계→왕십리", 37.6146, 127.0657, 37.5613, 127.0371, "석계역 1호선", "왕십리역 2호선"},
-	{"마포→이태원", 37.5395, 126.9457, 37.5345, 126.9944, "마포역 5호선", "이태원역 6호선"},
-	{"잠실→강남", 37.5133, 127.1001, 37.4979, 127.0276, "잠실역 2호선", "강남역 2호선"},
-	{"성북구청→동대문", 37.5934, 127.0173, 37.5714, 127.0094, "성신여대입구역 4호선", "동대문역 1호선"},
-	{"염창→여의도", 37.5471, 126.8745, 37.5216, 126.9243, "염창역 9호선", "여의도역 5호선"},
-	{"불광→신도림", 37.6103, 126.9296, 37.5088, 126.8912, "불광역 3호선", "신도림역 2호선"},
-}
+var lineRe = regexp.MustCompile(`([0-9]+호선|신분당선|공항철도|수인분당선|분당선|경의중앙선|경춘선|경강선|우이신설선|서해선|GTX-A|김포골드라인|신림선)`)
 
 type row struct {
 	Name            string   `json:"name"`
@@ -244,13 +211,6 @@ func compare(
 	return row
 }
 
-func mark(matched bool) string {
-	if matched {
-		return "top3✓"
-	}
-	return "top3✗"
-}
-
 // oursSignature 는 우리 itinerary 의 대중교통 수단열("4호선>2호선", "402").
 func oursSignature(itinerary otp.Itinerary) string {
 	var parts []string
@@ -265,8 +225,6 @@ func oursSignature(itinerary otp.Itinerary) string {
 	return strings.Join(parts, ">")
 }
 
-var lineRe = regexp.MustCompile(`([0-9]+호선|신분당선|공항철도|수인분당선|분당선|경의중앙선|경춘선|경강선|우이신설선|서해선|GTX-A|김포골드라인|신림선)`)
-
 // normalizeLine 은 "서울4호선"·"수도권 4호선"·"9호선(급행)" → "4호선"/"9호선". 버스 번호는 그대로.
 func normalizeLine(text string) string {
 	if matched := lineRe.FindString(text); matched != "" {
@@ -276,171 +234,4 @@ func normalizeLine(text string) string {
 		return matched
 	}
 	return strings.TrimSpace(text)
-}
-
-// odsayHTTP 는 ODsay 전용 클라이언트. 응답이 멈추면 그 행만 오류로 남기고 다음 OD 로 넘어가도록 상한을 둔다.
-var odsayHTTP = &http.Client{Timeout: 20 * time.Second}
-
-type odsayResponse struct {
-	Error  json.RawMessage `json:"error"`
-	Result struct {
-		Path []struct {
-			Info    struct{ TotalTime float64 } `json:"info"`
-			SubPath []struct {
-				TrafficType int `json:"trafficType"` // 1 지하철 2 버스 3 도보
-				Lane        []struct {
-					Name      string `json:"name"`
-					BusNumber string `json:"busNo"`
-				} `json:"lane"`
-			} `json:"subPath"`
-		} `json:"path"`
-	} `json:"result"`
-}
-
-// queryODsay 는 searchPubTransPathT 의 1순위 totalTime(분)과 수단열을 돌려준다.
-func queryODsay(ctx context.Context, key string, pair od) (float64, string, error) {
-	query := url.Values{
-		"SX": {fmt.Sprint(pair.OriginLongitude)}, "SY": {fmt.Sprint(pair.OriginLatitude)},
-		"EX": {fmt.Sprint(pair.DestinationLongitude)}, "EY": {fmt.Sprint(pair.DestinationLatitude)},
-		"apiKey": {key},
-	}
-	endpoint := "https://api.odsay.com/v1/api/searchPubTransPathT?" + query.Encode()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return 0, "", err
-	}
-	response, err := odsayHTTP.Do(request)
-	if err != nil {
-		return 0, "", fmt.Errorf("요청 실패") // URL 에 키가 있어 원문은 남기지 않는다(타임아웃 오류도 URL 을 담는다)
-	}
-	defer response.Body.Close()
-	var out odsayResponse
-	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&out); err != nil {
-		return 0, "", fmt.Errorf("응답 파싱 실패 (HTTP %d)", response.StatusCode)
-	}
-	if len(out.Error) > 0 && string(out.Error) != "null" {
-		return 0, "", fmt.Errorf("ODsay 오류 %s", truncate(string(out.Error), 120))
-	}
-	if len(out.Result.Path) == 0 {
-		return 0, "", fmt.Errorf("경로 없음")
-	}
-	path := out.Result.Path[0]
-	var parts []string
-	for _, subPath := range path.SubPath {
-		if len(subPath.Lane) == 0 {
-			continue
-		}
-		switch subPath.TrafficType {
-		case 1:
-			parts = append(parts, normalizeLine(subPath.Lane[0].Name))
-		case 2:
-			parts = append(parts, subPath.Lane[0].BusNumber)
-		}
-	}
-	return path.Info.TotalTime, strings.Join(parts, ">"), nil
-}
-
-func truncate(text string, limit int) string {
-	if len(text) > limit {
-		return text[:limit]
-	}
-	return text
-}
-
-// write 는 docs/eval/<시각>.md·.json 을 쓴다(레포 루트는 .env.example 로 찾는다).
-func write(rows []row, started time.Time, depart *time.Time, reference string) error {
-	root, err := findRepositoryRoot()
-	if err != nil {
-		return err
-	}
-	directory := filepath.Join(root, "docs", "eval")
-	if err := os.MkdirAll(directory, 0o755); err != nil {
-		return err
-	}
-	base := filepath.Join(directory, started.Format("2006-01-02-150405"))
-	encoded, _ := json.MarshalIndent(rows, "", "  ")
-	if err := os.WriteFile(base+".json", encoded, 0o644); err != nil {
-		return err
-	}
-	if err := os.WriteFile(base+".md", []byte(renderReport(rows, started, depart, reference)), 0o644); err != nil {
-		return err
-	}
-	fmt.Println("→", base+".md")
-	return nil
-}
-
-// renderReport 는 대조 결과의 요약과 OD 별 표를 마크다운으로 만든다.
-func renderReport(rows []row, started time.Time, depart *time.Time, reference string) string {
-	var deltas []float64
-	match, ok := 0, 0
-	for _, row := range rows {
-		if row.Err != "" {
-			continue
-		}
-		ok++
-		deltas = append(deltas, row.DeltaMinutes)
-		if row.Top3Match {
-			match++
-		}
-	}
-	var builder strings.Builder
-	fmt.Fprintf(&builder, "# ODsay 대조 %s\n\n", started.Format("2006-01-02 15:04"))
-	when := "지금 출발(실시간 보정 포함)"
-	if depart != nil {
-		when = depart.Format("2006-01-02 Mon 15:04") + " 출발(시간표만)"
-	}
-	source := "ODsay 는 출발 시각 파라미터가 없어 시각 무관 대표값"
-	if reference != "" {
-		source = "ODsay 값은 " + filepath.Base(reference) + " 재사용(호출 없음)"
-	}
-	fmt.Fprintf(&builder, "OD %d쌍, 유효 %d. 우리 쪽은 %s. %s. "+
-		"소요 = 출발부터 도착(출발 대기 제외, ODsay totalTime 과 같은 기준). Δ = 우리 − ODsay(분).\n\n", len(rows), ok, when, source)
-	if ok > 0 {
-		writeDeltaSummary(&builder, deltas, match)
-	}
-	builder.WriteString("| OD | 우리 1순위 | 대기 | ODsay 1순위 | Δ | top3 |\n|---|---|---|---|---|---|\n")
-	for _, row := range rows {
-		if row.Err != "" {
-			fmt.Fprintf(&builder, "| %s | 오류: %s | | | | |\n", row.Name, row.Err)
-			continue
-		}
-		fmt.Fprintf(&builder, "| %s | %.1f분 %s | %.1f분 | %.1f분 %s | %+.1f | %s |\n",
-			row.Name, row.OursMinutes, row.OursSignature, row.OursWaitMinutes,
-			row.OdsayMinutes, row.OdsaySignature, row.DeltaMinutes, mark(row.Top3Match))
-	}
-	return builder.String()
-}
-
-// writeDeltaSummary 는 유효 행의 Δ 중앙값·사분위와 top3 일치율 두 줄을 쓴다. deltas 를 정렬한다.
-func writeDeltaSummary(builder *strings.Builder, deltas []float64, match int) {
-	sort.Float64s(deltas)
-	abs := append([]float64(nil), deltas...)
-	for i := range abs {
-		if abs[i] < 0 {
-			abs[i] = -abs[i]
-		}
-	}
-	sort.Float64s(abs)
-	fmt.Fprintf(builder, "- Δ 중앙값 %+.1f분 (사분위 %+.1f ~ %+.1f), |Δ| 중앙값 %.1f분\n", deltas[len(deltas)/2],
-		deltas[len(deltas)/4], deltas[len(deltas)*3/4], abs[len(abs)/2])
-	valid := len(deltas)
-	fmt.Fprintf(builder, "- ODsay 1순위 수단열이 우리 상위 3개 안: %d/%d (%.0f%%)\n\n",
-		match, valid, 100*float64(match)/float64(valid))
-}
-
-func findRepositoryRoot() (string, error) {
-	directory, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(directory, ".env.example")); err == nil {
-			return directory, nil
-		}
-		parent := filepath.Dir(directory)
-		if parent == directory {
-			return "", fmt.Errorf("레포 루트 없음")
-		}
-		directory = parent
-	}
 }

@@ -3,47 +3,29 @@ package route
 import (
 	"context"
 	"errors"
-	"math"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
 	"github.com/SIDED00R/seoul-route/backend/internal/gbfs"
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// encodePolyline 은 Google encoded polyline(정밀도 1e-5) 부호기. crossing.DecodePolyline 의 역이다.
-func encodePolyline(points [][2]float64) string {
-	var encoded strings.Builder
-	writeValue := func(value int) {
-		shifted := value << 1
-		if value < 0 {
-			shifted = ^shifted
-		}
-		for shifted >= 0x20 {
-			encoded.WriteByte(byte((0x20 | (shifted & 0x1f)) + 63))
-			shifted >>= 5
-		}
-		encoded.WriteByte(byte(shifted + 63))
-	}
-	previousLatitude, previousLongitude := 0, 0
-	for _, point := range points {
-		latitude, longitude := int(math.Round(point[0]*1e5)), int(math.Round(point[1]*1e5))
-		writeValue(latitude - previousLatitude)
-		writeValue(longitude - previousLongitude)
-		previousLatitude, previousLongitude = latitude, longitude
-	}
-	return encoded.String()
-}
+var (
+	kst       = time.FixedZone("KST", 9*3600)
+	rentFrom  = Point{Latitude: 37.5, Longitude: 126.899}
+	rentTo    = Point{Latitude: 37.5, Longitude: 127.101}
+	stationS2 = gbfs.Station{ID: "S2", Name: "S2", Latitude: 37.5005, Longitude: 127.04} // 경로의 70% 지점
+)
 
 // eastLine 은 위도 37.5 에서 경도 126.90 → 127.10 으로 곧게 가는 경로선(0.01° 간격 21점)이다.
 func eastLine() string {
-	var points [][2]float64
+	var points []geo.Point
 	for i := 0; i <= 20; i++ {
-		points = append(points, [2]float64{37.5, 126.90 + 0.01*float64(i)})
+		points = append(points, geo.Point{Latitude: 37.5, Longitude: 126.90 + 0.01*float64(i)})
 	}
-	return encodePolyline(points)
+	return geo.EncodePolyline(points)
 }
 
 // fakeBikes 는 따릉이 대여소 스냅샷을 주는 쪽(gbfs.Poller) 대역이다.
@@ -53,13 +35,6 @@ type fakeBikes struct {
 }
 
 func (f fakeBikes) Current() (*gbfs.Snapshot, bool) { return f.snapshot, f.stale }
-
-var (
-	kst       = time.FixedZone("KST", 9*3600)
-	rentFrom  = Point{Latitude: 37.5, Longitude: 126.899}
-	rentTo    = Point{Latitude: 37.5, Longitude: 127.101}
-	stationS2 = gbfs.Station{ID: "S2", Name: "S2", Latitude: 37.5005, Longitude: 127.04} // 경로의 70% 지점
-)
 
 // splitBikes 는 경로선 30%·70%·90% 지점 옆(50m 남짓) 대여소다. 60분권 예산 55분 / 대여 70분 = 78.6% 안에서 가장 먼
 // 곳은 70%(S2)다.
@@ -129,7 +104,7 @@ func checkSplitRentalFarthestStationInTime(t *testing.T) {
 }
 
 func checkSplitRentalHeadOverLimitRetriesEarlierStation(t *testing.T) {
-	// S2 까지 다시 찾은 대여가 60분으로 예산 55분을 넘으면 SplitSlackSeconds 더 앞에서 고른 대여소 M(55% 지점)으로 나눈다.
+	// S2 까지 다시 찾은 대여가 60분으로 예산 55분을 넘으면 splitSlackSeconds 더 앞에서 고른 대여소 M(55% 지점)으로 나눈다.
 	middle := gbfs.Station{ID: "M", Name: "M", Latitude: 37.5005, Longitude: 127.01}
 	bikes := fakeBikes{snapshot: &gbfs.Snapshot{Stations: []gbfs.Station{stationS2, middle}}}
 	start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
@@ -222,7 +197,7 @@ func checkFitRentalsBikeLockedSegmentOverLimitSplit(t *testing.T) {
 func TestLegRentalSeconds(t *testing.T) {
 	t.Run("crossing_waits_push_rental_over_limit", func(t *testing.T) {
 		// 대여 54분은 예산 55분 안이지만 경로선의 신호 횡단보도 5곳 × 38초를 더하면 넘는다. 나눌 대여소가 없어 빠진다.
-		index := crossing.New([]crossing.Point{{Latitude: 37.5, Longitude: 126.95}, {Latitude: 37.5, Longitude: 126.96},
+		index := crossing.New([]geo.Point{{Latitude: 37.5, Longitude: 126.95}, {Latitude: 37.5, Longitude: 126.96},
 			{Latitude: 37.5, Longitude: 126.97}, {Latitude: 37.5, Longitude: 126.98}, {Latitude: 37.5, Longitude: 126.99}})
 		start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
 		fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {

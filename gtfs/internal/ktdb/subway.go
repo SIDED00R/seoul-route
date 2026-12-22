@@ -13,9 +13,9 @@ import (
 	"strings"
 )
 
-type Row = map[string]string
-
 const utf8BOM = "\xef\xbb\xbf"
+
+type Row = map[string]string
 
 // Subway 는 bbox 를 지나는 도시철도 trip 과 그 참조 행이다.
 type Subway struct {

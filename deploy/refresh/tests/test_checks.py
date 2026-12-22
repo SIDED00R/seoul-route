@@ -6,36 +6,36 @@ from datetime import date
 import checks
 from run_record import RefreshError
 
-GTFS_REPORT = (
+_GTFS_REPORT = (
     "정류장 캐시 없는 노선 3개(빠짐)\n"
     "버스 노선 1237 (제외 117), 정류장 18136 | 도시철도 파일럿 trip 8684, 역 762, 출입구 2470(역에 못 붙임 0)\n"
 )
-GRAPH_LOG = "12:00:00 INFO (GraphBuilder.java:305) Transit built. |Stops|=18,898 |Patterns|=2,940\n"
-LAST_SUCCESS = {"busRoutes": 1000, "entrances": 1000, "stops": 1000}
+_GRAPH_LOG = "12:00:00 INFO (GraphBuilder.java:305) Transit built. |Stops|=18,898 |Patterns|=2,940\n"
+_LAST_SUCCESS = {"busRoutes": 1000, "entrances": 1000, "stops": 1000}
 
 
 class BuildCountsTest(unittest.TestCase):
     def test_parse_build_counts_real_log_lines_reads_all_numbers(self):
-        self.assertEqual(checks.parse_build_counts(GTFS_REPORT, GRAPH_LOG), checks.BuildCounts(1237, 2470, 18898))
+        self.assertEqual(checks.parse_build_counts(_GTFS_REPORT, _GRAPH_LOG), checks.BuildCounts(1237, 2470, 18898))
 
     def test_parse_build_counts_missing_stops_raises(self):
         with self.assertRaises(RefreshError):
-            checks.parse_build_counts(GTFS_REPORT, "그래프 로그 형식이 바뀜")
+            checks.parse_build_counts(_GTFS_REPORT, "그래프 로그 형식이 바뀜")
 
     def test_check_count_drop_at_limits_passes(self):
-        checks.check_count_drop(checks.BuildCounts(900, 950, 950), LAST_SUCCESS)
+        checks.check_count_drop(checks.BuildCounts(900, 950, 950), _LAST_SUCCESS)
 
     def test_check_count_drop_bus_routes_below_limit_raises(self):
         with self.assertRaises(RefreshError):
-            checks.check_count_drop(checks.BuildCounts(899, 950, 950), LAST_SUCCESS)
+            checks.check_count_drop(checks.BuildCounts(899, 950, 950), _LAST_SUCCESS)
 
     def test_check_count_drop_entrances_below_limit_raises(self):
         with self.assertRaises(RefreshError):
-            checks.check_count_drop(checks.BuildCounts(900, 949, 950), LAST_SUCCESS)
+            checks.check_count_drop(checks.BuildCounts(900, 949, 950), _LAST_SUCCESS)
 
     def test_check_count_drop_stops_below_limit_raises(self):
         with self.assertRaises(RefreshError):
-            checks.check_count_drop(checks.BuildCounts(900, 950, 949), LAST_SUCCESS)
+            checks.check_count_drop(checks.BuildCounts(900, 950, 949), _LAST_SUCCESS)
 
 
 class AccuracyTest(unittest.TestCase):

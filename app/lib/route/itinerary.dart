@@ -1,7 +1,6 @@
-import 'fast_exit.dart';
 import 'leg_detail.dart';
 
-// 백엔드 /routes/plan 응답 모델. 필드명은 backend/internal/otp/client.go 의 JSON 태그와 같다.
+// 백엔드 /routes/plan 응답 모델. 필드명은 backend/internal/otp 의 Itinerary·Leg JSON 태그와 같다.
 
 /// 서버 RFC3339 시각("2026-09-14T14:05:00+09:00")의 "14:05". 서버가 서울 시각으로 내려 주므로 기기 시간대와 무관하다.
 String _extractClock(String rfc) =>

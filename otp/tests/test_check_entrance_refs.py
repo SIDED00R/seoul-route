@@ -1,4 +1,4 @@
-"""check_entrance_refs 검증. 실행: cd otp && python -m unittest discover tests"""
+"""check_entrance_refs 검증. 실행: cd otp && python -m pytest"""
 
 import io
 import json
@@ -12,35 +12,35 @@ from unittest import mock
 import check_entrance_refs
 
 # 합성 좌표. 위도 0.0001도 ≈ 11m.
-OURS = {"1": [(37.5000, 127.0)], "2": [(37.5010, 127.0)], "3": [(37.5020, 127.0)]}
+_OURS = {"1": [(37.5000, 127.0)], "2": [(37.5010, 127.0)], "3": [(37.5020, 127.0)]}
 
 
 class CompareTest(unittest.TestCase):
     def test_compare_all_within_match_distance_returns_no_issues(self):
         theirs = {"1": (37.50002, 127.0), "2": (37.50103, 127.0), "3": (37.5020, 127.0)}  # 2m·3m·0m
-        self.assertEqual(check_entrance_refs.compare(OURS, theirs), [])
+        self.assertEqual(check_entrance_refs.compare(_OURS, theirs), [])
 
     def test_compare_kakao_number_at_our_other_exit_reports_renumbering(self):
         # 카카오 4번이 우리 3번 자리(새 출구가 생겨 번호가 밀린 경우)
         theirs = {"1": (37.5000, 127.0), "2": (37.5010, 127.0), "4": (37.50201, 127.0)}
-        self.assertEqual(check_entrance_refs.compare(OURS, theirs), ["카카오 4번 자리가 우리 3번"])
+        self.assertEqual(check_entrance_refs.compare(_OURS, theirs), ["카카오 4번 자리가 우리 3번"])
 
     def test_compare_same_number_beyond_match_distance_reports_moved(self):
         theirs = {"1": (37.5000, 127.0), "2": (37.5016, 127.0), "3": (37.5020, 127.0)}
         self.assertEqual(
-            check_entrance_refs.compare(OURS, theirs), ["2번 위치가 67m 다름", "카카오에 없는 우리 출구 2"]
+            check_entrance_refs.compare(_OURS, theirs), ["2번 위치가 67m 다름", "카카오에 없는 우리 출구 2"]
         )
 
     def test_compare_number_only_in_kakao_reports_missing(self):
         theirs = {"1": (37.5000, 127.0), "2": (37.5010, 127.0), "3": (37.5020, 127.0), "5": (37.5050, 127.0)}
-        self.assertEqual(check_entrance_refs.compare(OURS, theirs), ["카카오 5번(37.505000,127.000000)이 우리에 없음"])
+        self.assertEqual(check_entrance_refs.compare(_OURS, theirs), ["카카오 5번(37.505000,127.000000)이 우리에 없음"])
 
     def test_compare_exit_only_in_ours_reports_stale(self):
         theirs = {"1": (37.5000, 127.0), "2": (37.5010, 127.0)}
-        self.assertEqual(check_entrance_refs.compare(OURS, theirs), ["카카오에 없는 우리 출구 3"])
+        self.assertEqual(check_entrance_refs.compare(_OURS, theirs), ["카카오에 없는 우리 출구 3"])
 
     def test_compare_no_kakao_result_returns_no_issues(self):
-        self.assertEqual(check_entrance_refs.compare(OURS, {}), [])
+        self.assertEqual(check_entrance_refs.compare(_OURS, {}), [])
 
     def test_compare_several_entrances_with_same_number_uses_nearest(self):
         # 우리 2번이 두 곳(노선별 출입구 등) — 카카오 2번이 두 번째 곳과 같으면 맞다
@@ -70,7 +70,7 @@ class LoadStationsTest(unittest.TestCase):
         self.assertEqual(station.exits, {"2": [(37.5001, 127.0), (37.5004, 127.0)], "5-1": [(37.5002, 127.0)]})
 
 
-def make_kakao_document(
+def _make_kakao_document(
     name: str, latitude: float, longitude: float, category: str = "교통,수송 > 교통시설 > 지하철,전철 > 지하철출구"
 ) -> dict:
     return {"place_name": name, "y": str(latitude), "x": str(longitude), "category_name": category}
@@ -82,21 +82,21 @@ class KakaoExitsTest(unittest.TestCase):
     STATION = check_entrance_refs.Station("가나", 37.5, 127.0, {"1": [(37.5, 127.0)], "2": [(37.501, 127.0)]})
     ANSWERS = {
         "가나역 1번출구": [
-            make_kakao_document("가나역 4호선 1번출구", 37.5001, 127.0),
-            make_kakao_document("가나역 1번출구 앞 카페", 37.5001, 127.0, "카페"),
+            _make_kakao_document("가나역 4호선 1번출구", 37.5001, 127.0),
+            _make_kakao_document("가나역 1번출구 앞 카페", 37.5001, 127.0, "카페"),
         ],
         "가나역 2번출구": [
-            make_kakao_document("가나역 2번출구 앞 카페", 37.501, 127.0, "음식점 > 카페")
+            _make_kakao_document("가나역 2번출구 앞 카페", 37.501, 127.0, "음식점 > 카페")
         ],  # 상점에 밀려 출구가 없다
         # 1.1km 쪽은 다른 역, 가까운 쪽은 '번 출구'(띄어 씀) 이름
         "가나역 3번출구": [
-            make_kakao_document("가나역 3번출구", 37.51, 127.0),
-            make_kakao_document("가나역 3번 출구", 37.5003, 127.0),
+            _make_kakao_document("가나역 3번출구", 37.51, 127.0),
+            _make_kakao_document("가나역 3번 출구", 37.5003, 127.0),
         ],
         "가나역 4번출구": [
-            make_kakao_document("가나역 4번출구", 37.5002, 127.0, "부동산 > 중개업소")
+            _make_kakao_document("가나역 4번출구", 37.5002, 127.0, "부동산 > 중개업소")
         ],  # 출구 분류가 아니다
-        "가나역 4호선 2번출구": [make_kakao_document("가나역 4호선 2번출구", 37.5011, 127.0)],
+        "가나역 4호선 2번출구": [_make_kakao_document("가나역 4호선 2번출구", 37.5011, 127.0)],
     }
 
     def run_fetch_kakao_exits(self) -> tuple[dict[str, tuple[float, float]], list[str]]:
@@ -120,7 +120,7 @@ class KakaoExitsTest(unittest.TestCase):
 
     def test_fetch_kakao_exits_missing_number_requeried_with_line_name(self):
         _, queries = self.run_fetch_kakao_exits()
-        # 1번부터 우리 최대 번호 + EXTRA_NUMBERS 까지, 그다음 못 찾은 번호만 노선 이름을 붙여 다시
+        # 1번부터 우리 최대 번호 + _EXTRA_NUMBERS 까지, 그다음 못 찾은 번호만 노선 이름을 붙여 다시
         self.assertEqual(
             queries,
             [

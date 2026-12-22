@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api_client.dart';
-import 'app_task.dart';
+import 'application_task.dart';
 import 'guide/active_guide.dart';
 import 'guide/current_guide_tab.dart';
 import 'guide/guide_restore.dart';
@@ -113,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // 안내 중에는 뒤로가기로 앱을 끝내지 않는다. 대신 뒤로 보낸다.
         canPop: session == null || session.ended,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) unawaited(moveAppToBack());
+          if (!didPop) unawaited(moveApplicationToBack());
         },
         child: child!,
       ),

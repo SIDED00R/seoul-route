@@ -19,6 +19,11 @@ const (
 	landmarkCacheLimit   = 2048
 )
 
+// landmarkPartialTTL: 6개 카테고리 중 일부가 실패(카카오 429·네트워크)한 결과의 캐시 시간. 앱은 구간 진입마다 회전점
+// 3곳 × 6콜을 병렬로 보내 버스트 실패가 정상 흐름에서 난다. 1분이면 다음 회전점 조회 때 다시 채워진다.
+// 카카오 제한이 길어지면 늘리고, 짧은 실패만 보이면 줄인다.
+const landmarkPartialTTL = time.Minute
+
 var landmarkCategories = []string{"SW8", "SC4", "BK9", "PO3", "HP8", "MT1"}
 
 type landmark struct {
@@ -38,11 +43,6 @@ type landmarkResult struct {
 	value *landmark
 	ok    bool
 }
-
-// landmarkPartialTTL: 6개 카테고리 중 일부가 실패(카카오 429·네트워크)한 결과의 캐시 시간. 앱은 구간 진입마다 회전점
-// 3곳 × 6콜을 병렬로 보내 버스트 실패가 정상 흐름에서 난다. 1분이면 다음 회전점 조회 때 다시 채워진다.
-// 카카오 제한이 길어지면 늘리고, 짧은 실패만 보이면 줄인다.
-const landmarkPartialTTL = time.Minute
 
 // handlePlacesLandmark 는 회전점에서 눈에 띄는 시설을 찾는다. 경로 탐색과 분리해 실패해도 안내가 거리 문구로
 // 계속될 수 있게 한다. 좌표는 약 10m 격자로 캐시해 인접한 OTP 단계가 카카오를 반복 호출하지 않게 한다.

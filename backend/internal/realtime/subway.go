@@ -13,6 +13,14 @@ import (
 	"time"
 )
 
+// subwayIDs: OTP 노선 짧은 이름(파일럿 GTFS "서울4호선", "경의중앙선" 등)에 들어 있는 낱말 → 열린데이터광장 subwayId.
+var subwayIDs = []struct{ key, id string }{
+	{"1호선", "1001"}, {"2호선", "1002"}, {"3호선", "1003"}, {"4호선", "1004"}, {"5호선", "1005"},
+	{"6호선", "1006"}, {"7호선", "1007"}, {"8호선", "1008"}, {"9호선", "1009"},
+	{"경의중앙", "1063"}, {"공항철도", "1065"}, {"경춘", "1067"}, {"수인분당", "1075"}, {"신분당", "1077"},
+	{"우이신설", "1092"}, {"서해", "1093"}, {"경강", "1081"}, {"GTX-A", "1032"},
+}
+
 // SubwayClient 는 서울 열린데이터광장 실시간 지하철 도착(realtimeStationArrival) 클라이언트. 역 이름당 1콜.
 type SubwayClient struct {
 	Key  string
@@ -41,7 +49,7 @@ func (c *SubwayClient) Trains(ctx context.Context, station string) ([]SubwayTrai
 	c.mutex.Lock()
 	entry, ok := c.cache[station]
 	c.mutex.Unlock()
-	if !ok || time.Since(entry.at) > CacheTTL {
+	if !ok || time.Since(entry.at) > cacheTTL {
 		trains, err := c.fetch(ctx, station)
 		if err != nil {
 			return nil, err
@@ -122,16 +130,8 @@ func nextStopOf(trainLineName string) string {
 	return strings.TrimSpace(after)
 }
 
-// subwayIDs: OTP 노선 짧은 이름(파일럿 GTFS "서울4호선", "경의중앙선" 등)에 들어 있는 낱말 → 열린데이터광장 subwayId.
-var subwayIDs = []struct{ key, id string }{
-	{"1호선", "1001"}, {"2호선", "1002"}, {"3호선", "1003"}, {"4호선", "1004"}, {"5호선", "1005"},
-	{"6호선", "1006"}, {"7호선", "1007"}, {"8호선", "1008"}, {"9호선", "1009"},
-	{"경의중앙", "1063"}, {"공항철도", "1065"}, {"경춘", "1067"}, {"수인분당", "1075"}, {"신분당", "1077"},
-	{"우이신설", "1092"}, {"서해", "1093"}, {"경강", "1081"}, {"GTX-A", "1032"},
-}
-
-// SubwayIDFor 는 노선 짧은 이름으로 subwayId 를 찾는다. 모르면 "".
-func SubwayIDFor(routeShortName string) string {
+// subwayIDFor 는 노선 짧은 이름으로 subwayId 를 찾는다. 모르면 "".
+func subwayIDFor(routeShortName string) string {
 	for _, entry := range subwayIDs {
 		if strings.Contains(routeShortName, entry.key) {
 			return entry.id

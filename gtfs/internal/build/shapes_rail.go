@@ -32,6 +32,11 @@ var railReferencesByName = map[string][]string{
 	"GTX-A": {"GTX-A"},
 }
 
+// railStopSnapMeters: 선로에 붙은 자리가 역 좌표에서 이보다 멀면 shape 가 역 좌표를 거치게 한다. OTP 2.10 은
+// shape_dist_traveled 자리가 역에서 150m 넘게 떨어진 trip 을 통째로 직선으로 되돌린다(실측).
+// 역 좌표 출처나 OSM 추출본이 바뀌면 빌드 보고의 shape 경고 수로 다시 확인한다.
+const railStopSnapMeters = 100.0
+
 // railReferences 는 노선의 OSM ref 들. 모르는 노선이면 nil.
 func railReferences(routeID, shortName string) []string {
 	if rest, ok := strings.CutPrefix(routeID, "M_"); ok { // M_<호선>, 급행은 M_<호선>_X
@@ -43,32 +48,25 @@ func railReferences(routeID, shortName string) []string {
 	return railReferencesByName[shortName]
 }
 
-// RailStopSnapMeters: 선로에 붙은 자리가 역 좌표에서 이보다 멀면 shape 가 역 좌표를 거치게 한다. OTP 2.10 은
-// shape_dist_traveled 자리가 역에서 150m 넘게 떨어진 trip 을 통째로 직선으로 되돌린다(실측).
-// 역 좌표 출처나 OSM 추출본이 바뀌면 빌드 보고의 shape 경고 수로 다시 확인한다.
-const RailStopSnapMeters = 100.0
-
 type railShapeStatistics struct {
 	Shapes       int // 만든 shape 수(노선·정차 순서가 같은 trip 은 하나를 같이 쓴다)
 	StraightHops int // 선로를 못 찾아 직선으로 이은 역 간 구간(노선·역 쌍 단위)
 	NoShapeTrips int // 어느 구간도 선로를 못 찾아 shape 없이 둔 trip
 }
 
-// 열 위치: trips(route_id, service_id, trip_id, trip_headsign, direction_id, shape_id),
-// stop_times(trip_id, arrival_time, departure_time, stop_id, stop_sequence, shape_dist_traveled).
-const (
-	tripRouteColumn, tripIDColumn, tripShapeColumn                 = 0, 2, 5
-	stopTimeTripColumn, stopTimeStopColumn, stopTimeDistanceColumn = 0, 3, 5
-)
-
-// padRows 는 열이 모자란 행을 빈 값으로 채운다(shape 열은 생산자마다 따로 넣지 않고 마지막에 맞춘다).
-func padRows(rows [][]string, width int) {
-	for i, row := range rows {
-		for len(row) < width {
-			row = append(row, "")
-		}
-		rows[i] = row
+func addRailShapes(feed *feed, sources sources, report *Report) {
+	routeNames := map[string]string{}
+	for _, route := range feed.routes {
+		routeNames[route[0]] = route[2]
 	}
+	stopAt := map[string]geo.Point{}
+	for _, stop := range sources.subway.Stops {
+		stopAt[stop["stop_id"]] = geo.Point{Latitude: parseFloat(stop["stop_lat"]), Longitude: parseFloat(stop["stop_lon"])}
+	}
+	railRows, statistics := railShapes(sources.rail, feed.trips, feed.stopTimes, routeNames, stopAt)
+	feed.shapes = append(feed.shapes, railRows...)
+	report.RailShapeCount, report.RailStraightHopCount = statistics.Shapes, statistics.StraightHops
+	report.RailNoShapeTripCount = statistics.NoShapeTrips
 }
 
 // railShapes 는 도시철도 trip 의 shape 를 만들어 trips 의 shape_id 와 stop_times 의 shape_dist_traveled 를 채우고
@@ -155,10 +153,10 @@ func (b *railShapeBuilder) hop(references []string, fromID, toID string) railHop
 	from, to := b.stopAt[fromID], b.stopAt[toID]
 	hop.points, hop.ok = b.graphOf(references).Path(from, to)
 	if hop.ok { // 선로에 붙은 자리가 역 좌표에서 멀면 역 좌표를 거치게 한다
-		if geo.DistanceMeters(from, hop.points[0]) > RailStopSnapMeters {
+		if geo.DistanceMeters(from, hop.points[0]) > railStopSnapMeters {
 			hop.points = append([]geo.Point{from}, hop.points...)
 		}
-		if geo.DistanceMeters(to, hop.points[len(hop.points)-1]) > RailStopSnapMeters {
+		if geo.DistanceMeters(to, hop.points[len(hop.points)-1]) > railStopSnapMeters {
 			hop.points = append(hop.points, to)
 		}
 	} else {

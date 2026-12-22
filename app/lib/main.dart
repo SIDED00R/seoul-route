@@ -11,14 +11,14 @@ import 'settings/settings_store.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final settings = await SettingsStore().load();
-  runApp(SeoulRouteApplication(settings: settings));
+  runApp(_SeoulRouteApplication(settings: settings));
 }
 
 @pragma('vm:entry-point')
 void overlayMain() => runGuideOverlay();
 
-class SeoulRouteApplication extends StatelessWidget {
-  const SeoulRouteApplication({super.key, required this.settings});
+class _SeoulRouteApplication extends StatelessWidget {
+  const _SeoulRouteApplication({required this.settings});
 
   final Settings settings;
 

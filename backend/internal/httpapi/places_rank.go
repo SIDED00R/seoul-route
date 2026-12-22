@@ -71,9 +71,7 @@ func stationBase(name string) string {
 	return name
 }
 
-// rankPlaces 는 카카오 결과를 길찾기 용도 순서로 합친다. 순서: 이름이 "<q>역" 인 역(needsStationBoost 일 때)
-// → 지역 이름 검색이면 "<q>" 로 시작하는 역 → 상가 부분 일치(shopDocuments, 핸들러가 kakaoUnderstood 가 거짓일 때만
-// 채운다) → 카카오 정확도순.
+// rankPlaces 는 역 검색 결과, 상가 부분 일치, 카카오 정확도순 결과를 이 순서로 합친다(docs/place-search.md 의 순서 규칙).
 // 같은 장소(카카오 id)는 한 번만, 지하철역(SW8)은 역 이름마다 처음 것 하나만 둔다("강남역 2호선"·"강남역 신분당선" → 앞의 것).
 // 경로 탐색은 "…역" 이름을 같은 부모역으로 앵커링하므로 노선별 항목은 같은 출발·도착이 된다.
 func rankPlaces(

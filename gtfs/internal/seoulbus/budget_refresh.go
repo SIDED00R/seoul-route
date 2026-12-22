@@ -8,12 +8,9 @@ import (
 	"time"
 )
 
-// RefreshWithinBudget 은 월간 갱신용 받기다(gtfsgen fetch -budget). 서울시 노선정보조회는 상세기능마다 하루 1,000건이라
-// (공공데이터포털) 노선 1,354개를 하루에 다 받지 못한다. 캐시는 그대로 두고 노선 목록은 새로 받은 뒤, 정류장·경로를 따로 새
-// 노선 → 가장 오래 받은 노선 순으로 budget 건까지 다시 받는다. 첫 패스는 실패한 노선 수만큼 건수를 남겨 두고 멈춰 그 몫으로
-// 한 번 더 받고, 그래도 실패하면 이전 파일을 그대로 쓴다(새 노선이면 파일이 없어 build 가 경고한다). 진행은 out 에 쓰고,
-// 끝까지 실패한 노선은 fetch 와 같은 "  <노선>(<id>): <오류>"·"  <노선>(<id>) 경로: <오류>" 줄로 남는다
-// (deploy/refresh/checks.py 가 센다).
+// RefreshWithinBudget 은 노선 목록을 새로 받고 정류장·경로를 각각 budget 건까지 다시 받는다(gtfsgen fetch -budget). 진행은
+// out 에 쓴다. 서울시 노선정보조회는 상세기능마다 하루 1,000건이라(공공데이터포털) 모든 노선을 하루에 다 받지 못한다.
+// 끝까지 실패한 노선은 이전 캐시 파일이 그대로 남는다(새 노선이면 파일이 없어 build 가 경고한다).
 func RefreshWithinBudget(client *Client, budget int, out io.Writer) error {
 	client.Refetch = true
 	routes, err := client.AllRoutes()
@@ -46,7 +43,9 @@ type refetchKind struct {
 	call                  func(id string) error
 }
 
-// refetch 는 상세기능 kind 를 새 노선 → 가장 오래 받은 노선 순으로 budget 건까지 다시 받고 끝까지 실패한 노선을 출력한다.
+// refetch 는 상세기능 kind 를 새 노선 → 가장 오래 받은 노선 순으로 budget 건까지 다시 받는다. 첫 패스는 실패한 노선 수만큼
+// 건수를 남겨 두고 멈춰 그 몫으로 한 번 더 받는다. 끝까지 실패한 노선은 gtfsgen fetch 와 같은 형식의 줄로 출력한다
+// (deploy/refresh/checks.py 가 센다).
 func refetch(
 	client *Client, kind refetchKind, ids []string, names map[string]string, budget int, out io.Writer,
 ) error {

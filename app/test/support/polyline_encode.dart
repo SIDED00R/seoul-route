@@ -17,10 +17,10 @@ String encodePolyline(List<LatLng> points) {
 }
 
 void _writeChunks(StringBuffer buffer, int value) {
-  var x = value < 0 ? ~(value << 1) : (value << 1);
-  while (x >= 0x20) {
-    buffer.writeCharCode((0x20 | (x & 0x1f)) + 63);
-    x >>= 5;
+  var remaining = value < 0 ? ~(value << 1) : (value << 1);
+  while (remaining >= 0x20) {
+    buffer.writeCharCode((0x20 | (remaining & 0x1f)) + 63);
+    remaining >>= 5;
   }
-  buffer.writeCharCode(x + 63);
+  buffer.writeCharCode(remaining + 63);
 }
