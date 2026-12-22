@@ -10,14 +10,10 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulbus"
 )
 
-// 버스 속도 폴백과 정차시간은 위치 표본으로 정한 초기값이며 시간대별 표본으로 재보정한다.
-// MinSectionSpeedKilometersPerHour: 구간속도(sectSpd)가 이 값 미만이면 결측으로 보고 FallbackSpeedKilometersPerHour 를
-// 쓴다. 출처: fetch 캐시의 구간속도와 정류장별 첫차 시각 대조. 캐시를 새로 받으면 다시 잰다.
+// 정차시간은 위치 표본으로 정한 초기값이며 시간대별 표본으로 재보정한다.
 const (
-	FallbackSpeedKilometersPerHour   = 18.0
-	MinSectionSpeedKilometersPerHour = 5.0
-	DwellTrunkSeconds                = 38 // routeType 3 간선
-	DwellBranchSeconds               = 30 // routeType 4 지선. 미측정 유형(순환·인천·경기·심야 등)도 정류장 간격이 비슷해 이 값을 쓴다
+	DwellTrunkSeconds  = 38 // routeType 3 간선
+	DwellBranchSeconds = 30 // routeType 4 지선. 미측정 유형(순환·인천·경기·심야 등)도 정류장 간격이 비슷해 이 값을 쓴다
 )
 
 func addBuses(feed *feed, buses []BusRoute, report *Report) {
