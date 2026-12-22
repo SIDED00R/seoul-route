@@ -6,40 +6,40 @@ import sys
 
 import osmium
 
-SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
-OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "subway-stations.csv")
-KINDS = ("subway", "light_rail", "train")
+_SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
+_OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "subway-stations.csv")
+_KINDS = ("subway", "light_rail", "train")
 
 
-def is_station(tags: osmium.osm.TagList) -> bool:
+def _is_station(tags: osmium.osm.TagList) -> bool:
     """railway=station·halt 이면서 도시철도·철도 역인 노드."""
     if tags.get("railway") not in ("station", "halt"):
         return False
-    return tags.get("station") in KINDS or any(tags.get(kind) == "yes" for kind in KINDS)
+    return tags.get("station") in _KINDS or any(tags.get(kind) == "yes" for kind in _KINDS)
 
 
-class Handler(osmium.SimpleHandler):
+class _Handler(osmium.SimpleHandler):
     def __init__(self):
         super().__init__()
         self.rows = []
 
     def node(self, node: osmium.osm.Node) -> None:
-        if is_station(node.tags):
+        if _is_station(node.tags):
             self.rows.append((f"{node.location.lat:.6f}", f"{node.location.lon:.6f}", node.tags.get("name", "")))
 
 
 def main() -> int:
-    if not os.path.exists(SOURCE_PATH):
-        print(f"입력 없음: {SOURCE_PATH}", file=sys.stderr)
+    if not os.path.exists(_SOURCE_PATH):
+        print(f"입력 없음: {_SOURCE_PATH}", file=sys.stderr)
         return 1
-    handler = Handler()
-    handler.apply_file(SOURCE_PATH)
+    handler = _Handler()
+    handler.apply_file(_SOURCE_PATH)
     handler.rows.sort()
-    with open(OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
+    with open(_OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["lat", "lon", "name"])
         writer.writerows(handler.rows)
-    print(f"역 {len(handler.rows)}개 → {OUTPUT_PATH}")
+    print(f"역 {len(handler.rows)}개 → {_OUTPUT_PATH}")
     return 0
 
 

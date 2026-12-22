@@ -29,10 +29,10 @@ from dataclasses import dataclass, field
 
 import osmium
 
-DIRECTORY = os.path.dirname(os.path.abspath(__file__))
-PBF = os.path.join(DIRECTORY, "data", "seoul.osm.pbf")
-OVERRIDES = os.path.join(DIRECTORY, "osm-overrides.json")
-NEW_ID_MIN = 900_000_000_000  # add_node id 하한. OSM 실제 노드 id 와 겹치지 않는 대역
+_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
+PBF = os.path.join(_DIRECTORY, "data", "seoul.osm.pbf")
+OVERRIDES = os.path.join(_DIRECTORY, "osm-overrides.json")
+_NEW_ID_MIN = 900_000_000_000  # add_node id 하한. OSM 실제 노드 id 와 겹치지 않는 대역
 
 
 @dataclass
@@ -106,10 +106,10 @@ def load_overrides(path: str) -> Overrides:
             latitude, longitude = float(item["lat"]), float(item["lon"])
             if (
                 node_id in out.add_nodes
-                or node_id < NEW_ID_MIN
+                or node_id < _NEW_ID_MIN
                 or not (-90 <= latitude <= 90 and -180 <= longitude <= 180)
             ):
-                raise ValueError(f"add_node {node_id}: id 중복이거나 {NEW_ID_MIN} 미만이거나 좌표가 범위 밖")
+                raise ValueError(f"add_node {node_id}: id 중복이거나 {_NEW_ID_MIN} 미만이거나 좌표가 범위 밖")
             out.add_nodes[node_id] = (latitude, longitude, _check_tags(f"add_node {node_id}", item["tags"]))
         else:
             raise ValueError(f"항목에 way·add_way·rule·node·add_node 가 없다: {item}")

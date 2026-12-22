@@ -3,7 +3,7 @@
 python otp/walk_audit/scan_closed_ways.py [--out-csv otp/data/osm-closed-ways.csv] [--out-md docs/eval/osm-closed-ways-<날짜>.md]
 
 잡는 것:
-  - 길 성격 way(foot_graph.PATHLIKE_HIGHWAY)의 foot=no·access=no, highway=construction (foot_graph.BLOCKED)
+  - 길 성격 way(foot_graph._PATHLIKE_HIGHWAY)의 foot=no·access=no, highway=construction (foot_graph.BLOCKED)
   - 걷는 way 든 막힌 way 든 이름·메모에 공사·폐쇄·통제 같은 말이 있는 것
 편집일(OSM timestamp)이 오래된 폐쇄 표시는 공사가 끝났는데 안 지운 것일 수 있다. 실제로 막는지는 find_walk_gaps 가
 도보 우회와 겹치는지로 가린다.
@@ -18,13 +18,13 @@ import sys
 
 import foot_graph
 
-DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # otp/
-PBF = os.path.join(DIRECTORY, "data", "seoul.osm.pbf")
-TEXT_KEYS = ("name", "name:ko", "note", "description", "fixme")
-KEYWORD = re.compile(r"공사|폐쇄|통제|임시|철거|closed|construction|under construction", re.IGNORECASE)
+_DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # otp/
+_PBF = os.path.join(_DIRECTORY, "data", "seoul.osm.pbf")
+_TEXT_KEYS = ("name", "name:ko", "note", "description", "fixme")
+_KEYWORD = re.compile(r"공사|폐쇄|통제|임시|철거|closed|construction|under construction", re.IGNORECASE)
 
 
-def list_closure_reasons(way: foot_graph.Way) -> list[str]:
+def _list_closure_reasons(way: foot_graph.Way) -> list[str]:
     out = []
     if way.walk_class == foot_graph.BLOCKED:
         highway = way.tags.get("highway")
@@ -34,9 +34,9 @@ def list_closure_reasons(way: foot_graph.Way) -> list[str]:
             out.append("foot=no")
         else:
             out.append(f"access={way.tags.get('access')}")
-    for key in TEXT_KEYS:
+    for key in _TEXT_KEYS:
         value = way.tags.get(key, "")
-        match = KEYWORD.search(value) if value else None
+        match = _KEYWORD.search(value) if value else None
         if match:
             out.append(f"{key}~{match.group(0)}")
     return out
@@ -45,7 +45,7 @@ def list_closure_reasons(way: foot_graph.Way) -> list[str]:
 def scan(graph: foot_graph.FootGraph) -> list[dict]:
     rows = []
     for way in graph.ways.values():
-        way_reasons = list_closure_reasons(way)
+        way_reasons = _list_closure_reasons(way)
         if not way_reasons:
             continue
         midpoint = graph.coordinates[way.nodes[len(way.nodes) // 2]]
@@ -67,14 +67,14 @@ def scan(graph: foot_graph.FootGraph) -> list[dict]:
     return rows
 
 
-def write_csv(rows: list[dict], path: str) -> None:
+def _write_csv(rows: list[dict], path: str) -> None:
     with open(path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["way"])
         writer.writeheader()
         writer.writerows(rows)
 
 
-def write_md(rows: list[dict], path: str, top: int = 60) -> None:
+def _write_md(rows: list[dict], path: str, top: int = 60) -> None:
     by_reason: dict[str, int] = {}
     for row in rows:
         for reason in row["reasons"].split(";"):
@@ -109,19 +109,19 @@ def write_md(rows: list[dict], path: str, top: int = 60) -> None:
 def main() -> int:
     today = datetime.date.today().isoformat()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--pbf", default=PBF)
-    parser.add_argument("--out-csv", default=os.path.join(DIRECTORY, "data", "osm-closed-ways.csv"))
+    parser.add_argument("--pbf", default=_PBF)
+    parser.add_argument("--out-csv", default=os.path.join(_DIRECTORY, "data", "osm-closed-ways.csv"))
     parser.add_argument(
         "--out-md",
-        default=os.path.normpath(os.path.join(DIRECTORY, "..", "docs", "eval", f"osm-closed-ways-{today}.md")),
+        default=os.path.normpath(os.path.join(_DIRECTORY, "..", "docs", "eval", f"osm-closed-ways-{today}.md")),
     )
     arguments = parser.parse_args()
     if not os.path.exists(arguments.pbf):
         print(f"입력 없음: {arguments.pbf}", file=sys.stderr)
         return 1
     rows = scan(foot_graph.load(arguments.pbf))
-    write_csv(rows, arguments.out_csv)
-    write_md(rows, arguments.out_md)
+    _write_csv(rows, arguments.out_csv)
+    _write_md(rows, arguments.out_md)
     print(f"{len(rows)}건 → {arguments.out_csv}, {arguments.out_md}")
     return 0
 

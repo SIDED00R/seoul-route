@@ -10,7 +10,7 @@ from unittest import mock
 
 import steps
 
-PREVIOUS_ROWS = "이전\n" * 10
+_PREVIOUS_ROWS = "이전\n" * 10
 
 
 class FetchTimetablesTest(unittest.TestCase):
@@ -21,7 +21,7 @@ class FetchTimetablesTest(unittest.TestCase):
         self.record = mock.Mock(backup_directory=root / "backup")
         self.record.backup_directory.mkdir()
         self.timetable_path = root / "kric-timetable.csv"
-        (self.record.backup_directory / self.timetable_path.name).write_text(PREVIOUS_ROWS, encoding="utf-8")
+        (self.record.backup_directory / self.timetable_path.name).write_text(_PREVIOUS_ROWS, encoding="utf-8")
         patcher = mock.patch.object(steps, "DATA_DIRECTORY", root)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -42,11 +42,11 @@ class FetchTimetablesTest(unittest.TestCase):
         self.record.warn.assert_not_called()
 
     def test_fetch_timetables_rows_below_limit_restores_previous_file(self):
-        self.assertEqual(self.fetch("새것\n" * 8, exit_code=0), PREVIOUS_ROWS)
+        self.assertEqual(self.fetch("새것\n" * 8, exit_code=0), _PREVIOUS_ROWS)
         self.record.warn.assert_called_once()
 
     def test_fetch_timetables_script_fails_restores_previous_file(self):
-        self.assertEqual(self.fetch("새것\n" * 10, exit_code=1), PREVIOUS_ROWS)
+        self.assertEqual(self.fetch("새것\n" * 10, exit_code=1), _PREVIOUS_ROWS)
 
 
 if __name__ == "__main__":

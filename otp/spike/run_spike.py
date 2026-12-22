@@ -9,25 +9,25 @@ import os
 import sys
 import urllib.request
 
-OTP = "http://localhost:8080/otp/gtfs/v1"
+_OTP = "http://localhost:8080/otp/gtfs/v1"
 # 출발시각. 환경변수 SPIKE_DEPART=now 면 dateTime 을 생략해 "지금 출발"로 보낸다.
 # OTP GTFS GraphQL API 는 지금 출발일 때만 대여소 실시간 잔여대수를 라우팅에 쓴다
 # (RouteRequestMapper.setRentalAvailabilityPreferences: useAvailabilityInformation = isTripPlannedForNow).
-DEPART = os.environ.get("SPIKE_DEPART", "2026-09-14T14:00:00+09:00")
+_DEPART = os.environ.get("SPIKE_DEPART", "2026-09-14T14:00:00+09:00")
 
-SEOUL_STATION = {"latitude": 37.5547, "longitude": 126.9707}
-YONGSAN = {"latitude": 37.5299, "longitude": 126.9648}
-YEOUIDO = {"latitude": 37.5216, "longitude": 126.9243}
-GANGNAM = {"latitude": 37.4979, "longitude": 127.0276}
-SINNONHYEON = {"latitude": 37.5045, "longitude": 127.0250}
+_SEOUL_STATION = {"latitude": 37.5547, "longitude": 126.9707}
+_YONGSAN = {"latitude": 37.5299, "longitude": 126.9648}
+_YEOUIDO = {"latitude": 37.5216, "longitude": 126.9243}
+_GANGNAM = {"latitude": 37.4979, "longitude": 127.0276}
+_SINNONHYEON = {"latitude": 37.5045, "longitude": 127.0250}
 
-WALK_ONLY = {"directOnly": True, "direct": ["WALK"]}
+_WALK_ONLY = {"directOnly": True, "direct": ["WALK"]}
 # BICYCLE_RENTAL 은 같은 요청에 WALK 가 함께 있어야 한다(단독 지정은 OTP 2.10 BadRequestError 실측).
-RENTAL_DIRECT = {"directOnly": True, "direct": ["BICYCLE_RENTAL", "WALK"]}
-VIA_YEOUIDO = [{"visit": {"coordinate": YEOUIDO, "label": "여의도", "minimumWaitTime": "PT0S"}}]
-SLOW_WALKER = {"street": {"walk": {"speed": 0.6, "reluctance": 8.0}}}
+_RENTAL_DIRECT = {"directOnly": True, "direct": ["BICYCLE_RENTAL", "WALK"]}
+_VIA_YEOUIDO = [{"visit": {"coordinate": _YEOUIDO, "label": "여의도", "minimumWaitTime": "PT0S"}}]
+_SLOW_WALKER = {"street": {"walk": {"speed": 0.6, "reluctance": 8.0}}}
 
-QUERY = """
+_QUERY = """
 query Plan($origin: PlanLabeledLocationInput!, $destination: PlanLabeledLocationInput!,
            $via: [PlanViaLocationInput!], $modes: PlanModesInput, $preferences: PlanPreferencesInput,
            $dateTime: PlanDateTimeInput, $first: Int) {
@@ -44,11 +44,11 @@ query Plan($origin: PlanLabeledLocationInput!, $destination: PlanLabeledLocation
 """
 
 
-def make_location(coordinate: dict[str, float], label: str | None = None) -> dict:
+def _make_location(coordinate: dict[str, float], label: str | None = None) -> dict:
     return {"label": label, "location": {"coordinate": coordinate}}
 
 
-def make_case(
+def _make_case(
     name: str,
     origin: dict[str, float],
     destination: dict[str, float],
@@ -58,111 +58,111 @@ def make_case(
     first: int = 5,
 ) -> tuple[str, dict]:
     return name, {
-        "origin": make_location(origin),
-        "destination": make_location(destination),
+        "origin": _make_location(origin),
+        "destination": _make_location(destination),
         "via": via,
         "modes": modes,
         "preferences": preferences,
         "first": first,
-        "dateTime": None if DEPART == "now" else {"earliestDeparture": DEPART},
+        "dateTime": None if _DEPART == "now" else {"earliestDeparture": _DEPART},
     }
 
 
-def make_walk_speed(speed: float) -> dict:
+def _make_walk_speed(speed: float) -> dict:
     return {"street": {"walk": {"speed": speed}}}
 
 
-def make_transit_modes(access: list[str], egress: list[str]) -> dict:
+def _make_transit_modes(access: list[str], egress: list[str]) -> dict:
     return {"direct": ["WALK"], "transit": {"access": access, "egress": egress, "transfer": ["WALK"]}}
 
 
-CASES = dict(
+_CASES = dict(
     [
-        make_case("walk_only", SEOUL_STATION, YONGSAN, modes=WALK_ONLY),
-        make_case("walk_speed_1.0", SEOUL_STATION, YONGSAN, modes=WALK_ONLY, preferences=make_walk_speed(1.0)),
-        make_case("walk_speed_1.6", SEOUL_STATION, YONGSAN, modes=WALK_ONLY, preferences=make_walk_speed(1.6)),
-        make_case("rental_direct", SEOUL_STATION, YEOUIDO, modes=RENTAL_DIRECT),
-        make_case(
+        _make_case("walk_only", _SEOUL_STATION, _YONGSAN, modes=_WALK_ONLY),
+        _make_case("walk_speed_1.0", _SEOUL_STATION, _YONGSAN, modes=_WALK_ONLY, preferences=_make_walk_speed(1.0)),
+        _make_case("walk_speed_1.6", _SEOUL_STATION, _YONGSAN, modes=_WALK_ONLY, preferences=_make_walk_speed(1.6)),
+        _make_case("rental_direct", _SEOUL_STATION, _YEOUIDO, modes=_RENTAL_DIRECT),
+        _make_case(
             "rental_direct_bike_speed_2.5",
-            SEOUL_STATION,
-            YEOUIDO,
-            modes=RENTAL_DIRECT,
+            _SEOUL_STATION,
+            _YEOUIDO,
+            modes=_RENTAL_DIRECT,
             preferences={"street": {"bicycle": {"speed": 2.5}}},
         ),
-        make_case("rental_from_empty_station", SINNONHYEON, GANGNAM, modes=RENTAL_DIRECT),
-        make_case("via_yeouido_direct_only", SEOUL_STATION, GANGNAM, via=VIA_YEOUIDO, modes=RENTAL_DIRECT),
+        _make_case("rental_from_empty_station", _SINNONHYEON, _GANGNAM, modes=_RENTAL_DIRECT),
+        _make_case("via_yeouido_direct_only", _SEOUL_STATION, _GANGNAM, via=_VIA_YEOUIDO, modes=_RENTAL_DIRECT),
         # modes 를 생략하면 OTP 2.10 이 via 처리에서 NPE("modesArgs is null")를 낸다 — 항상 명시한다.
-        make_case(
+        _make_case(
             "via_yeouido_transit",
-            SEOUL_STATION,
-            GANGNAM,
-            via=VIA_YEOUIDO,
-            modes=make_transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"]),
+            _SEOUL_STATION,
+            _GANGNAM,
+            via=_VIA_YEOUIDO,
+            modes=_make_transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"]),
         ),
         # 아래 둘은 GTFS 가 그래프에 들어간 뒤에만 transit leg 가 나온다.
-        make_case(
+        _make_case(
             "transit_rental_access",
-            SEOUL_STATION,
-            GANGNAM,
-            modes=make_transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"]),
+            _SEOUL_STATION,
+            _GANGNAM,
+            modes=_make_transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"]),
         ),
-        make_case(
+        _make_case(
             "transit_rental_egress",
-            SEOUL_STATION,
-            GANGNAM,
-            modes=make_transit_modes(["WALK"], ["BICYCLE_RENTAL", "WALK"]),
+            _SEOUL_STATION,
+            _GANGNAM,
+            modes=_make_transit_modes(["WALK"], ["BICYCLE_RENTAL", "WALK"]),
         ),
         # 접근/이탈을 BICYCLE_RENTAL 단독으로 제한하면 BadRequest(WALK 동반 필수, 실측) — 아래 두 케이스의 정상 결과다.
         # 대신 걷기를 느리고 부담스럽게 줘서 대중교통+따릉이 결합 leg 가 생성되는지 본다.
-        make_case(
+        _make_case(
             "transit_rental_access_only",
-            SEOUL_STATION,
-            GANGNAM,
+            _SEOUL_STATION,
+            _GANGNAM,
             modes={
                 "transitOnly": True,
                 "transit": {"access": ["BICYCLE_RENTAL"], "egress": ["WALK"], "transfer": ["WALK"]},
             },
         ),
-        make_case(
+        _make_case(
             "transit_rental_egress_only",
-            SEOUL_STATION,
-            GANGNAM,
+            _SEOUL_STATION,
+            _GANGNAM,
             modes={
                 "transitOnly": True,
                 "transit": {"access": ["WALK"], "egress": ["BICYCLE_RENTAL"], "transfer": ["WALK"]},
             },
         ),
-        make_case(
+        _make_case(
             "transit_rental_access_slow_walker",
-            SEOUL_STATION,
-            GANGNAM,
-            modes=make_transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"]),
-            preferences=SLOW_WALKER,
+            _SEOUL_STATION,
+            _GANGNAM,
+            modes=_make_transit_modes(["BICYCLE_RENTAL", "WALK"], ["WALK"]),
+            preferences=_SLOW_WALKER,
             first=8,
         ),
-        make_case(
+        _make_case(
             "transit_rental_egress_slow_walker",
-            SEOUL_STATION,
-            GANGNAM,
-            modes=make_transit_modes(["WALK"], ["BICYCLE_RENTAL", "WALK"]),
-            preferences=SLOW_WALKER,
+            _SEOUL_STATION,
+            _GANGNAM,
+            modes=_make_transit_modes(["WALK"], ["BICYCLE_RENTAL", "WALK"]),
+            preferences=_SLOW_WALKER,
             first=8,
         ),
-        make_case(
+        _make_case(
             "transit_rental_both_slow_walker_yongsan",
-            YONGSAN,
-            GANGNAM,
-            modes=make_transit_modes(["BICYCLE_RENTAL", "WALK"], ["BICYCLE_RENTAL", "WALK"]),
-            preferences=SLOW_WALKER,
+            _YONGSAN,
+            _GANGNAM,
+            modes=_make_transit_modes(["BICYCLE_RENTAL", "WALK"], ["BICYCLE_RENTAL", "WALK"]),
+            preferences=_SLOW_WALKER,
             first=8,
         ),
     ]
 )
 
 
-def run(name: str, variables: dict) -> None:
-    body = json.dumps({"query": QUERY, "variables": variables}).encode()
-    request = urllib.request.Request(OTP, data=body, headers={"Content-Type": "application/json"})
+def _run(name: str, variables: dict) -> None:
+    body = json.dumps({"query": _QUERY, "variables": variables}).encode()
+    request = urllib.request.Request(_OTP, data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=120) as response:
         data = json.load(response)
     print(f"\n### {name}")
@@ -189,9 +189,9 @@ def run(name: str, variables: dict) -> None:
 
 
 def main() -> None:
-    names = sys.argv[1:] or list(CASES)
+    names = sys.argv[1:] or list(_CASES)
     for name in names:
-        run(name, CASES[name])
+        _run(name, _CASES[name])
 
 
 if __name__ == "__main__":

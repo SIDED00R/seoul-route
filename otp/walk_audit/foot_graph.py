@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 import osmium
 
-NONE_HIGHWAY = {
+_NONE_HIGHWAY = {
     "motorway",
     "motorway_link",
     "proposed",
@@ -29,7 +29,7 @@ NONE_HIGHWAY = {
     "corridor_proposed",
 }
 # 다시 열 후보가 될 수 있는 길 성격 highway. 큰길(trunk·primary 등)의 foot=no 는 실제 보행 금지일 때가 많아 뺀다.
-PATHLIKE_HIGHWAY = {
+_PATHLIKE_HIGHWAY = {
     "footway",
     "path",
     "pedestrian",
@@ -44,9 +44,9 @@ PATHLIKE_HIGHWAY = {
     "corridor",
     "construction",
 }
-FOOT_ALLOW = {"yes", "designated", "permissive"}
-DENY = {"no"}
-PRIVATE = {"private", "customers", "destination", "delivery"}
+_FOOT_ALLOW = {"yes", "designated", "permissive"}
+_DENY = {"no"}
+_PRIVATE = {"private", "customers", "destination", "delivery"}
 
 WALK, PRIVATE_WALK, BLOCKED, CYCLE_ONLY, NONE = "walk", "private", "blocked", "cycle", "none"
 CANDIDATE = {BLOCKED, CYCLE_ONLY}  # 그래프에 넣지 않고 다시 열 후보로 두는 갈래
@@ -57,20 +57,20 @@ Extra = dict[int, list[tuple[int, float, object]]]  # 노드 → (이웃, 길이
 
 def classify(tags: dict[str, str]) -> str:
     highway = tags.get("highway")
-    if not highway or highway in NONE_HIGHWAY:
+    if not highway or highway in _NONE_HIGHWAY:
         return NONE
     foot = tags.get("foot", "")
     access = tags.get("access", "")
-    pathlike = highway in PATHLIKE_HIGHWAY
+    pathlike = highway in _PATHLIKE_HIGHWAY
     if highway == "construction":
         return BLOCKED
     if foot == "use_sidepath":
         return NONE
-    if foot in DENY or (access in DENY and foot not in FOOT_ALLOW):
+    if foot in _DENY or (access in _DENY and foot not in _FOOT_ALLOW):
         return BLOCKED if pathlike else NONE
-    if highway == "cycleway" and foot not in FOOT_ALLOW:
+    if highway == "cycleway" and foot not in _FOOT_ALLOW:
         return CYCLE_ONLY
-    if foot in PRIVATE or (access in PRIVATE and foot not in FOOT_ALLOW):
+    if foot in _PRIVATE or (access in _PRIVATE and foot not in _FOOT_ALLOW):
         return PRIVATE_WALK
     return WALK
 

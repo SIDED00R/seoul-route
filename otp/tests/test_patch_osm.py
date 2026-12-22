@@ -15,7 +15,7 @@ import patch_osm
 from patch_osm import Overrides
 
 
-def write_pbf(path: str, node4_tags: dict[str, str] | None = None) -> None:
+def _write_pbf(path: str, node4_tags: dict[str, str] | None = None) -> None:
     """way 10(foot=no 산책로)·way 20(도로)과 노드 1~4. 노드 4 는 어느 way 에도 안 붙은 고립 노드(태그 node4_tags)."""
     with osmium.SimpleWriter(path) as writer:
         for node_id, (latitude, longitude) in {1: (37.5, 126.9), 2: (37.5, 126.901), 3: (37.501, 126.9)}.items():
@@ -30,21 +30,21 @@ def write_pbf(path: str, node4_tags: dict[str, str] | None = None) -> None:
         writer.add(osmium.osm.mutable.Relation(id=30, members=[("w", 10, ""), ("w", 20, "")], tags={"type": "route"}))
 
 
-def read_ways(path: str) -> dict[int, tuple[list[int], dict[str, str]]]:
+def _read_ways(path: str) -> dict[int, tuple[list[int], dict[str, str]]]:
     return {
         way.id: ([node_reference.ref for node_reference in way.nodes], dict(way.tags))
         for way in osmium.FileProcessor(path, osmium.osm.WAY)
     }
 
 
-def read_nodes(path: str) -> dict[int, tuple[float, float, dict[str, str]]]:
+def _read_nodes(path: str) -> dict[int, tuple[float, float, dict[str, str]]]:
     return {
         node.id: (round(node.location.lat, 7), round(node.location.lon, 7), dict(node.tags))
         for node in osmium.FileProcessor(path, osmium.osm.NODE)
     }
 
 
-def read_order(path: str) -> list[tuple[str, int]]:
+def _read_order(path: str) -> list[tuple[str, int]]:
     """파일에 쓰인 객체 순서: ("n"|"w"|"r", id)."""
     return [(osm_object.type_str(), osm_object.id) for osm_object in osmium.FileProcessor(path)]
 
@@ -54,7 +54,7 @@ class ApplyTest(unittest.TestCase):
         self.directory = tempfile.mkdtemp()
         self.source_path = os.path.join(self.directory, "src.osm.pbf")
         self.output_path = os.path.join(self.directory, "dst.osm.pbf")
-        write_pbf(self.source_path)
+        _write_pbf(self.source_path)
 
     def test_apply_way_tag_override_changes_only_listed_way(self):
         applied, missing, _, _ = patch_osm.apply(
@@ -62,29 +62,29 @@ class ApplyTest(unittest.TestCase):
         )
         self.assertEqual((applied, missing), ({10}, set()))
         self.assertEqual(
-            read_ways(self.output_path),
+            _read_ways(self.output_path),
             {
                 10: ([1, 2], {"highway": "service", "foot": "yes", "name": "산책로"}),
                 20: ([2, 3], {"highway": "residential", "name": "길"}),
             },
         )
         self.assertEqual(
-            read_order(self.output_path), [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("w", 10), ("w", 20), ("r", 30)]
+            _read_order(self.output_path), [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("w", 10), ("w", 20), ("r", 30)]
         )
 
     def test_apply_way_missing_from_file_left_out_of_applied(self):
         applied, _, _, _ = patch_osm.apply(self.source_path, self.output_path, Overrides(tags={99: {"foot": "yes"}}))
         self.assertEqual(applied, set())
-        self.assertEqual(read_ways(self.output_path)[10][1]["foot"], "no")
+        self.assertEqual(_read_ways(self.output_path)[10][1]["foot"], "no")
 
     def test_apply_add_way_written_after_ways_before_relations(self):
         overrides = Overrides(add={900000000001: ([4, 1], {"highway": "footway"})})
         applied, missing, _, _ = patch_osm.apply(self.source_path, self.output_path, overrides)
         self.assertEqual((applied, missing), (set(), set()))
-        self.assertEqual(read_ways(self.output_path)[900000000001], ([4, 1], {"highway": "footway"}))
+        self.assertEqual(_read_ways(self.output_path)[900000000001], ([4, 1], {"highway": "footway"}))
         # 정렬된 pbf 를 유지해야 한다
         self.assertEqual(
-            read_order(self.output_path),
+            _read_order(self.output_path),
             [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("w", 10), ("w", 20), ("w", 900000000001), ("r", 30)],
         )
 
@@ -94,7 +94,7 @@ class ApplyTest(unittest.TestCase):
             writer.add(osmium.osm.mutable.Node(id=1, location=(126.9, 37.5), tags={}))
             writer.add(osmium.osm.mutable.Node(id=2, location=(126.901, 37.5), tags={}))
         patch_osm.apply(source_path, self.output_path, Overrides(add={900000000001: ([1, 2], {"highway": "footway"})}))
-        self.assertEqual(list(read_ways(self.output_path)), [900000000001])
+        self.assertEqual(list(_read_ways(self.output_path)), [900000000001])
 
     def test_apply_add_way_with_unknown_node_reports_missing_node(self):
         overrides = Overrides(add={900000000001: ([1, 77], {"highway": "footway"})})
@@ -108,7 +108,7 @@ class ApplyTest(unittest.TestCase):
         again = os.path.join(self.directory, "again.osm.pbf")
         patch_osm.apply(self.output_path, again, Overrides(add={900000000001: ([4, 2], {"highway": "path"})}))
         self.assertEqual(
-            read_ways(again),
+            _read_ways(again),
             {
                 10: ([1, 2], {"highway": "service", "foot": "no", "name": "산책로 [공사중 폐쇄]"}),
                 20: ([2, 3], {"highway": "residential", "name": "길"}),
@@ -116,7 +116,7 @@ class ApplyTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            read_order(again),
+            _read_order(again),
             [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("w", 10), ("w", 20), ("w", 900000000001), ("r", 30)],
         )
 
@@ -152,7 +152,7 @@ class RuleTest(unittest.TestCase):
         _, _, hits, _ = patch_osm.apply(self.source_path, self.output_path, Overrides(rules=[self.RULE]))
         self.assertEqual(hits, [1])
         self.assertEqual(
-            read_ways(self.output_path),
+            _read_ways(self.output_path),
             {
                 40: ([1, 2], {"highway": "cycleway", "name": "중랑천 자전거길 출입로", "foot": "yes"}),
                 41: ([2, 3], {"highway": "cycleway", "name": "한강남자전거길"}),  # 이름이 안 맞는다
@@ -171,11 +171,11 @@ class RuleTest(unittest.TestCase):
         patch_osm.apply(
             self.source_path, self.output_path, Overrides(tags={40: {"foot": "designated"}}, rules=[self.RULE])
         )
-        self.assertEqual(read_ways(self.output_path)[40][1]["foot"], "designated")
+        self.assertEqual(_read_ways(self.output_path)[40][1]["foot"], "designated")
 
 
 class NodeTest(unittest.TestCase):
-    """write_pbf 의 노드 4 를 출입구(railway·ref·description 태그)로 쓴다."""
+    """_write_pbf 의 노드 4 를 출입구(railway·ref·description 태그)로 쓴다."""
 
     ENTRANCE = {"railway": "subway_entrance", "ref": "10", "description": "x"}
 
@@ -183,7 +183,7 @@ class NodeTest(unittest.TestCase):
         self.directory = tempfile.mkdtemp()
         self.source_path = os.path.join(self.directory, "src.osm.pbf")
         self.output_path = os.path.join(self.directory, "dst.osm.pbf")
-        write_pbf(self.source_path, node4_tags=self.ENTRANCE)
+        _write_pbf(self.source_path, node4_tags=self.ENTRANCE)
 
     def test_apply_node_tag_override_changes_listed_keys_only(self):
         _, _, _, applied_nodes = patch_osm.apply(
@@ -191,7 +191,7 @@ class NodeTest(unittest.TestCase):
         )
         self.assertEqual(applied_nodes, {4})
         self.assertEqual(
-            read_nodes(self.output_path),
+            _read_nodes(self.output_path),
             {
                 1: (37.5, 126.9, {}),
                 2: (37.5, 126.901, {}),
@@ -199,7 +199,7 @@ class NodeTest(unittest.TestCase):
                 4: (37.5, 126.8998, {"railway": "subway_entrance", "ref": "11", "description": "x"}),
             },
         )
-        self.assertEqual(read_ways(self.output_path)[10][0], [1, 2])
+        self.assertEqual(_read_ways(self.output_path)[10][0], [1, 2])
 
     def test_apply_node_missing_from_file_left_out_of_applied_nodes(self):
         _, _, _, applied_nodes = patch_osm.apply(
@@ -211,11 +211,11 @@ class NodeTest(unittest.TestCase):
         overrides = Overrides(add_nodes={900000000001: (37.6, 127.0, {"railway": "subway_entrance", "ref": "7"})})
         patch_osm.apply(self.source_path, self.output_path, overrides)
         self.assertEqual(
-            read_nodes(self.output_path)[900000000001], (37.6, 127.0, {"railway": "subway_entrance", "ref": "7"})
+            _read_nodes(self.output_path)[900000000001], (37.6, 127.0, {"railway": "subway_entrance", "ref": "7"})
         )
         # 정렬된 pbf 를 유지해야 한다
         self.assertEqual(
-            read_order(self.output_path),
+            _read_order(self.output_path),
             [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("n", 900000000001), ("w", 10), ("w", 20), ("r", 30)],
         )
 
@@ -225,7 +225,7 @@ class NodeTest(unittest.TestCase):
         )
         patch_osm.apply(self.source_path, self.output_path, overrides)
         self.assertEqual(
-            read_order(self.output_path),
+            _read_order(self.output_path),
             [
                 ("n", 1),
                 ("n", 2),
@@ -244,7 +244,7 @@ class NodeTest(unittest.TestCase):
         with osmium.SimpleWriter(source_path) as writer:
             writer.add(osmium.osm.mutable.Node(id=1, location=(126.9, 37.5), tags={}))
         patch_osm.apply(source_path, self.output_path, Overrides(add_nodes={900000000001: (37.6, 127.0, {"ref": "7"})}))
-        self.assertEqual(list(read_nodes(self.output_path)), [1, 900000000001])
+        self.assertEqual(list(_read_nodes(self.output_path)), [1, 900000000001])
 
     def test_apply_add_node_on_patched_file_replaces_previous_node(self):
         patch_osm.apply(
@@ -253,7 +253,7 @@ class NodeTest(unittest.TestCase):
         again = os.path.join(self.directory, "again.osm.pbf")
         patch_osm.apply(self.output_path, again, Overrides(add_nodes={900000000001: (37.61, 127.01, {"ref": "7-1"})}))
         self.assertEqual(
-            read_nodes(again),
+            _read_nodes(again),
             {
                 1: (37.5, 126.9, {}),
                 2: (37.5, 126.901, {}),
@@ -263,7 +263,7 @@ class NodeTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            read_order(again),
+            _read_order(again),
             [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("n", 900000000001), ("w", 10), ("w", 20), ("r", 30)],
         )
 
@@ -274,7 +274,7 @@ class DropMissingTest(unittest.TestCase):
     def test_drop_missing_entries_without_targets_dropped_rest_kept(self):
         directory = tempfile.mkdtemp()
         source_path, output_path = os.path.join(directory, "src.osm.pbf"), os.path.join(directory, "dst.osm.pbf")
-        write_pbf(source_path, node4_tags={"ref": "1"})
+        _write_pbf(source_path, node4_tags={"ref": "1"})
         overrides = Overrides(
             tags={10: {"foot": "yes"}, 99: {"foot": "yes"}},
             add={900000000001: ([4, 1], {"highway": "footway"}), 900000000002: ([1, 77], {"highway": "footway"})},
@@ -297,7 +297,7 @@ class DropMissingTest(unittest.TestCase):
         again = os.path.join(directory, "again.osm.pbf")
         applied, missing, hits, applied_nodes = patch_osm.apply(source_path, again, kept)
         self.assertEqual((applied, missing, hits, applied_nodes), ({10}, set(), [1], {4}))
-        self.assertNotIn(900000000002, read_ways(again))  # 없는 노드를 가리키는 way 는 쓰지 않는다
+        self.assertNotIn(900000000002, _read_ways(again))  # 없는 노드를 가리키는 way 는 쓰지 않는다
 
 
 class MainSkipMissingTest(unittest.TestCase):
@@ -306,7 +306,7 @@ class MainSkipMissingTest(unittest.TestCase):
     def run_main(self, argv: list[str]) -> tuple[int, str, str, str]:
         directory = tempfile.mkdtemp()
         pbf, overrides = os.path.join(directory, "seoul.osm.pbf"), os.path.join(directory, "o.json")
-        write_pbf(pbf)
+        _write_pbf(pbf)
         with open(overrides, "w", encoding="utf-8") as f:
             json.dump([{"way": 10, "tags": {"foot": "yes"}}, {"way": 99, "tags": {"foot": "yes"}}], f)
         stdout_buffer, stderr_buffer = io.StringIO(), io.StringIO()
@@ -326,12 +326,12 @@ class MainSkipMissingTest(unittest.TestCase):
         code, _, stderr_text, pbf = self.run_main([])
         self.assertEqual(code, 1)
         self.assertIn("way 없음: [99]", stderr_text)
-        self.assertEqual(read_ways(pbf)[10][1]["foot"], "no")  # write_pbf 그대로
+        self.assertEqual(_read_ways(pbf)[10][1]["foot"], "no")  # _write_pbf 그대로
 
     def test_main_missing_target_with_skip_missing_applies_rest(self):
         code, stdout_text, _, pbf = self.run_main(["--skip-missing"])
         self.assertEqual(code, 0)
-        self.assertEqual(read_ways(pbf)[10][1]["foot"], "yes")
+        self.assertEqual(_read_ways(pbf)[10][1]["foot"], "yes")
         # deploy/refresh/checks.py 가 읽는 줄
         self.assertIn("건너뜀(OSM 에 대상 없음): way 99\n", stdout_text)
 

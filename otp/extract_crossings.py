@@ -9,12 +9,12 @@ import sys
 
 import osmium
 
-SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
-OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "crossings.csv")
-MAJOR = {"trunk", "primary", "secondary", "tertiary"}
+_SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
+_OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "crossings.csv")
+_MAJOR = {"trunk", "primary", "secondary", "tertiary"}
 
 
-class Nodes(osmium.SimpleHandler):
+class _Nodes(osmium.SimpleHandler):
     def __init__(self):
         super().__init__()
         self.tagged = {}  # id -> (lat, lon)  신호 태그 확정
@@ -35,14 +35,14 @@ class Nodes(osmium.SimpleHandler):
             self.unknown[node.id] = location
 
 
-class Ways(osmium.SimpleHandler):
+class _Ways(osmium.SimpleHandler):
     def __init__(self, unknown):
         super().__init__()
         self.unknown = unknown
         self.on_major = set()
 
     def way(self, way: osmium.osm.Way) -> None:
-        if way.tags.get("highway") not in MAJOR:
+        if way.tags.get("highway") not in _MAJOR:
             return
         for node_reference in way.nodes:
             if node_reference.ref in self.unknown:
@@ -50,13 +50,13 @@ class Ways(osmium.SimpleHandler):
 
 
 def main() -> int:
-    if not os.path.exists(SOURCE_PATH):
-        print(f"입력 없음: {SOURCE_PATH}", file=sys.stderr)
+    if not os.path.exists(_SOURCE_PATH):
+        print(f"입력 없음: {_SOURCE_PATH}", file=sys.stderr)
         return 1
-    nodes = Nodes()
-    nodes.apply_file(SOURCE_PATH)
-    ways = Ways(nodes.unknown)
-    ways.apply_file(SOURCE_PATH)
+    nodes = _Nodes()
+    nodes.apply_file(_SOURCE_PATH)
+    ways = _Ways(nodes.unknown)
+    ways.apply_file(_SOURCE_PATH)
     rows = [
         (f"{latitude:.6f}", f"{longitude:.6f}", node_id, "tag")
         for node_id, (latitude, longitude) in nodes.tagged.items()
@@ -67,13 +67,13 @@ def main() -> int:
         if node_id in ways.on_major
     ]
     rows.sort()
-    with open(OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
+    with open(_OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["lat", "lon", "osm_id", "source"])
         writer.writerows(rows)
     print(
         f"횡단보도 노드 {nodes.total}개: 신호 태그 {len(nodes.tagged)}, 무태그 {len(nodes.unknown)} 중 간선 위 "
-        f"{len(ways.on_major)} → 신호 횡단보도 {len(rows)}개 → {OUTPUT_PATH}"
+        f"{len(ways.on_major)} → 신호 횡단보도 {len(rows)}개 → {_OUTPUT_PATH}"
     )
     return 0
 

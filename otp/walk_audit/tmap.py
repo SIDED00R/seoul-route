@@ -6,11 +6,11 @@ import sys
 import time
 import urllib.request
 
-DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # otp/
-TMAP_URL = "https://apis.openapi.sk.com/tmap/routes/pedestrian?version=1&format=json"
+_DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # otp/
+_TMAP_URL = "https://apis.openapi.sk.com/tmap/routes/pedestrian?version=1&format=json"
 
 
-def read_dotenv_value(path: str, key: str) -> str:
+def _read_dotenv_value(path: str, key: str) -> str:
     """.env 에서 key 값. 백엔드 config.readEnvironmentFile 과 같게 첫 '=' 에서 나누고 양끝 같은 따옴표를 벗긴다. 없으면 빈 값."""
     try:
         with open(path, encoding="utf-8") as f:
@@ -31,10 +31,10 @@ def read_dotenv_value(path: str, key: str) -> str:
     return ""
 
 
-def read_tmap_key() -> str:
+def _read_tmap_key() -> str:
     """환경변수가 비어 있지 않으면 그 값, 아니면 레포 루트 .env 의 값(백엔드 config.Load 와 같은 순서)."""
-    return os.environ.get("TMAP_APP_KEY", "") or read_dotenv_value(
-        os.path.join(os.path.dirname(DIRECTORY), ".env"), "TMAP_APP_KEY"
+    return os.environ.get("TMAP_APP_KEY", "") or _read_dotenv_value(
+        os.path.join(os.path.dirname(_DIRECTORY), ".env"), "TMAP_APP_KEY"
     )
 
 
@@ -52,7 +52,7 @@ def parse_tmap(body: dict) -> tuple[float, list[tuple[float, float]]]:
     return total, line
 
 
-def query_tmap_walk(key: str, origin: dict, destination: dict) -> tuple[float, list[tuple[float, float]]]:
+def _query_tmap_walk(key: str, origin: dict, destination: dict) -> tuple[float, list[tuple[float, float]]]:
     body = {
         "startX": origin["lon"],
         "startY": origin["lat"],
@@ -64,7 +64,7 @@ def query_tmap_walk(key: str, origin: dict, destination: dict) -> tuple[float, l
         "resCoordType": "WGS84GEO",
     }
     request = urllib.request.Request(
-        TMAP_URL, json.dumps(body).encode(), {"Content-Type": "application/json", "appKey": key}
+        _TMAP_URL, json.dumps(body).encode(), {"Content-Type": "application/json", "appKey": key}
     )
     with urllib.request.urlopen(request, timeout=30) as response:
         # strict=False: 안내 문구 필드에 제어 문자가 그대로 든 응답이 있다(실측)
@@ -73,13 +73,13 @@ def query_tmap_walk(key: str, origin: dict, destination: dict) -> tuple[float, l
 
 def add_tmap_walks(flagged: list[dict], limit: int) -> None:
     """TMap 키가 있으면 초과 거리가 큰 순으로 limit 쌍까지 TMap 도보 거리와 경로선을 붙인다."""
-    key = read_tmap_key()
+    key = _read_tmap_key()
     if not key:
         return
     for pair in sorted(flagged, key=lambda pair: pair["straight_m"] - pair["otp_m"])[:limit]:
         origin, destination = {"lat": pair["o_lat"], "lon": pair["o_lon"]}, {"lat": pair["d_lat"], "lon": pair["d_lon"]}
         try:
-            pair["tmap_m"], pair["tmap_line"] = query_tmap_walk(key, origin, destination)
+            pair["tmap_m"], pair["tmap_line"] = _query_tmap_walk(key, origin, destination)
         except (OSError, ValueError, KeyError) as e:
             print(f"TMap 실패: {e}", file=sys.stderr)
         time.sleep(0.2)
