@@ -11,7 +11,7 @@ class GoogleLogin {
 
   final ApiClient api; // token 은 비어 있어도 된다(무인증 경로만 쓴다)
 
-  Future<LoginResult?> signIn() async {
+  Future<String?> signIn() async {
     final clientId = await api.fetchGoogleClientId();
     if (clientId.isEmpty) {
       throw StateError('서버에 Google 로그인이 설정돼 있지 않습니다(GOOGLE_OAUTH_CLIENT_ID)');
@@ -31,10 +31,4 @@ class GoogleLogin {
     }
     return api.loginGoogle(idToken);
   }
-}
-
-class LoginResult {
-  const LoginResult({required this.token});
-
-  final String token;
 }

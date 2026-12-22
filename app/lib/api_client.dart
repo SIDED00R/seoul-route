@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
-import 'auth/google_login.dart';
 import 'guide/guide_landmark.dart';
 import 'guide/trace_sample.dart';
 import 'place/favorite_place.dart';
@@ -77,7 +76,7 @@ class ApiClient {
   }
 
   /// Google ID 토큰 → 서버 JWT(무인증).
-  Future<LoginResult> loginGoogle(String idToken) async {
+  Future<String> loginGoogle(String idToken) async {
     final response = await http
         .post(
           Uri.parse('$baseUrl/auth/google'),
@@ -86,7 +85,7 @@ class ApiClient {
         )
         .timeout(const Duration(seconds: 15));
     final json = await _decode(response);
-    return LoginResult(token: json['token'] as String);
+    return json['token'] as String;
   }
 
   Future<Map<String, dynamic>> fetchMe() async {

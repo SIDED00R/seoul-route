@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:seoul_route/auth/google_login.dart';
 import 'package:seoul_route/settings/settings_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,7 +9,7 @@ import 'support/memory_token_storage.dart';
 /// 토큰 OLD 로 설정 화면을 열고 Google 로그인 버튼을 누른다. 로그인 결과는 [login] 이 정한다.
 Future<void> _openAndLogin(
   WidgetTester tester,
-  Future<LoginResult?> Function() login,
+  Future<String?> Function() login,
   SettingsStore settingsStore,
 ) async {
   await tester.pumpWidget(
@@ -49,7 +48,7 @@ void main() {
     final storage = MemoryTokenStorage()..token = 'OLD';
     await _openAndLogin(
       tester,
-      () async => const LoginResult(token: 'NEWJWT'),
+      () async => 'NEWJWT',
       SettingsStore(tokenStorage: storage),
     );
 

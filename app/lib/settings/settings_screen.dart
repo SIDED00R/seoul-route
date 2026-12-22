@@ -20,9 +20,9 @@ class SettingsScreen extends StatefulWidget {
   final Settings initial;
   final SettingsStore settingsStore;
   // Google 로그인 실행. 기본은 GoogleLogin(계정 선택창이 시스템 UI 라 테스트에서 바꿔 끼운다).
-  final Future<LoginResult?> Function(ApiClient api) login;
+  final Future<String?> Function(ApiClient api) login;
 
-  static Future<LoginResult?> _loginWithGoogle(ApiClient api) =>
+  static Future<String?> _loginWithGoogle(ApiClient api) =>
       GoogleLogin(api).signIn();
 
   @override
@@ -160,15 +160,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _status = 'Google 로그인 중…';
     });
     try {
-      final result = await widget.login(
+      final token = await widget.login(
         ApiClient(baseUrl: normalizeBaseUrl(_url.text), token: ''),
       );
       if (!mounted) return;
-      if (result == null) {
+      if (token == null) {
         setState(() => _status = '로그인 취소');
         return;
       }
-      _token.text = result.token;
+      _token.text = token;
       await widget.settingsStore.save(_current);
       if (!mounted) return;
       Navigator.pop(context, _current);
