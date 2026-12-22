@@ -157,7 +157,7 @@ func (p *Planner) splitRental(ctx context.Context, request PlanRequest, from, to
 	if tail, ok = p.splitRental(ctx, request, stop, to, &headEnd, tail, splits-1); !ok {
 		return otp.Itinerary{}, false
 	}
-	return joinItineraries(head, tail), true
+	return joinItineraries(head, tail, stop.Name), true
 }
 
 // fastestBike 는 from→to 를 따릉이 수단으로 탐색해 대여가 limit 초 안인 후보 중 가장 일찍 도착하는 것.
@@ -253,13 +253,15 @@ func (p *Planner) rentalMarks(legs []otp.Leg, run [2]int, limit float64) []renta
 	return marks
 }
 
-// joinItineraries 는 first 다음에 second 를 이은 여정. 반납 후 재대여는 환승으로 세지 않는다.
-func joinItineraries(first, second otp.Itinerary) otp.Itinerary {
+// joinItineraries 는 first 다음에 second 를 이은 여정. 반납 후 재대여는 환승으로 세지 않는다. OTP 는 두 탐색이 만나는
+// 대여소를 "Destination"·"Origin" 으로 주므로 그 자리에 대여소 이름 station 을 넣는다.
+func joinItineraries(first, second otp.Itinerary, station string) otp.Itinerary {
 	out := otp.Itinerary{
 		Start: first.Start, End: second.End, Transfers: first.Transfers + second.Transfers,
 		WalkDistanceMeters: first.WalkDistanceMeters + second.WalkDistanceMeters,
 		Legs:               append(append([]otp.Leg(nil), first.Legs...), second.Legs...),
 	}
+	out.Legs[len(first.Legs)-1].ToName, out.Legs[len(first.Legs)].FromName = station, station
 	start, err1 := time.Parse(time.RFC3339, first.Start)
 	end, err2 := time.Parse(time.RFC3339, second.End)
 	if err1 == nil && err2 == nil {
