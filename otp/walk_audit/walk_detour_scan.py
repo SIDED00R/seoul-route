@@ -52,6 +52,7 @@ POI_KEYS = {
 WALK_QUERY = """query($o: PlanLabeledLocationInput!, $d: PlanLabeledLocationInput!) {
  planConnection(origin: $o, destination: $d, modes: {direct: [WALK], directOnly: true}, first: 1) {
   edges { node { walkDistance } } } }"""
+CELL_DEGREES = 0.005  # 약 500m
 
 
 def load_origins(gbfs_url: str) -> list[dict]:
@@ -119,9 +120,6 @@ def load_osm_pois(pbf: str) -> list[dict]:
             )
         out.append({"lat": latitude, "lon": longitude, "name": osm_object.tags.get("name", ""), "kind": kind})
     return out
-
-
-CELL_DEGREES = 0.005  # 약 500m
 
 
 def build_grid_index(points: list[dict]) -> dict[tuple[int, int], list[int]]:

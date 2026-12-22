@@ -51,6 +51,9 @@ PRIVATE = {"private", "customers", "destination", "delivery"}
 WALK, PRIVATE_WALK, BLOCKED, CYCLE_ONLY, NONE = "walk", "private", "blocked", "cycle", "none"
 CANDIDATE = {BLOCKED, CYCLE_ONLY}  # 그래프에 넣지 않고 다시 열 후보로 두는 갈래
 
+CELL_DEGREES = 0.001  # 격자 칸(도). 위도 약 111m
+Extra = dict[int, list[tuple[int, float, object]]]  # 노드 → (이웃, 길이, 표지) — 후보 간선
+
 
 def classify(tags: dict[str, str]) -> str:
     highway = tags.get("highway")
@@ -92,9 +95,6 @@ class Way:
     tags: dict[str, str]
     timestamp: str  # ISO 날짜(편집일). pbf 에 없으면 빈 값
     length_meters: float
-
-
-CELL_DEGREES = 0.001  # 격자 칸(도). 위도 약 111m
 
 
 @dataclass
@@ -177,9 +177,6 @@ def load(pbf: str) -> FootGraph:
         graph.add_way(Way(osm_object.id, walk_class, nodes, tags, timestamp, length), locations)
     graph.build_grid()
     return graph
-
-
-Extra = dict[int, list[tuple[int, float, object]]]  # 노드 → (이웃, 길이, 표지) — 후보 간선
 
 
 def is_in_bounding_box(coordinate: tuple[float, float], bounding_box: tuple[float, float, float, float]) -> bool:

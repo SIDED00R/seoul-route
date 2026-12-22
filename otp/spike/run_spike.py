@@ -21,6 +21,12 @@ YEOUIDO = {"latitude": 37.5216, "longitude": 126.9243}
 GANGNAM = {"latitude": 37.4979, "longitude": 127.0276}
 SINNONHYEON = {"latitude": 37.5045, "longitude": 127.0250}
 
+WALK_ONLY = {"directOnly": True, "direct": ["WALK"]}
+# BICYCLE_RENTAL 은 같은 요청에 WALK 가 함께 있어야 한다(단독 지정은 OTP 2.10 BadRequestError 실측).
+RENTAL_DIRECT = {"directOnly": True, "direct": ["BICYCLE_RENTAL", "WALK"]}
+VIA_YEOUIDO = [{"visit": {"coordinate": YEOUIDO, "label": "여의도", "minimumWaitTime": "PT0S"}}]
+SLOW_WALKER = {"street": {"walk": {"speed": 0.6, "reluctance": 8.0}}}
+
 QUERY = """
 query Plan($origin: PlanLabeledLocationInput!, $destination: PlanLabeledLocationInput!,
            $via: [PlanViaLocationInput!], $modes: PlanModesInput, $preferences: PlanPreferencesInput,
@@ -64,15 +70,6 @@ def make_case(
 
 def make_walk_speed(speed: float) -> dict:
     return {"street": {"walk": {"speed": speed}}}
-
-
-WALK_ONLY = {"directOnly": True, "direct": ["WALK"]}
-# BICYCLE_RENTAL 은 같은 요청에 WALK 가 함께 있어야 한다(단독 지정은 OTP 2.10 BadRequestError 실측).
-RENTAL_DIRECT = {"directOnly": True, "direct": ["BICYCLE_RENTAL", "WALK"]}
-VIA_YEOUIDO = [{"visit": {"coordinate": YEOUIDO, "label": "여의도", "minimumWaitTime": "PT0S"}}]
-
-
-SLOW_WALKER = {"street": {"walk": {"speed": 0.6, "reluctance": 8.0}}}
 
 
 def make_transit_modes(access: list[str], egress: list[str]) -> dict:

@@ -15,6 +15,7 @@ import walk_detour_scan
 
 ORIGIN_LATITUDE, ORIGIN_LONGITUDE = 37.5, 126.9
 LATITUDE_DEGREES_PER_METER, LONGITUDE_DEGREES_PER_METER = 1 / 111_000, 1 / 88_000  # 1m 를 도로 거칠게
+FOOT = {"highway": "footway"}
 
 
 def offset_from_origin(x_meters: float, y_meters: float) -> tuple[float, float]:
@@ -44,9 +45,6 @@ def make_pair(origin: tuple[float, float], destination: tuple[float, float], otp
         "straight_m": foot_graph.measure_haversine_meters(*origin, *destination),
         "otp_m": otp_m,
     }
-
-
-FOOT = {"highway": "footway"}
 
 
 class ClassifyTest(unittest.TestCase):

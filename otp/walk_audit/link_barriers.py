@@ -13,6 +13,7 @@ WATERWAY = {"river", "stream", "canal", "ditch", "drain", "riverbank"}
 HARD_HIGHWAY = {"motorway", "motorway_link", "trunk", "trunk_link"}
 ROAD_HIGHWAY = {"primary", "primary_link", "secondary", "secondary_link", "tertiary", "tertiary_link"}
 CELL_DEGREES = 0.002
+Segment = tuple[float, float, float, float, str, int]  # lat1, lon1, lat2, lon2, 종류, way id
 
 
 def classify_barrier(tags: osmium.osm.TagList | dict[str, str]) -> str:
@@ -28,9 +29,6 @@ def classify_barrier(tags: osmium.osm.TagList | dict[str, str]) -> str:
     if highway in ROAD_HIGHWAY:
         return ROAD
     return ""
-
-
-Segment = tuple[float, float, float, float, str, int]  # lat1, lon1, lat2, lon2, 종류, way id
 
 
 class BarrierIndex:

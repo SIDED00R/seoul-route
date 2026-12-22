@@ -35,6 +35,9 @@ SHRINK = 0.75  # 후보로 줄어든 거리가 OTP 의 이 비율 이하이고
 MIN_SAVING_METERS = 300.0  # 줄어든 양이 이 이상이면 설명된 것으로 본다
 KEEP_SLACK_METERS = 150.0  # 최소 묶음을 고를 때 빼도 이만큼까지 늘어나는 후보는 뺀다
 TMAP_NEAR_METERS = 25.0  # 후보가 TMap 경로선에서 이 거리 안이면 TMap 도 그 길로 간다고 본다
+TMAP_SAMPLE_METERS = 5.0  # 막힌 way 를 TMap 선과 대조할 때 way 위에 찍는 점 간격(m)
+TMAP_MIN_OVERLAP_METERS = 30.0  # 막힌 way 중 TMap 선에 TMAP_NEAR_METERS 안으로 겹치는 길이가 이것(또는 way 길이의 절반) 이상이면 지난다고 본다
+SHORT_LINK_METERS = 20.0  # 이보다 짧고 큰길을 가로지르지 않는 L 은 등급 A(지도 그릴 때 덜 이은 것일 가능성이 크다)
 # 막다른 끝을 잇지 않을 길: 진출입 램프·간선도로는 보도가 없는 경우가 많다(양평 검증에서 램프로 잇는 후보가 나왔다)
 NO_LINK_HIGHWAY = {"trunk", "trunk_link", "primary_link", "secondary_link", "tertiary_link"}
 
@@ -216,10 +219,6 @@ def measure_point_line_meters(latitude: float, longitude: float, line: list[tupl
     return best
 
 
-TMAP_SAMPLE_METERS = 5.0  # 막힌 way 를 TMap 선과 대조할 때 way 위에 찍는 점 간격(m)
-TMAP_MIN_OVERLAP_METERS = 30.0  # 막힌 way 중 TMap 선에 TMAP_NEAR_METERS 안으로 겹치는 길이가 이것(또는 way 길이의 절반) 이상이면 지난다고 본다
-
-
 def is_on_tmap(ctx: Ctx, key: tuple, line: list[tuple[float, float]]) -> bool:
     """후보가 TMap 경로선 위에 있는지. L 은 양끝이 모두 TMAP_NEAR_METERS 안, R 은 way 를 TMAP_SAMPLE_METERS 간격으로 찍은 점 중
     TMAP_NEAR_METERS 안인 점의 길이 합이 min(TMAP_MIN_OVERLAP_METERS, way 길이 절반) 이상."""
@@ -257,9 +256,6 @@ def is_on_tmap(ctx: Ctx, key: tuple, line: list[tuple[float, float]]) -> bool:
                     / sample_count
                 )
     return near_meters >= min(TMAP_MIN_OVERLAP_METERS, way.length_meters / 2)
-
-
-SHORT_LINK_METERS = 20.0  # 이보다 짧고 큰길을 가로지르지 않는 L 은 등급 A(지도 그릴 때 덜 이은 것일 가능성이 크다)
 
 
 def describe(ctx: Ctx, key: tuple) -> dict:
