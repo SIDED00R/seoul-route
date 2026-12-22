@@ -43,7 +43,7 @@ class ViaStayPicker extends StatelessWidget {
               : (value) async {
                   if (value == null) return;
                   if (value != _custom) return change(value);
-                  final customMinutes = await askStayMinutes(context, minutes);
+                  final customMinutes = await _askStayMinutes(context, minutes);
                   if (customMinutes != null) change(customMinutes);
                 },
         ),
@@ -53,7 +53,7 @@ class ViaStayPicker extends StatelessWidget {
 }
 
 /// 체류 분을 직접 입력받는다(1~maxMinutes). 취소하면 null.
-Future<int?> askStayMinutes(BuildContext context, int initial) {
+Future<int?> _askStayMinutes(BuildContext context, int initial) {
   final text = TextEditingController(text: initial > 0 ? '$initial' : '');
   return showDialog<int>(
     context: context,

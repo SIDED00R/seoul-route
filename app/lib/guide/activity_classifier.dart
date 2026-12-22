@@ -46,7 +46,7 @@ class ActivityClassifier {
   /// 활동 인식 type(WALKING/RUNNING/ON_BICYCLE/IN_VEHICLE/STILL/UNKNOWN)·confidence(HIGH/MEDIUM/LOW) 를 넣는다.
   void observe(String type, String confidence, DateTime now) {
     if (confidence == 'LOW') return;
-    final mapped = mapType(type);
+    final mapped = _mapType(type);
     if (mapped == 'still') {
       _stillSince ??= now; // 정지가 이어진 시작 시각. 이미 재고 있으면 그대로 둔다
       return;
@@ -87,7 +87,7 @@ class ActivityClassifier {
     return true;
   }
 
-  static String mapType(String type) {
+  static String _mapType(String type) {
     switch (type) {
       case 'WALKING':
       case 'RUNNING':

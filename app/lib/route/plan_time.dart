@@ -26,12 +26,12 @@ class PlanTime {
     final time = at;
     if (kind == PlanTimeKind.now || time == null) return PlanTimeKind.now.label;
     final verb = kind == PlanTimeKind.depart ? '출발' : '도착';
-    return '${formatDayPrefix(time, today)}${formatClock(time)} $verb';
+    return '${_formatDayPrefix(time, today)}${formatClock(time)} $verb';
   }
 }
 
 /// 오늘이면 "", 내일이면 "내일 ", 그 밖이면 "10월 5일(월) ".
-String formatDayPrefix(DateTime time, DateTime today) {
+String _formatDayPrefix(DateTime time, DateTime today) {
   final dayDifference = DateTime(
     time.year,
     time.month,

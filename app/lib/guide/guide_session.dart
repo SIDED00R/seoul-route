@@ -46,7 +46,7 @@ class GuideSession extends ChangeNotifier {
   }) : _clock = clock,
        _resumedTripId = null,
        startedAt = (clock ?? DateTime.now)() {
-    tracker = LegTracker(itinerary.legs, now: readClock());
+    tracker = LegTracker(itinerary.legs, now: _readClock());
     _initializeTrackers();
   }
 
@@ -192,11 +192,11 @@ class GuideSession extends ChangeNotifier {
   int get remainMinutes {
     final at = arrival;
     if (at == null) return 0;
-    final left = at.difference(readClock()).inSeconds;
+    final left = at.difference(_readClock()).inSeconds;
     return left <= 0 ? 0 : (left / 60).round();
   }
 
-  DateTime readClock() => (_clock ?? DateTime.now)();
+  DateTime _readClock() => (_clock ?? DateTime.now)();
 
   /// 시작하지 못한 세션은 끝난 세션이다. 같은 여정으로 다시 시작하면 새 세션을 만든다. trip 발급을 기다리는 동안
   /// 위치 표본이 띄운 진행 알림도 지운다(놓은 세션이면 새 안내의 알림이라 건드리지 않는다).
@@ -238,7 +238,7 @@ class GuideSession extends ChangeNotifier {
     }
     if (_closed || _ended) return;
     // 되살린 안내의 체류가 이미 끝났으면 지난 체류 문구를 읽기 전에 끝낸다(음성은 아직 꺼져 있다).
-    _checkStayOver(readClock());
+    _checkStayOver(_readClock());
     _instr = _buildInstruction();
     await _startVoice();
     await _startActivity();
@@ -350,7 +350,7 @@ class GuideSession extends ChangeNotifier {
 
   void _onPosition(Position position) {
     if (_closed || _ending) return;
-    final at = readClock();
+    final at = _readClock();
     _activity.settle(at);
     final here = LatLng(position.latitude, position.longitude);
     _checkStayOver(at);
@@ -429,7 +429,7 @@ class GuideSession extends ChangeNotifier {
         _ending ||
         _ended ||
         _stayUntil != null ||
-        tracker.isRiding(_activity.resolveRidingActivity(readClock()))) {
+        tracker.isRiding(_activity.resolveRidingActivity(_readClock()))) {
       return;
     }
     final leg = tracker.current;
@@ -450,7 +450,7 @@ class GuideSession extends ChangeNotifier {
   /// 도착을 알리고 안내를 끝낸다. 실패하면 상태줄에 사유가 남고 10초 점검(_onTick)이 다시 부른다 — ArrivalDetector 는
   /// 한 번만 참을 주므로 표본으로는 다시 부르지 않는다. 도착 뒤 arrivalRetryFor 가 지나도 실패하면 위치 스트림을 끊는다.
   Future<void> _endOnArrival() async {
-    final arrivedAt = _arrivedAt ??= readClock();
+    final arrivedAt = _arrivedAt ??= _readClock();
     await _voice.say('목적지에 도착했습니다', cueKey: 'arrived');
     if (await end(keepSpeech: true) != null) {
       _set(() => _status = '목적지에 도착해 안내를 끝냈습니다');
@@ -459,7 +459,7 @@ class GuideSession extends ChangeNotifier {
     // 다른 종료가 진행 중이거나 아직 기한 안이면 위치 스트림을 그대로 둔다.
     if (_ending ||
         _closed ||
-        readClock().difference(arrivedAt) < arrivalRetryFor) {
+        _readClock().difference(arrivedAt) < arrivalRetryFor) {
       return;
     }
     await _stopTracking();
@@ -472,7 +472,7 @@ class GuideSession extends ChangeNotifier {
       unawaited(_endOnArrival());
       return;
     }
-    final at = readClock();
+    final at = _readClock();
     // 위치가 아예 끊긴 지하에서도 활동 판정이 흐르게 한다.
     _activity.settle(at);
     _checkStayOver(at);
@@ -620,7 +620,7 @@ class GuideSession extends ChangeNotifier {
                 ) <=
                 TransitDeviationDetector.offLineMeters);
     _transitDeviation.start(
-      at: readClock(),
+      at: _readClock(),
       boardLatitude: atBoard ? leg.fromLatitude : null,
       boardLongitude: atBoard ? leg.fromLongitude : null,
     );
@@ -664,7 +664,7 @@ class GuideSession extends ChangeNotifier {
     final before = tracker.legs.length;
     tracker.replaceRest(
       _renameOriginToHere(chosen.legs),
-      readClock(),
+      _readClock(),
       keepCurrent: !onBoard,
     );
     _replannedEnd = DateTime.tryParse(chosen.end);
@@ -809,7 +809,7 @@ class GuideSession extends ChangeNotifier {
       ];
     }
     if (fresh.isEmpty) return false;
-    tracker.replaceCurrent(fresh, readClock(), count: count);
+    tracker.replaceCurrent(fresh, _readClock(), count: count);
     _voice.forget('L${tracker.index}:');
     return true;
   }
@@ -861,7 +861,7 @@ class GuideSession extends ChangeNotifier {
       _bikeReturn.reset();
       await _voice.say(
         utterance,
-        cueKey: 'reroute:${readClock().millisecondsSinceEpoch}',
+        cueKey: 'reroute:${_readClock().millisecondsSinceEpoch}',
       );
       _enterLeg();
       _set(() => _status = found);
@@ -903,7 +903,7 @@ class GuideSession extends ChangeNotifier {
     if (i == 0) return null;
     final before = tracker.legs[i - 1];
     if (before.stayVia <= 0 || before.staySeconds <= 0) return null;
-    final until = readClock().add(
+    final until = _readClock().add(
       Duration(seconds: before.staySeconds.round()),
     );
     _shiftFrom(until);
@@ -927,7 +927,7 @@ class GuideSession extends ChangeNotifier {
   void endStay() {
     if (_stayUntil == null || _ending || _ended || _closed) return;
     _stayUntil = null;
-    _shiftFrom(readClock());
+    _shiftFrom(_readClock());
     _stops = StopTracker(
       tracker.current,
       tracker.currentPoints,
@@ -986,7 +986,7 @@ class GuideSession extends ChangeNotifier {
   /// 사용자가 손으로 앞뒤 구간을 맞춘다.
   void goToPreviousLeg() {
     if (tracker.index == 0 || _ending || _ended) return;
-    tracker.goToPrevious(now: readClock());
+    tracker.goToPrevious(now: _readClock());
     _offRoute.reset();
     _voice.forget('L${tracker.index}:');
     _enterLeg(manual: true);
@@ -995,7 +995,7 @@ class GuideSession extends ChangeNotifier {
 
   void goToNextLeg() {
     if (tracker.isLast || _ending || _ended) return;
-    tracker.goToNext(now: readClock());
+    tracker.goToNext(now: _readClock());
     _offRoute.reset();
     _voice.forget('L${tracker.index}:');
     _enterLeg(arrived: true, manual: true);
@@ -1093,7 +1093,7 @@ class GuideSession extends ChangeNotifier {
       stayVia: before.stayVia,
       staySeconds: before.staySeconds,
       until: until,
-      now: readClock(),
+      now: _readClock(),
       legIndex: tracker.index,
       after: next,
     );

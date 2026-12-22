@@ -95,7 +95,7 @@ class GuideOverlayController(private val applicationContext: Context) {
         hide()
     }
 
-    fun show() {
+    private fun show() {
         if (!enabled || latest == null || showing ||
             !android.provider.Settings.canDrawOverlays(applicationContext)
         ) {
@@ -145,7 +145,7 @@ class GuideOverlayController(private val applicationContext: Context) {
         alpha = computeTouchSafeAlpha()
     }
 
-    fun hide() {
+    private fun hide() {
         if (!showing) return
         controls?.hide()
         controls = null
@@ -232,7 +232,7 @@ class GuideOverlayController(private val applicationContext: Context) {
         (value * applicationContext.resources.displayMetrics.density).toInt()
 
     companion object {
-        const val DATA_CHANNEL = "seoul_route/guide_overlay_data"
+        private const val DATA_CHANNEL = "seoul_route/guide_overlay_data"
         private const val TAG = "GuideOverlay"
 
         // 미니 지도 창 높이. 손잡이 창(GuideOverlayControls)은 따로 뜨고 사용자가 옮길 수 있다

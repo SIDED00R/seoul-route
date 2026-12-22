@@ -21,20 +21,20 @@ IconData resolveModeIcon(Leg leg) {
 
 /// leg 색. 서버가 노선 색(GTFS route_color)을 줬으면 그 색, 아니면 수단별 기본 팔레트.
 Color resolveModeColor(Leg leg) =>
-    parseHexColor(leg.color) ?? resolveDefaultModeColor(leg);
+    _parseHexColor(leg.color) ?? _resolveDefaultModeColor(leg);
 
 /// 노선 색 위에 얹을 글자색. 서버가 준 값이 없으면 흰색.
 Color resolveLegTextColor(Leg leg) =>
-    parseHexColor(leg.textColor) ?? Colors.white;
+    _parseHexColor(leg.textColor) ?? Colors.white;
 
 /// "00A84D" 같은 6자리 16진수를 색으로. 형식이 아니면 null.
-Color? parseHexColor(String hex) {
+Color? _parseHexColor(String hex) {
   if (hex.length != 6) return null;
   final value = int.tryParse(hex, radix: 16);
   return value == null ? null : Color(0xFF000000 | value);
 }
 
-Color resolveDefaultModeColor(Leg leg) {
+Color _resolveDefaultModeColor(Leg leg) {
   switch (leg.mode) {
     case 'WALK':
       return Colors.grey.shade700;

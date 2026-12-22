@@ -132,11 +132,11 @@ class GuideOverlayPlatform {
 
 void runGuideOverlay() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const GuideOverlayApplication());
+  runApp(const _GuideOverlayApplication());
 }
 
-class GuideOverlayApplication extends StatelessWidget {
-  const GuideOverlayApplication({super.key});
+class _GuideOverlayApplication extends StatelessWidget {
+  const _GuideOverlayApplication();
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -150,19 +150,19 @@ class GuideOverlayApplication extends StatelessWidget {
     },
     home: const Material(
       type: MaterialType.transparency,
-      child: GuideOverlayView(),
+      child: _GuideOverlayView(),
     ),
   );
 }
 
-class GuideOverlayView extends StatefulWidget {
-  const GuideOverlayView({super.key});
+class _GuideOverlayView extends StatefulWidget {
+  const _GuideOverlayView();
 
   @override
-  State<GuideOverlayView> createState() => _GuideOverlayViewState();
+  State<_GuideOverlayView> createState() => _GuideOverlayViewState();
 }
 
-class _GuideOverlayViewState extends State<GuideOverlayView> {
+class _GuideOverlayViewState extends State<_GuideOverlayView> {
   static const _channel = MethodChannel('seoul_route/guide_overlay_data');
   final MapController _map = MapController();
   GuideOverlaySnapshot? _snapshot;

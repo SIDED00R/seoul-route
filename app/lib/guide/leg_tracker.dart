@@ -67,9 +67,9 @@ class LegTracker {
   bool get isLast => index >= legs.length - 1;
 
   /// 샘플에 붙일 수단. 도보 walk, 자전거(따릉이 포함) bicycle, 그 밖의 탑승 구간은 transit(속도 학습에서 제외).
-  String get mode => classifyMode(current);
+  String get mode => _classifyMode(current);
 
-  static String classifyMode(Leg leg) {
+  static String _classifyMode(Leg leg) {
     switch (leg.mode) {
       case 'WALK':
         return 'walk';
