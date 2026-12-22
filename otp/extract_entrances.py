@@ -1,5 +1,6 @@
 """서울 OSM에서 운영 중인 지하철 출입구를 CSV로 추출한다."""
 
+import argparse
 import csv
 import os
 import sys
@@ -34,6 +35,7 @@ class _Handler(osmium.SimpleHandler):
 
 
 def main() -> int:
+    argparse.ArgumentParser(description=__doc__).parse_args()
     if not os.path.exists(_SOURCE_PATH):
         print(f"입력 없음: {_SOURCE_PATH}", file=sys.stderr)
         return 1

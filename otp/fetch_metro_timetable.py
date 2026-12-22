@@ -1,5 +1,6 @@
 """서울교통공사 열차운행시각표 CSV를 내려받아 UTF-8로 저장한다."""
 
+import argparse
 import os
 import sys
 import urllib.request
@@ -12,6 +13,7 @@ _OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul-metro-time
 
 
 def main() -> int:
+    argparse.ArgumentParser(description=__doc__).parse_args()
     request = urllib.request.Request(_FILE_URL, headers={"User-Agent": "Mozilla/5.0", "Referer": _PAGE})
     with urllib.request.urlopen(request, timeout=300) as response:
         raw = response.read()

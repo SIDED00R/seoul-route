@@ -3,6 +3,7 @@
 명시적 신호 태그를 우선하고, 태그가 없으면 간선도로 등급으로 추정한다.
 """
 
+import argparse
 import csv
 import os
 import sys
@@ -50,6 +51,7 @@ class _Ways(osmium.SimpleHandler):
 
 
 def main() -> int:
+    argparse.ArgumentParser(description=__doc__).parse_args()
     if not os.path.exists(_SOURCE_PATH):
         print(f"입력 없음: {_SOURCE_PATH}", file=sys.stderr)
         return 1

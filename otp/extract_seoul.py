@@ -4,6 +4,7 @@ pyosmium 4.x 에는 bbox 필터가 없어 직접 자른다. osmium extract 의 c
 통째로 남긴다. relation 은 재귀하지 않는다.
 """
 
+import argparse
 import os
 import sys
 import time
@@ -21,6 +22,7 @@ def _log(message: str) -> None:
 
 
 def main() -> int:
+    argparse.ArgumentParser(description=__doc__).parse_args()
     if not os.path.exists(_SOURCE_PATH):
         print(f"입력 없음: {_SOURCE_PATH}", file=sys.stderr)
         return 1

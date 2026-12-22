@@ -4,6 +4,7 @@ GTFS 생성기가 역 사이 경로선(shapes.txt)을 만들 때 쓴다. 파일�
 역 사이를 직선으로 잇는다.
 """
 
+import argparse
 import csv
 import os
 import sys
@@ -58,6 +59,7 @@ class _Ways(osmium.SimpleHandler):
 
 
 def main() -> int:
+    argparse.ArgumentParser(description=__doc__).parse_args()
     if not os.path.exists(_SOURCE_PATH):
         print(f"입력 없음: {_SOURCE_PATH}", file=sys.stderr)
         return 1

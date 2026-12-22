@@ -1,5 +1,6 @@
 """KRIC API에서 코레일·민자 노선의 역과 요일별 시각표를 CSV로 저장한다."""
 
+import argparse
 import csv
 import json
 import os
@@ -141,6 +142,7 @@ def _fetch_line(key: str, pilot: str, operator_code: str, line_code: str) -> tup
 
 
 def main() -> int:
+    argparse.ArgumentParser(description=__doc__).parse_args()
     key = _read_api_key()
     stations_rows = []
     timetables_rows = []
