@@ -3,7 +3,7 @@ package otp
 import (
 	"math"
 
-	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
 // trimStationWalk 는 역 안에서 끝나거나 시작하는 도보 구간을 출입구에서 자른다. 출입구 단계(ENTER_STATION·EXIT_STATION)
@@ -46,7 +46,7 @@ func trimStationWalk(leg *Leg) {
 
 // trimPolyline 은 경로선을 출입구 단계(enter·exit, 없으면 -1)에 가장 가까운 점 사이로 자른다.
 func trimPolyline(leg *Leg, enter, exit int) {
-	points := crossing.DecodePolyline(leg.Polyline)
+	points := geo.DecodePolyline(leg.Polyline)
 	low, high := 0, len(points)-1
 	if exit >= 0 {
 		low = nearestVertex(points, 0, leg.Steps[exit])
@@ -55,7 +55,7 @@ func trimPolyline(leg *Leg, enter, exit int) {
 		high = nearestVertex(points, low, leg.Steps[enter])
 	}
 	if len(points) >= 2 && high > low {
-		leg.Polyline = encodePolyline(points[low : high+1])
+		leg.Polyline = geo.EncodePolyline(points[low : high+1])
 	}
 }
 
@@ -81,7 +81,7 @@ func stationGates(steps []Step) (enter, exit int) {
 }
 
 // nearestVertex 는 points[start:] 중 단계 지점에 가장 가까운 점의 번호.
-func nearestVertex(points []crossing.Point, start int, step Step) int {
+func nearestVertex(points []geo.Point, start int, step Step) int {
 	best, bestSquaredMeters := start, math.Inf(1)
 	for i := start; i < len(points); i++ {
 		deltaLatitudeMeters := (points[i].Latitude - step.Latitude) * 111000

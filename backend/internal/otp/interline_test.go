@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
 func planInterlinedItinerary(t *testing.T) Itinerary {
@@ -61,9 +61,9 @@ func checkJoinInterlinedInterlinedLegMergedIntoPrevious(t *testing.T, itinerary 
 	if !reflect.DeepEqual(joined.Stops, wantStops) {
 		t.Errorf("Stops = %+v, want %+v", joined.Stops, wantStops)
 	}
-	wantPoints := []crossing.Point{{Latitude: 37.5612, Longitude: 127.0371}, {Latitude: 37.5474, Longitude: 127.0474},
+	wantPoints := []geo.Point{{Latitude: 37.5612, Longitude: 127.0371}, {Latitude: 37.5474, Longitude: 127.0474},
 		{Latitude: 37.5446, Longitude: 127.056}, {Latitude: 37.5404, Longitude: 127.0692}}
-	if got := crossing.DecodePolyline(joined.Polyline); !reflect.DeepEqual(got, wantPoints) {
+	if got := geo.DecodePolyline(joined.Polyline); !reflect.DeepEqual(got, wantPoints) {
 		t.Errorf("경로선 = %v, want %v", got, wantPoints)
 	}
 }

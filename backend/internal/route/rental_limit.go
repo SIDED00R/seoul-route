@@ -5,7 +5,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
@@ -238,7 +237,7 @@ func (p *Planner) rentalMarks(legs []otp.Leg, run [2]int, limit float64) []renta
 	var marks []rentalMark
 	elapsed := 0.0
 	for k := run[0]; k <= run[1]; k++ {
-		points := crossing.DecodePolyline(legs[k].Polyline)
+		points := geo.DecodePolyline(legs[k].Polyline)
 		legSeconds := p.legRentalSeconds(legs[k])
 		total := 0.0
 		for i := 1; i < len(points); i++ {

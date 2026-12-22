@@ -6,19 +6,21 @@ import (
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
 // crossingIndex 는 이름마다 다른 위도에서 동쪽으로 약 900m 곧게 가는 경로선을 만들고, 그 선 위에 이름별 수만큼 신호
 // 횡단보도를 약 88m 간격으로 둔 색인과 이름별 경로선을 돌려준다. 경로선끼리 약 110m 떨어져 서로의 횡단보도를 세지 않는다.
 func crossingIndex(countByName map[string]int) (*crossing.Index, map[string]string) {
-	var points []crossing.Point
+	var points []geo.Point
 	polylineByName := map[string]string{}
 	latitude := 37.51
 	for name, count := range countByName {
-		polylineByName[name] = encodePolyline([][2]float64{{latitude, 127.0}, {latitude, 127.01}})
+		polylineByName[name] = geo.EncodePolyline([]geo.Point{
+			{Latitude: latitude, Longitude: 127.0}, {Latitude: latitude, Longitude: 127.01}})
 		for i := 1; i <= count; i++ {
-			points = append(points, crossing.Point{Latitude: latitude, Longitude: 127.0 + 0.001*float64(i)})
+			points = append(points, geo.Point{Latitude: latitude, Longitude: 127.0 + 0.001*float64(i)})
 		}
 		latitude += 0.001
 	}

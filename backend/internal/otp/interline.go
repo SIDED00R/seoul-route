@@ -1,11 +1,9 @@
 package otp
 
 import (
-	"math"
-	"strings"
 	"time"
 
-	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
 // joinInterlined 는 같은 열차를 내리지 않고 이어 탄 구간 second(OTP interlineWithPreviousLeg — 생성 GTFS block_id,
@@ -40,33 +38,9 @@ func joinInterlined(first, second Leg, jointID string) Leg {
 
 // joinPolylines 는 두 encoded polyline 을 이어 하나로 인코딩한다. secondLine 의 첫 점이 firstLine 의 끝점과 같으면 한 번만 넣는다.
 func joinPolylines(firstLine, secondLine string) string {
-	first, second := crossing.DecodePolyline(firstLine), crossing.DecodePolyline(secondLine)
+	first, second := geo.DecodePolyline(firstLine), geo.DecodePolyline(secondLine)
 	if len(first) > 0 && len(second) > 0 && first[len(first)-1] == second[0] {
 		second = second[1:]
 	}
-	return encodePolyline(append(first, second...))
-}
-
-// encodePolyline 은 점 목록을 Google encoded polyline(정밀도 1e-5)으로 인코딩한다. crossing.DecodePolyline 의 역이다.
-func encodePolyline(points []crossing.Point) string {
-	var builder strings.Builder
-	put := func(value int) {
-		shifted := value << 1
-		if value < 0 {
-			shifted = ^shifted
-		}
-		for shifted >= 0x20 {
-			builder.WriteByte(byte((0x20 | (shifted & 0x1f)) + 63))
-			shifted >>= 5
-		}
-		builder.WriteByte(byte(shifted + 63))
-	}
-	previousLatitude, previousLongitude := 0, 0
-	for _, point := range points {
-		latitude, longitude := int(math.Round(point.Latitude*1e5)), int(math.Round(point.Longitude*1e5))
-		put(latitude - previousLatitude)
-		put(longitude - previousLongitude)
-		previousLatitude, previousLongitude = latitude, longitude
-	}
-	return builder.String()
+	return geo.EncodePolyline(append(first, second...))
 }

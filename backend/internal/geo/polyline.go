@@ -1,9 +1,9 @@
-// Package crossing 은 도보·따릉이 구간이 지나는 신호 횡단보도를 세고 기대 대기를 더한다.
-// 입력은 otp/extract_crossings.py 가 서울 OSM 에서 뽑은 crossings.csv(신호 있는 횡단보도 노드 좌표).
-package crossing
+package geo
 
-// Point 는 위경도(도).
-type Point struct{ Latitude, Longitude float64 }
+import (
+	"math"
+	"strings"
+)
 
 // DecodePolyline 은 Google encoded polyline(정밀도 1e-5, OTP legGeometry.points)을 점 목록으로 푼다.
 // 형식이 깨지면 그때까지 푼 점만 돌려준다.
@@ -47,4 +47,28 @@ func DecodePolyline(encoded string) []Point {
 		})
 	}
 	return out
+}
+
+// EncodePolyline 은 점 목록을 Google encoded polyline(정밀도 1e-5)으로 인코딩한다. DecodePolyline 의 역이다.
+func EncodePolyline(points []Point) string {
+	var builder strings.Builder
+	put := func(value int) {
+		shifted := value << 1
+		if value < 0 {
+			shifted = ^shifted
+		}
+		for shifted >= 0x20 {
+			builder.WriteByte(byte((0x20 | (shifted & 0x1f)) + 63))
+			shifted >>= 5
+		}
+		builder.WriteByte(byte(shifted + 63))
+	}
+	previousLatitude, previousLongitude := 0, 0
+	for _, point := range points {
+		latitude, longitude := int(math.Round(point.Latitude*1e5)), int(math.Round(point.Longitude*1e5))
+		put(latitude - previousLatitude)
+		put(longitude - previousLongitude)
+		previousLatitude, previousLongitude = latitude, longitude
+	}
+	return builder.String()
 }
