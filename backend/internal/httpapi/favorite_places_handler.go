@@ -33,13 +33,13 @@ type favoritePlace struct {
 	ID    string `json:"id"`
 	Kind  string `json:"kind"`
 	Label string `json:"label"`
-	Place Place  `json:"place"`
+	Place place  `json:"place"`
 }
 
 type favoritePlaceInput struct {
 	Kind  string `json:"kind"`
 	Label string `json:"label"`
-	Place Place  `json:"place"`
+	Place place  `json:"place"`
 }
 
 func (in *favoritePlaceInput) normalize() error {

@@ -10,10 +10,10 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// MaxItineraries: 검색당 실시간 보정(탑승·도착 시각 이동)을 거는 상위 후보 수. 그 밖의 후보도 첫 탑승 버스가
+// maxItineraries: 검색당 실시간 보정(탑승·도착 시각 이동)을 거는 상위 후보 수. 그 밖의 후보도 첫 탑승 버스가
 // endedDrops 조건(막차대, 심야버스 제외)이면 운행종료를 보려고 노선 도착정보를 조회하므로(firstBusEnded, 노선 캐시 공유)
 // 검색당 콜 수의 상한은 아니다.
-const MaxItineraries = 8
+const maxItineraries = 8
 
 // Corrector 는 itinerary 의 첫 대중교통 탑승 대기를 실시간 도착으로 바꾼다. Bus/Subway 가 nil 이면 그 수단은 건너뛴다.
 type Corrector struct {
@@ -33,7 +33,7 @@ func (c *Corrector) Adjust(ctx context.Context, itineraries []otp.Itinerary) []o
 	out := make([]otp.Itinerary, 0, len(itineraries))
 	for i, itinerary := range itineraries {
 		var ended bool
-		if i < MaxItineraries {
+		if i < maxItineraries {
 			itinerary, _, ended = c.adjustOne(ctx, now, itinerary) // 보정 실패라도 실시간 다음 차 목록은 실릴 수 있다
 		} else {
 			ended = c.firstBusEnded(ctx, itinerary)
@@ -187,7 +187,7 @@ func (c *Corrector) busETA(ctx context.Context, leg otp.Leg) ([]int, bool) {
 
 // subwayETA: 역 기준명("서울(4호선)" → "서울")의 열차 중 같은 노선(subwayId)·같은 방면(다음 정차역)인 것.
 func (c *Corrector) subwayETA(ctx context.Context, leg otp.Leg) []int {
-	id := SubwayIDFor(leg.Route)
+	id := subwayIDFor(leg.Route)
 	if id == "" {
 		return nil
 	}

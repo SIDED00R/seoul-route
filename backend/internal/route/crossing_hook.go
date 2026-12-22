@@ -13,7 +13,7 @@ import (
 //     뒤(대중교통이 없으면 전 구간)의 도보·자전거 대기만큼 늦춘다.
 //   - 탑승 직전까지 이어진 도보·자전거 leg 들(따릉이 접근은 도보+자전거+도보)의 대기 합이 여유(탑승 출발 − 마지막 leg 끝)를
 //     넘기면 그 탑승을 놓친다. 그 지점에서 늦어진 시각으로 한 번 다시 탐색해 뒤 구간을 갈아 끼운다(Replanned).
-//     탑승을 놓치는 후보 중 점수순 상위 ReplanMax 개에만 하고, 재탐색이 실패하면 후보를 그대로 둔다.
+//     탑승을 놓치는 후보 중 점수순 상위 replanMax 개에만 하고, 재탐색이 실패하면 후보를 그대로 둔다.
 //   - 경유지(Via) 요청은 재탐색하지 않는다. 대기 가산은 그대로 한다.
 //   - 갈아 끼운 뒤 구간의 도보 leg 에도 대기를 더하되 재탐색은 다시 하지 않는다(1회).
 //   - 재탐색은 놓친 탑승 정류장(역 ID)에서 시작한다.
@@ -24,7 +24,7 @@ import (
 //     같은 역·같은 노선이라도 다음 정차역이 다르면(순환선 내선·외선) 둘 다 남긴다.
 //   - 역 안 환승 통로 도보(Leg.InStation: 양끝이 같은 부모역의 정류장이고 역 출입구를 지나지 않는다)는 횡단보도를 세지
 //     않는다.
-const ReplanMax = 3
+const replanMax = 3
 
 // Crossings 는 폴리라인이 지나는 신호 횡단보도 수를 센다(crossing.Index).
 type Crossings interface {
@@ -109,7 +109,7 @@ func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerar
 	sortIndexByScore(itineraries, order)
 	done := 0
 	for _, i := range order {
-		if done >= ReplanMax {
+		if done >= replanMax {
 			break
 		}
 		if replanAt[i] < 0 {
@@ -196,7 +196,7 @@ func (p *Planner) replanFrom(ctx context.Context, itinerary otp.Itinerary, k int
 		WalkSpeedMetersPerSecond: planRequest.WalkSpeedMetersPerSecond,
 		BikeSpeedMetersPerSecond: planRequest.BikeSpeedMetersPerSecond,
 		Depart:                   &depart,
-		First:                    DefaultFirst,
+		First:                    defaultFirst,
 	}
 	candidates, err := p.OTP.Plan(ctx, request)
 	if err != nil || len(candidates) == 0 {
@@ -220,7 +220,7 @@ func joinReplanned(itinerary otp.Itinerary, k int, best otp.Itinerary, destinati
 	out.End = best.End
 	if destinationAnchored && alightsStationLast(best) {
 		if end, err := time.Parse(time.RFC3339, best.End); err == nil {
-			out.End = end.Add(time.Duration(StationExitSeconds) * time.Second).Format(time.RFC3339)
+			out.End = end.Add(time.Duration(stationExitSeconds) * time.Second).Format(time.RFC3339)
 		}
 	}
 	if start, err := time.Parse(time.RFC3339, itinerary.Start); err == nil {

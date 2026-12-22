@@ -21,8 +21,8 @@ const stationTimeout = 3 * time.Second
 // shopMax: 카카오가 검색어를 못 알아들었을 때 앞에 두는 상가 부분 일치 수. 나머지 자리는 카카오 결과다.
 const shopMax = 5
 
-// Place 는 앱에 내려주는 장소 검색 결과 한 건.
-type Place struct {
+// place 는 앱에 내려주는 장소 검색 결과 한 건.
+type place struct {
 	Name           string  `json:"name"`
 	Address        string  `json:"address"`
 	Category       string  `json:"category,omitempty"`
@@ -102,8 +102,8 @@ func (s *Server) shopDocuments(query string, at searchPoint, main kakaoKeywordRe
 }
 
 // placesFromDocuments 는 좌표를 읽을 수 있는 문서만 응답 형태로 바꾼다.
-func placesFromDocuments(documents []kakaoPlaceDocument) []Place {
-	places := make([]Place, 0, len(documents))
+func placesFromDocuments(documents []kakaoPlaceDocument) []place {
+	places := make([]place, 0, len(documents))
 	for _, document := range documents {
 		longitude, errX := strconv.ParseFloat(document.X, 64)
 		latitude, errY := strconv.ParseFloat(document.Y, 64)
@@ -115,7 +115,7 @@ func placesFromDocuments(documents []kakaoPlaceDocument) []Place {
 			address = document.Address
 		}
 		distance, _ := strconv.Atoi(document.Distance)
-		places = append(places, Place{
+		places = append(places, place{
 			Name:           document.PlaceName,
 			Address:        address,
 			Category:       document.Category,

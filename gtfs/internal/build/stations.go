@@ -8,9 +8,9 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/ktdb"
 )
 
-// StationRadiusMeters: 같은 기준명 stop 을 한 역으로 묶는 반경. 지하철 stop 실측에서 그룹 내 최대 이격(신촌 2호선↔
+// stationRadiusMeters: 같은 기준명 stop 을 한 역으로 묶는 반경. 지하철 stop 실측에서 그룹 내 최대 이격(신촌 2호선↔
 // 경의중앙선)보다 크고, 이 반경을 넘는 같은 기준명은 동명이역(양평)뿐이다(도봉·도봉산 좌표 ktdb 보정 뒤).
-const StationRadiusMeters = 800
+const stationRadiusMeters = 800
 
 // addStations 는 승강장·부모역·출입구 행을 넣고 transfers.txt 와 pathways.txt 를 쓴다.
 func addStations(writer *writer, feed *feed, sources sources, report *Report) {
@@ -91,7 +91,7 @@ func clusterStations(stops []ktdb.Row) (byBase map[string][]*stationCluster, ord
 		var joined *stationCluster
 		for _, cluster := range byBase[base] {
 			count := float64(len(cluster.ids))
-			if haversineMeters(latitude, longitude, cluster.latitude/count, cluster.longitude/count) <= StationRadiusMeters {
+			if haversineMeters(latitude, longitude, cluster.latitude/count, cluster.longitude/count) <= stationRadiusMeters {
 				joined = cluster
 				break
 			}

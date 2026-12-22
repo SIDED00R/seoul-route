@@ -18,7 +18,7 @@ import (
 //   - 시각이 역행하는 열차(도착이 앞 정차 출발보다 이르거나 출발이 도착보다 이른 정차가 있는 열차)는 통째로 뺀다
 //     (NonMonotonic).
 const (
-	MetroAgencyID    = "A_SEOULMETRO"
+	metroAgencyID    = "A_SEOULMETRO"
 	metroPilotPrefix = "RR_ACC1_S-1-0" // 파일럿 1~9호선 route_id 접두("RR_ACC1_S-1-01-1D" …)
 )
 
@@ -97,7 +97,7 @@ func metroRows(timetable *seoulmetro.Timetable, stopIDs map[string]bool, stopByN
 		if !seenRoute[routeID] {
 			seenRoute[routeID] = true
 			color := metroColor(train.Line)
-			routes = append(routes, []string{routeID, MetroAgencyID, train.Line + "호선", name, "1", color, textColor(color)})
+			routes = append(routes, []string{routeID, metroAgencyID, train.Line + "호선", name, "1", color, textColor(color)})
 		}
 		tripID := "M_" + train.Line + "_" + train.Day + "_" + train.Code
 		directionID := "0"
@@ -161,8 +161,8 @@ func metroService(day string) string {
 // metroCalendar 는 시각표용 service 행(월~금 / 토 / 일).
 func metroCalendar() [][]string {
 	return [][]string{
-		{"WEEKDAY", "1", "1", "1", "1", "1", "0", "0", ServiceStart, ServiceEnd},
-		{"SAT", "0", "0", "0", "0", "0", "1", "0", ServiceStart, ServiceEnd},
-		{"SUN", "0", "0", "0", "0", "0", "0", "1", ServiceStart, ServiceEnd},
+		{"WEEKDAY", "1", "1", "1", "1", "1", "0", "0", serviceStart, serviceEnd},
+		{"SAT", "0", "0", "0", "0", "0", "1", "0", serviceStart, serviceEnd},
+		{"SUN", "0", "0", "0", "0", "0", "0", "1", serviceStart, serviceEnd},
 	}
 }

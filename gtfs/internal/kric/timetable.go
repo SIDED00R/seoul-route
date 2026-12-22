@@ -11,8 +11,8 @@ import (
 	"strconv"
 )
 
-// LateNightHour 미만의 시각은 전날 운행의 심야로 본다.
-const LateNightHour = 3
+// lateNightHour 미만의 시각은 전날 운행의 심야로 본다.
+const lateNightHour = 3
 
 type Station struct {
 	Code      string // 레일포털 역 코드(예 K114). 파일럿 stop_id 와는 무관하다
@@ -155,7 +155,7 @@ func formatGTFSTime(text string) string {
 	if err != nil {
 		return ""
 	}
-	if hours < LateNightHour {
+	if hours < lateNightHour {
 		hours += 24
 	}
 	return fmt.Sprintf("%02d:%s:%s", hours, text[2:4], text[4:6])

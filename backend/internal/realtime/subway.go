@@ -49,7 +49,7 @@ func (c *SubwayClient) Trains(ctx context.Context, station string) ([]SubwayTrai
 	c.mutex.Lock()
 	entry, ok := c.cache[station]
 	c.mutex.Unlock()
-	if !ok || time.Since(entry.at) > CacheTTL {
+	if !ok || time.Since(entry.at) > cacheTTL {
 		trains, err := c.fetch(ctx, station)
 		if err != nil {
 			return nil, err
@@ -130,8 +130,8 @@ func nextStopOf(trainLineName string) string {
 	return strings.TrimSpace(after)
 }
 
-// SubwayIDFor 는 노선 짧은 이름으로 subwayId 를 찾는다. 모르면 "".
-func SubwayIDFor(routeShortName string) string {
+// subwayIDFor 는 노선 짧은 이름으로 subwayId 를 찾는다. 모르면 "".
+func subwayIDFor(routeShortName string) string {
 	for _, entry := range subwayIDs {
 		if strings.Contains(routeShortName, entry.key) {
 			return entry.id

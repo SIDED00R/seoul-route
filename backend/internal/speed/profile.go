@@ -7,8 +7,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// PriorTripCount 는 기본 속도에 부여하는 가상 trip 수다.
-const PriorTripCount = 5.0
+// priorTripCount 는 기본 속도에 부여하는 가상 trip 수다.
+const priorTripCount = 5.0
 
 // PriorSpeedMetersPerSecond: 수단별 학습 사전값(m/s). 표본에서 재는 이동 중 평균이라 OTP 에 넣는
 // route.DefaultWalkSpeedMetersPerSecond/DefaultBikeSpeedMetersPerSecond(평지 최대속도)와 의미가 다르다 — 걷기
@@ -44,12 +44,12 @@ func LoadSamples(ctx context.Context, db DB, tripID string) ([]Sample, error) {
 	return out, rows.Err()
 }
 
-// Shrink 는 사용자 프로파일 속도 = (n0·μ0 + Σ v_trip) / (n0 + n). priorSpeedMetersPerSecond 는 수단 사전값
+// shrink 는 사용자 프로파일 속도 = (n0·μ0 + Σ v_trip) / (n0 + n). priorSpeedMetersPerSecond 는 수단 사전값
 // (PriorSpeedMetersPerSecond)이며 학습값과 같은 이동 중 속도다 — OTP 에 넣는
 // route.DefaultWalkSpeedMetersPerSecond/DefaultBikeSpeedMetersPerSecond 는 이 값을 변환한 것이라 다르다.
-func Shrink(priorSpeedMetersPerSecond, speedSumMetersPerSecond float64, count int) float64 {
-	return (PriorTripCount*priorSpeedMetersPerSecond + speedSumMetersPerSecond) /
-		(PriorTripCount + float64(count))
+func shrink(priorSpeedMetersPerSecond, speedSumMetersPerSecond float64, count int) float64 {
+	return (priorTripCount*priorSpeedMetersPerSecond + speedSumMetersPerSecond) /
+		(priorTripCount + float64(count))
 }
 
 // Apply 는 trip 하나의 수단별 속도를 사용자 프로파일에 수축 반영하고 그 trip 을 닫는다. 닫았으면 true.
@@ -77,8 +77,8 @@ func Apply(ctx context.Context, transaction DB, tripID, userID string, estimates
 				speed_mps = ($5::float8 * $6::float8 + speed_profiles.sum_speed_mps + EXCLUDED.sum_speed_mps)
 					/ ($5::float8 + speed_profiles.n_trips + 1),
 				updated_at = now()`,
-			userID, mode, speedMetersPerSecond, Shrink(priorSpeedMetersPerSecond[mode], speedMetersPerSecond, 1),
-			PriorTripCount, priorSpeedMetersPerSecond[mode])
+			userID, mode, speedMetersPerSecond, shrink(priorSpeedMetersPerSecond[mode], speedMetersPerSecond, 1),
+			priorTripCount, priorSpeedMetersPerSecond[mode])
 		if err != nil {
 			return false, err
 		}

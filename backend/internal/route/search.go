@@ -82,7 +82,7 @@ func (p *Planner) singleRequest(request PlanRequest) otp.Request {
 		WalkSpeedMetersPerSecond: request.WalkSpeedMetersPerSecond,
 		BikeSpeedMetersPerSecond: request.BikeSpeedMetersPerSecond,
 		Depart:                   request.Depart,
-		First:                    DefaultFirst,
+		First:                    defaultFirst,
 	}
 	base.OriginStop, base.DestinationStop = p.anchor(request.Origin), p.anchor(request.Destination)
 	if request.Arrive != nil {
@@ -118,7 +118,7 @@ func singleVariants(request PlanRequest, base otp.Request) []searchVariant {
 	}
 	// 승강장에서 내리는 후보는 이탈시간만큼 일찍 승강장에 닿아야 하므로 지정 시각 − 이탈시간으로 따로 찾는다.
 	// 전체 수단은 두 번 요청해 지정 시각 결과에서 승강장에서 내리지 않는 후보를, 앞당긴 결과에서 내리는 후보를 쓴다.
-	exit := request.Arrive.Add(-time.Duration(StationExitSeconds) * time.Second)
+	exit := request.Arrive.Add(-time.Duration(stationExitSeconds) * time.Second)
 	notRail := func(itinerary otp.Itinerary) bool { return !alightsStationLast(itinerary) }
 	return []searchVariant{
 		{modesFor(ModeAny), base.Arrive, notRail},

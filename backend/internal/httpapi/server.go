@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	DefaultTimeout = 30 * time.Second
+	defaultTimeout = 30 * time.Second
 	// PlanTimeout: /routes/plan 의 요청 상한. OTP 클라이언트 타임아웃도 이 값 이상이어야 한다(main.go).
 	PlanTimeout = 60 * time.Second
 )
@@ -70,7 +70,7 @@ func (s *Server) Router() http.Handler {
 	router.Use(middleware.RequestID, middleware.Recoverer)
 	router.Use(s.logRequests)
 	// chi Timeout 은 부모 컨텍스트 데드라인을 늘릴 수 없으므로 전역에 걸지 않고 라우트별로 건다.
-	short := middleware.Timeout(DefaultTimeout)
+	short := middleware.Timeout(defaultTimeout)
 	router.With(short).Get("/health", s.handleHealth)
 	router.With(short).Get("/auth/config", s.handleAuthConfig)
 	router.With(short).Post("/auth/google", s.handleAuthGoogle)

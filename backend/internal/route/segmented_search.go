@@ -11,7 +11,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-const BeamWidth = 3
+const beamWidth = 3
 
 func lastVehicle(legs []otp.Leg) string {
 	for i := len(legs) - 1; i >= 0; i-- {
@@ -113,7 +113,7 @@ func (p *Planner) segmentRequest(planRequest PlanRequest, points []Point, segmen
 		Modes:                    modesFor(planRequest.Modes[segment]),
 		WalkSpeedMetersPerSecond: planRequest.WalkSpeedMetersPerSecond,
 		BikeSpeedMetersPerSecond: planRequest.BikeSpeedMetersPerSecond,
-		First:                    DefaultFirst,
+		First:                    defaultFirst,
 	}
 	if anchorsSegment(planRequest.Modes[segment]) {
 		request.OriginStop = p.anchor(points[segment])
@@ -127,7 +127,7 @@ func (p *Planner) segmentRequest(planRequest PlanRequest, points []Point, segmen
 	} else {
 		depart := candidate.end.Add(stayOf(points[segment]))
 		if request.OriginStop != "" && points[segment].StayMinutes == 0 {
-			depart = depart.Add(ViaTransferSeconds * time.Second)
+			depart = depart.Add(viaTransferSeconds * time.Second)
 		}
 		request.Depart = &depart
 	}
@@ -155,7 +155,7 @@ func appendSegment(
 		arrive.StayVia, arrive.StaySeconds = segment, float64(stay*60)
 	}
 	if segment > 0 && anchored && from.StayMinutes == 0 && len(candidate.legs) > 0 {
-		next.legs[len(candidate.legs)-1].ViaTransferSeconds = ViaTransferSeconds
+		next.legs[len(candidate.legs)-1].ViaTransferSeconds = viaTransferSeconds
 	}
 	if len(candidate.legs) > 0 && from.StayMinutes == 0 &&
 		(lastVehicle(candidate.legs) != "WALK" || firstVehicle(itinerary.Legs) != "WALK") {
@@ -200,13 +200,13 @@ func prune(candidates []partial) []partial {
 				break
 			}
 		}
-		if !dominated && len(out) < BeamWidth {
+		if !dominated && len(out) < beamWidth {
 			out = append(out, candidate)
 			taken[i] = true
 		}
 	}
 	for i, candidate := range unique {
-		if len(out) == BeamWidth {
+		if len(out) == beamWidth {
 			break
 		}
 		if !taken[i] {

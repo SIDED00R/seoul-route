@@ -14,10 +14,10 @@ import (
 )
 
 const (
-	ServiceStart   = "20260101"
-	ServiceEnd     = "20301231"
-	BusAgencyID    = "A_SEOULBUS"
-	SubwayAgencyID = "A1" // 파일럿 agency.txt 의 값 그대로
+	serviceStart   = "20260101"
+	serviceEnd     = "20301231"
+	busAgencyID    = "A_SEOULBUS"
+	subwayAgencyID = "A1" // 파일럿 agency.txt 의 값 그대로
 )
 
 // BusRoute 는 fetch 결과 한 노선분이다.
@@ -120,24 +120,24 @@ func writeFeed(writer *writer, buses []BusRoute, sources sources) (*Report, erro
 }
 
 func writeAgencyAndCalendar(writer *writer, sources sources) {
-	agencies := [][]string{{BusAgencyID, "서울시 버스", "https://bus.go.kr", "Asia/Seoul"}}
+	agencies := [][]string{{busAgencyID, "서울시 버스", "https://bus.go.kr", "Asia/Seoul"}}
 	if sources.subway != nil {
-		agencies = append(agencies, []string{SubwayAgencyID, "KTDB 도시철도 파일럿", "http://www.ktdb.go.kr/", "Asia/Seoul"})
+		agencies = append(agencies, []string{subwayAgencyID, "KTDB 도시철도 파일럿", "http://www.ktdb.go.kr/", "Asia/Seoul"})
 	}
 	if sources.useMetro {
-		agencies = append(agencies, []string{MetroAgencyID, "서울교통공사", "http://www.seoulmetro.co.kr/", "Asia/Seoul"})
+		agencies = append(agencies, []string{metroAgencyID, "서울교통공사", "http://www.seoulmetro.co.kr/", "Asia/Seoul"})
 	}
 	if sources.useKRIC {
 		agencies = append(agencies, kricAgencies(sources.kricTimetable)...)
 	}
 	writer.writeTable("agency.txt", []string{"agency_id", "agency_name", "agency_url", "agency_timezone"}, agencies)
-	calendar := [][]string{{"ALL", "1", "1", "1", "1", "1", "1", "1", ServiceStart, ServiceEnd}}
+	calendar := [][]string{{"ALL", "1", "1", "1", "1", "1", "1", "1", serviceStart, serviceEnd}}
 	if sources.useMetro || sources.useKRIC {
 		calendar = append(calendar, metroCalendar()...)
 	}
 	needsSaturdaySunday := sources.useKRIC && kricNeedsSaturdaySunday(sources.kricTimetable)
 	if needsSaturdaySunday {
-		calendar = append(calendar, []string{"SATSUN", "0", "0", "0", "0", "0", "1", "1", ServiceStart, ServiceEnd})
+		calendar = append(calendar, []string{"SATSUN", "0", "0", "0", "0", "0", "1", "1", serviceStart, serviceEnd})
 	}
 	writer.writeTable("calendar.txt",
 		[]string{"service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",

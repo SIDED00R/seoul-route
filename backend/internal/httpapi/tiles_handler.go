@@ -13,8 +13,8 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// VWorldBaseURL 은 VWorld API 주소. 테스트에서 Server.VWorldBase 로 바꿔 끼운다.
-const VWorldBaseURL = "https://api.vworld.kr"
+// vworldBaseURL 은 VWorld API 주소. 테스트에서 Server.VWorldBase 로 바꿔 끼운다.
+const vworldBaseURL = "https://api.vworld.kr"
 
 // tileAttempts: 상류 요청 상한(처음 1회 + 재시도 1회). 타일 GET 은 같은 요청을 다시 보내도 결과가 같다.
 const tileAttempts = 2
@@ -27,7 +27,7 @@ func (s *Server) vworldBase() string {
 	if s.VWorldBase != "" {
 		return s.VWorldBase
 	}
-	return VWorldBaseURL
+	return vworldBaseURL
 }
 
 // tileBody 는 본문을 다 읽고 닫을 때 그 시도의 컨텍스트를 거둔다.

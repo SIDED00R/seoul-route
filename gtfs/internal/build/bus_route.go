@@ -12,15 +12,15 @@ import (
 
 // 정차시간은 위치 표본으로 정한 초기값이며 시간대별 표본으로 재보정한다.
 const (
-	DwellTrunkSeconds  = 38 // routeType 3 간선
-	DwellBranchSeconds = 30 // routeType 4 지선. 미측정 유형(순환·인천·경기·심야 등)도 정류장 간격이 비슷해 이 값을 쓴다
+	dwellTrunkSeconds  = 38 // routeType 3 간선
+	dwellBranchSeconds = 30 // routeType 4 지선. 미측정 유형(순환·인천·경기·심야 등)도 정류장 간격이 비슷해 이 값을 쓴다
 )
 
 // 서울 OSM 추출 bbox(otp/extract_seoul.py, backend route.MinLongitude 등과 같은 값). 밖의 정류장은 도로망이 없어
 // OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
 const (
-	BoundingBoxMinLongitude, BoundingBoxMinLatitude = 126.70, 37.38
-	BoundingBoxMaxLongitude, BoundingBoxMaxLatitude = 127.25, 37.75
+	boundingBoxMinLongitude, boundingBoxMinLatitude = 126.70, 37.38
+	boundingBoxMaxLongitude, boundingBoxMaxLatitude = 127.25, 37.75
 )
 
 func addBuses(feed *feed, buses []BusRoute, report *Report) {
@@ -74,7 +74,7 @@ func addBusRoute(bus BusRoute, routes [][]string, trips, stopTimes, frequencies,
 		return busResult{routes, report}
 	}
 	color := busColor(route.Type)
-	routes = append(routes, []string{line.routeID, BusAgencyID, route.Name,
+	routes = append(routes, []string{line.routeID, busAgencyID, route.Name,
 		route.StartName + " ~ " + route.EndName, "3", color, textColor(color)})
 	line.times = calculateBusTravelTimes(bus, &report)
 	report.TravelSeconds = line.times[len(line.times)-1]
@@ -272,19 +272,19 @@ func insideBoundingBox(stop seoulbus.Stop) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	return longitude >= BoundingBoxMinLongitude && longitude <= BoundingBoxMaxLongitude &&
-		latitude >= BoundingBoxMinLatitude && latitude <= BoundingBoxMaxLatitude
+	return longitude >= boundingBoxMinLongitude && longitude <= boundingBoxMaxLongitude &&
+		latitude >= boundingBoxMinLatitude && latitude <= boundingBoxMaxLatitude
 }
 
 // dwellSeconds 는 노선유형(API routeType)별 정류장 정차시간. 근거는 파일 머리 상수 주석.
 func dwellSeconds(routeType string) int {
 	switch strings.TrimSpace(routeType) {
 	case "3":
-		return DwellTrunkSeconds
+		return dwellTrunkSeconds
 	case "1", "2", "6": // 공항·마을·광역: 실측 초과가 0 이하이거나(마을·광역) 정류장이 드물다(공항)
 		return 0
 	default:
-		return DwellBranchSeconds
+		return dwellBranchSeconds
 	}
 }
 

@@ -25,9 +25,9 @@ query Plan($origin: PlanLabeledLocationInput!, $destination: PlanLabeledLocation
   }
 }`
 
-// BikeWalkReluctance 2.0: 자전거를 끌고 걷는 시간에 곱하는 비용. OTP 기본 5.0 에서는 끌어야 지나가는 구간
+// bikeWalkReluctance 2.0: 자전거를 끌고 걷는 시간에 곱하는 비용. OTP 기본 5.0 에서는 끌어야 지나가는 구간
 // (bicycle=dismount 인 한강 다리 보도 등)을 피해 크게 돌아간다. docs/bicycle-routing.md
-const BikeWalkReluctance = 2.0
+const bikeWalkReluctance = 2.0
 
 type Coordinate struct {
 	Latitude  float64 `json:"latitude"`
@@ -105,7 +105,7 @@ func queryVariables(request Request) map[string]any {
 func bicyclePreferences(speed float64) map[string]any {
 	preferences := map[string]any{
 		"optimization": map[string]any{"type": "SHORTEST_DURATION"},
-		"walk":         map[string]any{"cost": map[string]any{"reluctance": BikeWalkReluctance}},
+		"walk":         map[string]any{"cost": map[string]any{"reluctance": bikeWalkReluctance}},
 	}
 	if speed > 0 {
 		preferences["speed"] = speed

@@ -28,40 +28,40 @@ var splitQueryKeywordBody = keywordBody("무교동북",
 type rankCase struct {
 	name, query, main, stations string
 	shops                       *shops.Index
-	want                        []Place
+	want                        []place
 }
 
 var rankCases = []rankCase{
 	{"region_query_puts_station_then_shops_then_kakao", "query=" + url.QueryEscape("가나"),
 		regionBody(kakaoDocument("m1", "다라공원", "")), documentsBody(kakaoDocument("s1", "가나역 2호선", "SW8")), ganaShops,
-		[]Place{kakaoPlace("가나역 2호선"), kakaoPlace("가나식당"), kakaoPlace("원조가나"), kakaoPlace("다라공원")}},
+		[]place{kakaoPlace("가나역 2호선"), kakaoPlace("가나식당"), kakaoPlace("원조가나"), kakaoPlace("다라공원")}},
 	{"region_query_adds_prefix_stations_once_per_station", "query=" + url.QueryEscape("강남"),
 		regionBody(kakaoDocument("m1", "서울선릉과정릉", ""), kakaoDocument("m2", "압구정로데오거리", "AT4")), gangnamStations, nil,
-		[]Place{kakaoPlace("강남역 2호선"), kakaoPlace("강남구청역 7호선"), kakaoPlace("서울선릉과정릉"),
+		[]place{kakaoPlace("강남역 2호선"), kakaoPlace("강남구청역 7호선"), kakaoPlace("서울선릉과정릉"),
 			kakaoPlace("압구정로데오거리")}},
 	{"keyword_query_boosts_same_name_station_and_drops_kakao_duplicate", "query=" + url.QueryEscape("선릉"),
 		keywordBody("선릉", kakaoDocument("m1", "서울선릉과정릉", ""), kakaoDocument("m2", "선릉역 수인분당선", "SW8"),
 			kakaoDocument("m3", "멘토즈 선릉역점", "")),
 		documentsBody(kakaoDocument("s1", "선릉역 2호선", "SW8"), kakaoDocument("s2", "선정릉역 9호선", "SW8")), nil,
-		[]Place{kakaoPlace("선릉역 2호선"), kakaoPlace("서울선릉과정릉"), kakaoPlace("멘토즈 선릉역점")}},
+		[]place{kakaoPlace("선릉역 2호선"), kakaoPlace("서울선릉과정릉"), kakaoPlace("멘토즈 선릉역점")}},
 	{"top_result_starting_with_query_keeps_kakao_order", "query=" + url.QueryEscape("강남구청"),
 		keywordBody("강남구청", kakaoDocument("m1", "강남구청", "PO3"), kakaoDocument("m2", "강남구청역 7호선", "SW8")),
 		gangnamStations, nil,
-		[]Place{kakaoPlace("강남구청"), kakaoPlace("강남구청역 7호선")}},
+		[]place{kakaoPlace("강남구청"), kakaoPlace("강남구청역 7호선")}},
 	{"no_kakao_results_boosts_station", "query=" + url.QueryEscape("가나"),
 		keywordBody("가나"), documentsBody(kakaoDocument("s1", "가나역 2호선", "SW8")), nil,
-		[]Place{kakaoPlace("가나역 2호선")}},
+		[]place{kakaoPlace("가나역 2호선")}},
 	{"boosted_station_listed_once_by_id", "query=" + url.QueryEscape("가나"),
 		regionBody(kakaoDocument("m1", "가나공원", ""), kakaoDocument("s1", "가나역 2호선", "")),
 		documentsBody(kakaoDocument("s1", "가나역 2호선", "SW8")), nil,
-		[]Place{kakaoPlace("가나역 2호선"), kakaoPlace("가나공원")}},
+		[]place{kakaoPlace("가나역 2호선"), kakaoPlace("가나공원")}},
 	{"empty_ids_not_treated_as_same_place", "query=" + url.QueryEscape("가나"),
 		keywordBody("가나", kakaoDocument("", "가나 하나", ""), kakaoDocument("", "가나 둘", "")), documentsBody(), nil,
-		[]Place{kakaoPlace("가나 하나"), kakaoPlace("가나 둘")}},
+		[]place{kakaoPlace("가나 하나"), kakaoPlace("가나 둘")}},
 	// 카카오가 검색어를 다른 단어로 쪼개 읽으면(이름에 그대로 든 곳이 없으면) 상가 부분 일치를 앞에 두고 거리를 붙인다.
 	{"split_query_puts_shops_before_kakao", "query=" + url.QueryEscape("무교동북") + "&latitude=37.5&longitude=127.0",
 		splitQueryKeywordBody, documentsBody(), mugyoShops,
-		[]Place{
+		[]place{
 			{
 				Name:           "무교동북어국집",
 				Address:        "서울 중구 을지로1길 38",
@@ -75,17 +75,17 @@ var rankCases = []rankCase{
 		}},
 	{"missing_shop_index_returns_kakao_only", "query=" + url.QueryEscape("무교동북") + "&latitude=37.5&longitude=127.0",
 		splitQueryKeywordBody, documentsBody(), nil,
-		[]Place{{Name: "동북보험대리점", Latitude: 37.5677, Longitude: 126.979, DistanceMeters: 9000}}},
+		[]place{{Name: "동북보험대리점", Latitude: 37.5677, Longitude: 126.979, DistanceMeters: 9000}}},
 	// 업종 검색은 카카오 업종 경로에 검색어가 있으므로 상가를 섞지 않는다.
 	{"category_path_match_skips_shops", "query=" + url.QueryEscape("편의점"),
 		keywordBody("편의점",
 			`{"id":"1","place_name":"GS25 가나점","category_name":"가정,생활 > 편의점 > GS25","x":"127.0","y":"37.5"}`),
 		documentsBody(), shops.New([]shops.Shop{{ID: "1", Name: "가나편의점", Latitude: 37.5, Longitude: 127.0}}),
-		[]Place{kakaoPlace("GS25 가나점")}},
+		[]place{kakaoPlace("GS25 가나점")}},
 	{"name_match_ignoring_case_and_spaces_skips_shops", "query=" + url.QueryEscape("gs 25"),
 		keywordBody("gs 25", kakaoDocument("1", "GS25 가나점", "")), documentsBody(),
 		shops.New([]shops.Shop{{ID: "1", Name: "GS25 다라점", Latitude: 37.5, Longitude: 127.0}}),
-		[]Place{kakaoPlace("GS25 가나점")}},
+		[]place{kakaoPlace("GS25 가나점")}},
 }
 
 // kakaoDocument 는 카카오 키워드 검색 결과 한 건의 JSON 이다. code 가 SW8 이면 지하철역이다.
@@ -109,7 +109,7 @@ func documentsBody(documents ...string) string {
 }
 
 // kakaoPlace 는 kakaoDocument 로 만든 장소가 응답에 나오는 모양이다.
-func kakaoPlace(name string) Place { return Place{Name: name, Latitude: 37.5, Longitude: 127.0} }
+func kakaoPlace(name string) place { return place{Name: name, Latitude: 37.5, Longitude: 127.0} }
 
 func TestRankPlaces(t *testing.T) {
 	base, pool := testServer(t)

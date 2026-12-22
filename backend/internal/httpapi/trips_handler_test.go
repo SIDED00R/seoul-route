@@ -27,7 +27,7 @@ var invalidUploadCases = []invalidUploadCase{
 	{"unknown_activity_returns_400", sampleStart + `"mode":"walk","activity":"driving"}]}`},
 	// 원시 판정은 값 목록을 검사하지 않지만 길이 상한은 있다.
 	{"overlong_activity_raw_returns_400",
-		fmt.Sprintf(sampleStart+`"mode":"walk","activity_raw":%q}]}`, strings.Repeat("A", MaxActivityRawLength+1))},
+		fmt.Sprintf(sampleStart+`"mode":"walk","activity_raw":%q}]}`, strings.Repeat("A", maxActivityRawLength+1))},
 }
 
 // 북쪽으로 speedMetersPerSecond m/s, 5초 간격 count 개 샘플 JSON. 위도 1도 ≈ 111,195m. 서울 안 좌표(37.55, 126.97).
@@ -129,7 +129,7 @@ func checkUploadTracesOutsideSeoulSamplesSkipped(t *testing.T, handler http.Hand
 func checkUploadTracesFutureSamplesBeyondClockSkewSkipped(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
 	token, _ := login(t, handler, pool, "")
 	tripID := startTrip(t, handler, token)
-	code, out := upload(t, handler, token, tripID, samplesJSON(time.Now().Add(MaxClockSkew+time.Minute), "walk", 1, 1, 5))
+	code, out := upload(t, handler, token, tripID, samplesJSON(time.Now().Add(maxClockSkew+time.Minute), "walk", 1, 1, 5))
 	if stored := storedTraces(t, pool, tripID); code != http.StatusOK || out["accepted"] != float64(0) ||
 		out["skipped"] != float64(1) || stored != 0 {
 		t.Fatalf("code=%d body=%v traces=%d, want 200 accepted 0 skipped 1 traces 0", code, out, stored)

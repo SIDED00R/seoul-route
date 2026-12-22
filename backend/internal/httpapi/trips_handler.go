@@ -14,17 +14,17 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/speed"
 )
 
-// MaxTraceBatch: 한 업로드의 샘플 상한. 앱은 20개(5초 간격 100초)마다 올리므로 재전송 누적을 넉넉히 받는다. 앱 TraceUploader.maxPerRequest 와 같은 값.
-// MaxClockSkew: 샘플 ts 가 서버 시각보다 이만큼 넘게 미래면 저장하지 않는다. 궤적 30일 삭제(speed.PurgeOldTraces)가 ts 기준이라
+// maxTraceBatch: 한 업로드의 샘플 상한. 앱은 20개(5초 간격 100초)마다 올리므로 재전송 누적을 넉넉히 받는다. 앱 TraceUploader.maxPerRequest 와 같은 값.
+// maxClockSkew: 샘플 ts 가 서버 시각보다 이만큼 넘게 미래면 저장하지 않는다. 궤적 30일 삭제(speed.PurgeOldTraces)가 ts 기준이라
 // 미래 ts 는 그만큼 오래 남기 때문. 5분은 휴대폰 시계 오차(보통 수 초)보다 넉넉한 값.
 const (
-	MaxTraceBatch = 1000
-	MaxClockSkew  = 5 * time.Minute
+	maxTraceBatch = 1000
+	maxClockSkew  = 5 * time.Minute
 )
 
-// MaxActivityRawLength 는 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
+// maxActivityRawLength 는 activity_raw·activity_confidence 의 최대 길이. 활동 인식 type·confidence 이름(IN_VEHICLE·HIGH)은
 // 20자를 넘지 않는다.
-const MaxActivityRawLength = 32
+const maxActivityRawLength = 32
 
 // handleStartTrip 은 안내 1회를 trip 으로 발급한다. 앱은 이 id 로만 궤적을 올린다.
 func (s *Server) handleStartTrip(w http.ResponseWriter, r *http.Request) {
@@ -86,13 +86,13 @@ func (p traceSample) valid() bool {
 		p.Activity != "" && !speed.Activities[p.Activity] {
 		return false
 	}
-	return len(p.ActivityRaw) <= MaxActivityRawLength && len(p.ActivityConfidence) <= MaxActivityRawLength
+	return len(p.ActivityRaw) <= maxActivityRawLength && len(p.ActivityConfidence) <= maxActivityRawLength
 }
 
 // traceInserts 는 샘플을 INSERT 배치로 만든다. 서울 밖 좌표와 now 보다 MaxClockSkew 넘게 미래인 ts 는 그 샘플만
 // 건너뛰고 건너뛴 수를 돌려준다.
 func traceInserts(tripID string, samples []traceSample, now time.Time) (*pgx.Batch, int) {
-	latest := now.Add(MaxClockSkew)
+	latest := now.Add(maxClockSkew)
 	batch := &pgx.Batch{}
 	skipped := 0
 	for _, sample := range samples {
@@ -126,7 +126,7 @@ func (s *Server) handleUploadTraces(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "요청 본문 오류")
 		return
 	}
-	if len(body.Samples) == 0 || len(body.Samples) > MaxTraceBatch {
+	if len(body.Samples) == 0 || len(body.Samples) > maxTraceBatch {
 		writeError(w, http.StatusBadRequest, "samples 는 1~1000개")
 		return
 	}

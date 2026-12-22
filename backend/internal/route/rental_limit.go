@@ -20,23 +20,23 @@ import (
 //   - OTP via 후보(경유지 있고 체류 없음)는 나누지 않고 한도를 넘으면 빼기만 한다. 구간별 탐색이 구간마다 나눈 후보를 낸다.
 
 const (
-	// RentalMarginSeconds: 한도에서 뺄 여유. 반납·대여 조작과 예상 소요 오차를 흡수하는 초기 제품값,
+	// rentalMarginSeconds: 한도에서 뺄 여유. 반납·대여 조작과 예상 소요 오차를 흡수하는 초기 제품값,
 	// 실제 대여 기록이 쌓이면 재보정한다.
-	RentalMarginSeconds = 300.0
-	// SplitStationMeters: 반납할 대여소를 찾는 경로선으로부터의 거리.
-	SplitStationMeters = 200.0
-	// MaxRentalSplits: 한 구간에서 반납 후 재대여를 넣는 최대 횟수.
-	MaxRentalSplits = 3
-	// SplitSlackSeconds·SplitTries: 반납 대여소는 원래 경로에서 한도보다 SplitSlackSeconds 앞에 닿는 곳에서 고르고, 그 대여소까지
-	// 다시 탐색한 대여가 한도를 넘으면 SplitSlackSeconds 씩 더 앞에서 SplitTries 번까지 다시 고른다.
+	rentalMarginSeconds = 300.0
+	// splitStationMeters: 반납할 대여소를 찾는 경로선으로부터의 거리.
+	splitStationMeters = 200.0
+	// maxRentalSplits: 한 구간에서 반납 후 재대여를 넣는 최대 횟수.
+	maxRentalSplits = 3
+	// splitSlackSeconds·SplitTries: 반납 대여소는 원래 경로에서 한도보다 splitSlackSeconds 앞에 닿는 곳에서 고르고, 그 대여소까지
+	// 다시 탐색한 대여가 한도를 넘으면 splitSlackSeconds 씩 더 앞에서 SplitTries 번까지 다시 고른다.
 	// 출처: 개발 스택 실측. 여유 0 이면 반납 대여소까지 다시 탐색한 대여가 한도를 넘어 경로 없음이 된다. 실제 대여
 	// 기록이 쌓이면 재보정한다.
-	SplitSlackSeconds = 300.0
-	SplitTries        = 3
+	splitSlackSeconds = 300.0
+	splitTries        = 3
 )
 
 func rentalLimitSeconds(request PlanRequest) float64 {
-	return float64(request.BikeLimitMinutes)*60 - RentalMarginSeconds
+	return float64(request.BikeLimitMinutes)*60 - rentalMarginSeconds
 }
 
 // rentalRuns 는 이어진 따릉이 대여 leg 묶음마다 [첫 leg, 끝 leg] 인덱스.
@@ -122,7 +122,7 @@ func (p *Planner) fitRentals(ctx context.Context, request PlanRequest, from, to 
 		}
 	}
 	if split >= 0 {
-		if itinerary, ok := p.splitRental(ctx, request, from, to, depart, itineraries[split], MaxRentalSplits); ok {
+		if itinerary, ok := p.splitRental(ctx, request, from, to, depart, itineraries[split], maxRentalSplits); ok {
 			kept = append(kept, itinerary)
 		}
 	}
@@ -146,8 +146,8 @@ func (p *Planner) splitRental(ctx context.Context, request PlanRequest, from, to
 		head otp.Itinerary
 		ok   bool
 	)
-	for try := 1; try <= SplitTries && !ok; try++ {
-		if stop, ok = p.splitStation(itinerary.Legs, run, limit-float64(try)*SplitSlackSeconds); !ok {
+	for try := 1; try <= splitTries && !ok; try++ {
+		if stop, ok = p.splitStation(itinerary.Legs, run, limit-float64(try)*splitSlackSeconds); !ok {
 			return otp.Itinerary{}, false
 		}
 		head, ok = p.fastestBike(ctx, request, from, stop, depart, limit)
@@ -175,7 +175,7 @@ func (p *Planner) fastestBike(ctx context.Context, request PlanRequest, from, to
 	itineraries, err := p.OTP.Plan(ctx, otp.Request{
 		Origin: otpCoordinate(from), Destination: otpCoordinate(to), Modes: modesFor(ModeBike),
 		WalkSpeedMetersPerSecond: request.WalkSpeedMetersPerSecond,
-		BikeSpeedMetersPerSecond: request.BikeSpeedMetersPerSecond, Depart: depart, First: DefaultFirst,
+		BikeSpeedMetersPerSecond: request.BikeSpeedMetersPerSecond, Depart: depart, First: defaultFirst,
 	})
 	if err != nil {
 		return otp.Itinerary{}, false
@@ -216,7 +216,7 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 				continue
 			}
 			meters := geo.DistanceMeters(marks[last].latitude, marks[last].longitude, station.Latitude, station.Longitude)
-			if meters <= SplitStationMeters {
+			if meters <= splitStationMeters {
 				best, bestSeconds = i, marks[last].seconds
 				break
 			}

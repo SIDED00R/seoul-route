@@ -71,7 +71,7 @@ func fetchEscalatorPage(
 	base, key string,
 	start int,
 ) (rows []json.RawMessage, last bool, err error) {
-	endpoint := fmt.Sprintf("%s/%s/json/%s/%d/%d/", base, url.PathEscape(key), EscalatorService, start, start+pageSize-1)
+	endpoint := fmt.Sprintf("%s/%s/json/%s/%d/%d/", base, url.PathEscape(key), escalatorService, start, start+pageSize-1)
 	response, err := httpClient.Get(endpoint)
 	if err != nil {
 		var urlErr *url.Error

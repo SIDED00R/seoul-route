@@ -20,7 +20,7 @@ const (
 	DefaultBikeSpeedMetersPerSecond                      = 5.0
 	walkEffective                                        = 0.973
 	bikeEffective                                        = 0.89
-	DefaultFirst                                         = 10
+	defaultFirst                                         = 10
 )
 
 var ErrBadRequest = errors.New("bad request")
@@ -93,7 +93,7 @@ func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerar
 		return nil, err
 	}
 	if request.Origin.OnBoard && p.anchor(request.Origin) == "" {
-		return nil, fmt.Errorf("%w: 열차 안 출발지 %dm 안에 역이 없습니다", otp.ErrNoRoute, OnBoardRadiusMeters)
+		return nil, fmt.Errorf("%w: 열차 안 출발지 %dm 안에 역이 없습니다", otp.ErrNoRoute, onBoardRadiusMeters)
 	}
 	if request.WalkSpeedMetersPerSecond <= 0 {
 		request.WalkSpeedMetersPerSecond = DefaultWalkSpeedMetersPerSecond

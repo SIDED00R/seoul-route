@@ -13,7 +13,7 @@ func beyondCap(itineraries ...otp.Itinerary) []otp.Itinerary {
 	walkOnly := otp.Itinerary{Start: at(0), End: at(600), DurationSeconds: 600,
 		Legs: []otp.Leg{{Mode: "WALK", DurationSeconds: 600}}}
 	var out []otp.Itinerary
-	for range MaxItineraries {
+	for range maxItineraries {
 		out = append(out, walkOnly)
 	}
 	return append(out, itineraries...)

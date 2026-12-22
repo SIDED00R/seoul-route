@@ -10,17 +10,17 @@ import (
 
 // 버스 경로선(shape) 상수. 서울 버스 API 의 노선 경로(getRoutePath)로 잰 값이고, 근거는
 // docs/gtfs-generator.md 에 있다. 노선 경로나 정류장 좌표 출처가 바뀌면 다시 잰다.
-//   - BusSnapMeters 100: 정류장이 경로에서 이보다 멀면 경로에서 어긋난 정류장으로 센다.
-//   - BusMaxOffStops 1, BusFarMeters 300: 한 방향에서 어긋난 가운데 정류장이 이 수 이하이고, 양 끝을 포함한 모든
-//     정류장이 BusFarMeters 안이면 경로를 쓴다. 양 끝 정류장(차고지 기점)은 어긋난 수에 세지 않는다.
-//   - 탐색 창: 앞 정류장 위치에서 구간거리(fullSectDist)×BusWindowFactor+BusWindowSlackMeters 안에서만 다음 정류장을
+//   - busSnapMeters 100: 정류장이 경로에서 이보다 멀면 경로에서 어긋난 정류장으로 센다.
+//   - busMaxOffStops 1, busFarMeters 300: 한 방향에서 어긋난 가운데 정류장이 이 수 이하이고, 양 끝을 포함한 모든
+//     정류장이 busFarMeters 안이면 경로를 쓴다. 양 끝 정류장(차고지 기점)은 어긋난 수에 세지 않는다.
+//   - 탐색 창: 앞 정류장 위치에서 구간거리(fullSectDist)×busWindowFactor+busWindowSlackMeters 안에서만 다음 정류장을
 //     찾는다.
 const (
-	BusSnapMeters        = 100.0
-	BusMaxOffStops       = 1
-	BusFarMeters         = 300.0
-	BusWindowFactor      = 2.0
-	BusWindowSlackMeters = 500.0
+	busSnapMeters        = 100.0
+	busMaxOffStops       = 1
+	busFarMeters         = 300.0
+	busWindowFactor      = 2.0
+	busWindowSlackMeters = 500.0
 )
 
 // busStopMatch 는 정류장 하나가 노선 경로 위에 붙은 자리다.
@@ -53,9 +53,9 @@ func matchBusStops(points []geo.Point, cumulativeMeters []float64, stops []seoul
 	segment, along := 0, 0.0
 	for i, stop := range stops {
 		point := geo.Point{Latitude: parseFloat(stop.Latitude), Longitude: parseFloat(stop.Longitude)}
-		limit := along + BusWindowSlackMeters
+		limit := along + busWindowSlackMeters
 		if i > 0 {
-			limit += parseFloat(stop.SectionDistance) * BusWindowFactor
+			limit += parseFloat(stop.SectionDistance) * busWindowFactor
 		}
 		best := busStopMatch{alongMeters: along, distanceMeters: -1}
 		bestSegment := segment
@@ -96,7 +96,7 @@ func busShape(points []geo.Point, cumulativeMeters []float64, matches []busStopM
 		on := pointAt(points, cumulativeMeters, matches[i].alongMeters)
 		stop := geo.Point{Latitude: parseFloat(stops[i].Latitude), Longitude: parseFloat(stops[i].Longitude)}
 		switch {
-		case matches[i].distanceMeters <= BusSnapMeters:
+		case matches[i].distanceMeters <= busSnapMeters:
 			shape = append(shape, on)
 			at[position] = len(shape) - 1
 		case i == first:
@@ -126,11 +126,11 @@ func busMatchesUsable(matches []busStopMatch, inside []int) bool {
 	first, last := inside[0], inside[len(inside)-1]
 	offStopCount := 0
 	for position, i := range inside {
-		if matches[i].distanceMeters > BusFarMeters {
+		if matches[i].distanceMeters > busFarMeters {
 			return false
 		}
-		if matches[i].distanceMeters > BusSnapMeters && i != first && i != last {
-			if offStopCount++; offStopCount > BusMaxOffStops {
+		if matches[i].distanceMeters > busSnapMeters && i != first && i != last {
+			if offStopCount++; offStopCount > busMaxOffStops {
 				return false
 			}
 		}

@@ -11,15 +11,15 @@ import (
 
 // 정확한 연속 위치 표본만 사용하고, 수단별 이동 속도 범위를 벗어난 쌍은 제외한다.
 const (
-	MaxAccuracyMeters = 30.0
-	MinPairSeconds    = 2.0
-	MaxPairSeconds    = 30.0
-	MinPairCount      = 12
+	maxAccuracyMeters = 30.0
+	minPairSeconds    = 2.0
+	maxPairSeconds    = 30.0
+	minPairCount      = 12
 )
 
 var (
 	MaxSpeedMetersPerSecond       = map[string]float64{"walk": 3.0, "bicycle": 12.0}
-	MinMovingSpeedMetersPerSecond = map[string]float64{"walk": 0.3, "bicycle": 0.5}
+	minMovingSpeedMetersPerSecond = map[string]float64{"walk": 0.3, "bicycle": 0.5}
 	// 활동 인식이 줄 수 있는 판정. 빈 값은 판정 정보가 없음을 뜻한다.
 	Activities = map[string]bool{"walk": true, "bicycle": true, "vehicle": true, "still": true, "unknown": true}
 )
@@ -55,12 +55,12 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 	for i := 1; i < len(samples); i++ {
 		first, second := samples[i-1], samples[i]
 		maxSpeedMetersPerSecond, ok := MaxSpeedMetersPerSecond[second.Mode]
-		if !ok || first.Mode != second.Mode || first.AccuracyMeters > MaxAccuracyMeters ||
-			second.AccuracyMeters > MaxAccuracyMeters {
+		if !ok || first.Mode != second.Mode || first.AccuracyMeters > maxAccuracyMeters ||
+			second.AccuracyMeters > maxAccuracyMeters {
 			continue
 		}
 		elapsedSeconds := second.Timestamp.Sub(first.Timestamp).Seconds()
-		if elapsedSeconds < MinPairSeconds || elapsedSeconds > MaxPairSeconds {
+		if elapsedSeconds < minPairSeconds || elapsedSeconds > maxPairSeconds {
 			continue
 		}
 		if first.Mismatch() || second.Mismatch() {
@@ -69,7 +69,7 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 		}
 		speedMetersPerSecond := geo.DistanceMeters(first.Latitude, first.Longitude, second.Latitude, second.Longitude) /
 			elapsedSeconds
-		if speedMetersPerSecond < MinMovingSpeedMetersPerSecond[second.Mode] ||
+		if speedMetersPerSecond < minMovingSpeedMetersPerSecond[second.Mode] ||
 			speedMetersPerSecond > maxSpeedMetersPerSecond {
 			continue
 		}
@@ -79,7 +79,7 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 	for mode, values := range speeds {
 		sort.Float64s(values)
 		out[mode] = Estimate{SpeedMetersPerSecond: calculateMedian(values), PairCount: len(values),
-			MismatchCount: mismatch[mode], OK: len(values) >= MinPairCount}
+			MismatchCount: mismatch[mode], OK: len(values) >= minPairCount}
 	}
 	for mode, count := range mismatch {
 		if _, has := out[mode]; !has {

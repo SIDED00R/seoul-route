@@ -15,17 +15,17 @@ import (
 
 // 경로와 8m 안의 신호를 찾고, 15m 안의 연속 신호는 하나로 합친다.
 const (
-	MatchRadiusMeters = 8.0
-	MergeMeters       = 15.0
-	CycleSeconds      = 130.0
-	GreenSeconds      = 30.0
+	matchRadiusMeters = 8.0
+	mergeMeters       = 15.0
+	cycleSeconds      = 130.0
+	greenSeconds      = 30.0
 )
 
 const cellDegrees = 0.001
 
 // ExpectedWaitSeconds 는 임의 시각에 도착했을 때의 신호 대기 기대값(초)이다. 값은 38.
 var ExpectedWaitSeconds = math.Round(
-	(CycleSeconds - GreenSeconds) * (CycleSeconds - GreenSeconds) / (2 * CycleSeconds))
+	(cycleSeconds - greenSeconds) * (cycleSeconds - greenSeconds) / (2 * cycleSeconds))
 
 // Index 는 신호 횡단보도 좌표를 격자로 담는다. 격자 한 칸은 위경도 0.001도(약 111m×89m).
 type Index struct {
@@ -110,7 +110,7 @@ func (ix *Index) CountAlong(path []geo.Point) int {
 	for _, hit := range ix.hitsAlong(path) {
 		merged := false
 		for _, keptPoint := range kept {
-			if distanceMeters(hit, keptPoint) <= MergeMeters {
+			if distanceMeters(hit, keptPoint) <= mergeMeters {
 				merged = true
 				break
 			}
@@ -135,7 +135,7 @@ func (ix *Index) hitsAlong(path []geo.Point) []geo.Point {
 		for row := lowRow; row <= highRow; row++ {
 			for column := lowColumn; column <= highColumn; column++ {
 				for _, point := range ix.cells[[2]int{row, column}] {
-					if segmentDistanceMeters(point, first, second) > MatchRadiusMeters {
+					if segmentDistanceMeters(point, first, second) > matchRadiusMeters {
 						continue
 					}
 					cell := [2]int{int(point.Latitude * 1e6), int(point.Longitude * 1e6)}

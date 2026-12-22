@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// CacheTTL: 같은 노선·역의 도착정보를 이 시간 안에는 다시 부르지 않는다. 개발계정 하루 1,000콜 한도 대비.
-const CacheTTL = 30 * time.Second
+// cacheTTL: 같은 노선·역의 도착정보를 이 시간 안에는 다시 부르지 않는다. 개발계정 하루 1,000콜 한도 대비.
+const cacheTTL = 30 * time.Second
 
 // BusArrival 은 한 정류장의 다음 차 도착 예정(초). 값이 없으면 nil.
 type BusArrival struct {
@@ -45,7 +45,7 @@ func (c *BusClient) Arrival(ctx context.Context, routeID, stationID string) (Bus
 	c.mutex.Lock()
 	entry, ok := c.cache[routeID]
 	c.mutex.Unlock()
-	if !ok || time.Since(entry.at) > CacheTTL {
+	if !ok || time.Since(entry.at) > cacheTTL {
 		stops, err := c.fetch(ctx, routeID)
 		if err != nil {
 			return BusArrival{}, false, err

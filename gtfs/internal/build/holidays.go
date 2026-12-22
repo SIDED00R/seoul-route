@@ -22,7 +22,7 @@ var koreanHolidays = []string{
 func holidayCalendarDates(needsSaturdaySunday bool) [][]string {
 	var rows [][]string
 	for _, day := range koreanHolidays {
-		if day < ServiceStart || day > ServiceEnd {
+		if day < serviceStart || day > serviceEnd {
 			continue
 		}
 		date, err := time.Parse("20060102", day)

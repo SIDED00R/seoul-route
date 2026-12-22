@@ -14,8 +14,8 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
-// RecentRoutesKept: 사용자마다 남기는 최근 경로 수. 홈 목록에 한 화면 넘게 쌓이지 않을 만큼만 둔다.
-const RecentRoutesKept = 20
+// recentRoutesKept: 사용자마다 남기는 최근 경로 수. 홈 목록에 한 화면 넘게 쌓이지 않을 만큼만 둔다.
+const recentRoutesKept = 20
 
 // recentRoute 는 목록 한 줄. Request 는 저장해 둔 요청 그대로라 앱이 그대로 다시 보내면 같은 검색이 된다.
 type recentRoute struct {
@@ -27,7 +27,7 @@ type recentRoute struct {
 func (s *Server) handleGetRecentRoutes(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.DB.Query(r.Context(),
 		`SELECT request, searched_at FROM recent_routes WHERE user_id = $1 ORDER BY searched_at DESC LIMIT $2`,
-		userIDFrom(r.Context()), RecentRoutesKept)
+		userIDFrom(r.Context()), recentRoutesKept)
 	if err != nil {
 		s.Log.Error("recent routes query", "err", err)
 		writeError(w, http.StatusInternalServerError, "최근 경로 조회 실패")
@@ -110,7 +110,7 @@ func (s *Server) trimRecentRoutes(ctx context.Context, transaction pgx.Tx, userI
 		DELETE FROM recent_routes
 		WHERE user_id = $1 AND dedup_key NOT IN (
 			SELECT dedup_key FROM recent_routes WHERE user_id = $1 ORDER BY searched_at DESC LIMIT $2)`,
-		userID, RecentRoutesKept); err != nil {
+		userID, recentRoutesKept); err != nil {
 		s.Log.Warn("recent route trim", "err", err)
 	}
 }

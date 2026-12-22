@@ -14,7 +14,7 @@ func addPilotRoutes(feed *feed, sources sources) map[string]string {
 			continue
 		}
 		color := pilotColor(row["route_id"], row["route_short_name"])
-		feed.routes = append(feed.routes, []string{row["route_id"], SubwayAgencyID, row["route_short_name"],
+		feed.routes = append(feed.routes, []string{row["route_id"], subwayAgencyID, row["route_short_name"],
 			row["route_long_name"], "1", color, textColor(color)})
 	}
 	return pilotNames

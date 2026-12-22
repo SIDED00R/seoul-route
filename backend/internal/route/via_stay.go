@@ -10,9 +10,9 @@ import "time"
 //   - 체류한 경유지에서 이어 붙이는 것은 환승으로 세지 않는다.
 //   - 경유지에 닿는 leg 에 경유지 번호(1부터)와 체류 초를 붙인다(Leg.StayVia·StaySeconds). 앱 안내가 체류 상태에 쓴다.
 
-// MaxStayMinutes 는 경유지 하나의 체류 입력 상한(분). 앱은 안내 시작 후 6시간 안의 진행 중 안내만 되살린다
+// maxStayMinutes 는 경유지 하나의 체류 입력 상한(분). 앱은 안내 시작 후 6시간 안의 진행 중 안내만 되살린다
 // (app GuideStore.maxAge).
-const MaxStayMinutes = 180
+const maxStayMinutes = 180
 
 func hasStay(vias []Point) bool {
 	for _, via := range vias {

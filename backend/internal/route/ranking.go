@@ -10,9 +10,9 @@ import (
 
 // 순위 페널티는 초기 제품값이며 실제 경로 선택 데이터가 쌓이면 재보정한다.
 const (
-	TransferPenaltySeconds = 240.0
-	RentalPenaltySeconds   = 300.0
-	MaxSlowerSeconds       = 1800.0
+	transferPenaltySeconds = 240.0
+	rentalPenaltySeconds   = 300.0
+	maxSlowerSeconds       = 1800.0
 )
 
 func sortByScore(itineraries []otp.Itinerary) {
@@ -43,7 +43,7 @@ func rank(itineraries []otp.Itinerary) []otp.Itinerary {
 	}
 	kept := itineraries[:0:0]
 	for _, itinerary := range itineraries {
-		if total(itinerary) <= best+MaxSlowerSeconds {
+		if total(itinerary) <= best+maxSlowerSeconds {
 			kept = append(kept, itinerary)
 		}
 	}
@@ -56,10 +56,10 @@ func total(itinerary otp.Itinerary) float64 {
 }
 
 func score(itinerary otp.Itinerary) float64 {
-	score := total(itinerary) + TransferPenaltySeconds*float64(itinerary.Transfers)
+	score := total(itinerary) + transferPenaltySeconds*float64(itinerary.Transfers)
 	for _, leg := range itinerary.Legs {
 		if leg.RentedBike {
-			return score + RentalPenaltySeconds
+			return score + rentalPenaltySeconds
 		}
 	}
 	return score

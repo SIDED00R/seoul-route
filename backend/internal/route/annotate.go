@@ -8,9 +8,9 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// BikeStationMatchMeters: leg 출발점에서 이만큼 안에 있는 대여소만 같은 곳으로 본다. OTP 는 우리가 만든 GBFS 피드의
+// bikeStationMatchMeters: leg 출발점에서 이만큼 안에 있는 대여소만 같은 곳으로 본다. OTP 는 우리가 만든 GBFS 피드의
 // 좌표를 그대로 쓰므로 정상적으로는 0m 다. 이 값은 좌표 반올림·피드 갱신으로 어긋나는 경우만 흡수한다.
-const BikeStationMatchMeters = 30.0
+const bikeStationMatchMeters = 30.0
 
 // annotateTransitMetadata 는 대중교통 구간에 GTFS 배차와 노선 색을 붙인다.
 func (p *Planner) annotateTransitMetadata(itineraries []otp.Itinerary) {
@@ -96,7 +96,7 @@ func (p *Planner) annotateBikeStations(itineraries []otp.Itinerary) {
 func findStation(stations []gbfs.Station, name string, latitude, longitude float64) *gbfs.Station {
 	want := strings.TrimSpace(name)
 	best := -1
-	bestMeters := BikeStationMatchMeters
+	bestMeters := bikeStationMatchMeters
 	for i := range stations {
 		station := &stations[i]
 		if strings.TrimSpace(station.Name) == want {

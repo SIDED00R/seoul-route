@@ -15,8 +15,8 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// MinQueryRunes: 부분 일치를 찾는 검색어의 최소 글자 수(공백 제외). 한 글자는 수만 곳에 걸린다.
-const MinQueryRunes = 2
+// minQueryRunes: 부분 일치를 찾는 검색어의 최소 글자 수(공백 제외). 한 글자는 수만 곳에 걸린다.
+const minQueryRunes = 2
 
 // Shop 은 상가 한 곳이다. Name 은 상호명과 지점명을 이은 이름이다("스타벅스 무교로점").
 type Shop struct {
@@ -105,7 +105,7 @@ type searchHit struct {
 // query 가 MinQueryRunes 글자보다 짧으면 nil.
 func (x *Index) Search(query string, latitude, longitude float64, located bool, limit int) []Match {
 	key := Key(query)
-	if utf8.RuneCountInString(key) < MinQueryRunes {
+	if utf8.RuneCountInString(key) < minQueryRunes {
 		return nil
 	}
 	var hits []searchHit
