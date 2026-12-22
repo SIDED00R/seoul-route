@@ -643,8 +643,8 @@ class GuideSession extends ChangeNotifier {
     var fresh = result.itineraries.isEmpty
         ? const <Leg>[]
         : _renameOriginToHere(result.itineraries.first.legs);
-    // 도보 재탐색 응답에는 원래 도착지의 이름("Destination" 으로 온다)과 체류하는 경유지 표식이 없어 새 경로의 마지막
-    // 구간에 옮긴다. raw 에도 넣어야 안내 저장본을 되살렸을 때 남는다. 코드로 만든 구간(raw 가 빈 테스트용)은 그대로 둔다.
+    // 도보 재탐색 응답에는 도착지 이름("Destination" 으로 온다)과 체류하는 경유지 표식이 없어 원래 구간 것을 새 마지막
+    // 구간에 옮긴다. 역 출입구에서 끝나면 서버가 출입구 이름을 주므로 그 이름을 둔다. raw 는 _renameOriginToHere 와 같다.
     if (fresh.isNotEmpty && fresh.last.raw.isNotEmpty) {
       fresh = [
         ...fresh.take(fresh.length - 1),
