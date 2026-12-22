@@ -1,9 +1,6 @@
-﻿# 경로 데이터 갱신을 작업 스케줄러에 등록한다. 다시 실행하면 같은 이름의 작업을 새로 쓴다.
+﻿# 경로 데이터 갱신 작업 세 개를 작업 스케줄러에 등록한다. 다시 실행하면 같은 이름의 작업을 새로 쓴다.
 #   .\deploy\refresh\register_tasks.ps1
-# - seoul-route 데이터 갱신: 매달 1일 14:00
-# - seoul-route 버스 노선 받기: 매달 28일 14:00(하루 조회 한도 때문에 1일과 나눠 받는다)
-# - seoul-route 데이터 갱신 복구: 로그온 5분 뒤
-# 매달 작업은 그 시각에 PC 가 꺼져 있었으면 다음 로그온 뒤 돈다.
+# 작업마다 하는 일: docs/data-refresh.md
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script = Join-Path $PSScriptRoot 'refresh_data.py'
@@ -41,7 +38,7 @@ function Register-Monthly([string]$name, [string]$option, [int]$day) {
 
 try {
     Register-Monthly $refreshTask '' 1
-    Register-Monthly $busTask '--bus-only' 28
+    Register-Monthly $busTask '--bus-only' 28 # 하루 조회 한도 때문에 1일과 나눠 받는다
     $logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
     $logon.Delay = 'PT5M' # Docker Desktop 이 뜰 시간
     Register-ScheduledTask -TaskName $recoverTask -Action (New-RefreshAction '--recover') -Trigger $logon `

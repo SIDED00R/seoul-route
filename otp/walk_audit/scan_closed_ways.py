@@ -1,12 +1,7 @@
-"""서울 보행 길 중 폐쇄 표시가 붙은 way 를 목록으로 만든다(도보 OSM 결함 점검 1단계, 이슈 #176).
+"""서울 보행 길 중 보행 금지 태그나 이름·메모의 공사·폐쇄 같은 말이 있는 way 를 목록으로 만든다.
 
-python otp/walk_audit/scan_closed_ways.py [--out-csv otp/data/osm-closed-ways.csv] [--out-md docs/eval/osm-closed-ways-<날짜>.md]
-
-잡는 것:
-  - 길 성격 way(foot_graph._PATHLIKE_HIGHWAY)의 foot=no·access=no, highway=construction (foot_graph.BLOCKED)
-  - 걷는 way 든 막힌 way 든 이름·메모에 공사·폐쇄·통제 같은 말이 있는 것
-편집일(OSM timestamp)이 오래된 폐쇄 표시는 공사가 끝났는데 안 지운 것일 수 있다. 실제로 막는지는 find_walk_gaps 가
-도보 우회와 겹치는지로 가린다.
+실행: python otp/walk_audit/scan_closed_ways.py
+실제로 도보를 막는지는 가리지 않는다. 다음 단계와 전체 절차: docs/walk-audit.md
 """
 
 import argparse
@@ -62,7 +57,7 @@ def scan(graph: foot_graph.FootGraph) -> list[dict]:
                 "lon": round(midpoint[1], 6),
             }
         )
-    # 이름에 폐쇄 표시가 있는 것 먼저, 그 안에서 편집이 오래된 순
+    # 이름·메모에 폐쇄 표시가 있는 것 먼저, 그 안에서 편집이 오래된 순. 오래된 표시는 공사가 끝났는데 안 지운 것일 수 있다.
     rows.sort(key=lambda row: ("~" not in row["reasons"], row["edited"] or "9999", -row["length_m"]))
     return rows
 

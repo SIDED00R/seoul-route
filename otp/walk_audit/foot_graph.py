@@ -1,12 +1,5 @@
-"""OSM pbf 에서 보행 그래프를 만든다. scan_closed_ways·find_walk_gaps 가 같이 쓴다.
+"""OSM pbf 에서 보행 그래프를 만든다.
 
-way 를 다섯 갈래로 나눈다(classify):
-  walk     걷는다
-  private  걷는다고 보되 따로 표시한다(access=private 등 — OTP 는 통과 교통을 막아 돌아갈 수 있다)
-  blocked  지금은 못 걷지만 다시 열 후보다(길 성격 way 의 foot=no·access=no, highway=construction)
-  cycle    보행 표시(foot)가 없는 자전거길. OTP 기본 매핑이 걷지 못하게 한다(2026-10-01 실측: foot 없는 cycleway 12곳
-           모두 OTP 도보가 길 길이보다 길고, foot=yes 12곳은 같다). 다시 열 후보로 다룬다
-  none     못 걷고 후보도 아니다(자동차 전용, 큰길의 foot=no·use_sidepath 등)
 OTP 'default' 태그 매핑을 거칠게 흉내 낸 것이다. 면(area=yes)은 둘레만 잇는다(OTP 는 면 안을 가로지른다).
 """
 
@@ -56,6 +49,7 @@ Extra = dict[int, list[tuple[int, float, object]]]  # 노드 → (이웃, 길이
 
 
 def classify(tags: dict[str, str]) -> str:
+    """way 의 보행 갈래. BLOCKED·CYCLE_ONLY 는 못 걷지만 다시 열 후보이고, NONE 은 못 걷고 후보도 아니다."""
     highway = tags.get("highway")
     if not highway or highway in _NONE_HIGHWAY:
         return NONE
@@ -68,8 +62,10 @@ def classify(tags: dict[str, str]) -> str:
         return NONE
     if foot in _DENY or (access in _DENY and foot not in _FOOT_ALLOW):
         return BLOCKED if pathlike else NONE
+    # OTP 기본 매핑은 보행 표시(foot)가 없는 자전거길을 걷지 못하게 한다(실측).
     if highway == "cycleway" and foot not in _FOOT_ALLOW:
         return CYCLE_ONLY
+    # 걷는다고 보되 따로 표시한다. OTP 는 통과 교통을 막아 돌아갈 수 있다.
     if foot in _PRIVATE or (access in _PRIVATE and foot not in _FOOT_ALLOW):
         return PRIVATE_WALK
     return WALK
@@ -101,8 +97,8 @@ class Way:
 class FootGraph:
     coordinates: dict[int, tuple[float, float]] = field(default_factory=dict)
     adjacency: dict[int, list[tuple[int, float, int]]] = field(default_factory=dict)  # 노드 → (이웃, 길이, way id)
-    ways: dict[int, Way] = field(default_factory=dict)  # walk·private·blocked way
-    node_ways: dict[int, list[int]] = field(default_factory=dict)  # 노드 → 그 노드를 쓰는 way(walk·private·blocked)
+    ways: dict[int, Way] = field(default_factory=dict)  # NONE 이 아닌 way
+    node_ways: dict[int, list[int]] = field(default_factory=dict)  # 노드 → 그 노드를 쓰는 way(ways 에 있는 것)
     grid: dict[tuple[int, int], list[int]] = field(default_factory=dict)  # 걷는 그래프 노드의 격자 색인
 
     def add_way(self, way: Way, locations: list[tuple[float, float]]) -> None:

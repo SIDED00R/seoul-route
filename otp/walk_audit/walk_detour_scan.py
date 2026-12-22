@@ -1,16 +1,7 @@
-"""도보가 비정상으로 도는 출발·도착 쌍을 고른다(도보 OSM 결함 점검 2단계, 이슈 #176).
+"""지하철 출입구와 따릉이 대여소에서 가까운 상가와 시설까지 OTP 도보를 재, 직선보다 지나치게 도는 쌍을 고른다.
 
-python otp/walk_audit/walk_detour_scan.py [--otp http://127.0.0.1:8083] [--per-origin 4] [--seed 1]
-
-표본: 출발 = 지하철 출입구(data/subway-entrances.csv)·따릉이 대여소(백엔드 GBFS), 도착 = 출발에서 직선 250~1000m 안의
-상가(data/shop-places-seoul.csv)와 OSM 시설(공원·운동장·학교 등). 출발마다 도착을 per-origin 개 뽑아 OTP 에 도보만
-질의하고, OTP 거리 ÷ 직선거리 ≥ ratio 이고 초과분 ≥ excess 인 쌍을 걸러낸다.
-TMAP_APP_KEY(환경변수, 없으면 레포 루트 .env)가 있으면 걸린 쌍만 TMap 보행자 경로(apis.openapi.sk.com)로 다시 재
-대조한다(--tmap-limit 건까지).
-
-출력: data/walk-detour-pairs.csv(전체), data/walk-detour-flagged.json(걸린 쌍 — find_walk_gaps 입력),
-docs/eval/walk-detour-<날짜>.md(요약).
-OTP 주소는 127.0.0.1 로 준다 — 윈도우 파이썬은 localhost 를 IPv6 로 먼저 시도해 질의마다 2초씩 늦다(2026-10-01 실측).
+실행: python otp/walk_audit/walk_detour_scan.py
+출력: otp/data/walk-detour-pairs.csv(전체), otp/data/walk-detour-flagged.json(걸린 쌍), 요약은 --out-md
 """
 
 import argparse
@@ -225,17 +216,22 @@ def _write_md(path: str, rows: list[dict], flagged: list[dict], args: argparse.N
 def _parse_arguments() -> argparse.Namespace:
     today = datetime.date.today().isoformat()
     parser = argparse.ArgumentParser()
+    # 윈도우 파이썬은 localhost 를 IPv6 로 먼저 시도해 질의마다 2초씩 늦다(실측).
     parser.add_argument("--otp", default="http://127.0.0.1:8083")
     parser.add_argument("--gbfs", default="http://127.0.0.1:8081/gbfs/station_information.json")
     parser.add_argument("--pbf", default=os.path.join(_DATA_DIRECTORY, "seoul.osm.pbf"))
-    parser.add_argument("--per-origin", type=int, default=4)
-    parser.add_argument("--min-m", type=float, default=250)
-    parser.add_argument("--max-m", type=float, default=1000)
-    parser.add_argument("--ratio", type=float, default=2.0)
-    parser.add_argument("--excess", type=float, default=400)
+    parser.add_argument("--per-origin", type=int, default=4, help="출발 하나에서 뽑을 도착 수")
+    parser.add_argument("--min-m", type=float, default=250, help="출발과 도착의 직선거리 하한(m)")
+    parser.add_argument("--max-m", type=float, default=1000, help="출발과 도착의 직선거리 상한(m)")
+    parser.add_argument("--ratio", type=float, default=2.0, help="걸린 쌍 기준: OTP 도보 ÷ 직선의 하한")
+    parser.add_argument(
+        "--excess", type=float, default=400, help="걸린 쌍 기준: OTP 도보 - 직선의 하한(m). --ratio 와 함께 넘어야 한다"
+    )
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--tmap-limit", type=int, default=300)
+    parser.add_argument(
+        "--tmap-limit", type=int, default=300, help="TMAP_APP_KEY 가 있을 때 TMap 도보와 대조할 걸린 쌍의 최대 수"
+    )
     parser.add_argument(
         "--out-md", default=os.path.normpath(os.path.join(_DIRECTORY, "..", "docs", "eval", f"walk-detour-{today}.md"))
     )

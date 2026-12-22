@@ -1,12 +1,9 @@
-﻿# 운영 Postgres 백업: 컨테이너 안에서 pg_dump -Fc 로 뜨고 목록 검사(pg_restore -l)를 통과하면 호스트 백업 폴더로
-# 복사한 뒤 최근 $Keep 개만 남긴다. 기본 폴더는 Docker 데이터(D:)와 다른 디스크(C:)다.
-#   .\deploy\backup_db.ps1             # 한 번 뜨기
-#   .\deploy\backup_db.ps1 -Register  # 작업 스케줄러 등록(로그인 5분 뒤 + 매일 21:00)
-# 복구·복구 연습: docs/db-backup.md
+﻿# 운영 Postgres 를 덤프해 호스트 백업 폴더에 최근 $Keep 개만 남긴다. 복구와 복구 연습: docs/db-backup.md
+#   .\deploy\backup_db.ps1
 param(
-    [string]$Dir = "$env:USERPROFILE\seoul-route-db-backup",
+    [string]$Dir = "$env:USERPROFILE\seoul-route-db-backup", # Docker 데이터(D:)와 다른 디스크(C:)다
     [int]$Keep = 14,
-    [switch]$Register
+    [switch]$Register # 백업하지 않고 작업 스케줄러에 등록한다(로그인 5분 뒤, 매일 21:00)
 )
 # 네이티브 명령은 줄마다 $LASTEXITCODE 로 본다.
 $ErrorActionPreference = 'Continue'

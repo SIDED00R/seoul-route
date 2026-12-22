@@ -1,17 +1,7 @@
-"""도보 우회로 걸린 쌍마다 그 우회를 만든 OSM 결함 후보를 찾아 효과 순으로 매긴다(도보 OSM 결함 점검 3단계, 이슈 #176).
+"""도보 우회로 걸린 쌍마다 그 우회를 만든 OSM 결함 후보를 찾아 효과 순으로 매긴다.
 
-python otp/walk_audit/find_walk_gaps.py [--flagged otp/data/walk-detour-flagged.json]
-
-쌍마다 출발·도착을 감싼 영역(직선 양끝에서 max(400m, 직선×0.6) 여유)의 보행 그래프에 후보를 넣어 본다.
-  R  막힌 way(foot_graph.BLOCKED: 길 성격 way 의 foot=no·access=no, highway=construction)나 보행 표시 없는
-     자전거길(foot_graph.CYCLE_ONLY)을 다시 연다
-  L  막다른 길 끝(foot_graph.FootGraph.is_dead_end)에서 _LINK_MAX_METERS 안의 다른 길 노드로 잇는다
-후보 없이도 OTP 보다 훨씬 짧으면 "model"(OTP 쪽 제약 — private 통과 제한·비용 차이), 후보를 다 넣으면 짧아지면
-"fixable"(후보를 하나씩 빼 보며 꼭 필요한 최소 묶음을 남긴다), 둘 다 아니면 "unexplained"(하천·철도 같은 실제 장벽이거나
-영역 밖 문제). flagged 에 TMap 경로선(tmap_line)이 있으면 후보가 그 선에서 _TMAP_NEAR_METERS 안인지도 적는다.
-
-출력: data/walk-gaps.json(후보 전부와 오버라이드 초안), docs/eval/walk-gaps-<날짜>.md(요약).
-같은 서울 보행 그래프를 foot_graph 로 읽으므로 patch_osm.py 를 적용한 pbf 면 이미 고친 곳은 다시 나오지 않는다.
+실행: python otp/walk_audit/find_walk_gaps.py
+후보는 두 가지다. R 은 막힌 way 나 보행 표시 없는 자전거길을 다시 열고, L 은 막다른 길 끝을 가까운 다른 길에 잇는다.
 """
 
 import argparse
@@ -29,7 +19,7 @@ import link_barriers
 
 _DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # otp/
 _DATA_DIRECTORY = os.path.join(_DIRECTORY, "data")
-_LINK_MAX_METERS = 60.0  # 막다른 길 끝에서 이을 다른 길을 찾는 반경(m). 양평 보도육교 틈 21~50m 를 담는 값
+_LINK_MAX_METERS = 60.0  # 막다른 길 끝에서 이을 다른 길을 찾는 반경(m)
 _SNAP_MAX_METERS = 150.0  # 출발·도착을 보행 그래프 노드에 붙이는 반경(m)
 _SHRINK = 0.75  # 후보로 줄어든 거리가 OTP 의 이 비율 이하이고
 _MIN_SAVING_METERS = 300.0  # 줄어든 양이 이 이상이면 설명된 것으로 본다
@@ -38,7 +28,7 @@ _TMAP_NEAR_METERS = 25.0  # 후보가 TMap 경로선에서 이 거리 안이면 
 _TMAP_SAMPLE_METERS = 5.0  # 막힌 way 를 TMap 선과 대조할 때 way 위에 찍는 점 간격(m)
 _TMAP_MIN_OVERLAP_METERS = 30.0  # 막힌 way 중 TMap 선에 _TMAP_NEAR_METERS 안으로 겹치는 길이가 이것(또는 way 길이의 절반) 이상이면 지난다고 본다
 _SHORT_LINK_METERS = 20.0  # 이보다 짧고 큰길을 가로지르지 않는 L 은 등급 A(지도 그릴 때 덜 이은 것일 가능성이 크다)
-# 막다른 끝을 잇지 않을 길: 진출입 램프·간선도로는 보도가 없는 경우가 많다(양평 검증에서 램프로 잇는 후보가 나왔다)
+# 막다른 끝을 잇지 않을 길. 진출입 램프·간선도로는 보도가 없는 경우가 많다.
 _NO_LINK_HIGHWAY = {"trunk", "trunk_link", "primary_link", "secondary_link", "tertiary_link"}
 
 
@@ -155,7 +145,15 @@ def _build_extra(candidate_edges: dict[tuple, list[tuple[int, int, float]]], key
 
 
 def explain(ctx: _Ctx, pair: dict) -> dict:
-    """쌍 하나의 판정. category·local0_m·fixed_m·set(최소 후보 묶음)·private(지난 private way)."""
+    """쌍 하나의 우회를 보행 그래프와 후보로 설명해 본다.
+
+    Returns:
+        category: model(후보 없이도 OTP 보다 훨씬 짧다. OTP 쪽 제약), fixable(후보를 넣으면 짧아진다),
+            unexplained(하천·철도 같은 실제 장벽이거나 영역 밖 문제), snap(출발이나 도착 근처에 보행 길이 없다).
+        local0_m: 후보 없이 잰 거리. 길이 없으면 None.
+        fixed_m, set: fixable 일 때 꼭 필요한 최소 후보 묶음을 넣고 잰 거리와 그 묶음.
+        private: model 일 때 지난 private way.
+    """
     graph = ctx.graph
     bounding_box = _compute_pair_bounding_box(pair)
     origin_snaps = graph.find_nearby_nodes(pair["o_lat"], pair["o_lon"], _SNAP_MAX_METERS)
@@ -195,8 +193,7 @@ def explain(ctx: _Ctx, pair: dict) -> dict:
 
 
 def measure_point_line_meters(latitude: float, longitude: float, line: list[tuple[float, float]]) -> float:
-    """(lat, lon) 에서 경로선(꼭짓점 목록)까지 최소 거리(m). 선분까지 잰다 — TMap 선은 직선 구간에 꼭짓점이 드물다
-    (양평 나들목→테니스장 805m 에 37개)."""
+    """(lat, lon) 에서 경로선(꼭짓점 목록)까지 최소 거리(m). TMap 선은 직선 구간에 꼭짓점이 드물어(실측) 선분까지 잰다."""
     if not line:
         return math.inf
     meters_per_longitude = 111_320 * math.cos(math.radians(latitude))  # 위경도 → 이 점 기준 평면 m
@@ -401,9 +398,19 @@ def _write_md(
 def main() -> int:
     today = datetime.date.today().isoformat()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--pbf", default=os.path.join(_DATA_DIRECTORY, "seoul.osm.pbf"))
-    parser.add_argument("--flagged", default=os.path.join(_DATA_DIRECTORY, "walk-detour-flagged.json"))
-    parser.add_argument("--out-json", default=os.path.join(_DATA_DIRECTORY, "walk-gaps.json"))
+    parser.add_argument(
+        "--pbf",
+        default=os.path.join(_DATA_DIRECTORY, "seoul.osm.pbf"),
+        help="patch_osm.py 를 적용한 파일이면 이미 고친 곳은 나오지 않는다",
+    )
+    parser.add_argument(
+        "--flagged",
+        default=os.path.join(_DATA_DIRECTORY, "walk-detour-flagged.json"),
+        help="walk_detour_scan.py 가 고른 쌍. TMap 경로선(tmap_line)이 있으면 후보가 그 위에 있는지도 센다",
+    )
+    parser.add_argument(
+        "--out-json", default=os.path.join(_DATA_DIRECTORY, "walk-gaps.json"), help="후보 전부와 오버라이드 초안"
+    )
     parser.add_argument(
         "--out-md", default=os.path.normpath(os.path.join(_DIRECTORY, "..", "docs", "eval", f"walk-gaps-{today}.md"))
     )

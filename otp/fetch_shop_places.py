@@ -1,8 +1,7 @@
 """소상공인시장진흥공단 상가(상권)정보에서 서울 상가를 뽑아 장소 부분 일치 검색용 CSV 로 저장한다.
 
-python otp/fetch_shop_places.py [내려받은.zip]
-zip 을 주지 않으면 공공데이터포털에서 현재 판을 내려받는다(로그인 불필요, 전국 약 350MB). 분기마다 새 판이 나오고
-파일 ID 가 바뀌므로 데이터 페이지에서 그때그때 찾는다.
+실행: python otp/fetch_shop_places.py [내려받은.zip]
+zip 을 주지 않으면 공공데이터포털에서 현재 판을 내려받는다(로그인 불필요, 전국 약 350MB).
 """
 
 import _csv
@@ -30,6 +29,7 @@ _COLUMNS = {"id": 0, "name": 1, "branch": 2, "category": 8, "sido": 12, "jibun":
 def _download(path: str) -> None:
     with urllib.request.urlopen(urllib.request.Request(_PAGE, headers=_REQUEST_HEADERS), timeout=60) as response:
         page = response.read().decode("utf-8", "replace")
+    # 분기마다 새 판이 나오면서 파일 ID 가 바뀌므로 페이지에서 그때그때 찾는다.
     match = re.search(r"fn_fileDataDown\('15083033',\s*'(uddi:[0-9a-f-]+)'", page)
     if not match:
         raise SystemExit(f"데이터 페이지에서 파일 정보를 찾지 못함: {_PAGE}")

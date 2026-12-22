@@ -1,7 +1,6 @@
-"""잇기 후보 선분이 담장·철로·물·고속도로 같은 장벽을 가로지르는지 본다(find_walk_gaps 의 L 후보 거르기, 이슈 #176).
+"""잇기 후보 선분이 담장·철로·물·고속도로 같은 장벽을 가로지르는지 본다.
 
 HARD 를 가로지르면 잇지 않는다. ROAD(일반 큰길)를 가로지르면 횡단보도 없이 건너는 연결이라 사람이 확인할 몫으로 남긴다.
-다리(bridge)·터널(tunnel) 위·아래의 장벽은 땅 위 연결을 막지 않으므로 뺀다.
 """
 
 import osmium
@@ -17,6 +16,7 @@ _Segment = tuple[float, float, float, float, str, int]  # lat1, lon1, lat2, lon2
 
 
 def classify_barrier(tags: osmium.osm.TagList | dict[str, str]) -> str:
+    # 다리·터널·덮인 구간의 장벽은 땅 위 연결을 막지 않는다.
     if tags.get("bridge", "no") != "no" or tags.get("tunnel", "no") != "no" or tags.get("covered") == "yes":
         return ""
     if tags.get("barrier") in _BARRIER or tags.get("railway") in _RAILWAY or tags.get("waterway") in _WATERWAY:

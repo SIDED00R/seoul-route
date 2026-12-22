@@ -13,7 +13,7 @@ _BASE_URL = "https://openapi.kric.go.kr/openapi/"
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _OUT_STATIONS = os.path.join(_ROOT, "otp", "data", "kric-stations.csv")
 _OUT_TIMETABLE = os.path.join(_ROOT, "otp", "data", "kric-timetable.csv")
-_PAUSE_SECONDS = 0.15  # 초. 레일포털은 "과도한 트래픽 시 제한" 만 명시(한도 미공개)
+_PAUSE_SECONDS = 0.15  # 레일포털은 "과도한 트래픽 시 제한" 만 명시(한도 미공개)
 
 # (파일럿 route_id 의 노선 코드 RR_ACC1_S-1-<code>-…, 레일포털 운영기관 코드, 선 코드)
 _TARGETS = [

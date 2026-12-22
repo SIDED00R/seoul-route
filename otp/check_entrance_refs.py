@@ -1,13 +1,7 @@
-"""지하철 출입구 번호를 카카오 장소와 대조해 어긋난 곳을 보고한다(이슈 #189).
+"""GTFS 의 지하철 출입구 번호를 카카오 장소와 대조해 어긋난 곳을 보고한다.
 
-data/seoul-gtfs.zip 의 출입구("<역> N번 출구", OSM 출입구 + 오버라이드)를 역마다 카카오 키워드 검색
-"<역>역 N번출구"(분류 '지하철출구')와 견준다. 우리 번호가 가리키는 자리와 카카오 같은 번호 자리가 _MATCH_METERS 넘게
-떨어졌거나, 카카오에만 있거나 우리에만 있는 출구를 오버라이드 후보로 적는다. 결과는 보고서뿐이고 데이터는 고치지
-않는다 — 고칠지는 사람이 보고 osm-overrides.json 에 근거와 함께 넣는다.
-
-  python otp/check_entrance_refs.py --out <보고서.md> [--limit N]
-.env 의 KAKAO_REST_API_KEY 가 필요하다. 역마다 1번부터 우리 최대 번호 + _EXTRA_NUMBERS 까지(우리에 없는 중간 번호 포함)와
-우리 부번호(5-1 등)를 하나씩 조회한다. 조회가 끝내 실패하면 그때까지의 결과와 "중단:" 줄을 보고서에 남기고 1 로 끝난다.
+실행: python otp/check_entrance_refs.py --out <보고서.md>
+.env 의 KAKAO_REST_API_KEY 가 필요하다. 데이터는 고치지 않는다. 고칠지는 사람이 보고 osm-overrides.json 에 넣는다.
 """
 
 import argparse
@@ -186,7 +180,11 @@ def fetch_kakao_exits(key: str, station: Station) -> dict[str, tuple[float, floa
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", required=True)
+    parser.add_argument(
+        "--out",
+        required=True,
+        help="보고서 경로. 조회가 끝내 실패하면 그때까지의 결과와 '중단:' 줄을 남기고 종료 코드 1 로 끝난다",
+    )
     parser.add_argument("--limit", type=int, default=0, help="앞에서 N 개 역만(시험용)")
     args = parser.parse_args()
     key = _load_key(_DOTENV_PATH)

@@ -197,13 +197,13 @@ class BarrierTest(unittest.TestCase):
 
 
 def _add_dead_end_gap_areas(nodes: dict[int, tuple[float, float]], ways: list[tuple[int, list[int], dict]]) -> None:
-    # B·C·E·G·H: o(x) ─ 끝(x+200) … 틈 … (x+200+gap) ─ d(x+500)
+    # 출발(x) ─ 막다른 끝(x+200) … 틈 … 이을 노드(x+200+gap) ─ 도착(x+500)
     for base, gap, destination_tags in [
-        (5000, 15, _FOOT),
-        (10000, 15, {"highway": "primary_link"}),
-        (20000, 15, _FOOT),
-        (30000, 45, _FOOT),
-        (35000, 15, None),
+        (5000, 15, _FOOT),  # 가로막는 것이 없다
+        (10000, 15, {"highway": "primary_link"}),  # 도착 쪽 길이 진출입 램프
+        (20000, 15, _FOOT),  # 틈 사이에 담장(_add_fixed_shape_areas)
+        (30000, 45, _FOOT),  # 틈 사이에 큰길(_add_fixed_shape_areas)
+        (35000, 15, None),  # 이을 노드가 다리 중간
     ]:
         origin, dead_end, link_target, destination = base * 10, base * 10 + 1, base * 10 + 2, base * 10 + 3
         nodes |= {
@@ -213,7 +213,7 @@ def _add_dead_end_gap_areas(nodes: dict[int, tuple[float, float]], ways: list[tu
             destination: _offset_from_origin(base + 500, 0),
         }
         ways.append((origin, [origin, dead_end], _FOOT))
-        if destination_tags is None:  # H: link_target 이 다리 way 의 중간 노드
+        if destination_tags is None:
             nodes[destination + 1] = _offset_from_origin(base + 200 + gap, -100)
             ways.append(
                 (
@@ -227,10 +227,11 @@ def _add_dead_end_gap_areas(nodes: dict[int, tuple[float, float]], ways: list[tu
 
 
 def _add_fixed_shape_areas(nodes: dict[int, tuple[float, float]], ways: list[tuple[int, list[int], dict]]) -> None:
-    nodes |= {290001: _offset_from_origin(20207, -50), 290002: _offset_from_origin(20207, 50)}  # E 의 담장
+    nodes |= {290001: _offset_from_origin(20207, -50), 290002: _offset_from_origin(20207, 50)}  # x 20000 구역의 담장
     ways.append((290001, [290001, 290002], {"barrier": "fence"}))
-    nodes |= {390001: _offset_from_origin(30220, -200), 390002: _offset_from_origin(30220, 200)}  # G 의 도로
+    nodes |= {390001: _offset_from_origin(30220, -200), 390002: _offset_from_origin(30220, 200)}  # x 30000 구역의 큰길
     ways.append((390001, [390001, 390002], {"highway": "secondary"}))
+    # 직선 500m 를 보행 표시 없는 자전거길이 잇고, 걷는 길은 북쪽 3km 로 돈다.
     nodes |= {
         250000: _offset_from_origin(25000, 0),
         250001: _offset_from_origin(25500, 0),
@@ -238,6 +239,8 @@ def _add_fixed_shape_areas(nodes: dict[int, tuple[float, float]], ways: list[tup
         250003: _offset_from_origin(25500, 3000),
     }
     ways += [(250000, [250000, 250001], {"highway": "cycleway"}), (250001, [250000, 250002, 250003, 250001], _FOOT)]
+    # 앞 절반은 막힌 길(250m)과 걷는 곁길(약 297m), 뒤 절반은 막힌 길(250m)과 3km 우회다. 둘 다 열면 500m 지만 앞은
+    # 열어도 47m 밖에 안 줄어 최소 묶음은 뒤쪽 하나다.
     nodes |= {
         400000: _offset_from_origin(40000, 0),
         400001: _offset_from_origin(40250, 0),
@@ -255,19 +258,7 @@ def _add_fixed_shape_areas(nodes: dict[int, tuple[float, float]], ways: list[tup
 
 
 class GapTest(unittest.TestCase):
-    """구역마다 원점에서 동쪽으로 수 km 떨어져 서로 영향이 없다.
-
-    A(x 0)    : 직선 500m 를 막힌 footway 가 잇고, 걷는 길은 북쪽 3km 우회 → R
-    B(x 5000) : 출발 footway 가 남쪽 끝(101)에서 15m 모자라 도착 footway(102)에 못 닿는다 → L, 등급 A
-    C(x 10000): B 와 같은데 도착 쪽 길이 진출입 램프 → 잇지 않는다
-    D(x 15000): private 도로로 바로 가는데 OTP 는 3km 를 돌았다고 한다 → model
-    E(x 20000): B 와 같은데 틈 사이를 담장이 막는다 → 잇지 않는다
-    F(x 25000): 직선을 보행 표시 없는 자전거길이 잇는다 → R(자전거길)
-    G(x 30000): B 와 같은데 틈 45m 사이를 2차로 도로가 지난다 → L, 등급 B·큰길 가로지름
-    H(x 35000): B 와 같은데 이을 노드가 다리 중간이다 → 잇지 않는다
-    I(x 40000): o─m 은 막힌 길(250m)과 걷는 곁길(약 297m), m─d 는 막힌 길(250m)뿐이고 걷는 길은 3km 우회
-                → 둘 다 열면 500m 지만 o─m 을 열어도 47m 밖에 안 줄어 최소 묶음은 m─d 하나
-    """
+    """원점에서 동쪽으로 수 km 씩 떨어뜨려 서로 영향이 없는 구역마다 상황 하나를 둔다."""
 
     @classmethod
     def setUpClass(cls):
@@ -281,8 +272,8 @@ class GapTest(unittest.TestCase):
             301: _offset_from_origin(15500, 0),
         }
         ways = [
-            (10, [1, 2], {"highway": "footway", "foot": "no"}),
-            (11, [1, 3, 4, 2], _FOOT),
+            (10, [1, 2], {"highway": "footway", "foot": "no"}),  # 직선 500m 를 막힌 길이 잇는다
+            (11, [1, 3, 4, 2], _FOOT),  # 걷는 길은 북쪽 3km 로 돈다
             (40, [300, 301], {"highway": "service", "access": "private"}),
         ]
         _add_dead_end_gap_areas(nodes, ways)

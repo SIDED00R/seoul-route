@@ -1,8 +1,7 @@
-"""서울 OSM 추출본(seoul.osm.pbf)에서 철도 노선 관계(type=route, route=subway|train|light_rail)의 선로를 CSV 로 뽑는다.
+"""서울 OSM 추출본에서 철도 노선 관계의 선로를 rail-ways.csv 로 뽑는다.
 
-사용: python otp/extract_rail.py → otp/data/rail-ways.csv (ref, way_id, seq, node_id, lat, lon)
-GTFS 생성기(gtfs/internal/build/shapes_rail.go)가 이 파일로 노선별 선로 그래프를 만들어 역 사이 경로선(shapes.txt)을 낸다.
-파일이 없으면 생성기는 도시철도 shape 를 쓰지 않고, OTP 는 역 사이를 직선으로 잇는다. ref 가 빈 관계(KTX·일반열차)는 뺀다.
+GTFS 생성기가 역 사이 경로선(shapes.txt)을 만들 때 쓴다. 파일이 없으면 생성기는 도시철도 shape 를 쓰지 않고, OTP 는
+역 사이를 직선으로 잇는다.
 """
 
 import csv
@@ -26,7 +25,7 @@ class _Relations(osmium.SimpleHandler):
         if relation.tags.get("type") != "route" or relation.tags.get("route") not in _ROUTES:
             return
         route_reference = relation.tags.get("ref", "")
-        if not route_reference:
+        if not route_reference:  # KTX·일반열차
             return
         for member in relation.members:
             if member.type == "w":

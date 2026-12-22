@@ -1,4 +1,4 @@
-# 루트 .env와 로컬에서 생성한 OTP 그래프를 사용하는 공용 스택.
+# 루트 .env와 로컬에서 생성한 OTP 그래프를 사용하는 운영 스택.
 services:
   postgres:
     image: postgis/postgis:17-3.5
