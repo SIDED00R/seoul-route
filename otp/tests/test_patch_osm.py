@@ -341,7 +341,7 @@ class MainArgumentsTest(unittest.TestCase):
         # deploy/refresh/checks.py 가 읽는 줄
         self.assertIn("건너뜀(OSM 에 대상 없음): way 99\n", stdout_text)
 
-    def test_main_help_prints_usage_and_keeps_input(self):
+    def test_main_help_exits_and_keeps_input(self):
         self.write_overrides([10])
         with self.assertRaises(SystemExit) as raised:
             self.run_main(["--help"])
@@ -351,7 +351,7 @@ class MainArgumentsTest(unittest.TestCase):
     def test_main_unknown_argument_fails_and_keeps_input(self):
         self.write_overrides([10])
         with self.assertRaises(SystemExit) as raised:
-            self.run_main(["--skip-mising"])
+            self.run_main(["--skip"])
         self.assertEqual(raised.exception.code, 2)
         self.assertEqual(_read_ways(self.pbf)[10][1]["foot"], "no")
 

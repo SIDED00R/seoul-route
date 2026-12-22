@@ -222,7 +222,9 @@ def drop_missing(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="osm-overrides.json 의 오버라이드를 data/seoul.osm.pbf 에 적용한다")
+    parser = argparse.ArgumentParser(
+        description="osm-overrides.json 의 오버라이드를 data/seoul.osm.pbf 에 적용한다", allow_abbrev=False
+    )
     parser.add_argument(
         "--skip-missing",
         action="store_true",
