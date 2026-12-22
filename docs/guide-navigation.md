@@ -13,6 +13,7 @@
 | `instruction.dart` | 화면·음성 안내 문구 |
 | `turn_landmarks.dart` | 회전점 근처 시설 이름 조회와 찾기 |
 | `guide_overlay.dart` | 다른 앱 위에 표시하는 미니 지도·안내 데이터와 UI |
+| `route_deviation.dart` | 지금 구간에 맞는 이탈 판정기(아래 셋)에 위치를 넣고 재탐색 간격을 제한 |
 | `off_route.dart` | 도보 경로 이탈 판정 |
 | `bike_return.dart` | 따릉이를 다른 대여소에 반납했는지 판정 |
 | `transit_deviation.dart` | 지하철·철도 구간에서 다른 역에 내려 걷는지·다른 열차를 탔는지 판정 |

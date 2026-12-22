@@ -14,19 +14,17 @@ import '../settings/settings_store.dart';
 import 'activity_classifier.dart';
 import 'arrival_detector.dart';
 import 'background_location.dart';
-import 'bike_return.dart';
 import 'geo.dart' as geo;
 import 'guide_overlay.dart';
 import 'guide_store.dart';
 import 'instruction.dart';
 import 'leg_tracker.dart';
-import 'off_route.dart';
+import 'route_deviation.dart';
 import 'status_notification.dart';
 import 'step_tracker.dart';
 import 'stop_tracker.dart';
 import 'trace_sample.dart';
 import 'trace_uploader.dart';
-import 'transit_deviation.dart';
 import 'tts_speaker.dart';
 import 'turn_landmarks.dart';
 import 'via_stay_instruction.dart';
@@ -82,7 +80,7 @@ class GuideSession extends ChangeNotifier {
     _remainingStops = tracker.current.transitLeg
         ? tracker.current.stops.length + 1
         : 0;
-    _startTransitDeviation(trustBoard: false);
+    _deviation.startLeg(_readClock(), here: null, trustBoard: false);
     _instr = _buildInstruction();
   }
 
@@ -92,9 +90,6 @@ class GuideSession extends ChangeNotifier {
 
   /// 위치가 아예 끊기는 지하에서도 시간표로 구간을 넘기려고 이 간격으로 한 번씩 본다.
   static const tickInterval = Duration(seconds: 10);
-
-  /// 경로 이탈 재탐색을 이 간격보다 자주 하지 않는다.
-  static const rerouteMinGap = Duration(minutes: 1);
 
   /// 도착 자동 종료가 실패하면 10초 점검마다 다시 보낸다. 도착 뒤 이 시간이 지나도 실패하면 위치 스트림을 끊고
   /// 사용자가 종료를 누르게 둔다.
@@ -126,9 +121,10 @@ class GuideSession extends ChangeNotifier {
   late int _remainingStops;
   final GuideStatusNotification _statusNotification = GuideStatusNotification();
   final ActivityClassifier _activity = ActivityClassifier();
-  final OffRouteDetector _offRoute = OffRouteDetector();
-  final BikeReturnDetector _bikeReturn = BikeReturnDetector();
-  final TransitDeviationDetector _transitDeviation = TransitDeviationDetector();
+  late final RouteDeviationDetector _deviation = RouteDeviationDetector(
+    tracker,
+    hasVia: request.via.isNotEmpty,
+  );
   final ArrivalDetector _arrival = ArrivalDetector();
 
   /// 도착을 확정한 시각. 구간이 바뀌면 지운다. 값이 있는 동안 표본을 서버에 올리지 않고, 경로 이탈 재탐색을
@@ -156,7 +152,6 @@ class GuideSession extends ChangeNotifier {
   String _status = '준비 중…';
   bool _ending = false;
   bool _rerouting = false;
-  DateTime? _lastReroute;
   bool _ended = false;
   bool _closed = false;
   bool _overlayEnabled = false;
@@ -385,7 +380,6 @@ class GuideSession extends ChangeNotifier {
           now: at,
           activity: _activity.resolveRidingActivity(at),
         )) {
-      _offRoute.reset();
       _enterLeg(arrived: !tracker.boardedByPosition);
     } else {
       // 경유지 체류 중이거나 대중교통에서 내리기 전(탈것 안)에는 위치로 도보 안내 단계를 넘기지 않는다.
@@ -398,10 +392,7 @@ class GuideSession extends ChangeNotifier {
           )) {
         refreshLandmarks = true;
       }
-      // 열차로 가는 중이면 걷는 사람 기준의 도보 이탈 재탐색보다 먼저 판정한다(시작한 재탐색이 도보 이탈을 막는다).
-      _checkTransitDeviation(position, at);
-      _checkOffRoute(position, at);
-      _checkBikeReturned(position, at);
+      _replanOnDeviation(position, at);
     }
     return refreshLandmarks;
   }
@@ -487,142 +478,27 @@ class GuideSession extends ChangeNotifier {
     _notify();
   }
 
-  /// 도보 구간에서 경로를 벗어났으면 그 구간을 현재 위치에서 다시 찾는다. 대중교통은 정해진 노선을 따라가고
-  /// 자전거는 양끝이 대여소로 묶여 있어(어디로 달리든 대여소에 반납한다) 둘 다 경로 이탈이 성립하지 않는다.
-  /// 역 안 환승 통로도 보지 않는다 — 지하 위치는 정차 중에도 이탈 기준 60m 넘게 흔들린다(운영 궤적
-  /// 실측). 거기서 다른 열차를 타거나 역 밖으로 나오는 것은 _checkTransitDeviation 이 맡는다.
-  /// 대중교통 바로 뒤 도보 구간인데 아직 탈것 안(활동 인식 vehicle)이면 판정하지 않는다.
-  void _checkOffRoute(Position position, DateTime at) {
-    if (_rerouting ||
-        _ending ||
-        _arrivedAt != null ||
-        _stayUntil != null ||
-        tracker.current.mode != 'WALK' ||
-        tracker.current.inStation) {
-      return;
-    }
-    if (tracker.isRiding(_activity.resolveRidingActivity(at))) {
-      _offRoute.reset();
-      return;
-    }
-    final away = geo
-        .projectOnPolyline(
-          position.latitude,
-          position.longitude,
-          tracker.currentPoints,
-        )
-        .distanceMeters;
-    if (!_offRoute.update(away, position.accuracy)) return;
-    final last = _lastReroute;
-    if (last != null && at.difference(last) < rerouteMinGap) {
-      _offRoute.reset(); // 제한에 걸려 버린 신호라 다음 표본부터 다시 센다
-      return;
-    }
-    _lastReroute = at;
-    _replanLeg(LatLng(position.latitude, position.longitude));
-  }
-
-  /// 열차로 가는 동안 계획과 다르게 움직이면(다른 역에서 내려 걷거나, 다른 열차를 탔거나, 내릴 역을 지나쳤으면) 남은
-  /// 여정을 지금 자리에서 다시 찾는다. 판정은 TransitDeviationDetector 로, 지하철·철도 구간과 역 안 환승 통로에서는 둘 다,
-  /// 지하철·철도에서 내려서 걷는 구간에서는 다른 열차만 본다(정차 중 하차역 40m 안에 들어 구간이 먼저 넘어가도 열차에
-  /// 남아 있을 수 있다). 지하철·철도를 타러 가는 도보 구간(LegTracker.walksToBoardRail)에서도 다른 열차만 본다(역 안·열차
-  /// 안에서 안내를 시작하면 첫 구간이 역 밖으로 걷는 도보다). 경유지가 있는 안내는 지금이 어느 경유지 앞 구간인지 알 수
-  /// 없어(체류 없는 경유지는 구간에 표시가 없다) 하지 않는다.
-  void _checkTransitDeviation(Position position, DateTime at) {
-    final leg = tracker.current;
-    final i = tracker.index;
-    final watchWalk = leg.ridesRail || leg.inStation;
-    final afterRail =
-        leg.mode == 'WALK' && i > 0 && tracker.legs[i - 1].ridesRail;
-    final beforeRail = tracker.walksToBoardRail;
-    if (_rerouting ||
-        _ending ||
-        _arrivedAt != null ||
-        _stayUntil != null ||
-        !(watchWalk || afterRail || beforeRail) ||
-        request.via.isNotEmpty) {
-      return;
-    }
-    final deviation = _observeTransit(position, at, leg, watchWalk);
-    if (deviation == TransitDeviation.none) return;
-    final last = _lastReroute;
-    // 제한에 걸린 판정은 버린다(판정기는 이미 셈을 지웠다). 다음 표본부터 다시 센다.
-    if (last != null && at.difference(last) < rerouteMinGap) return;
-    _lastReroute = at;
-    unawaited(
-      _replanTrip(
-        LatLng(position.latitude, position.longitude),
-        onBoard: deviation == TransitDeviation.otherTrain,
-      ),
-    );
-  }
-
-  /// 위치 표본 하나를 열차 이탈 판정기에 넣는다. leg 는 지금 구간이다.
-  TransitDeviation _observeTransit(
-    Position position,
-    DateTime at,
-    Leg leg,
-    bool watchWalk,
-  ) {
-    return _transitDeviation.update(
-      latitude: position.latitude,
-      longitude: position.longitude,
-      accuracyMeters: position.accuracy,
-      at: at,
-      pathMeters: _measureRailPathMeters(position.latitude, position.longitude),
-      boardMeters: geo.measureDistanceMeters(
-        position.latitude,
-        position.longitude,
-        leg.fromLatitude,
-        leg.fromLongitude,
-      ),
-      alightMeters: geo.measureDistanceMeters(
-        position.latitude,
-        position.longitude,
-        leg.toLatitude,
-        leg.toLongitude,
-      ),
+  /// 표본이 계획과 다르게 움직인 것으로 판정되면 그에 맞는 다시 찾기를 시작한다.
+  void _replanOnDeviation(Position position, DateTime at) {
+    final deviation = _deviation.update(
+      position,
+      at,
+      paused: _rerouting || _ending || _arrivedAt != null || _stayUntil != null,
       riding: tracker.isRiding(_activity.resolveRidingActivity(at)),
-      watchWalk: watchWalk,
     );
-  }
-
-  /// 계획 경로까지 거리 — 지금 구간과 여정의 모든 지하철·철도·역 안 구간 경로선 중 가장 가까운 것. 지난 구간을 넣어야
-  /// 지난 역 자리가 다시 찍히는 튐을, 뒤 구간을 넣어야 구간이 늦게 따라온 표본을 계획 밖으로 보지 않는다.
-  double _measureRailPathMeters(double latitude, double longitude) {
-    var best = double.infinity;
-    for (var k = 0; k < tracker.legs.length; k++) {
-      final leg = tracker.legs[k];
-      if (k != tracker.index && !leg.ridesRail && !leg.inStation) continue;
-      final meters = geo
-          .projectOnPolyline(latitude, longitude, tracker.points[k])
-          .distanceMeters;
-      if (meters < best) best = meters;
+    final from = LatLng(position.latitude, position.longitude);
+    switch (deviation) {
+      case RouteDeviation.none:
+        return;
+      case RouteDeviation.offWalkRoute:
+        unawaited(_replanLeg(from));
+      case RouteDeviation.walkedAway:
+        unawaited(_replanTrip(from, onBoard: false));
+      case RouteDeviation.otherTrain:
+        unawaited(_replanTrip(from, onBoard: true));
+      case RouteDeviation.bikeReturned:
+        unawaited(_replanFromBikeReturn(from));
     }
-    return best;
-  }
-
-  /// 구간에 들어올 때 열차 이탈 판정의 기준을 다시 잡는다. 위치·시간표로 넘어왔거나 다시 찾았으면(trustBoard) 이 구간
-  /// 탑승역·지금이 기준점이다. 안내를 시작·이어받았거나 손으로 구간을 옮겼으면 마지막 위치가 탑승역 offLineMeters 안일 때만
-  /// 그렇고, 아니면 첫 믿을 만한 표본이 기준점이다 — 역에서 먼 곳의 첫 표본들을 탑승역에서 열차 속도로 온 것으로 보지 않게.
-  void _startTransitDeviation({bool trustBoard = true}) {
-    final leg = tracker.current;
-    final here = _here;
-    final atBoard =
-        trustBoard ||
-        (here != null &&
-            geo.measureDistanceMeters(
-                  here.latitude,
-                  here.longitude,
-                  leg.fromLatitude,
-                  leg.fromLongitude,
-                ) <=
-                TransitDeviationDetector.offLineMeters);
-    _transitDeviation.start(
-      at: _readClock(),
-      boardLatitude: atBoard ? leg.fromLatitude : null,
-      boardLongitude: atBoard ? leg.fromLongitude : null,
-    );
   }
 
   /// 남은 여정을 지금 자리에서 목적지까지 다시 찾은 여정으로 갈아 끼운다. onBoard 면 서버가 가까운 역에서 열차를 타고
@@ -683,45 +559,6 @@ class GuideSession extends ChangeNotifier {
     found: '경로를 다시 찾았습니다',
     utterance: '경로를 벗어나 다시 찾았습니다',
   );
-
-  /// 따릉이 구간에서 계획과 다른 대여소에 반납하고 걷기 시작한 것으로 보이면 자전거 구간과 뒤 도보 구간을 걸어가는
-  /// 경로로 갈아 끼운다. 판정은 BikeReturnDetector. 자동 판정 없이도 안내 화면의 "다른 대여소에 반납" 으로 바로 한다.
-  void _checkBikeReturned(Position position, DateTime at) {
-    if (_rerouting ||
-        _ending ||
-        _arrivedAt != null ||
-        _stayUntil != null ||
-        tracker.current.mode != 'BICYCLE') {
-      _bikeReturn.reset();
-      return;
-    }
-    final leg = tracker.current;
-    if (!_bikeReturn.update(
-      latitude: position.latitude,
-      longitude: position.longitude,
-      stationMeters: geo.measureDistanceMeters(
-        position.latitude,
-        position.longitude,
-        leg.toLatitude,
-        leg.toLongitude,
-      ),
-      routeMeters: geo
-          .projectOnPolyline(
-            position.latitude,
-            position.longitude,
-            tracker.currentPoints,
-          )
-          .distanceMeters,
-      speedMetersPerSecond: position.speed,
-      accuracyMeters: position.accuracy,
-      at: at,
-    )) {
-      return;
-    }
-    unawaited(
-      _replanFromBikeReturn(LatLng(position.latitude, position.longitude)),
-    );
-  }
 
   /// 따릉이 구간에서 "다른 대여소에 반납" 을 누를 수 있다. 재탐색·체류·종료 중에는 못 누른다.
   bool get canReturnBike =>
@@ -852,12 +689,10 @@ class GuideSession extends ChangeNotifier {
         return;
       }
       if (!apply(result)) {
-        _offRoute.reset();
+        _deviation.restartWalkCount();
         _set(() => _status = '다시 찾은 경로가 없습니다 — 원래 경로로 안내합니다');
         return;
       }
-      _offRoute.reset();
-      _bikeReturn.reset();
       await _voice.say(
         utterance,
         cueKey: 'reroute:${_readClock().millisecondsSinceEpoch}',
@@ -865,7 +700,7 @@ class GuideSession extends ChangeNotifier {
       _enterLeg();
       _set(() => _status = found);
     } catch (e) {
-      _offRoute.reset();
+      _deviation.restartWalkCount();
       if (_ending || _arrivedAt != null) {
         return; // 종료 중이거나 도착했으면 그 상태 문구를 덮지 않는다
       }
@@ -883,12 +718,11 @@ class GuideSession extends ChangeNotifier {
     final leg = tracker.current;
     _stayUntil = arrived ? _beginStay() : null;
     _arrival.reset(); // 마지막 구간을 벗어났거나 갈아 끼웠으면 도착 셈을 다시 시작한다
-    _bikeReturn.reset();
     _arrivedAt = null;
     _steps = _createStepTracker(leg);
     _stops = StopTracker(leg, tracker.currentPoints, shift: tracker.shift);
     _remainingStops = leg.transitLeg ? leg.stops.length + 1 : 0;
-    _startTransitDeviation(trustBoard: !manual);
+    _deviation.startLeg(_readClock(), here: _here, trustBoard: !manual);
     _instr = _buildInstruction();
     unawaited(_refreshLandmarks());
     _announce();
@@ -986,7 +820,6 @@ class GuideSession extends ChangeNotifier {
   void goToPreviousLeg() {
     if (tracker.index == 0 || _ending || _ended) return;
     tracker.goToPrevious(now: _readClock());
-    _offRoute.reset();
     _voice.forget('L${tracker.index}:');
     _enterLeg(manual: true);
     _notify();
@@ -995,7 +828,6 @@ class GuideSession extends ChangeNotifier {
   void goToNextLeg() {
     if (tracker.isLast || _ending || _ended) return;
     tracker.goToNext(now: _readClock());
-    _offRoute.reset();
     _voice.forget('L${tracker.index}:');
     _enterLeg(arrived: true, manual: true);
     _notify();
