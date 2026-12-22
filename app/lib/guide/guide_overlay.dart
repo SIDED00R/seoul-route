@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../route/clock.dart';
+import '../route/itinerary.dart';
 import '../settings/settings_store.dart';
+import 'instruction.dart';
 
 class GuideOverlaySnapshot {
   const GuideOverlaySnapshot({
@@ -20,6 +23,52 @@ class GuideOverlaySnapshot {
     required this.arrival,
     required this.color,
   });
+
+  /// 지금 구간의 내용. turn 은 도보·자전거면 다음 회전점이고, 회전점이 없거나 대중교통이면 구간 끝이다.
+  factory GuideOverlaySnapshot.fromLeg(
+    Leg leg, {
+    required String baseUrl,
+    required String token,
+    required List<LatLng> points,
+    required int stepIndex,
+    required LatLng? here,
+    required Instruction instruction,
+    required int remainMinutes,
+    required DateTime? arrival,
+  }) {
+    LatLng? turn;
+    if (!leg.transitLeg && leg.steps.isNotEmpty) {
+      final index = findNextTurnStepIndex(leg.steps, stepIndex);
+      if (index >= 0) {
+        turn = LatLng(leg.steps[index].latitude, leg.steps[index].longitude);
+      }
+    }
+    return GuideOverlaySnapshot(
+      baseUrl: baseUrl,
+      token: token,
+      points: points,
+      here: here,
+      turn: turn ?? LatLng(leg.toLatitude, leg.toLongitude),
+      now: instruction.now,
+      next: instruction.next,
+      remainMinutes: remainMinutes,
+      arrival: arrival == null ? '' : formatClock(arrival.toLocal()),
+      color: _pickLegColor(leg),
+    );
+  }
+
+  /// 노선 색(불투명). 없으면 수단별 기본 색이다.
+  static int _pickLegColor(Leg leg) {
+    final color = int.tryParse(leg.color, radix: 16);
+    if (color != null) return 0xFF000000 | color;
+    return switch (leg.mode) {
+      'WALK' => 0xFF616161,
+      'BICYCLE' => 0xFF2E7D32,
+      'BUS' => 0xFF1565C0,
+      'SUBWAY' || 'RAIL' => 0xFFD84315,
+      _ => 0xFF6A1B9A,
+    };
+  }
 
   final String baseUrl;
   final String token;
