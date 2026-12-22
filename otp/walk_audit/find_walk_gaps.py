@@ -395,7 +395,7 @@ def _write_md(
         f.write("\n".join(lines) + "\n")
 
 
-def main() -> int:
+def _parse_arguments() -> argparse.Namespace:
     today = datetime.date.today().isoformat()
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -414,7 +414,11 @@ def main() -> int:
     parser.add_argument(
         "--out-md", default=os.path.normpath(os.path.join(_DIRECTORY, "..", "docs", "eval", f"walk-gaps-{today}.md"))
     )
-    arguments = parser.parse_args()
+    return parser.parse_args()
+
+
+def main() -> int:
+    arguments = _parse_arguments()
     with open(arguments.flagged, encoding="utf-8") as f:
         flagged = json.load(f)
     started_at = time.time()

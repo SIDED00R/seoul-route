@@ -70,7 +70,7 @@ Copy-Item .env.example .env
 | `GOOGLE_OAUTH_CLIENT_ID` | Google 로그인 |
 | `AUTH_ALLOWED_EMAILS` | Google 로그인 허용 계정(쉼표 구분). 비우면 전부 허용, 목록 밖은 403 |
 | `ODSAY_API_KEY` | 경로 정확도 대조 |
-| `TMAP_APP_KEY` | 도보 우회 대조(`otp/walk_audit/walk_detour_scan.py`만 읽음) |
+| `TMAP_APP_KEY` | 도보 우회 대조(`otp/walk_audit/walk_detour_scan.py`를 실행할 때만 씀) |
 
 값에 `$`가 있으면 Compose 보간을 막도록 작은따옴표로 감쌉니다. `.env`, API 키, OTP jar, 원천 데이터와 생성물은 커밋하지 않습니다.
 

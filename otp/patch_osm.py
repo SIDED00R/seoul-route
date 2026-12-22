@@ -64,19 +64,11 @@ def _parse_rule(item: dict) -> Rule:
 
 
 def load_overrides(path: str) -> Overrides:
-    """오버라이드 목록을 읽는다. 항목은 다섯 가지이고, 근거("reason")와 확인일("checked")을 같이 적는다.
-
-      {"way": id, "tags": {키: 값}}                          기존 way 의 태그를 덮어쓴다(나머지 태그는 유지)
-      {"add_way": id, "nodes": [노드 id…], "tags": {…}}      파일에 있는 노드들을 잇는 way 를 새로 만든다
-      {"node": id, "tags": {…}}                              기존 노드의 태그를 덮어쓴다(예: 출입구 번호 ref)
-      {"add_node": id, "lat": 위도, "lon": 경도, "tags": {…}}  어느 way 에도 안 붙은 노드를 새로 만든다
-      {"rule": {"match": {키: 값}, "name_regex": 정규식, "unset": [키…]}, "tags": {…}}
-          match 태그가 모두 같고 name 이 정규식에 걸리며 unset 키가 없는 way 전부의 태그를 덮어쓴다. OSM 을 새로
-          받아도 새 way 까지 덮이므로 같은 성격의 결함이 여럿일 때 쓴다.
-    새로 만드는 way·노드의 id 는 OSM 에 없는 값(9e11 대)을 쓴다.
+    """오버라이드 목록을 읽는다. 항목 형식: docs/walk-audit.md
 
     Raises:
-        ValueError: 같은 대상이 두 번 있거나, 태그·노드 수·좌표·add_node id 가 맞지 않거나, 모르는 종류다.
+        ValueError: 같은 대상이 두 번 있거나, 태그·노드 수·좌표·add_node id 가 맞지 않거나, add_way 가 add_node 노드를
+            잇거나, 모르는 종류다.
     """
     with open(path, encoding="utf-8") as f:
         items = json.load(f)
