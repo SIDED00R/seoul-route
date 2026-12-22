@@ -7,7 +7,7 @@
 | 파일 | 책임 |
 |---|---|
 | `guide_session.dart` | 위치·활동 스트림과 안내 수명주기 조정 |
-| `leg_tracker.dart` | 현재 구간과 시간표 기반 구간 전환 |
+| `leg_tracker.dart` | 현재 구간과 위치·시간표 기반 구간 전환 |
 | `step_tracker.dart` | 도보·자전거 단계 진행 |
 | `stop_tracker.dart` | 대중교통 남은 정거장 |
 | `instruction.dart` | 화면·음성 안내 문구 |
