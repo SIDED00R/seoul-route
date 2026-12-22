@@ -4,8 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 
-import 'support/guide_harness.dart';
-import 'support/guide_lifecycle_fixture.dart';
+import '../support/guide_harness.dart';
+import '../support/guide_lifecycle_fixture.dart';
 
 // 관측 시각은 기기 시계, 확정·감쇠 시각은 세션 시계다. 세션 시계를 기기 시계(start)보다 앞으로 옮겨 가며 잰다.
 late DateTime start;

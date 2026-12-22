@@ -15,8 +15,8 @@ import 'package:seoul_route/route/itinerary.dart';
 import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/guide_harness.dart';
-import 'support/polyline_encode.dart';
+import '../support/guide_harness.dart';
+import '../support/polyline_encode.dart';
 
 final _base = DateTime.now();
 

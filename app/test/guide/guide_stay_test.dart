@@ -8,8 +8,8 @@ import 'package:seoul_route/place/place.dart';
 import 'package:seoul_route/route/itinerary.dart';
 import 'package:seoul_route/route/plan_request.dart';
 
-import 'support/guide_harness.dart';
-import 'support/guide_lifecycle_fixture.dart';
+import '../support/guide_harness.dart';
+import '../support/guide_lifecycle_fixture.dart';
 
 // 09:00~09:05 경유지(코엑스, 37.501)까지 도보 → 체류 30분 → 09:35~09:40 도착지(37.502)까지 도보.
 final itinerary = makeViaItinerary([

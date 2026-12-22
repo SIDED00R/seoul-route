@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/route/itinerary.dart';
 
-import 'support/guide_harness.dart';
-import 'support/guide_lifecycle_fixture.dart';
+import '../support/guide_harness.dart';
+import '../support/guide_lifecycle_fixture.dart';
 
 void main() {
   useGuideFixture();

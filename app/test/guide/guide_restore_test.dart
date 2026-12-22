@@ -5,8 +5,8 @@ import 'package:seoul_route/guide/guide_restore.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/route/itinerary.dart';
 
-import 'support/guide_harness.dart';
-import 'support/guide_lifecycle_fixture.dart';
+import '../support/guide_harness.dart';
+import '../support/guide_lifecycle_fixture.dart';
 
 void main() {
   useGuideFixture();

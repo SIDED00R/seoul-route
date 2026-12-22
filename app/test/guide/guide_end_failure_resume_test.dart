@@ -13,7 +13,7 @@ import 'package:seoul_route/route/itinerary.dart';
 import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/guide_harness.dart';
+import '../support/guide_harness.dart';
 
 // 출발(37.5) → 중간(37.501) → 도착지(37.502). 0.001도 ≈ 111m.
 final _itinerary = Itinerary.fromJson({

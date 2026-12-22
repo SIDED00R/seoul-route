@@ -5,7 +5,7 @@ import 'package:seoul_route/guide/geo.dart';
 import 'package:seoul_route/guide/leg_tracker.dart';
 import 'package:seoul_route/route/itinerary.dart';
 
-import 'support/polyline_encode.dart';
+import '../support/polyline_encode.dart';
 
 Leg makeLeg(
   String mode,

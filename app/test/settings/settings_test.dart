@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/settings/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/memory_token_storage.dart';
+import '../support/memory_token_storage.dart';
 
 void main() {
   _registerLegacyTokenTests();
