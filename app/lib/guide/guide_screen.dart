@@ -12,7 +12,7 @@ import 'activity_classifier.dart';
 import 'geo.dart';
 import 'guide_card.dart';
 import 'guide_session.dart';
-import 'trace_sample.dart';
+import 'speed_profile.dart';
 import 'voice_guide.dart';
 
 /// 안내 화면. 진행 중인 안내(GuideSession)를 지도·카드·버튼으로 보여 준다. 안내 자체는 이 화면이 아니라 세션이
