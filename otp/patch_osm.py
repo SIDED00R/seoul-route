@@ -222,15 +222,7 @@ def drop_missing(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="osm-overrides.json 의 오버라이드를 data/seoul.osm.pbf 에 적용한다", allow_abbrev=False
-    )
-    parser.add_argument(
-        "--skip-missing",
-        action="store_true",
-        help="OSM 에 대상이 없는 항목만 빼고 적용한다. 주지 않으면 그런 항목이 하나라도 있을 때 실패한다",
-    )
-    args = parser.parse_args()
+    args = _parse_arguments()
     if not os.path.exists(PBF):
         print(f"입력 없음: {PBF} — extract_seoul.py 를 먼저 실행한다", file=sys.stderr)
         return 1
@@ -264,6 +256,18 @@ def main() -> int:
         f"노드 {len(applied_nodes)}개 덮어씀, {len(overrides.add_nodes)}개 추가, {time.time() - started_at:.0f}초"
     )
     return 0
+
+
+def _parse_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="osm-overrides.json 의 오버라이드를 data/seoul.osm.pbf 에 적용한다", allow_abbrev=False
+    )
+    parser.add_argument(
+        "--skip-missing",
+        action="store_true",
+        help="OSM 에 대상이 없는 항목만 빼고 적용한다. 주지 않으면 그런 항목이 하나라도 있을 때 실패한다",
+    )
+    return parser.parse_args()
 
 
 def _print_applied(overrides: Overrides, applied: set[int], rule_hits: list[int], applied_nodes: set[int]) -> None:
