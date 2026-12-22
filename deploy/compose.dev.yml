@@ -1,7 +1,6 @@
-# 개발 스택. 운영 스택(compose.yml)과 같은 PC 에서 나란히 돈다 — 프로젝트명·DB 볼륨·포트가 다르고 .env.dev 를 읽는다.
+# 개발 스택. 운영 스택(compose.yml)과 같은 PC 에서 나란히 돌고, DB 볼륨이 달라 실제 계정 데이터와 섞이지 않는다.
 #   docker compose --env-file .env.dev -f deploy/compose.dev.yml up -d
 # 그래프·데이터는 운영과 같은 otp/ 를 읽기 전용으로 공유한다(OTP_DIR 로 다른 곳을 가리킬 수 있다).
-# 운영 스택은 그대로 두고 여기서만 테스트하면 실제 계정 데이터에 아무것도 섞이지 않는다.
 name: seoul-route-dev
 
 services:

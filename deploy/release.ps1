@@ -1,11 +1,9 @@
-﻿# 배포 한 줄: 현재 체크아웃으로 api 이미지를 빌드해 올리고, 실제 경로를 태우는 스모크가 통과해야 끝난다.
-#   .\deploy\release.ps1 prod   # .env  + deploy/compose.yml     → http://localhost:8081
-#   .\deploy\release.ps1 dev    # .env.dev + deploy/compose.dev.yml → http://localhost:8082 (devtoken 으로 인증 경로까지)
-# 이미지에 git 커밋(GIT_SHA)을 박아 /health 의 version 으로 내려주므로, 다른 트리에서 빌드한 이미지는 스모크가 잡는다.
-# 수정된 추적 파일이 있으면 중단한다.
+﻿# 현재 체크아웃으로 api 이미지를 빌드해 올리고 스모크로 확인한다.
+#   .\deploy\release.ps1 prod
+#   .\deploy\release.ps1 dev
 param(
     [Parameter(Mandatory = $true)][ValidateSet('prod', 'dev')][string]$Env,
-    [switch]$SkipBackup # prod 배포 직전 DB 백업(backup-db.ps1)을 건너뛴다. Postgres 가 아직 없을 때만
+    [switch]$SkipBackup # prod 배포 직전 DB 백업(backup_db.ps1)을 건너뛴다. Postgres 가 아직 없을 때만
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -28,13 +26,14 @@ function Read-EnvironmentFileValue([string]$Path, [string]$Key) {
     throw "$Path 에 $Key 가 없습니다"
 }
 
-# untracked 도 막는다.
+# 이미지에 박는 커밋과 빌드 내용이 어긋나지 않게 추적 안 된 파일까지 막는다.
 $dirty = git status --porcelain
 if ($dirty) {
     Write-Host "중단: 커밋되지 않은 변경(추적 안 된 파일 포함)이 있습니다. 커밋하거나 되돌린 뒤 배포하세요." -ForegroundColor Red
     $dirty | ForEach-Object { Write-Host "  $_" }
     exit 1
 }
+# /health 의 version 으로 나간다. 스모크가 체크아웃과 견줘 다른 트리에서 빌드한 이미지를 잡는다.
 $env:GIT_SHA = (git rev-parse --short HEAD).Trim()
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
 
@@ -48,7 +47,7 @@ if (-not (Test-Path $environmentFile)) { Write-Host "중단: $environmentFile �
 Write-Host "== $Env 배포: $branch @ $env:GIT_SHA → $url"
 # 마이그레이션은 api 기동 때 자동 적용되고 되돌리는 기능이 없으므로 운영은 배포 직전에 백업을 뜬다.
 if ($Env -eq 'prod' -and -not $SkipBackup) {
-    & "$PSScriptRoot\backup-db.ps1"
+    & "$PSScriptRoot\backup_db.ps1"
     if ($LASTEXITCODE -ne 0) {
         Write-Host "중단: 배포 전 DB 백업 실패(Postgres 가 아직 없으면 -SkipBackup)" -ForegroundColor Red
         exit 1

@@ -1,12 +1,5 @@
-"""OSM pbf 에서 보행 그래프를 만든다. scan_closed_ways·find_walk_gaps 가 같이 쓴다.
+"""OSM pbf 에서 보행 그래프를 만든다.
 
-way 를 다섯 갈래로 나눈다(classify):
-  walk     걷는다
-  private  걷는다고 보되 따로 표시한다(access=private 등 — OTP 는 통과 교통을 막아 돌아갈 수 있다)
-  blocked  지금은 못 걷지만 다시 열 후보다(길 성격 way 의 foot=no·access=no, highway=construction)
-  cycle    보행 표시(foot)가 없는 자전거길. OTP 기본 매핑이 걷지 못하게 한다(2026-10-01 실측: foot 없는 cycleway 12곳
-           모두 OTP 도보가 길 길이보다 길고, foot=yes 12곳은 같다). 다시 열 후보로 다룬다
-  none     못 걷고 후보도 아니다(자동차 전용, 큰길의 foot=no·use_sidepath 등)
 OTP 'default' 태그 매핑을 거칠게 흉내 낸 것이다. 면(area=yes)은 둘레만 잇는다(OTP 는 면 안을 가로지른다).
 """
 
@@ -16,7 +9,7 @@ from dataclasses import dataclass, field
 
 import osmium
 
-NONE_HIGHWAY = {
+_NONE_HIGHWAY = {
     "motorway",
     "motorway_link",
     "proposed",
@@ -29,7 +22,7 @@ NONE_HIGHWAY = {
     "corridor_proposed",
 }
 # 다시 열 후보가 될 수 있는 길 성격 highway. 큰길(trunk·primary 등)의 foot=no 는 실제 보행 금지일 때가 많아 뺀다.
-PATHLIKE_HIGHWAY = {
+_PATHLIKE_HIGHWAY = {
     "footway",
     "path",
     "pedestrian",
@@ -44,30 +37,36 @@ PATHLIKE_HIGHWAY = {
     "corridor",
     "construction",
 }
-FOOT_ALLOW = {"yes", "designated", "permissive"}
-DENY = {"no"}
-PRIVATE = {"private", "customers", "destination", "delivery"}
+_FOOT_ALLOW = {"yes", "designated", "permissive"}
+_DENY = {"no"}
+_PRIVATE = {"private", "customers", "destination", "delivery"}
 
 WALK, PRIVATE_WALK, BLOCKED, CYCLE_ONLY, NONE = "walk", "private", "blocked", "cycle", "none"
 CANDIDATE = {BLOCKED, CYCLE_ONLY}  # 그래프에 넣지 않고 다시 열 후보로 두는 갈래
 
+CELL_DEGREES = 0.001  # 격자 칸(도). 위도 약 111m
+Extra = dict[int, list[tuple[int, float, object]]]  # 노드 → (이웃, 길이, 표지) — 후보 간선
+
 
 def classify(tags: dict[str, str]) -> str:
+    """way 의 보행 갈래. BLOCKED·CYCLE_ONLY 는 못 걷지만 다시 열 후보이고, NONE 은 못 걷고 후보도 아니다."""
     highway = tags.get("highway")
-    if not highway or highway in NONE_HIGHWAY:
+    if not highway or highway in _NONE_HIGHWAY:
         return NONE
     foot = tags.get("foot", "")
     access = tags.get("access", "")
-    pathlike = highway in PATHLIKE_HIGHWAY
+    pathlike = highway in _PATHLIKE_HIGHWAY
     if highway == "construction":
         return BLOCKED
     if foot == "use_sidepath":
         return NONE
-    if foot in DENY or (access in DENY and foot not in FOOT_ALLOW):
+    if foot in _DENY or (access in _DENY and foot not in _FOOT_ALLOW):
         return BLOCKED if pathlike else NONE
-    if highway == "cycleway" and foot not in FOOT_ALLOW:
+    # OTP 기본 매핑은 보행 표시(foot)가 없는 자전거길을 걷지 못하게 한다(실측).
+    if highway == "cycleway" and foot not in _FOOT_ALLOW:
         return CYCLE_ONLY
-    if foot in PRIVATE or (access in PRIVATE and foot not in FOOT_ALLOW):
+    # 걷는다고 보되 따로 표시한다. OTP 는 통과 교통을 막아 돌아갈 수 있다.
+    if foot in _PRIVATE or (access in _PRIVATE and foot not in _FOOT_ALLOW):
         return PRIVATE_WALK
     return WALK
 
@@ -94,15 +93,12 @@ class Way:
     length_meters: float
 
 
-CELL_DEGREES = 0.001  # 격자 칸(도). 위도 약 111m
-
-
 @dataclass
 class FootGraph:
     coordinates: dict[int, tuple[float, float]] = field(default_factory=dict)
     adjacency: dict[int, list[tuple[int, float, int]]] = field(default_factory=dict)  # 노드 → (이웃, 길이, way id)
-    ways: dict[int, Way] = field(default_factory=dict)  # walk·private·blocked way
-    node_ways: dict[int, list[int]] = field(default_factory=dict)  # 노드 → 그 노드를 쓰는 way(walk·private·blocked)
+    ways: dict[int, Way] = field(default_factory=dict)  # NONE 이 아닌 way
+    node_ways: dict[int, list[int]] = field(default_factory=dict)  # 노드 → 그 노드를 쓰는 way(ways 에 있는 것)
     grid: dict[tuple[int, int], list[int]] = field(default_factory=dict)  # 걷는 그래프 노드의 격자 색인
 
     def add_way(self, way: Way, locations: list[tuple[float, float]]) -> None:
@@ -177,9 +173,6 @@ def load(pbf: str) -> FootGraph:
         graph.add_way(Way(osm_object.id, walk_class, nodes, tags, timestamp, length), locations)
     graph.build_grid()
     return graph
-
-
-Extra = dict[int, list[tuple[int, float, object]]]  # 노드 → (이웃, 길이, 표지) — 후보 간선
 
 
 def is_in_bounding_box(coordinate: tuple[float, float], bounding_box: tuple[float, float, float, float]) -> bool:

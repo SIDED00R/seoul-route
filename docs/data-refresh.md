@@ -7,12 +7,12 @@ python deploy\refresh\refresh_data.py                     # 한 번 실행(운�
 python deploy\refresh\refresh_data.py --skip-production   # 개발 OTP 검사까지만
 python deploy\refresh\refresh_data.py --recover           # 끝나지 못한 이전 실행만 되돌림
 python deploy\refresh\refresh_data.py --bus-only          # 버스 노선 목록·정류장·경로만 하루 한도 안에서 다시 받음
-.\deploy\refresh\register-tasks.ps1                       # 작업 스케줄러 등록
+.\deploy\refresh\register_tasks.ps1                       # 작업 스케줄러 등록
 ```
 
 `--skip-production` 은 운영 OTP·api 를 다시 띄우지 않을 뿐 디스크의 데이터는 새것으로 바꿉니다. 운영 컨테이너는 `otp/graph.obj`·`otp/data` 를 그대로 읽으므로 재부팅 등으로 다시 뜨면 새 데이터를 씁니다.
 
-`register-tasks.ps1` 은 작업 세 개를 등록합니다. 'seoul-route 데이터 갱신'(매달 1일 14:00), 'seoul-route 버스 노선 받기'(매달 28일 14:00 `--bus-only`), 'seoul-route 데이터 갱신 복구'(로그온 5분 뒤 `--recover`)입니다. 창이 뜨지 않게 `pythonw.exe` 로 돌립니다. 매달 작업은 그 시각에 PC 가 꺼져 있었으면 다음 로그온 뒤 돕니다. 등록 뒤 매달 트리거가 저장됐는지 작업 XML 로 확인하고, 아니면 셋 다 지우고 실패합니다.
+`register_tasks.ps1` 은 작업 세 개를 등록합니다. 'seoul-route 데이터 갱신'(매달 1일 14:00), 'seoul-route 버스 노선 받기'(매달 28일 14:00 `--bus-only`), 'seoul-route 데이터 갱신 복구'(로그온 5분 뒤 `--recover`)입니다. 창이 뜨지 않게 `pythonw.exe` 로 돌립니다. 매달 작업은 그 시각에 PC 가 꺼져 있었으면 다음 로그온 뒤 돕니다. 등록 뒤 매달 트리거가 저장됐는지 작업 XML 로 확인하고, 아니면 셋 다 지우고 실패합니다.
 
 ### 버스 노선을 이틀에 나눠 받는 이유
 

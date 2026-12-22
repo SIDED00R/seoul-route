@@ -1,41 +1,39 @@
-"""잇기 후보 선분이 담장·철로·물·고속도로 같은 장벽을 가로지르는지 본다(find_walk_gaps 의 L 후보 거르기, 이슈 #176).
+"""잇기 후보 선분이 담장·철로·물·고속도로 같은 장벽을 가로지르는지 본다.
 
 HARD 를 가로지르면 잇지 않는다. ROAD(일반 큰길)를 가로지르면 횡단보도 없이 건너는 연결이라 사람이 확인할 몫으로 남긴다.
-다리(bridge)·터널(tunnel) 위·아래의 장벽은 땅 위 연결을 막지 않으므로 뺀다.
 """
 
 import osmium
 
 HARD, ROAD = "hard", "road"
-BARRIER = {"fence", "wall", "retaining_wall", "hedge", "guard_rail", "city_wall", "jersey_barrier", "handrail"}
-RAILWAY = {"rail", "subway", "light_rail", "narrow_gauge", "monorail", "tram", "preserved", "funicular"}
-WATERWAY = {"river", "stream", "canal", "ditch", "drain", "riverbank"}
-HARD_HIGHWAY = {"motorway", "motorway_link", "trunk", "trunk_link"}
-ROAD_HIGHWAY = {"primary", "primary_link", "secondary", "secondary_link", "tertiary", "tertiary_link"}
-CELL_DEGREES = 0.002
+_BARRIER = {"fence", "wall", "retaining_wall", "hedge", "guard_rail", "city_wall", "jersey_barrier", "handrail"}
+_RAILWAY = {"rail", "subway", "light_rail", "narrow_gauge", "monorail", "tram", "preserved", "funicular"}
+_WATERWAY = {"river", "stream", "canal", "ditch", "drain", "riverbank"}
+_HARD_HIGHWAY = {"motorway", "motorway_link", "trunk", "trunk_link"}
+_ROAD_HIGHWAY = {"primary", "primary_link", "secondary", "secondary_link", "tertiary", "tertiary_link"}
+_CELL_DEGREES = 0.002
+_Segment = tuple[float, float, float, float, str, int]  # lat1, lon1, lat2, lon2, 종류, way id
 
 
 def classify_barrier(tags: osmium.osm.TagList | dict[str, str]) -> str:
+    # 다리·터널·덮인 구간의 장벽은 땅 위 연결을 막지 않는다.
     if tags.get("bridge", "no") != "no" or tags.get("tunnel", "no") != "no" or tags.get("covered") == "yes":
         return ""
-    if tags.get("barrier") in BARRIER or tags.get("railway") in RAILWAY or tags.get("waterway") in WATERWAY:
+    if tags.get("barrier") in _BARRIER or tags.get("railway") in _RAILWAY or tags.get("waterway") in _WATERWAY:
         return HARD
     if tags.get("natural") == "water":
         return HARD
     highway = tags.get("highway")
-    if highway in HARD_HIGHWAY:
+    if highway in _HARD_HIGHWAY:
         return HARD
-    if highway in ROAD_HIGHWAY:
+    if highway in _ROAD_HIGHWAY:
         return ROAD
     return ""
 
 
-Segment = tuple[float, float, float, float, str, int]  # lat1, lon1, lat2, lon2, 종류, way id
-
-
 class BarrierIndex:
     def __init__(self) -> None:
-        self.grid: dict[tuple[int, int], list[Segment]] = {}
+        self.grid: dict[tuple[int, int], list[_Segment]] = {}
 
     def add(self, way_id: int, barrier_kind: str, locations: list[tuple[float, float]]) -> None:
         for (start_latitude, start_longitude), (end_latitude, end_longitude) in zip(
@@ -43,12 +41,12 @@ class BarrierIndex:
         ):
             segment = (start_latitude, start_longitude, end_latitude, end_longitude, barrier_kind, way_id)
             for i in range(
-                int(min(start_latitude, end_latitude) / CELL_DEGREES),
-                int(max(start_latitude, end_latitude) / CELL_DEGREES) + 1,
+                int(min(start_latitude, end_latitude) / _CELL_DEGREES),
+                int(max(start_latitude, end_latitude) / _CELL_DEGREES) + 1,
             ):
                 for j in range(
-                    int(min(start_longitude, end_longitude) / CELL_DEGREES),
-                    int(max(start_longitude, end_longitude) / CELL_DEGREES) + 1,
+                    int(min(start_longitude, end_longitude) / _CELL_DEGREES),
+                    int(max(start_longitude, end_longitude) / _CELL_DEGREES) + 1,
                 ):
                     self.grid.setdefault((i, j), []).append(segment)
 
@@ -59,11 +57,12 @@ class BarrierIndex:
         out: set[str] = set()
         seen: set[int] = set()
         for i in range(
-            int(min(link_start[0], link_end[0]) / CELL_DEGREES), int(max(link_start[0], link_end[0]) / CELL_DEGREES) + 1
+            int(min(link_start[0], link_end[0]) / _CELL_DEGREES),
+            int(max(link_start[0], link_end[0]) / _CELL_DEGREES) + 1,
         ):
             for j in range(
-                int(min(link_start[1], link_end[1]) / CELL_DEGREES),
-                int(max(link_start[1], link_end[1]) / CELL_DEGREES) + 1,
+                int(min(link_start[1], link_end[1]) / _CELL_DEGREES),
+                int(max(link_start[1], link_end[1]) / _CELL_DEGREES) + 1,
             ):
                 for segment in self.grid.get((i, j), ()):
                     if segment[5] in skip_ways or id(segment) in seen:

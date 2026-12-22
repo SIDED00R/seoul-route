@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# 배포 스모크: 떠 있는 API 에 실제 요청을 보내 기대한 상태코드와 서버 버전을 확인한다.
+# 떠 있는 API 에 실제 요청을 보내 기대한 상태코드와 서버 버전을 확인한다. 하나라도 다르면 종료코드 1.
 #   bash deploy/smoke.sh http://localhost:8081                 # 공개·보호(401) 경로만
 #   bash deploy/smoke.sh http://localhost:8082 <devtoken JWT>  # 보호 경로·경로 탐색까지(개발 스택)
-# 상태코드가 하나라도 다르면 종료코드 1. 서버 /health 의 version 이 현재 체크아웃 커밋과 다르면 실패(다른 트리에서 빌드한 이미지).
 set -u
 BASE="${1:?사용법: smoke.sh <base-url> [devtoken]}"
 TOKEN="${2:-}"
@@ -39,8 +38,8 @@ if command -v git >/dev/null && git rev-parse --short HEAD >/dev/null 2>&1; then
 fi
 
 check "GET /auth/config" 200 "$BASE/auth/config"
-# GBFS 는 api 기동 뒤 poller 가 첫 스냅숏을 받기 전까지 503(gbfs snapshot not ready)이라 잠시 기다린다(실측 0.4초,
-# 상류가 느리면 더 김). 20초가 지나도 200 이 아니면 진짜 실패(키 없음·상류 장애)로 FAIL.
+# GBFS 는 api 기동 뒤 poller 가 첫 스냅숏을 받기 전까지 503(gbfs snapshot not ready)이라 잠시 기다린다.
+# 20초가 지나도 200 이 아니면 진짜 실패(키 없음·상류 장애)로 FAIL.
 gbfs=000
 for _ in $(seq 1 20); do
   gbfs=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$BASE/gbfs/station_status.json")

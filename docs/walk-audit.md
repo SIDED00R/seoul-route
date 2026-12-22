@@ -7,14 +7,14 @@ OTP 는 OSM 을 그대로 보행망으로 쓴다. 그래서 OSM 의 낡은 폐�
 세 도구를 1 → 3 → 2 순서로 돌리고, 확실한 것만 `otp/osm-overrides.json` 에 넣은 뒤 다시 3 → 2 를 돈다. 하나를 고치면 그 뒤에 숨어 있던 다음 결함이 드러나기 때문이다(아래 "2차" 참고).
 
 ```powershell
-python otp/scan_closed_ways.py      # 1. 폐쇄 표시 조사 → docs/eval/osm-closed-ways-<날짜>.md
-python otp/walk_detour_scan.py      # 3. 도보 우회 선별(개발 OTP 8083) → docs/eval/walk-detour-<날짜>.md, otp/data/walk-detour-flagged.json
-python otp/find_walk_gaps.py        # 2. 걸린 쌍의 원인 후보 순위 → docs/eval/walk-gaps-<날짜>.md, otp/data/walk-gaps.json
+python otp/walk_audit/scan_closed_ways.py   # 1. 폐쇄 표시 조사 → docs/eval/osm-closed-ways-<날짜>.md
+python otp/walk_audit/walk_detour_scan.py   # 3. 도보 우회 선별(개발 OTP 8083) → docs/eval/walk-detour-<날짜>.md, otp/data/walk-detour-flagged.json
+python otp/walk_audit/find_walk_gaps.py     # 2. 걸린 쌍의 원인 후보 순위 → docs/eval/walk-gaps-<날짜>.md, otp/data/walk-gaps.json
 # 반영: osm-overrides.json 편집 → python otp/patch_osm.py → 그래프 재빌드 → otp 컨테이너 --force-recreate → 3·2 다시
-python -m unittest discover tests   # otp/ 에서
+python -m pytest                            # otp/ 에서
 ```
 
-- **1. 폐쇄 표시 조사** (`scan_closed_ways.py`): 길 성격 way 의 `foot=no`·`access=no`, `highway=construction`, 이름·메모의 공사·폐쇄·통제·임시를 편집일과 함께 목록화한다. 이것만으로는 무엇이 실제로 경로를 막는지 모른다.
+- **1. 폐쇄 표시 조사** (`scan_closed_ways.py`): 길 성격 way 의 `foot=no`·`access=no`, `highway=construction`, 이름·메모의 공사·폐쇄·통제·임시·철거·closed·construction 을 편집일과 함께 목록화한다. 이것만으로는 무엇이 실제로 경로를 막는지 모른다.
 - **3. 도보 우회 선별** (`walk_detour_scan.py`): 지하철 출입구·따릉이 대여소에서 직선 250~1000m 안 상가·OSM 시설로 출발마다 4쌍을 뽑아 OTP 도보만 질의한다. OTP 거리 ÷ 직선 ≥ 2.0 이고 초과 ≥ 400m 이면 걸린다. `TMAP_APP_KEY` 가 있으면 걸린 쌍을 TMap 보행자 경로와도 대조한다. 같은 `--seed` 면 같은 쌍을 다시 재므로 전후 비교에 쓴다. OTP 주소는 `127.0.0.1` 로 준다(윈도우 파이썬은 `localhost` 를 IPv6 로 먼저 시도해 질의마다 2초씩 늦다).
 - **2. 끊김 후보 순위** (`find_walk_gaps.py`): 걸린 쌍마다 주변 보행 그래프에 후보를 넣어 본다. 막힌 way 다시 열기(R: 1단계의 막힌 way 와 보행 표시 없는 자전거길)와 막다른 길 끝 잇기(L: 60m 안, 램프·간선도로·다리 중간 제외, 담장·철로·물·고속도로를 건너면 제외). 후보 없이도 OTP 보다 짧으면 `model`(OTP 비용·통행 제한), 후보를 다 넣으면 짧아지면 `fixable` 이고 꼭 필요한 최소 묶음을 남긴다. 1단계 목록과 겹치는 R 이 "폐쇄 표시가 실제로 경로를 막는" 곳이다.
 
@@ -27,6 +27,18 @@ python -m unittest discover tests   # otp/ 에서
 | R | 막힌 way·자전거길 다시 열기 | TMap 근거가 있거나 사람이 판단. `highway=construction` 은 TMap 근거가 있어도 열지 않는다(TMap 지도가 늦을 수 있다). 이름이 보행 통로를 뜻하는 자전거길은 규칙으로 일괄 |
 
 TMap 근거: 그 후보를 쓰는 걸린 쌍마다 TMap 경로가 후보를 지나고(잇기는 양끝이 TMap 선에서 25m 안, 길은 5m 간격 점 중 TMap 선 25m 안인 길이가 min(30m, 길 절반) 이상 — `find_walk_gaps.is_on_tmap`), 그 후보를 지나지 않는 TMap 경로가 하나도 없고, 그 쌍들 모두 우리 OTP 가 TMap 의 1.3배 이상이며 후보를 넣은 거리가 TMap 의 0.8~1.35배다. 반영 전에 위성사진에 TMap 선을 겹쳐 본다.
+
+### osm-overrides.json 항목 형식
+
+항목은 다섯 가지다. 어느 것이든 근거(`reason`)와 확인일(`checked`)을 같이 적는다. `tags` 는 비울 수 없고 값은 모두 문자열이다.
+
+- 기존 way 의 태그 덮어쓰기: `{"way": id, "tags": {키: 값}}`. 적지 않은 태그는 그대로 남는다.
+- 기존 노드의 태그 덮어쓰기(예: 출입구 번호 `ref`): `{"node": id, "tags": {키: 값}}`. 적지 않은 태그는 그대로 남는다.
+- way 새로 만들기: `{"add_way": id, "nodes": [노드 id, 노드 id], "tags": {키: 값}}`. `seoul.osm.pbf` 에 있는 노드를 2개 이상 잇는다. `add_node` 로 만든 노드는 이을 수 없다.
+- 노드 새로 만들기(예: OSM 에 없는 출입구): `{"add_node": id, "lat": 위도, "lon": 경도, "tags": {키: 값}}`. 어느 way 에도 붙지 않는 노드다.
+- 조건에 맞는 way 전부의 태그 덮어쓰기: `{"rule": {"match": {키: 값}, "name_regex": 정규식, "unset": [키]}, "tags": {키: 값}}`. `match` 의 태그가 모두 같고, `name` 에 정규식과 맞는 부분이 있고, `unset` 의 키가 없는(있으면 값이 이 규칙의 `tags` 와 같은) way 가 대상이다. `name_regex` 와 `unset` 은 뺄 수 있다. OSM 을 새로 받으면 새로 생긴 way 에도 적용되므로 같은 성격의 결함이 여럿일 때 쓴다.
+
+`add_way` 와 `add_node` 의 id 는 OSM 에 없는 900000000000 이상의 값을 쓴다.
 
 ## 2026-10-01 첫 실행
 
