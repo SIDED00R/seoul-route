@@ -5,7 +5,7 @@ import 'package:seoul_route/settings/settings_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'settings_test.dart' show MemoryTokenStorage;
+import 'support/memory_token_storage.dart';
 
 /// 토큰 OLD 로 설정 화면을 열고 Google 로그인 버튼을 누른다. 로그인 결과는 [login] 이 정한다.
 Future<void> _openAndLogin(

@@ -76,7 +76,7 @@ lib/build_environment.dart  빌드 때 정해지는 flavor 와 서버 주소
 lib/auth/       Google 로그인
 lib/guide/      안내 세션, 위치 추적, 구간 추적, 정차 추적, 음성, 궤적 업로드, 안내 화면, 현재 경로 탭
 lib/location/   현재 위치 선택
-lib/place/      장소 검색 결과와 검색 화면, 자주 가는 곳과 그 화면, 직선거리 표시 문구
+lib/place/      장소 검색 결과와 검색 화면, 자주 가는 곳과 그 화면
 lib/route/      경로 찾기 요청과 시각 조건, 경로 결과와 정렬, 지난 검색, 길찾기 화면, 결과 화면, 상세 화면, 최근 경로 탭, OTP 경로선(encoded polyline) 풀기, 표시 문구(시각, 체류, 구간 끝 이름)
 lib/settings/   API 주소와 JWT 저장, 설정 화면
 test/           모델, 화면, 안내 회귀 테스트

@@ -1,4 +1,3 @@
-import 'fast_exit.dart';
 import 'leg_detail.dart';
 
 // 백엔드 /routes/plan 응답 모델. 필드명은 backend/internal/otp/client.go 의 JSON 태그와 같다.

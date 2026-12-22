@@ -1,7 +1,6 @@
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'audio_focus.dart';
-import 'speech_focus.dart';
 import 'voice_guide.dart';
 
 /// 폰 내장 음성 합성으로 안내를 읽는다. 엔진이 없거나 준비에 실패하면 null 을 돌려주고 안내는 소리 없이 진행한다.

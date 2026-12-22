@@ -12,7 +12,7 @@ import 'package:seoul_route/settings/settings_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'settings_test.dart' show MemoryTokenStorage;
+import 'support/memory_token_storage.dart';
 
 Future<void> _getMe(MemoryTokenStorage storage, Map<String, String> headers) =>
     http.runWithClient(
