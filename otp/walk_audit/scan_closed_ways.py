@@ -1,6 +1,6 @@
 """서울 보행 길 중 폐쇄 표시가 붙은 way 를 목록으로 만든다(도보 OSM 결함 점검 1단계, 이슈 #176).
 
-python otp/scan_closed_ways.py [--out-csv otp/data/osm-closed-ways.csv] [--out-md docs/eval/osm-closed-ways-<날짜>.md]
+python otp/walk_audit/scan_closed_ways.py [--out-csv otp/data/osm-closed-ways.csv] [--out-md docs/eval/osm-closed-ways-<날짜>.md]
 
 잡는 것:
   - 길 성격 way(foot_graph.PATHLIKE_HIGHWAY)의 foot=no·access=no, highway=construction (foot_graph.BLOCKED)
@@ -18,7 +18,7 @@ import sys
 
 import foot_graph
 
-DIRECTORY = os.path.dirname(os.path.abspath(__file__))
+DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # otp/
 PBF = os.path.join(DIRECTORY, "data", "seoul.osm.pbf")
 TEXT_KEYS = ("name", "name:ko", "note", "description", "fixme")
 KEYWORD = re.compile(r"공사|폐쇄|통제|임시|철거|closed|construction|under construction", re.IGNORECASE)
@@ -83,7 +83,7 @@ def write_md(rows: list[dict], path: str, top: int = 60) -> None:
     lines = [
         f"# OSM 보행 폐쇄 표시 조사 ({datetime.date.today().isoformat()})",
         "",
-        f"`otp/scan_closed_ways.py` 결과. 전체 {len(rows)}건(way 기준, 한 way 가 여러 사유에 걸릴 수 있다).",
+        f"`otp/walk_audit/scan_closed_ways.py` 결과. 전체 {len(rows)}건(way 기준, 한 way 가 여러 사유에 걸릴 수 있다).",
         "",
         "| 사유 | 건수 |",
         "|---|---|",

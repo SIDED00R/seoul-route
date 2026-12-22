@@ -7,11 +7,11 @@ OTP 는 OSM 을 그대로 보행망으로 쓴다. 그래서 OSM 의 낡은 폐�
 세 도구를 1 → 3 → 2 순서로 돌리고, 확실한 것만 `otp/osm-overrides.json` 에 넣은 뒤 다시 3 → 2 를 돈다. 하나를 고치면 그 뒤에 숨어 있던 다음 결함이 드러나기 때문이다(아래 "2차" 참고).
 
 ```powershell
-python otp/scan_closed_ways.py      # 1. 폐쇄 표시 조사 → docs/eval/osm-closed-ways-<날짜>.md
-python otp/walk_detour_scan.py      # 3. 도보 우회 선별(개발 OTP 8083) → docs/eval/walk-detour-<날짜>.md, otp/data/walk-detour-flagged.json
-python otp/find_walk_gaps.py        # 2. 걸린 쌍의 원인 후보 순위 → docs/eval/walk-gaps-<날짜>.md, otp/data/walk-gaps.json
+python otp/walk_audit/scan_closed_ways.py   # 1. 폐쇄 표시 조사 → docs/eval/osm-closed-ways-<날짜>.md
+python otp/walk_audit/walk_detour_scan.py   # 3. 도보 우회 선별(개발 OTP 8083) → docs/eval/walk-detour-<날짜>.md, otp/data/walk-detour-flagged.json
+python otp/walk_audit/find_walk_gaps.py     # 2. 걸린 쌍의 원인 후보 순위 → docs/eval/walk-gaps-<날짜>.md, otp/data/walk-gaps.json
 # 반영: osm-overrides.json 편집 → python otp/patch_osm.py → 그래프 재빌드 → otp 컨테이너 --force-recreate → 3·2 다시
-python -m unittest discover tests   # otp/ 에서
+python -m pytest                            # otp/ 에서
 ```
 
 - **1. 폐쇄 표시 조사** (`scan_closed_ways.py`): 길 성격 way 의 `foot=no`·`access=no`, `highway=construction`, 이름·메모의 공사·폐쇄·통제·임시를 편집일과 함께 목록화한다. 이것만으로는 무엇이 실제로 경로를 막는지 모른다.

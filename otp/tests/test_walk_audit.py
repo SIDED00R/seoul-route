@@ -1,7 +1,4 @@
-"""도보 OSM 결함 점검 도구(foot_graph·link_barriers·scan_closed_ways·walk_detour_scan·find_walk_gaps) 검증.
-
-실행: cd otp && python -m unittest discover tests
-"""
+"""walk_audit(도보 OSM 결함 점검 도구) 검증. 실행: cd otp && python -m pytest"""
 
 import math
 import os
@@ -13,6 +10,7 @@ import foot_graph
 import link_barriers
 import osmium
 import scan_closed_ways
+import tmap
 import walk_detour_scan
 
 ORIGIN_LATITUDE, ORIGIN_LONGITUDE = 37.5, 126.9
@@ -455,13 +453,13 @@ class DetourScanTest(unittest.TestCase):
             ],
         }
         self.assertEqual(
-            walk_detour_scan.parse_tmap(body),
+            tmap.parse_tmap(body),
             (812.0, [(37.5, 126.9), (37.5, 126.901), (37.5, 126.901), (37.501, 126.902)]),
         )
 
     def test_parse_tmap_without_features_raises(self):
         with self.assertRaises(ValueError):
-            walk_detour_scan.parse_tmap({"features": []})
+            tmap.parse_tmap({"features": []})
 
     def test_classify_poi_listed_tag_returns_key_and_value(self):
         self.assertEqual(walk_detour_scan.classify_poi({"leisure": "pitch"}), "leisure=pitch")

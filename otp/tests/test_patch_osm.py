@@ -1,4 +1,4 @@
-"""patch_osm 검증. 실행: cd otp && python -m unittest discover tests"""
+"""patch_osm 검증. 실행: cd otp && python -m pytest"""
 
 import contextlib
 import io

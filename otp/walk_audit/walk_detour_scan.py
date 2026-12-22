@@ -1,6 +1,6 @@
 """도보가 비정상으로 도는 출발·도착 쌍을 고른다(도보 OSM 결함 점검 2단계, 이슈 #176).
 
-python otp/walk_detour_scan.py [--otp http://127.0.0.1:8083] [--per-origin 4] [--seed 1]
+python otp/walk_audit/walk_detour_scan.py [--otp http://127.0.0.1:8083] [--per-origin 4] [--seed 1]
 
 표본: 출발 = 지하철 출입구(data/subway-entrances.csv)·따릉이 대여소(백엔드 GBFS), 도착 = 출발에서 직선 250~1000m 안의
 상가(data/shop-places-seoul.csv)와 OSM 시설(공원·운동장·학교 등). 출발마다 도착을 per-origin 개 뽑아 OTP 에 도보만
@@ -26,8 +26,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import osmium
 from foot_graph import measure_haversine_meters
+from tmap import add_tmap_walks
 
-DIRECTORY = os.path.dirname(os.path.abspath(__file__))
+DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # otp/
 DATA_DIRECTORY = os.path.join(DIRECTORY, "data")
 POI_KEYS = {
     "leisure": {"park", "pitch", "sports_centre", "playground", "garden", "stadium", "track", "fitness_station"},
@@ -48,7 +49,6 @@ POI_KEYS = {
     },
     "tourism": {"attraction", "museum", "gallery", "viewpoint", "zoo"},
 }
-TMAP_URL = "https://apis.openapi.sk.com/tmap/routes/pedestrian?version=1&format=json"
 WALK_QUERY = """query($o: PlanLabeledLocationInput!, $d: PlanLabeledLocationInput!) {
  planConnection(origin: $o, destination: $d, modes: {direct: [WALK], directOnly: true}, first: 1) {
   edges { node { walkDistance } } } }"""
@@ -177,71 +177,10 @@ def query_otp_walk(otp: str, origin: dict, destination: dict) -> float | None:
     return edges[0]["node"]["walkDistance"] if edges else None
 
 
-def read_dotenv_value(path: str, key: str) -> str:
-    """.env 에서 key 값. 백엔드 config.readEnvironmentFile 과 같게 첫 '=' 에서 나누고 양끝 같은 따옴표를 벗긴다. 없으면 빈 값."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            lines = f.readlines()
-    except OSError:
-        return ""
-    for line in lines:
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#") or "=" not in stripped:
-            continue
-        name, value = stripped.split("=", 1)
-        if name.strip() != key:
-            continue
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-            value = value[1:-1]
-        return value
-    return ""
-
-
-def read_tmap_key() -> str:
-    """환경변수가 비어 있지 않으면 그 값, 아니면 레포 루트 .env 의 값(백엔드 config.Load 와 같은 순서)."""
-    return os.environ.get("TMAP_APP_KEY", "") or read_dotenv_value(
-        os.path.join(os.path.dirname(DIRECTORY), ".env"), "TMAP_APP_KEY"
-    )
-
-
 def is_detour(straight_meters: float, walk_meters: float | None, ratio: float, excess: float) -> bool:
     return (
         walk_meters is not None and walk_meters >= straight_meters * ratio and walk_meters - straight_meters >= excess
     )
-
-
-def parse_tmap(body: dict) -> tuple[float, list[tuple[float, float]]]:
-    """TMap 보행자 경로 응답(GeoJSON) → (총거리 m, [(lat, lon)…] 경로선)."""
-    features = body.get("features") or []
-    if not features:
-        raise ValueError("features 없음")
-    total = float(features[0]["properties"]["totalDistance"])
-    line: list[tuple[float, float]] = []
-    for feature in features:
-        geometry = feature.get("geometry") or {}
-        if geometry.get("type") == "LineString":
-            line += [(coordinate[1], coordinate[0]) for coordinate in geometry["coordinates"]]
-    return total, line
-
-
-def query_tmap_walk(key: str, origin: dict, destination: dict) -> tuple[float, list[tuple[float, float]]]:
-    body = {
-        "startX": origin["lon"],
-        "startY": origin["lat"],
-        "endX": destination["lon"],
-        "endY": destination["lat"],
-        "startName": "start",
-        "endName": "end",
-        "reqCoordType": "WGS84GEO",
-        "resCoordType": "WGS84GEO",
-    }
-    request = urllib.request.Request(
-        TMAP_URL, json.dumps(body).encode(), {"Content-Type": "application/json", "appKey": key}
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        # strict=False: 안내 문구 필드에 제어 문자가 그대로 든 응답이 있다(실측)
-        return parse_tmap(json.loads(response.read().decode("utf-8"), strict=False))
 
 
 def write_md(path: str, rows: list[dict], flagged: list[dict], args: argparse.Namespace) -> None:
@@ -254,7 +193,7 @@ def write_md(path: str, rows: list[dict], flagged: list[dict], args: argparse.Na
     lines = [
         f"# 도보 우회 선별 ({datetime.date.today().isoformat()})",
         "",
-        f"`otp/walk_detour_scan.py --per-origin {args.per_origin} --seed {args.seed}` 결과. "
+        f"`otp/walk_audit/walk_detour_scan.py --per-origin {args.per_origin} --seed {args.seed}` 결과. "
         f"기준: OTP 도보 ÷ 직선 ≥ {args.ratio}, 초과 ≥ {args.excess:.0f}m.",
         "",
         "| 항목 | 값 |",
@@ -341,20 +280,6 @@ def collect_rows(pairs: list, walks: list, ratio: float, excess: float) -> tuple
         if is_detour(straight_meters, walk_meters, ratio, excess):
             flagged.append(dict(row))
     return rows, flagged
-
-
-def add_tmap_walks(flagged: list[dict], limit: int) -> None:
-    """TMap 키가 있으면 초과 거리가 큰 순으로 limit 쌍까지 TMap 도보 거리와 경로선을 붙인다."""
-    key = read_tmap_key()
-    if not key:
-        return
-    for pair in sorted(flagged, key=lambda pair: pair["straight_m"] - pair["otp_m"])[:limit]:
-        origin, destination = {"lat": pair["o_lat"], "lon": pair["o_lon"]}, {"lat": pair["d_lat"], "lon": pair["d_lon"]}
-        try:
-            pair["tmap_m"], pair["tmap_line"] = query_tmap_walk(key, origin, destination)
-        except (OSError, ValueError, KeyError) as e:
-            print(f"TMap 실패: {e}", file=sys.stderr)
-        time.sleep(0.2)
 
 
 def main() -> int:

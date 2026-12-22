@@ -1,6 +1,6 @@
 """도보 우회로 걸린 쌍마다 그 우회를 만든 OSM 결함 후보를 찾아 효과 순으로 매긴다(도보 OSM 결함 점검 3단계, 이슈 #176).
 
-python otp/find_walk_gaps.py [--flagged otp/data/walk-detour-flagged.json]
+python otp/walk_audit/find_walk_gaps.py [--flagged otp/data/walk-detour-flagged.json]
 
 쌍마다 출발·도착을 감싼 영역(직선 양끝에서 max(400m, 직선×0.6) 여유)의 보행 그래프에 후보를 넣어 본다.
   R  막힌 way(foot_graph.BLOCKED: 길 성격 way 의 foot=no·access=no, highway=construction)나 보행 표시 없는
@@ -27,7 +27,7 @@ from dataclasses import dataclass
 import foot_graph
 import link_barriers
 
-DIRECTORY = os.path.dirname(os.path.abspath(__file__))
+DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # otp/
 DATA_DIRECTORY = os.path.join(DIRECTORY, "data")
 LINK_MAX_METERS = 60.0  # 막다른 길 끝에서 이을 다른 길을 찾는 반경(m). 양평 보도육교 틈 21~50m 를 담는 값
 SNAP_MAX_METERS = 150.0  # 출발·도착을 보행 그래프 노드에 붙이는 반경(m)
@@ -372,7 +372,7 @@ def write_md(path: str, flagged: list[dict], results: list[dict], ranked_candida
     lines = [
         f"# 도보 끊김 후보 ({datetime.date.today().isoformat()})",
         "",
-        f"`otp/find_walk_gaps.py` 결과. 입력 = 도보 우회로 걸린 쌍 {len(flagged)}건.",
+        f"`otp/walk_audit/find_walk_gaps.py` 결과. 입력 = 도보 우회로 걸린 쌍 {len(flagged)}건.",
         "",
         "| 판정 | 쌍 | 뜻 |",
         "|---|---|---|",
