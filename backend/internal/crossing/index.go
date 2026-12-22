@@ -173,4 +173,6 @@ func segmentDistanceMeters(point, first, second geo.Point) float64 {
 	return math.Sqrt(deltaX*deltaX + deltaY*deltaY)
 }
 
-func distanceMeters(first, second geo.Point) float64 { return segmentDistanceMeters(first, second, second) }
+func distanceMeters(first, second geo.Point) float64 {
+	return segmentDistanceMeters(first, second, second)
+}
