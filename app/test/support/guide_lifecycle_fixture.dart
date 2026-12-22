@@ -15,6 +15,34 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'guide_harness.dart';
 
+final oneLeg = [makeLegJson(to: '도착지', toLatitude: 37.502)];
+final twoLegs = [
+  makeLegJson(to: '중간', toLatitude: 37.501),
+  {...makeLegJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
+];
+
+// 지하철(37.5 → 37.501) 뒤에 도착지까지 걷는다.
+final subwayThenWalk = [
+  makeSubwayJson(37.501),
+  {...makeLegJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
+];
+
+const guideRequest = PlanRequest(
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
+);
+
+const store = GuideStore();
+const _statusChannel = MethodChannel('seoul_route/guide_status');
+const _permissionChannel = MethodChannel('seoul_route/notification_permission');
+late FakeGeolocator geolocator;
+late LifecycleApi api;
+
 class LifecycleApi extends ApiClient {
   LifecycleApi() : super(baseUrl: 'http://x', token: 't');
 
@@ -95,39 +123,11 @@ Map<String, dynamic> makeItineraryJson(List<Map<String, dynamic>> legs) => {
   'legs': legs,
 };
 
-final oneLeg = [makeLegJson(to: '도착지', toLatitude: 37.502)];
-final twoLegs = [
-  makeLegJson(to: '중간', toLatitude: 37.501),
-  {...makeLegJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
-];
-
-// 지하철(37.5 → 37.501) 뒤에 도착지까지 걷는다.
-final subwayThenWalk = [
-  makeSubwayJson(37.501),
-  {...makeLegJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
-];
-
-const guideRequest = PlanRequest(
-  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
-  destination: Place(
-    name: '도착지',
-    address: '',
-    latitude: 37.502,
-    longitude: 127.0,
-  ),
-);
-
 // 도착지에서 약 6m.
 Position makePositionAtDestination() => makePosition(37.50195, 127.0);
 
 // 도착지 옆이지만 경로선에서 약 130m 떨어진 자리. 다섯 번이면 도보 이탈 재탐색을 요청한다.
 Position makePositionOffRoute() => makePosition(37.50195, 127.0015);
-
-const store = GuideStore();
-const _statusChannel = MethodChannel('seoul_route/guide_status');
-const _permissionChannel = MethodChannel('seoul_route/notification_permission');
-late FakeGeolocator geo;
-late LifecycleApi api;
 
 /// 테스트마다 안내·저장소·채널·위치 제공자·서버 대역을 새로 깐다. main 첫머리에서 한 번 부른다.
 void useGuideFixture() {
@@ -140,8 +140,8 @@ void useGuideFixture() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_statusChannel, (_) async => null);
     messenger.setMockMethodCallHandler(_permissionChannel, (_) async => true);
-    geo = FakeGeolocator();
-    GeolocatorPlatform.instance = geo;
+    geolocator = FakeGeolocator();
+    GeolocatorPlatform.instance = geolocator;
     api = LifecycleApi();
   });
 
@@ -182,7 +182,7 @@ Future<GuideSession> startSession(
 
 Future<void> push(Position position, {int count = 1}) async {
   for (var i = 0; i < count; i++) {
-    geo.controller.add(position);
+    geolocator.controller.add(position);
     await pumpEventQueue();
   }
 }
@@ -212,7 +212,7 @@ Future<GuideSession> startTicking(
 
 Future<void> arrive(WidgetTester tester) async {
   for (var i = 0; i < 3; i++) {
-    geo.controller.add(makePositionAtDestination());
+    geolocator.controller.add(makePositionAtDestination());
     await settle(tester);
   }
 }

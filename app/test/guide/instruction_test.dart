@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/guide/instruction.dart';
 import 'package:seoul_route/place/place.dart';
-import 'package:seoul_route/route/fast_exit.dart';
 import 'package:seoul_route/route/itinerary.dart';
 import 'package:seoul_route/route/leg_detail.dart';
 import 'package:seoul_route/route/plan_request.dart';
@@ -15,6 +14,12 @@ const _request = PlanRequest(
     longitude: 127.04,
   ),
 );
+
+const _exitAndTransfer = [
+  FastExitFacility(name: '에스컬레이터', doors: ['3-3', '8-1', '9-4']),
+  FastExitFacility(name: '계단', doors: ['2-1']),
+  FastExitFacility(name: '환승통로 계단', doors: ['5-2']),
+];
 
 Leg _makeLeg(
   String mode, {
@@ -63,12 +68,6 @@ Leg _makeLine2Leg(List<FastExitFacility> fastExit) => _makeLeg(
   toName: '잠실',
   fastExit: fastExit,
 );
-
-const _exitAndTransfer = [
-  FastExitFacility(name: '에스컬레이터', doors: ['3-3', '8-1', '9-4']),
-  FastExitFacility(name: '계단', doors: ['2-1']),
-  FastExitFacility(name: '환승통로 계단', doors: ['5-2']),
-];
 
 void main() {
   _registerStraightStepTests();

@@ -13,7 +13,33 @@ import 'package:seoul_route/route/itinerary.dart';
 import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/guide_harness.dart';
+import '../support/guide_harness.dart';
+
+// 출발(37.5) → 중간(37.501) → 도착지(37.502). 0.001도 ≈ 111m.
+final _itinerary = Itinerary.fromJson({
+  'start': '2026-09-20T09:00:00+09:00',
+  'end': '2026-09-20T09:05:00+09:00',
+  'duration_seconds': 300,
+  'transfers': 0,
+  'walk_distance_meters': 222,
+  'legs': [
+    _makeLegJson(to: '중간', fromLatitude: 37.5, toLatitude: 37.501),
+    _makeLegJson(to: '도착지', fromLatitude: 37.501, toLatitude: 37.502),
+  ],
+});
+
+const _request = PlanRequest(
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
+);
+
+late FakeGeolocator geolocator;
+late _Api _api;
 
 class _Api extends ApiClient {
   _Api() : super(baseUrl: 'http://x', token: 't');
@@ -43,7 +69,6 @@ class _Api extends ApiClient {
   }
 }
 
-// 출발(37.5) → 중간(37.501) → 도착지(37.502). 0.001도 ≈ 111m.
 Map<String, dynamic> _makeLegJson({
   required String to,
   required double fromLatitude,
@@ -62,31 +87,6 @@ Map<String, dynamic> _makeLegJson({
   'end': '2026-09-20T09:05:00+09:00',
 };
 
-final _itinerary = Itinerary.fromJson({
-  'start': '2026-09-20T09:00:00+09:00',
-  'end': '2026-09-20T09:05:00+09:00',
-  'duration_seconds': 300,
-  'transfers': 0,
-  'walk_distance_meters': 222,
-  'legs': [
-    _makeLegJson(to: '중간', fromLatitude: 37.5, toLatitude: 37.501),
-    _makeLegJson(to: '도착지', fromLatitude: 37.501, toLatitude: 37.502),
-  ],
-});
-
-const _request = PlanRequest(
-  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
-  destination: Place(
-    name: '도착지',
-    address: '',
-    latitude: 37.502,
-    longitude: 127.0,
-  ),
-);
-
-late FakeGeolocator geo;
-late _Api _api;
-
 // 종료가 실패해 이어지는 안내의 주기 업로드.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -102,8 +102,8 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(statusChannel, (_) async => null);
     messenger.setMockMethodCallHandler(permissionChannel, (_) async => true);
-    geo = FakeGeolocator();
-    GeolocatorPlatform.instance = geo;
+    geolocator = FakeGeolocator();
+    GeolocatorPlatform.instance = geolocator;
     _api = _Api();
   });
 
@@ -144,7 +144,7 @@ Future<void> failEndThenSample(WidgetTester tester) async {
   await settle(tester);
   unawaited(session.end());
   await settle(tester);
-  geo.controller.add(makePosition(37.5003, 127.0));
+  geolocator.controller.add(makePosition(37.5003, 127.0));
   await settle(tester);
 }
 
@@ -184,7 +184,7 @@ void _registerUploadFailureTests() {
     unawaited(session.start());
     await settle(tester);
     _api.uploadFails = true;
-    geo.controller.add(makePosition(37.5003, 127.0));
+    geolocator.controller.add(makePosition(37.5003, 127.0));
     await settle(tester);
     unawaited(session.end());
     await settle(tester);

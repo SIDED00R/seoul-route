@@ -11,43 +11,10 @@ import 'package:seoul_route/route/itinerary.dart';
 import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/guide_harness.dart';
-import 'support/polyline_encode.dart';
+import '../support/guide_harness.dart';
+import '../support/polyline_encode.dart';
 
 final _base = DateTime.now();
-String _formatMinuteText(int minutes) =>
-    _base.add(Duration(minutes: minutes)).toIso8601String();
-
-Leg _makeLeg(
-  String mode,
-  String from,
-  String to,
-  double fromLatitude,
-  double toLatitude,
-  int start,
-  int end, {
-  bool rented = false,
-  bool transit = false,
-}) => Leg(
-  mode: mode,
-  durationSeconds: (end - start) * 60.0,
-  distanceMeters: (toLatitude - fromLatitude) * 111195,
-  fromName: from,
-  toName: to,
-  fromLatitude: fromLatitude,
-  fromLongitude: 127.0,
-  toLatitude: toLatitude,
-  toLongitude: 127.0,
-  route: transit ? '146' : '',
-  rentedBike: rented,
-  transitLeg: transit,
-  polyline: encodePolyline([
-    LatLng(fromLatitude, 127.0),
-    LatLng(toLatitude, 127.0),
-  ]),
-  start: _formatMinuteText(start),
-  end: _formatMinuteText(end),
-);
 
 // 도보(37.5→37.501) → 따릉이(→37.505 대여소) → 도보(→37.506 정류장) → 버스(→37.52 도착지). 위도 0.001도 ≈ 111m.
 final _itinerary = Itinerary(
@@ -111,8 +78,42 @@ const _request = PlanRequest(
 );
 
 late DateTime clock;
-late FakeGeolocator geo;
+late FakeGeolocator geolocator;
 late ReplanApi api;
+
+String _formatMinuteText(int minutes) =>
+    _base.add(Duration(minutes: minutes)).toIso8601String();
+
+Leg _makeLeg(
+  String mode,
+  String from,
+  String to,
+  double fromLatitude,
+  double toLatitude,
+  int start,
+  int end, {
+  bool rented = false,
+  bool transit = false,
+}) => Leg(
+  mode: mode,
+  durationSeconds: (end - start) * 60.0,
+  distanceMeters: (toLatitude - fromLatitude) * 111195,
+  fromName: from,
+  toName: to,
+  fromLatitude: fromLatitude,
+  fromLongitude: 127.0,
+  toLatitude: toLatitude,
+  toLongitude: 127.0,
+  route: transit ? '146' : '',
+  rentedBike: rented,
+  transitLeg: transit,
+  polyline: encodePolyline([
+    LatLng(fromLatitude, 127.0),
+    LatLng(toLatitude, 127.0),
+  ]),
+  start: _formatMinuteText(start),
+  end: _formatMinuteText(end),
+);
 
 void main() {
   const channel = MethodChannel('seoul_route/notification_permission');
@@ -122,8 +123,8 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async => true);
-    geo = FakeGeolocator();
-    GeolocatorPlatform.instance = geo;
+    geolocator = FakeGeolocator();
+    GeolocatorPlatform.instance = geolocator;
     api = ReplanApi();
     clock = _base;
   });
@@ -141,7 +142,7 @@ void main() {
 
 Future<void> push(WidgetTester tester, Position position) async {
   clock = clock.add(const Duration(seconds: 2));
-  geo.controller.add(position);
+  geolocator.controller.add(position);
   await settle(tester);
 }
 

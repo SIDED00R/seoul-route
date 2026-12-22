@@ -48,15 +48,15 @@ class GuideOverlayController(private val applicationContext: Context) {
 
     /** 창 불투명도. 떠 있으면 바로 다시 그린다. 값은 기기 터치 상한으로 자른다(computeTouchSafeAlpha). */
     fun setOpacity(value: Float) {
-        opacity = value.coerceIn(0.04f, 1f) // 하한 = 앱 Settings.minOverlayOpacity(화면 5%)
+        opacity = value.coerceIn(0.04f, 1f) // 하한 = 앱 Settings._minOverlayOpacity(화면 5%)
         controls?.setOpacity(opacity)
         val flutterView = view ?: return
         val manager = windowManager ?: return
         if (!showing) return
-        val layoutParams = flutterView.layoutParams as? WindowManager.LayoutParams ?: return
-        layoutParams.alpha = computeTouchSafeAlpha()
+        val layoutParameters = flutterView.layoutParams as? WindowManager.LayoutParams ?: return
+        layoutParameters.alpha = computeTouchSafeAlpha()
         try {
-            manager.updateViewLayout(flutterView, layoutParams)
+            manager.updateViewLayout(flutterView, layoutParameters)
         } catch (_: IllegalArgumentException) {
             // 창이 이미 제거됐다.
         }
@@ -95,7 +95,7 @@ class GuideOverlayController(private val applicationContext: Context) {
         hide()
     }
 
-    fun show() {
+    private fun show() {
         if (!enabled || latest == null || showing ||
             !android.provider.Settings.canDrawOverlays(applicationContext)
         ) {
@@ -106,7 +106,7 @@ class GuideOverlayController(private val applicationContext: Context) {
         val manager =
             applicationContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         try {
-            manager.addView(flutterView, buildLayoutParams())
+            manager.addView(flutterView, buildLayoutParameters())
             windowManager = manager
             showing = true
             sendLatest()
@@ -127,7 +127,7 @@ class GuideOverlayController(private val applicationContext: Context) {
         }
     }
 
-    private fun buildLayoutParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
+    private fun buildLayoutParameters(): WindowManager.LayoutParams = WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT,
         convertDpToPixels(OVERLAY_HEIGHT_DP),
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -145,7 +145,7 @@ class GuideOverlayController(private val applicationContext: Context) {
         alpha = computeTouchSafeAlpha()
     }
 
-    fun hide() {
+    private fun hide() {
         if (!showing) return
         controls?.hide()
         controls = null
@@ -232,13 +232,13 @@ class GuideOverlayController(private val applicationContext: Context) {
         (value * applicationContext.resources.displayMetrics.density).toInt()
 
     companion object {
-        const val DATA_CHANNEL = "seoul_route/guide_overlay_data"
+        private const val DATA_CHANNEL = "seoul_route/guide_overlay_data"
         private const val TAG = "GuideOverlay"
 
         // 미니 지도 창 높이. 손잡이 창(GuideOverlayControls)은 따로 뜨고 사용자가 옮길 수 있다
         private const val OVERLAY_HEIGHT_DP = 260
 
-        // 앱이 setEnabled 로 설정값을 넘기기 전 기본. Settings.defaultOverlayOpacity 와 같다(화면 50%).
+        // 앱이 setEnabled 로 설정값을 넘기기 전 기본. Settings._defaultOverlayOpacity 와 같다(화면 50%).
         private const val DEFAULT_OPACITY = 0.4f
     }
 }

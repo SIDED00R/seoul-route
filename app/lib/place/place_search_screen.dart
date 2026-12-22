@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../api_client.dart';
 import '../auth/login_expired_message.dart';
 import '../location/last_known_location.dart';
-import 'distance.dart';
 import 'place.dart';
 
 /// 장소 검색. 입력 후 400ms 뒤 서버(/places/search → 카카오)를 호출하고, 고르면 Place 를 돌려준다.
@@ -133,7 +132,8 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
     title: Text(place.name),
     subtitle: Text(
       [
-        if (place.distanceMeters != null) formatDistance(place.distanceMeters!),
+        if (place.distanceMeters != null)
+          _formatDistance(place.distanceMeters!),
         if (place.category.isNotEmpty) place.category,
         place.address,
       ].join(' · '),
@@ -141,3 +141,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
     onTap: () => Navigator.pop(context, place),
   );
 }
+
+/// 직선거리 표시. 1km 미만은 m, 이상은 소수 한 자리 km("850m", "1.2km").
+String _formatDistance(int meters) =>
+    meters < 1000 ? '${meters}m' : '${(meters / 1000).toStringAsFixed(1)}km';

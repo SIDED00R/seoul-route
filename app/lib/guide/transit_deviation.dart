@@ -10,22 +10,22 @@ enum TransitDeviation { none, walkedAway, otherTrain }
 /// 판정 조건과 임계값의 근거는 docs/guide-navigation.md "지하철에서 계획과 다르게 움직일 때" 에 있다.
 class TransitDeviationDetector {
   /// 지상 GNSS 로 보는 정확도. 지하 와이파이 위치는 서 있어도 흔들려 걷는 것처럼 보인다.
-  static const gnssAccuracyMeters = 8.0;
-  static const stepAccuracyMeters = 30.0;
-  static const stepMetersPerSecond = 3.0;
+  static const _gnssAccuracyMeters = 8.0;
+  static const _stepAccuracyMeters = 30.0;
+  static const _stepMetersPerSecond = 3.0;
 
   /// 걸음 검사 표본 간격 하한. 위치 오차 여유가 간격과 무관하게 고정이라 위치 요청 간격(2초)으로 재면 속도 문턱이 올라
   /// 출발하는 열차를 놓친다.
-  static const stepGap = Duration(seconds: 5);
+  static const _stepGap = Duration(seconds: 5);
 
   /// 탑승역·하차역에서 이 안은 출입구와 승강장 사이 도보일 수 있어 구간 넘김에 맡긴다. 출입구는 350m 안에서 가장 가까운
   /// 승강장의 역에 붙인다(docs/gtfs-generator.md).
   static const stopClearMeters = 400.0;
-  static const walkMetersPerSecond = 1.8;
-  static const jitterMeters = 30.0;
-  static const walkMovedMeters = 100.0;
-  static const walkDuration = Duration(seconds: 60);
-  static const walkFixes = 5;
+  static const _walkMetersPerSecond = 1.8;
+  static const _jitterMeters = 30.0;
+  static const _walkMovedMeters = 100.0;
+  static const _walkDuration = Duration(seconds: 60);
+  static const _walkFixes = 5;
 
   static const trainAccuracyMeters = 50.0;
   static const offLineMeters = 400.0;
@@ -66,7 +66,7 @@ class TransitDeviationDetector {
   }
 
   /// 표본 하나를 넣는다. pathMeters 는 계획 경로까지, boardMeters·alightMeters 는 지금 구간의 탑승역·계획 하차역까지 거리.
-  /// watchWalk 가 거짓이면(내려서 걷는 구간) walkedAway 는 보지 않는다. 판정이 막 나면 그 종류를 주고 셈을 지운다.
+  /// watchWalk 가 거짓이면(타러 가거나 내려서 걷는 구간) walkedAway 는 보지 않는다. 판정이 막 나면 그 종류를 주고 셈을 지운다.
   TransitDeviation update({
     required double latitude,
     required double longitude,
@@ -107,11 +107,11 @@ class TransitDeviationDetector {
     double alightMeters,
     bool riding,
   ) {
-    if (accuracyMeters > stepAccuracyMeters) return false;
+    if (accuracyMeters > _stepAccuracyMeters) return false;
     final stepAt = _stepAt;
     if (stepAt != null &&
         at.isAfter(stepAt) &&
-        at.difference(stepAt) < stepGap) {
+        at.difference(stepAt) < _stepGap) {
       return false;
     }
     final jumped = _recordStepAndDetectJump(
@@ -124,7 +124,7 @@ class TransitDeviationDetector {
       _since = null;
       return false;
     }
-    if (accuracyMeters > gnssAccuracyMeters) return false;
+    if (accuracyMeters > _gnssAccuracyMeters) return false;
     if (riding ||
         boardMeters < stopClearMeters ||
         alightMeters < stopClearMeters) {
@@ -151,7 +151,7 @@ class TransitDeviationDetector {
                   longitude,
                 ) -
                 (_stepAccuracy + accuracyMeters) >
-            stepMetersPerSecond * at.difference(stepAt).inMilliseconds / 1000;
+            _stepMetersPerSecond * at.difference(stepAt).inMilliseconds / 1000;
     _stepAt = at;
     _stepLatitude = latitude;
     _stepLongitude = longitude;
@@ -164,7 +164,7 @@ class TransitDeviationDetector {
     final seconds = since == null
         ? 0
         : at.difference(since).inMilliseconds / 1000;
-    final moved = since == null
+    final movedMeters = since == null
         ? 0
         : geo.measureDistanceMeters(
             _originLatitude,
@@ -172,7 +172,8 @@ class TransitDeviationDetector {
             latitude,
             longitude,
           );
-    if (since == null || moved > walkMetersPerSecond * seconds + jitterMeters) {
+    if (since == null ||
+        movedMeters > _walkMetersPerSecond * seconds + _jitterMeters) {
       _since = at;
       _originLatitude = latitude;
       _originLongitude = longitude;
@@ -180,10 +181,10 @@ class TransitDeviationDetector {
       return false;
     }
     _fixes++;
-    return seconds >= walkDuration.inSeconds &&
-        moved >= walkMovedMeters &&
-        moved <= walkMetersPerSecond * seconds &&
-        _fixes >= walkFixes;
+    return seconds >= _walkDuration.inSeconds &&
+        movedMeters >= _walkMovedMeters &&
+        movedMeters <= _walkMetersPerSecond * seconds &&
+        _fixes >= _walkFixes;
   }
 
   bool _isOnOtherTrain(
@@ -204,7 +205,7 @@ class TransitDeviationDetector {
       return false;
     }
     final seconds = at.difference(referenceAt).inMilliseconds / 1000;
-    final moved =
+    final movedMeters =
         geo.measureDistanceMeters(
           _referenceLatitude,
           _referenceLongitude,
@@ -212,7 +213,7 @@ class TransitDeviationDetector {
           longitude,
         ) -
         (_referenceAccuracy + accuracyMeters);
-    if (seconds <= 0 || moved / seconds < trainMetersPerSecond) {
+    if (seconds <= 0 || movedMeters / seconds < trainMetersPerSecond) {
       _offHits = 0;
       return false;
     }

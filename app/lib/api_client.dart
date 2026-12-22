@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
-import 'auth/google_login.dart';
 import 'guide/guide_landmark.dart';
+import 'guide/speed_profile.dart';
 import 'guide/trace_sample.dart';
 import 'place/favorite_place.dart';
 import 'place/place.dart';
@@ -32,8 +32,8 @@ class ApiClient {
     _usedTokens.add(_token);
   }
 
-  final String
-  baseUrl; // 예: http://10.0.2.2:8081 (에뮬레이터) / http://192.168.x.x:8081 (실기기)
+  /// 서버 주소. 예: http://10.0.2.2:8082 (에뮬레이터에서 개발 스택). 환경별 주소는 app/README.md 에 있다.
+  final String baseUrl;
 
   /// 요청에 싣는 JWT. 서버가 응답 헤더로 연장한 토큰을 주면 그 토큰으로 바뀐다.
   String get token => _token;
@@ -45,7 +45,7 @@ class ApiClient {
   // 이 객체가 쓴 토큰(처음 받은 것과 연장받은 것). 저장소가 이 중 하나를 들고 있을 때만 연장 토큰을 저장한다.
   final Set<String> _usedTokens = {};
 
-  static const planTimeout = Duration(seconds: 70); // 서버 상한 60초보다 길게
+  static const _planTimeout = Duration(seconds: 70); // 서버 상한 60초보다 길게
 
   Map<String, String> get _headers => {
     'Authorization': 'Bearer $token',
@@ -77,7 +77,7 @@ class ApiClient {
   }
 
   /// Google ID 토큰 → 서버 JWT(무인증).
-  Future<LoginResult> loginGoogle(String idToken) async {
+  Future<String> loginGoogle(String idToken) async {
     final response = await http
         .post(
           Uri.parse('$baseUrl/auth/google'),
@@ -86,7 +86,7 @@ class ApiClient {
         )
         .timeout(const Duration(seconds: 15));
     final json = await _decode(response);
-    return LoginResult(token: json['token'] as String);
+    return json['token'] as String;
   }
 
   Future<Map<String, dynamic>> fetchMe() async {
@@ -261,7 +261,7 @@ class ApiClient {
           headers: _headers,
           body: jsonEncode(request.toJson()),
         )
-        .timeout(planTimeout);
+        .timeout(_planTimeout);
     return PlanResult.fromJson(await _decode(response));
   }
 

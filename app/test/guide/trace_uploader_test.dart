@@ -33,9 +33,9 @@ TraceSample makeSampleAt(int seconds) => TraceSample(
 );
 
 /// 5초 간격 표본 count 개를 from 번째부터 넣는다.
-void addEveryFiveSeconds(TraceUploader up, int count, {int from = 0}) {
+void addEveryFiveSeconds(TraceUploader uploader, int count, {int from = 0}) {
   for (var i = from; i < from + count; i++) {
-    up.add(makeSampleAt(i * 5));
+    uploader.add(makeSampleAt(i * 5));
   }
 }
 
@@ -53,21 +53,21 @@ void _registerSampleSpacingTests() {
     'TraceUploader add with samples closer than 5 seconds drops them',
     () async {
       final api = FlakyApi();
-      final up = TraceUploader(api: api, tripId: 'T', batchSize: 100);
-      up.add(makeSampleAt(0));
-      up.add(makeSampleAt(2));
-      up.add(makeSampleAt(4));
-      up.add(makeSampleAt(5));
-      up.add(makeSampleAt(6));
-      up.add(makeSampleAt(10));
-      await up.flush();
+      final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 100);
+      uploader.add(makeSampleAt(0));
+      uploader.add(makeSampleAt(2));
+      uploader.add(makeSampleAt(4));
+      uploader.add(makeSampleAt(5));
+      uploader.add(makeSampleAt(6));
+      uploader.add(makeSampleAt(10));
+      await uploader.flush();
 
       expect(api.batches.single.map((sample) => sample.timestamp), [
         DateTime.utc(2026, 9, 13, 9),
         DateTime.utc(2026, 9, 13, 9, 0, 5),
         DateTime.utc(2026, 9, 13, 9, 0, 10),
       ]);
-      up.dispose();
+      uploader.dispose();
     },
   );
 }
@@ -76,10 +76,10 @@ void _registerFailedBatchResendTests() {
   test('TraceUploader add after a failed batch resends it with the new '
       'sample', () async {
     final api = FlakyApi(failFirst: 1);
-    final up = TraceUploader(api: api, tripId: 'T', batchSize: 3);
-    addEveryFiveSeconds(up, 3);
+    final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 3);
+    addEveryFiveSeconds(uploader, 3);
     await Future.delayed(const Duration(milliseconds: 50)); // 첫 전송 실패
-    up.add(makeSampleAt(15)); // 실패분 3 + 새 1 = 4 ≥ 3 → 재전송
+    uploader.add(makeSampleAt(15)); // 실패분 3 + 새 1 = 4 ≥ 3 → 재전송
     await Future.delayed(const Duration(milliseconds: 50));
 
     expect(api.batches.single.map((sample) => sample.timestamp), [
@@ -88,36 +88,36 @@ void _registerFailedBatchResendTests() {
       DateTime.utc(2026, 9, 13, 9, 0, 10),
       DateTime.utc(2026, 9, 13, 9, 0, 15),
     ]);
-    expect(up.failures, 1);
-    expect(up.uploaded, 4);
-    expect(up.pending, 0);
-    up.dispose();
+    expect(uploader.failures, 1);
+    expect(uploader.uploaded, 4);
+    expect(uploader.pending, 0);
+    uploader.dispose();
   });
 }
 
 void _registerFailedFlushTests() {
   test('TraceUploader flush when the upload fails keeps the samples', () async {
     final api = FlakyApi(failFirst: 1);
-    final up = TraceUploader(api: api, tripId: 'T', batchSize: 100);
-    addEveryFiveSeconds(up, 2);
-    await up.flush();
+    final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 100);
+    addEveryFiveSeconds(uploader, 2);
+    await uploader.flush();
 
     expect(api.batches, isEmpty);
-    expect(up.pending, 2);
-    expect(up.failures, 1);
+    expect(uploader.pending, 2);
+    expect(uploader.failures, 1);
   });
 
   test(
     'TraceUploader flush after a failed flush sends the kept samples',
     () async {
       final api = FlakyApi(failFirst: 1);
-      final up = TraceUploader(api: api, tripId: 'T', batchSize: 100);
-      addEveryFiveSeconds(up, 2);
-      await up.flush();
-      await up.flush();
+      final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 100);
+      addEveryFiveSeconds(uploader, 2);
+      await uploader.flush();
+      await uploader.flush();
 
       expect(api.batches.single.length, 2);
-      expect(up.pending, 0);
+      expect(uploader.pending, 0);
     },
   );
 }
@@ -125,9 +125,9 @@ void _registerFailedFlushTests() {
 void _registerLargeFlushTests() {
   test('TraceUploader flush with 1500 samples sends 1000 then 500', () async {
     final api = FlakyApi();
-    final up = TraceUploader(api: api, tripId: 'T', batchSize: 100000);
-    addEveryFiveSeconds(up, 1500);
-    await up.flush();
+    final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 100000);
+    addEveryFiveSeconds(uploader, 1500);
+    await uploader.flush();
 
     expect(api.batches.map((batch) => batch.length), [1000, 500]);
     expect(api.batches.first.first.timestamp, DateTime.utc(2026, 9, 13, 9));
@@ -135,8 +135,8 @@ void _registerLargeFlushTests() {
       api.batches.last.first.timestamp,
       DateTime.utc(2026, 9, 13, 10, 23, 20),
     );
-    expect(up.pending, 0);
-    expect(up.uploaded, 1500);
+    expect(uploader.pending, 0);
+    expect(uploader.uploaded, 1500);
   });
 }
 
@@ -144,12 +144,12 @@ void _registerClosedTripTests() {
   test('TraceUploader flush when the trip is already closed with 409 drops '
       'the queue without counting a failure', () async {
     final api = FlakyApi(failFirst: 1, failStatus: 409);
-    final up = TraceUploader(api: api, tripId: 'T', batchSize: 100);
-    addEveryFiveSeconds(up, 2);
-    await up.flush();
+    final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 100);
+    addEveryFiveSeconds(uploader, 2);
+    await uploader.flush();
 
-    expect(up.pending, 0);
-    expect(up.failures, 0);
+    expect(uploader.pending, 0);
+    expect(uploader.failures, 0);
     expect(api.batches, isEmpty);
   });
 }
@@ -158,11 +158,11 @@ void _registerAddDuringUploadTests() {
   test('TraceUploader add during an upload keeps the sample for the next '
       'batch', () async {
     final api = FlakyApi();
-    final up = TraceUploader(api: api, tripId: 'T', batchSize: 2);
-    addEveryFiveSeconds(up, 2); // 전송 시작(10ms)
-    up.add(makeSampleAt(10)); // 전송 중 도착
+    final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 2);
+    addEveryFiveSeconds(uploader, 2); // 전송 시작(10ms)
+    uploader.add(makeSampleAt(10)); // 전송 중 도착
     await Future.delayed(const Duration(milliseconds: 50));
-    await up.flush();
+    await uploader.flush();
 
     expect(api.batches.length, 2);
     expect(

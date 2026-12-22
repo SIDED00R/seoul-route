@@ -12,7 +12,7 @@ import 'activity_classifier.dart';
 import 'geo.dart';
 import 'guide_card.dart';
 import 'guide_session.dart';
-import 'trace_sample.dart';
+import 'speed_profile.dart';
 import 'voice_guide.dart';
 
 /// 안내 화면. 진행 중인 안내(GuideSession)를 지도·카드·버튼으로 보여 준다. 안내 자체는 이 화면이 아니라 세션이
@@ -51,7 +51,7 @@ class GuideScreen extends StatefulWidget {
 
 class _GuideScreenState extends State<GuideScreen> {
   /// 따라가기 모드에서 지도를 이 배율 밑으로는 줄이지 않는다(도보 안내에서 모퉁이가 보이는 정도).
-  static const followZoom = 17.0;
+  static const _followZoom = 17.0;
 
   final MapController _map = MapController();
   late final GuideSession _session;
@@ -90,7 +90,7 @@ class _GuideScreenState extends State<GuideScreen> {
       _lastMoved = here;
       _map.move(
         here,
-        _map.camera.zoom < followZoom ? followZoom : _map.camera.zoom,
+        _map.camera.zoom < _followZoom ? _followZoom : _map.camera.zoom,
       );
     }
   }
@@ -172,8 +172,8 @@ class _GuideScreenState extends State<GuideScreen> {
             color: resolveModeColor(leg),
             arrival: session.arrival,
             remainMinutes: session.remainMinutes,
-            now: session.instr.now,
-            next: session.instr.next,
+            now: session.instruction.now,
+            next: session.instruction.next,
           ),
           ..._buildActions(),
           Expanded(
@@ -330,7 +330,7 @@ class _GuideScreenState extends State<GuideScreen> {
         tooltip: '내 위치로',
         onPressed: () {
           setState(() => _follow = true);
-          if (_mapReady) _map.move(here, followZoom);
+          if (_mapReady) _map.move(here, _followZoom);
         },
         child: const Icon(Icons.my_location),
       ),
@@ -383,7 +383,7 @@ class _GuideScreenState extends State<GuideScreen> {
   /// 활동이 구간과 다르다는 경고(있을 때)와 수집 상태 한 줄.
   List<Widget> _buildStatus(BuildContext context) {
     final session = _session;
-    final up = session.uploader;
+    final uploader = session.uploader;
     return [
       if (session.activityMismatch)
         Text(
@@ -395,8 +395,8 @@ class _GuideScreenState extends State<GuideScreen> {
         '${session.status} · 샘플 ${session.samples}'
         '${session.activityOn ? ' · 활동 ${ActivityClassifier.label(session.activity)}' : ''}'
         '${session.accuracyMeters == null ? '' : ' · 정확도 ${session.accuracyMeters!.round()}m'}'
-        '${up == null ? '' : ' · 업로드 ${up.uploaded} · 대기 ${up.pending}'
-                  '${up.failures > 0 ? ' · 실패 ${up.failures}' : ''}'}',
+        '${uploader == null ? '' : ' · 업로드 ${uploader.uploaded} · 대기 ${uploader.pending}'
+                  '${uploader.failures > 0 ? ' · 실패 ${uploader.failures}' : ''}'}',
         style: Theme.of(context).textTheme.bodySmall,
       ),
     ];

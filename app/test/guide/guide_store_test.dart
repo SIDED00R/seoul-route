@@ -7,6 +7,25 @@ import 'package:seoul_route/route/itinerary.dart';
 import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+final _request = PlanRequest(
+  origin: const Place(
+    name: '출발',
+    address: '서울 어딘가',
+    latitude: 37.5,
+    longitude: 127.0,
+  ),
+  destination: const Place(
+    name: '도착지',
+    address: '서울 어딘가',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
+  via: const [
+    Place(name: '경유', address: '', latitude: 37.501, longitude: 127.001),
+  ],
+  segmentModes: const [SegmentMode.walk, SegmentMode.bike],
+);
+
 Map<String, dynamic> _makeLegJson(
   String to,
   double toLatitude, {
@@ -46,27 +65,8 @@ Map<String, dynamic> _makeItineraryJson(List<Map<String, dynamic>> legs) => {
   'legs': legs,
 };
 
-final _request = PlanRequest(
-  origin: const Place(
-    name: '출발',
-    address: '서울 어딘가',
-    latitude: 37.5,
-    longitude: 127.0,
-  ),
-  destination: const Place(
-    name: '도착지',
-    address: '서울 어딘가',
-    latitude: 37.502,
-    longitude: 127.0,
-  ),
-  via: const [
-    Place(name: '경유', address: '', latitude: 37.501, longitude: 127.001),
-  ],
-  segmentModes: const [SegmentMode.walk, SegmentMode.bike],
-);
-
 /// polyline 은 저장·되읽기만 볼 때는 아무 값이나 되지만, 안내로 이어받으려면 디코딩되는 값(빈 값 = 양끝 직선)
-GuideSnapshot _snap(
+GuideSnapshot _makeSnapshot(
   String startedAt, {
   String? arrival,
   String polyline = 'abc',
@@ -102,7 +102,7 @@ void main() {
 
 void _registerSaveLoadTests(GuideStore store, DateTime now) {
   test('GuideStore load after save returns the saved guide', () async {
-    await store.save(_snap('2026-09-20T09:40:00+09:00'));
+    await store.save(_makeSnapshot('2026-09-20T09:40:00+09:00'));
     final got = await store.load(now: now);
 
     expect(got!.tripId, 'T1');
@@ -126,7 +126,10 @@ void _registerSaveLoadTests(GuideStore store, DateTime now) {
   test('GuideStore load after save with a replanned arrival returns the '
       'arrival', () async {
     await store.save(
-      _snap('2026-09-20T09:40:00+09:00', arrival: '2026-09-20T10:40:00+09:00'),
+      _makeSnapshot(
+        '2026-09-20T09:40:00+09:00',
+        arrival: '2026-09-20T10:40:00+09:00',
+      ),
     );
     final got = await store.load(now: now);
 
@@ -138,7 +141,7 @@ void _registerResumeTests() {
   // start() 를 부르지 않은 세션이라 위치 스트림·타이머가 없어 놓을 것이 없다.
   test('GuideSession resume with a replanned arrival shifts that arrival', () {
     final resumed = GuideSession.resume(
-      _snap(
+      _makeSnapshot(
         '2026-09-20T09:40:00+09:00',
         arrival: '2026-09-20T10:40:00+09:00',
         polyline: '',
@@ -152,7 +155,7 @@ void _registerResumeTests() {
   test('GuideSession resume without a replanned arrival shifts the itinerary '
       'end', () {
     final resumed = GuideSession.resume(
-      _snap('2026-09-20T09:40:00+09:00', polyline: ''),
+      _makeSnapshot('2026-09-20T09:40:00+09:00', polyline: ''),
       api: ApiClient(baseUrl: 'http://x', token: 't'),
     );
 
@@ -163,7 +166,7 @@ void _registerResumeTests() {
 void _registerExpiryTests(GuideStore store, DateTime now) {
   test('GuideStore load with a guide started 6 hours and 1 second ago deletes '
       'it', () async {
-    await store.save(_snap('2026-09-20T03:59:59+09:00'));
+    await store.save(_makeSnapshot('2026-09-20T03:59:59+09:00'));
 
     expect(await store.load(now: now), isNull);
     expect(
@@ -174,7 +177,7 @@ void _registerExpiryTests(GuideStore store, DateTime now) {
 
   test('GuideStore load with a guide started exactly 6 hours ago returns '
       'it', () async {
-    await store.save(_snap('2026-09-20T04:00:00+09:00'));
+    await store.save(_makeSnapshot('2026-09-20T04:00:00+09:00'));
 
     expect((await store.load(now: now))!.tripId, 'T1');
   });
@@ -216,7 +219,7 @@ void _registerInvalidValueTests(GuideStore store, DateTime now) {
 
 void _registerClearTests(GuideStore store, DateTime now) {
   test('GuideStore clear after save removes the saved guide', () async {
-    await store.save(_snap('2026-09-20T09:40:00+09:00'));
+    await store.save(_makeSnapshot('2026-09-20T09:40:00+09:00'));
     await store.clear();
 
     expect(await store.load(now: now), isNull);

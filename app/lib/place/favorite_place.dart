@@ -9,10 +9,11 @@ enum FavoriteKind {
   final String value;
   final String label;
 
-  static FavoriteKind fromValue(String value) => FavoriteKind.values.firstWhere(
-    (kind) => kind.value == value,
-    orElse: () => FavoriteKind.custom,
-  );
+  static FavoriteKind _fromValue(String value) =>
+      FavoriteKind.values.firstWhere(
+        (kind) => kind.value == value,
+        orElse: () => FavoriteKind.custom,
+      );
 }
 
 class FavoritePlace {
@@ -25,7 +26,7 @@ class FavoritePlace {
 
   factory FavoritePlace.fromJson(Map<String, dynamic> json) => FavoritePlace(
     id: json['id'] as String,
-    kind: FavoriteKind.fromValue(json['kind'] as String? ?? 'custom'),
+    kind: FavoriteKind._fromValue(json['kind'] as String? ?? 'custom'),
     label: json['label'] as String,
     place: Place.fromJson(json['place'] as Map<String, dynamic>),
   );

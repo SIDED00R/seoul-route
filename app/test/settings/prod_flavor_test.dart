@@ -3,10 +3,10 @@ import 'package:seoul_route/build_environment.dart';
 import 'package:seoul_route/settings/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'settings_test.dart' show MemoryTokenStorage;
+import '../support/memory_token_storage.dart';
 
-// prod flavor 전용. BuildEnvironment.isProd 는 빌드 상수라 이 파일만 따로 돌린다(기본 실행에서는 skip):
-//   flutter test --flavor prod --dart-define=API_BASE_URL=http://prod.example:8081 test/prod_flavor_test.dart
+// prod flavor 전용. BuildEnvironment.isProduction 은 빌드 상수라 이 파일만 따로 돌린다(기본 실행에서는 skip):
+//   flutter test --flavor prod --dart-define=API_BASE_URL=http://prod.example:8081 test/settings/prod_flavor_test.dart
 void main() {
   _registerBaseUrlTests();
   _registerTokenTests();
@@ -24,7 +24,7 @@ void _registerBaseUrlTests() {
 
       expect(settings.baseUrl, 'http://prod.example:8081');
     },
-    skip: !BuildEnvironment.isProd,
+    skip: !BuildEnvironment.isProduction,
   );
 }
 
@@ -46,7 +46,7 @@ void _registerTokenTests() {
         isNull,
       );
     },
-    skip: !BuildEnvironment.isProd,
+    skip: !BuildEnvironment.isProduction,
   );
 
   test(
@@ -66,6 +66,6 @@ void _registerTokenTests() {
 
       expect((await store.load()).token, 'google-issued');
     },
-    skip: !BuildEnvironment.isProd,
+    skip: !BuildEnvironment.isProduction,
   );
 }

@@ -5,8 +5,8 @@ import 'package:seoul_route/guide/guide_restore.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/route/itinerary.dart';
 
-import 'support/guide_harness.dart';
-import 'support/guide_lifecycle_fixture.dart';
+import '../support/guide_harness.dart';
+import '../support/guide_lifecycle_fixture.dart';
 
 void main() {
   useGuideFixture();
@@ -85,7 +85,7 @@ void _registerUnavailableLocationTests() {
       'keeps the saved guide', () async {
     await startSession(twoLegs);
     killProcess();
-    geo.permission = LocationPermission.denied;
+    geolocator.permission = LocationPermission.denied;
     final resumed = await restoreGuide(api, store: store);
 
     expect(resumed, isFalse);
@@ -97,7 +97,7 @@ void _registerUnavailableLocationTests() {
       'saved guide', () async {
     await startSession(twoLegs);
     killProcess();
-    geo.serviceEnabled = false;
+    geolocator.serviceEnabled = false;
     final resumed = await restoreGuide(api, store: store);
 
     expect(resumed, isFalse);
@@ -118,7 +118,8 @@ void _registerConcurrentGuideTests() {
       speak: (_) async {},
       store: store,
     );
-    geo.onCheckPermission = () => ActiveGuide.instance.session.value = other;
+    geolocator.onCheckPermission = () =>
+        ActiveGuide.instance.session.value = other;
     final resumed = await restoreGuide(api, store: store);
 
     expect(resumed, isFalse);

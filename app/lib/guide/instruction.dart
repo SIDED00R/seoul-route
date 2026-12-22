@@ -20,7 +20,7 @@ class Instruction {
 }
 
 /// 회전 방향 문구(OTP relativeDirection). entrance 는 역 출입구 이름, exit 은 회전교차로 출구 번호.
-String formatTurnPhrase(
+String _formatTurnPhrase(
   String direction, {
   String entrance = '',
   String exit = '',
@@ -96,7 +96,7 @@ Instruction buildInstruction({
 }) {
   final legList = legs ?? itinerary.legs;
   final leg = legList[legIndex];
-  // 화면용 next 에는 짧은 칸-문 표기가 붙고, 읽는 문장에는 붙이지 않는다(칸-문은 formatFastExitPhrase 가 말로 읽는다).
+  // 화면용 next 에는 짧은 칸-문 표기가 붙고, 읽는 문장에는 붙이지 않는다(칸-문은 _formatFastExitPhrase 가 말로 읽는다).
   final next = _describeNextAction(request, legList, legIndex, withDoor: true);
   if (leg.transitLeg) {
     return _buildTransitInstruction(
@@ -138,11 +138,11 @@ Instruction _buildTransitInstruction({
   final ride = '${leg.label}${_formatHeadsignText(leg)}';
   final total = leg.stops.length + 1; // 하차역 포함 전체 정거장 수
   final transferAfter = _hasSubwayTransferAfter(legList, legIndex);
-  final fast = formatFastExitPhrase(leg, transferAfter: transferAfter);
-  final door = formatFastExitShort(leg, transferAfter: transferAfter);
+  final fast = _formatFastExitPhrase(leg, transferAfter: transferAfter);
+  final door = _formatFastExitShort(leg, transferAfter: transferAfter);
   if (remainingStops <= 1) {
     // 한 정거장짜리 구간은 탑승 안내 없이 바로 여기로 오므로 무엇을 타는지(와 빠른 하차 칸-문)도 함께 읽는다.
-    final head = total <= 1 ? '${appendObjectParticle(ride)} 타고 ' : '';
+    final head = total <= 1 ? '${_appendObjectParticle(ride)} 타고 ' : '';
     final board = total <= 1 && fast.isNotEmpty ? '$fast. ' : '';
     final shown = total <= 1 && door.isNotEmpty ? ' · $door' : '';
     return Instruction(
@@ -159,7 +159,7 @@ Instruction _buildTransitInstruction({
     next: next,
     // 탑승 안내는 구간에 들어올 때 한 번만 읽는다. 문장의 정거장 수는 구간 전체 값이라 역을 지나도 바뀌지 않는다.
     utterance:
-        '${appendObjectParticle(ride)} 타고 $total정거장 뒤 $to에서 내리세요${fast.isEmpty ? '' : '. $fast'}',
+        '${_appendObjectParticle(ride)} 타고 $total정거장 뒤 $to에서 내리세요${fast.isEmpty ? '' : '. $fast'}',
     cueKey: 'L$legIndex:board',
   );
 }
@@ -232,7 +232,7 @@ Instruction _buildStepInstruction({
     );
   }
   final after = leg.steps[j];
-  final turn = formatTurnPhrase(
+  final turn = _formatTurnPhrase(
     after.direction,
     entrance: after.entrance,
     exit: after.exit,
@@ -264,7 +264,7 @@ String _formatHeadsignText(Leg leg) =>
     leg.headsign.isEmpty ? '' : ' ${leg.headsign} 방면';
 
 /// 목적격 조사를 붙인다("2호선을"·"버스 402를"). 받침이 있으면 을, 없으면 를. 숫자는 읽는 소리로 가린다.
-String appendObjectParticle(String word) {
+String _appendObjectParticle(String word) {
   if (word.isEmpty) return word;
   return '$word${_hasFinalConsonant(word) ? '을' : '를'}';
 }
@@ -284,7 +284,7 @@ bool _hasFinalConsonant(String word) {
 /// 탑승 안내에 붙일 빠른 하차 문장("에스컬레이터와 가까운 3번 칸 3번 문이나 8번 칸 1번 문 쪽에서 타세요").
 /// 내린 뒤 지하철로 환승하면 환승통로 설비를, 아니면 출구 쪽 설비를 고르고 그 종류가 없으면 첫 설비를 쓴다.
 /// 칸-문은 앞에서 두 개까지 읽는다. 자료가 없으면 빈 문자열.
-String formatFastExitPhrase(Leg leg, {required bool transferAfter}) {
+String _formatFastExitPhrase(Leg leg, {required bool transferAfter}) {
   if (leg.fastExit.isEmpty) return '';
   final facility = leg.fastExit.firstWhere(
     (candidate) => candidate.name.startsWith('환승통로') == transferAfter,
@@ -298,9 +298,9 @@ String formatFastExitPhrase(Leg leg, {required bool transferAfter}) {
   return '${facility.name}${_hasFinalConsonant(facility.name) ? '과' : '와'} 가까운 $doorsText 쪽에서 타세요';
 }
 
-/// 화면·알림에 넣을 짧은 빠른 하차 표기("에스컬레이터 3-3, 8-1 쪽 탑승"). 설비 선택은 formatFastExitPhrase 와 같고
+/// 화면·알림에 넣을 짧은 빠른 하차 표기("에스컬레이터 3-3, 8-1 쪽 탑승"). 설비 선택은 _formatFastExitPhrase 와 같고
 /// 칸-문은 앞에서 두 개까지. 자료가 없으면 빈 문자열.
-String formatFastExitShort(Leg leg, {required bool transferAfter}) {
+String _formatFastExitShort(Leg leg, {required bool transferAfter}) {
   if (leg.fastExit.isEmpty) return '';
   final facility = leg.fastExit.firstWhere(
     (candidate) => candidate.name.startsWith('환승통로') == transferAfter,
@@ -401,7 +401,7 @@ String _describeBoarding(
     ride.fromLongitude,
   );
   final door = withDoor
-      ? formatFastExitShort(
+      ? _formatFastExitShort(
           ride,
           transferAfter: _hasSubwayTransferAfter(legs, rideIndex),
         )

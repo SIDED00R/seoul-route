@@ -1,11 +1,6 @@
-/// 폰 활동 인식(안드로이드 Activity Recognition) 관측을 끈적하게 판정한다.
-/// 플러그인(flutter_activity_recognition 4.0.0)은 판정(type·confidence 등급)이 **바뀔 때만** 이벤트를 준다 — 같은 판정이
-/// 이어지는 동안은 아무 이벤트도 오지 않는다. 그래서 관측은 후보와 시작 시각만 기록하고, settle() 을 주기적으로 불러
-/// 후보가 hold 이상 유지됐을 때 현재 활동으로 확정한다. 한 번 튄 판정은 곧 다른 판정 이벤트가 오며 지워진다.
-/// LOW 신뢰도·UNKNOWN 은 후보가 되지 않고 후보도 지우지 않는다. STILL 도 후보가 되지는 않지만, stillHold 이상
-/// 이어지면 확정 활동을 미상으로 되돌린다.
-/// 값은 서버 traces.activity 와 같은 walk / bicycle / vehicle / unknown.
-/// 안내 구간 넘김 보류에는 current 대신 resolveRidingActivity 를 쓴다(vehicle 이 정지 감쇠로 미상이 된 뒤에도 ridingGrace 동안 vehicle).
+/// 폰 활동 인식(안드로이드 Activity Recognition) 판정이 hold 이상 이어질 때만 현재 활동으로 확정한다.
+/// 플러그인(flutter_activity_recognition 4.0.0)은 판정이 바뀔 때만 이벤트를 준다. 그래서 observe 는 후보와 시작 시각만
+/// 적고, 주기적으로 부르는 settle 이 확정한다. 값은 서버 traces.activity 에 싣는 walk / bicycle / vehicle / unknown.
 class ActivityClassifier {
   ActivityClassifier({
     this.hold = const Duration(seconds: 20),
@@ -15,12 +10,10 @@ class ActivityClassifier {
 
   final Duration hold;
 
-  /// 정지 판정이 이만큼 이어지면 확정 활동을 미상으로 되돌린다.
-  /// 신호 대기(2분 안팎)에서 미상으로 떨어지지 않도록 2분으로 둔다. 궤적이 더 모이면 재보정한다.
+  /// 정지 판정이 이만큼 이어지면 확정 활동을 미상으로 되돌린다. 신호 대기에서는 미상으로 떨어지지 않아야 한다.
   final Duration stillHold;
 
   /// vehicle 이 정지 감쇠로 미상이 된 뒤 resolveRidingActivity 가 vehicle 을 이어 주는 시간.
-  /// 운영 안내 궤적으로 정한 초기값. 궤적이 더 모이면 재보정한다.
   final Duration ridingGrace;
 
   String current = 'unknown';
@@ -44,9 +37,10 @@ class ActivityClassifier {
   }
 
   /// 활동 인식 type(WALKING/RUNNING/ON_BICYCLE/IN_VEHICLE/STILL/UNKNOWN)·confidence(HIGH/MEDIUM/LOW) 를 넣는다.
+  /// LOW 신뢰도·UNKNOWN 은 후보가 되지 않고 후보도 지우지 않는다. STILL 은 후보는 두고 정지 시작 시각만 잰다.
   void observe(String type, String confidence, DateTime now) {
     if (confidence == 'LOW') return;
-    final mapped = mapType(type);
+    final mapped = _mapType(type);
     if (mapped == 'still') {
       _stillSince ??= now; // 정지가 이어진 시작 시각. 이미 재고 있으면 그대로 둔다
       return;
@@ -87,7 +81,7 @@ class ActivityClassifier {
     return true;
   }
 
-  static String mapType(String type) {
+  static String _mapType(String type) {
     switch (type) {
       case 'WALKING':
       case 'RUNNING':

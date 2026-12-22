@@ -8,8 +8,26 @@ import 'package:seoul_route/place/place.dart';
 import 'package:seoul_route/route/itinerary.dart';
 import 'package:seoul_route/route/plan_request.dart';
 
-import 'support/guide_harness.dart';
-import 'support/guide_lifecycle_fixture.dart';
+import '../support/guide_harness.dart';
+import '../support/guide_lifecycle_fixture.dart';
+
+// 09:00~09:05 경유지(코엑스, 37.501)까지 도보 → 체류 30분 → 09:35~09:40 도착지(37.502)까지 도보.
+final itinerary = makeViaItinerary([
+  walk('코엑스', 37.5, 37.501, 0, 5, stay: true),
+  walk('도착지', 37.501, 37.502, 35, 40),
+], 40);
+const viaRequest = PlanRequest(
+  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
+  destination: Place(
+    name: '도착지',
+    address: '',
+    latitude: 37.502,
+    longitude: 127.0,
+  ),
+  via: [Place(name: '코엑스', address: '', latitude: 37.501, longitude: 127.0)],
+  viaStayMinutes: [30],
+);
+late DateTime clock;
 
 void main() {
   useGuideFixture();
@@ -27,7 +45,6 @@ void _registerStayTests() {
   });
 }
 
-// 09:00~09:05 경유지(코엑스, 37.501)까지 도보 → 체류 30분 → 09:35~09:40 도착지(37.502)까지 도보.
 DateTime makeTime(int minute) => DateTime(2026, 9, 20, 9, minute);
 Map<String, dynamic> walk(
   String to,
@@ -60,22 +77,6 @@ Itinerary makeViaItinerary(List<Map<String, dynamic>> legs, int endMinutes) =>
       'walk_distance_meters': 222,
       'legs': legs,
     });
-final itinerary = makeViaItinerary([
-  walk('코엑스', 37.5, 37.501, 0, 5, stay: true),
-  walk('도착지', 37.501, 37.502, 35, 40),
-], 40);
-const viaRequest = PlanRequest(
-  origin: Place(name: '출발', address: '', latitude: 37.5, longitude: 127.0),
-  destination: Place(
-    name: '도착지',
-    address: '',
-    latitude: 37.502,
-    longitude: 127.0,
-  ),
-  via: [Place(name: '코엑스', address: '', latitude: 37.501, longitude: 127.0)],
-  viaStayMinutes: [30],
-);
-late DateTime clock;
 
 Future<GuideSession> startAt(int minute, {Itinerary? route}) async {
   clock = makeTime(minute);

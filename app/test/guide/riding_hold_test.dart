@@ -4,7 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:seoul_route/guide/leg_tracker.dart';
 import 'package:seoul_route/route/itinerary.dart';
 
-import 'support/polyline_encode.dart';
+import '../support/polyline_encode.dart';
 
 // 09:00~09:10 2호선(37.50 → 37.52) → 09:10~09:13 도보(37.52 → 37.5215, 대여소) → 09:13~ 따릉이(→ 37.53).
 DateTime makeTime(int minute, [int second = 0]) =>
