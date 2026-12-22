@@ -9,6 +9,7 @@ import '../api_client.dart';
 import '../place/place.dart';
 import '../route/clock.dart';
 import '../route/itinerary.dart';
+import '../route/leg_endpoint_name.dart';
 import '../route/plan_request.dart';
 import '../settings/settings_store.dart';
 import 'activity_classifier.dart';
@@ -604,6 +605,12 @@ class GuideSession extends ChangeNotifier {
     required String utterance,
   }) {
     final target = tracker.legs[tracker.index + count - 1];
+    final targetName = resolveLegEndpointName(
+      request,
+      target.toName,
+      target.toLatitude,
+      target.toLongitude,
+    );
     return _replan(
       PlanRequest(
         origin: Place(
@@ -613,7 +620,7 @@ class GuideSession extends ChangeNotifier {
           longitude: from.longitude,
         ),
         destination: Place(
-          name: target.toName,
+          name: targetName,
           address: '',
           latitude: target.toLatitude,
           longitude: target.toLongitude,
@@ -623,23 +630,29 @@ class GuideSession extends ChangeNotifier {
       searching: searching,
       found: found,
       utterance: utterance,
-      apply: (result) => _applyWalkingReplan(result, target, count),
+      apply: (result) => _applyWalkingReplan(result, target, targetName, count),
     );
   }
 
-  bool _applyWalkingReplan(PlanResult result, Leg target, int count) {
+  bool _applyWalkingReplan(
+    PlanResult result,
+    Leg target,
+    String targetName,
+    int count,
+  ) {
     var fresh = result.itineraries.isEmpty
         ? const <Leg>[]
         : _renameOriginToHere(result.itineraries.first.legs);
-    // 체류하는 경유지로 가던 구간이면 그 표식을 새 경로의 마지막 구간에 옮긴다(도보 재탐색 응답에는 없다).
-    // raw 에도 넣어야 안내 저장본을 되살렸을 때 남는다.
-    if (target.stayVia > 0 && fresh.isNotEmpty) {
+    // 도보 재탐색 응답에는 원래 도착지의 이름("Destination" 으로 온다)과 체류하는 경유지 표식이 없어 새 경로의 마지막
+    // 구간에 옮긴다. raw 에도 넣어야 안내 저장본을 되살렸을 때 남는다. 코드로 만든 구간(raw 가 빈 테스트용)은 그대로 둔다.
+    if (fresh.isNotEmpty && fresh.last.raw.isNotEmpty) {
       fresh = [
         ...fresh.take(fresh.length - 1),
         Leg.fromJson({
           ...fresh.last.raw,
-          'stay_via': target.stayVia,
-          'stay_seconds': target.staySeconds,
+          if (fresh.last.toName == 'Destination') 'to_name': targetName,
+          if (target.stayVia > 0) 'stay_via': target.stayVia,
+          if (target.stayVia > 0) 'stay_seconds': target.staySeconds,
         }),
       ];
     }
