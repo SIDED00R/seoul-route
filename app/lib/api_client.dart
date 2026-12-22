@@ -32,8 +32,8 @@ class ApiClient {
     _usedTokens.add(_token);
   }
 
-  final String
-  baseUrl; // 예: http://10.0.2.2:8081 (에뮬레이터) / http://192.168.x.x:8081 (실기기)
+  /// 서버 주소. 예: http://10.0.2.2:8082 (에뮬레이터에서 개발 스택). 환경별 주소는 app/README.md 에 있다.
+  final String baseUrl;
 
   /// 요청에 싣는 JWT. 서버가 응답 헤더로 연장한 토큰을 주면 그 토큰으로 바뀐다.
   String get token => _token;

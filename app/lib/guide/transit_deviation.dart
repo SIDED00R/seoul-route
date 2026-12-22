@@ -66,7 +66,7 @@ class TransitDeviationDetector {
   }
 
   /// 표본 하나를 넣는다. pathMeters 는 계획 경로까지, boardMeters·alightMeters 는 지금 구간의 탑승역·계획 하차역까지 거리.
-  /// watchWalk 가 거짓이면(내려서 걷는 구간) walkedAway 는 보지 않는다. 판정이 막 나면 그 종류를 주고 셈을 지운다.
+  /// watchWalk 가 거짓이면(타러 가거나 내려서 걷는 구간) walkedAway 는 보지 않는다. 판정이 막 나면 그 종류를 주고 셈을 지운다.
   TransitDeviation update({
     required double latitude,
     required double longitude,

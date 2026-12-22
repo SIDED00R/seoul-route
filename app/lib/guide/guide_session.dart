@@ -84,8 +84,8 @@ class GuideSession extends ChangeNotifier {
     _instr = _buildInstruction();
   }
 
-  /// 위치 요청 간격 2초: 화면의 내 위치와 구간 넘김이 바로 따라오게. 서버로 올리는 표본은 TraceUploader 가
-  /// minGap(5초)으로 솎는다 — 서버 speed 패키지의 표본 수 기준이 5초 간격을 전제한다.
+  /// 위치 요청 간격. 화면의 내 위치와 구간 넘김이 바로 따라오게 짧게 둔다. 서버로 올리는 표본은 TraceUploader 가
+  /// minGap 으로 솎는다.
   static const _sampleInterval = Duration(seconds: 2);
 
   /// 위치가 아예 끊기는 지하에서도 시간표로 구간을 넘기려고 이 간격으로 한 번씩 본다.
@@ -285,8 +285,7 @@ class GuideSession extends ChangeNotifier {
   }
 
   /// 미니 지도 설정(켜짐·진하기)을 저장소에서 다시 읽어 이 안내에 바로 반영한다. 안내 시작 때와, 안내 중 설정 화면이
-  /// 저장한 뒤에 부른다 — 설정값을 네이티브에 반영하는 곳은 여기뿐이라 켜기·끄기가 같은 경로로 반영된다
-  /// (종료·폐기 때의 stop() 은 설정과 무관하게 끄는 별개 경로).
+  /// 저장한 뒤에 부른다.
   Future<void> refreshOverlaySetting() async {
     _overlayEnabled = await SettingsStore.loadOverlayGuide();
     final overlayOpacity = await SettingsStore.loadOverlayOpacity();
@@ -711,9 +710,8 @@ class GuideSession extends ChangeNotifier {
   }
 
   /// 구간이 바뀌었을 때(자동·버튼 공통) 단계·정차 추적을 새 구간으로 갈아 끼우고 문구를 다시 만든다.
-  /// arrived 는 앞 구간을 마치고 넘어왔다는 뜻이다(자동 넘김·"다음 구간"). 그 앞 구간 끝이 체류하는 경유지면 체류를
-  /// 시작한다. 뒤로 가거나 구간을 갈아 끼웠거나 이미 타고 가는 것으로 판정해 넘어왔으면(LegTracker.boardedByPosition —
-  /// 경유지를 이미 떠났다) 체류를 하지 않는다. manual 은 사용자가 버튼으로 옮겼다는 뜻이다.
+  /// arrived 면 앞 구간을 마치고 넘어온 것이라 그 끝이 체류하는 경유지일 때 체류를 시작한다. 이미 타고 가는 것으로 판정해
+  /// 넘어왔으면(LegTracker.boardedByPosition) 경유지를 떠났으므로 arrived 가 아니다. manual 은 사용자가 버튼으로 옮긴 것이다.
   void _enterLeg({bool arrived = false, bool manual = false}) {
     final leg = tracker.current;
     _stayUntil = arrived ? _beginStay() : null;

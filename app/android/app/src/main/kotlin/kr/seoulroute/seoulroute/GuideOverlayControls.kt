@@ -22,11 +22,9 @@ import android.widget.TextView
 import kotlin.math.roundToInt
 
 /**
- * 미니 지도(터치 통과 창) 위의 손잡이(⚙)와, 탭하면 손잡이 높이에 펼쳐지는 진하기 슬라이더 띠.
- * 미니 지도 창은 터치를 못 받으므로 이 작은 창이 대신 입력을 받는다 — 손잡이 32dp(펼치면 띠 56dp 한 줄) 밖은
- * FLAG_NOT_TOUCH_MODAL 로 뒤 앱에 그대로 간다. 끄는 동안 [onPreview] 로 미니 지도에 바로 반영하고, 손을 떼면
- * [onCommit] 으로 설정에 저장한다. 바깥을 누르거나(FLAG_WATCH_OUTSIDE_TOUCH) 4초 동안 입력이 없으면 손잡이로 접힌다.
- * 손잡이는 처음엔 오른쪽 위에 뜨고, 길게 눌러 끌면 옮겨지며 놓은 자리를 [GuideOverlayHandleStore] 에 저장한다.
+ * 미니 지도 위의 손잡이(⚙)와, 탭하면 손잡이 높이에 펼쳐지는 진하기 슬라이더 띠.
+ * 미니 지도 창은 터치를 못 받으므로 이 작은 창이 대신 받고, 이 창 밖의 터치는 뒤 앱으로 간다(FLAG_NOT_TOUCH_MODAL).
+ * 슬라이더를 끄는 동안 [onPreview], 손을 떼면 [onCommit] 을 부른다. 바깥을 누르거나 4초 동안 입력이 없으면 접힌다.
  */
 class GuideOverlayControls(
     private val applicationContext: Context,

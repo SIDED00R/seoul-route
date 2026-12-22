@@ -29,8 +29,7 @@ void _registerAutomaticEndTests() {
     expect(session.ended, isTrue);
   });
 
-  // 회귀(이슈 #127): 위치 스트림은 포그라운드 서비스라, 종료 요청보다 먼저 끊으면 백그라운드 앱은 네트워크를 잃어
-  // 요청이 나가지 못했다.
+  // 위치 스트림은 포그라운드 서비스라, 종료 요청보다 먼저 끊으면 백그라운드 앱은 네트워크를 잃어 요청이 나가지 못한다.
   test('GuideSession ending the trip keeps the position stream until the end '
       'request succeeds', () async {
     final listeningAtRequest = <bool>[];

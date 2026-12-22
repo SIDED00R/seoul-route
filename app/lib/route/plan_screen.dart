@@ -49,8 +49,8 @@ class PlanScreen extends StatefulWidget {
   /// 현재 위치를 Place 로 받는다. 실패하면 LocationException. 테스트가 가짜로 바꾼다.
   final Future<Place> Function(ApiClient api) locate;
 
-  /// 화면을 열 때(설정이 나중에 채워지면 그때) 출발지를 채울 현재 위치. null 이면 채우지 않는다(홈은 권한을 묻지 않는
-  /// locateCurrentPlace 를 준다).
+  /// 화면을 열 때(설정이 나중에 채워지면 그때) 출발지를 채울 현재 위치. null 이면 채우지 않는다.
+  /// 홈은 권한을 묻지 않는 locateCurrentPlaceQuietly 를 준다.
   final Future<Place> Function(ApiClient api)? locateOnOpen;
 
   /// 지금 시각. 출발·도착 시각의 기본값과 지난 시각 검사에 쓴다. 테스트가 바꾼다.

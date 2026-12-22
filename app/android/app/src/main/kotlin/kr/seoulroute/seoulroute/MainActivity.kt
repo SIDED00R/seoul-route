@@ -12,8 +12,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-// 안내 알림(위치 포그라운드 서비스)을 알림창에 띄우는 POST_NOTIFICATIONS 요청 채널(lib/guide/background_location.dart).
-// Android 13(API 33) 미만은 이 런타임 권한이 없어 바로 true 를 돌려준다.
+// 앱의 플랫폼 채널(오디오 포커스, 안내 진행 알림, 뒤로 보내기, 미니 지도, 알림 권한)을 등록하는 Activity.
 class MainActivity : FlutterActivity() {
     private var pendingNotification: MethodChannel.Result? = null
     private var pendingOverlayPermission: MethodChannel.Result? = null
@@ -137,6 +136,10 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /**
+     * 안내 알림을 알림창에 띄우는 POST_NOTIFICATIONS 권한 요청(lib/guide/background_location.dart).
+     * Android 13(API 33) 미만은 이 런타임 권한이 없어 바로 true 를 돌려준다.
+     */
     private fun registerNotificationPermissionChannel(messenger: BinaryMessenger) {
         val channel = MethodChannel(messenger, NOTIFICATION_PERMISSION_CHANNEL)
         channel.setMethodCallHandler { call, result ->

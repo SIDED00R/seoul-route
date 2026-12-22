@@ -17,7 +17,7 @@ class TraceSample {
   final double accuracyMeters;
   final String mode; // walk / bicycle / transit — 샘플 시점의 안내 구간 수단
   final String?
-  activity; // 폰 활동 인식 판정 walk / bicycle / vehicle / still / unknown, 못 받으면 null
+  activity; // 폰 활동 인식 판정(ActivityClassifier.current). 활동 인식을 못 켰으면 null
   final String? activityRaw; // 활동 인식이 준 원시 type(WALKING·IN_VEHICLE 등). 진단용
   final String? activityConfidence; // 그 신뢰도 등급(HIGH·MEDIUM·LOW)
 

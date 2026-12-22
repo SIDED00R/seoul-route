@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'itinerary.dart';
 
-/// leg 아이콘과 색(노선 색이 있으면 그 색, 없으면 수단별 기본색). 목록과 지도 폴리라인이 같은 색을 쓴다.
+/// leg 의 수단 아이콘.
 IconData resolveModeIcon(Leg leg) {
   switch (leg.mode) {
     case 'WALK':
@@ -19,7 +19,7 @@ IconData resolveModeIcon(Leg leg) {
   }
 }
 
-/// leg 색. 서버가 노선 색(GTFS route_color)을 줬으면 그 색, 아니면 수단별 기본 팔레트.
+/// leg 색. 서버가 노선 색(GTFS route_color)을 줬으면 그 색, 아니면 수단별 기본 팔레트. 목록과 지도 폴리라인이 같은 색을 쓴다.
 Color resolveModeColor(Leg leg) =>
     _parseHexColor(leg.color) ?? _resolveDefaultModeColor(leg);
 

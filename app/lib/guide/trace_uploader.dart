@@ -19,7 +19,7 @@ class TraceUploader {
   final int batchSize; // 5초 샘플 20개 = 100초
   final Duration interval;
   // 샘플 사이 최소 간격. 화면은 더 자주 위치를 받지만 서버에 올리는 표본은 5초 간격을 지킨다 —
-  // 서버 speed 패키지의 연속 쌍 간격(2~30초)과 표본 수 기준(MinPairCount 12 = 5초 1분치)이 그 간격을 전제한다.
+  // 서버 speed 패키지의 연속 쌍 간격과 표본 수 기준이 그 간격을 전제한다(docs/speed-learning.md).
   final Duration minGap;
 
   final List<TraceSample> _pending = [];
@@ -45,7 +45,7 @@ class TraceUploader {
     if (_pending.length >= batchSize) _send();
   }
 
-  // 한 요청 상한. 서버 httpapi.MaxTraceBatch 와 같은 값 — 넘기면 400 이다.
+  // 한 요청 상한. 서버 httpapi 패키지의 업로드 샘플 상한과 같은 값 — 넘기면 400 이다.
   static const maxPerRequest = 1000;
 
   Future<void> _send() async {

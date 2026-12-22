@@ -122,8 +122,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _reportServerCheck(ApiClient api, Settings settings) async {
-    // 실패 원인을 구분해 보여 준다: 주소에 닿지 않음 / 토큰 없음·만료 / 그 외. (허용목록 밖 계정은 로그인 때 403 —
-    // 토큰이 발급되지 않아 여기서는 401 로 나타난다. 그 안내는 _loginGoogle 이 한다.)
+    // 실패 원인을 구분해 보여 준다: 주소에 닿지 않음 / 토큰 없음·만료 / 그 외.
+    // 허용목록 밖 계정은 토큰을 받지 못해 여기서는 401 이다. 그 안내는 _loginGoogle 이 한다.
     try {
       final summary = await _fetchServerSummary(api);
       if (!mounted) return;
@@ -224,8 +224,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             label: const Text('Google 계정으로 로그인'),
           ),
           const SizedBox(height: 12),
-          // 개발용 토큰 붙여넣기는 dev 에만. prod 는 Google 로그인이 채운 토큰만 보이지 않게 들고 있다
-          // (첫 실행 때 이전 앱이 남긴 토큰은 SettingsStore.load 가 버린다).
+          // 개발용 토큰 붙여넣기는 dev 에만. prod 는 Google 로그인이 채운 토큰만 보이지 않게 들고 있다.
           if (!BuildEnvironment.isProd) _buildTokenField(),
           const SizedBox(height: 8),
           ..._buildGuideOptions(),

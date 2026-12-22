@@ -5,10 +5,9 @@ import '../route/polyline.dart';
 import 'boarding_detector.dart';
 import 'geo.dart' as geo;
 
-/// 안내 중 "지금 어느 구간인가"를 정한다. 위치가 현재 구간 끝점 반경 안에 들어오거나 뒤 구간 경로선을 따라가기
-/// 시작하면 그 구간으로 넘기고, 지하철·철도를 타러 가는 도보 구간에서 그 열차를 이미 타고 가면(BoardingDetector) 탄 것으로
-/// 넘기며, 위치를 믿을 수 없는 지하에서는 시간표로 넘긴다. 사용자가 손으로 앞뒤로 옮길 수도 있다.
-/// 화면은 이 객체에서 현재 구간(index·mode·경로선)과 밀린 시간(shift)을 읽고, mode 를 업로드 샘플에 싣는다.
+/// 안내 중 "지금 어느 구간인가"와 계획보다 밀린 시간(shift)을 정한다. 위치가 구간 끝에 닿거나 뒤 구간 경로선을 따라가거나,
+/// 타러 가던 열차를 이미 타고 가면(BoardingDetector) 구간을 넘긴다. 위치를 믿을 수 없는 지하에서는 시간표로 넘긴다.
+/// 사용자가 손으로 앞뒤로 옮길 수도 있다.
 class LegTracker {
   /// legs 는 복사해 갖는다 — 경로 이탈 재탐색이 호출자의 Itinerary 를 바꾸지 않게.
   LegTracker(List<Leg> legs, {DateTime? now})

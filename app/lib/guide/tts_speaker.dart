@@ -18,7 +18,7 @@ class TtsSpeaker {
     release: AudioFocus.release,
   );
 
-  // 삼성 TTS 는 2025-06 업데이트부터 다른 앱에서 쓸 수 없다. 구글 엔진이 있으면 그걸 쓴다.
+  // 삼성 TTS 는 다른 앱에서 쓸 수 없다(2025-06 업데이트부터). 구글 엔진이 있으면 그걸 쓴다.
   static const _googleEngine = 'com.google.android.tts';
 
   static Future<TtsSpeaker?> create() async {

@@ -8,11 +8,8 @@ import 'leg_tracker.dart';
 import 'off_route.dart';
 import 'transit_deviation.dart';
 
-/// 위치 표본 하나로 판정한 계획과 다른 움직임.
-/// - offWalkRoute: 도보 구간에서 경로선을 벗어났다
-/// - walkedAway: 계획하지 않은 역에서 내려(환승 통로에서는 역 밖으로 나와) 걷는 중이다
-/// - otherTrain: 계획과 다른 열차로 가는 중이다
-/// - bikeReturned: 따릉이를 계획과 다른 대여소에 반납하고 걷기 시작했다
+/// 계획과 다른 움직임. offWalkRoute 는 도보 경로선을 벗어난 것, walkedAway·otherTrain 은 [TransitDeviation] 과 같고,
+/// bikeReturned 는 따릉이를 계획과 다른 대여소에 반납하고 걷기 시작한 것이다.
 enum RouteDeviation { none, offWalkRoute, walkedAway, otherTrain, bikeReturned }
 
 /// 지금 구간에 맞는 이탈 판정기에 위치를 넣는다. 도보는 OffRouteDetector, 지하철·철도는 TransitDeviationDetector, 따릉이는
@@ -30,10 +27,9 @@ class RouteDeviationDetector {
   final TransitDeviationDetector _transitDeviation = TransitDeviationDetector();
   DateTime? _lastReroute;
 
-  /// 구간에 들어올 때 도보·따릉이 셈을 지우고 열차 이탈 판정의 기준을 다시 잡는다. 위치·시간표로 넘어왔거나 다시
-  /// 찾았으면(trustBoard) 이 구간 탑승역·지금이 기준점이다. 안내를 시작·이어받았거나 손으로 구간을 옮겼으면 마지막 위치(here)가
-  /// 탑승역 offLineMeters 안일 때만 그렇고, 아니면 첫 믿을 만한 표본이 기준점이다 — 역에서 먼 곳의 첫 표본들을 탑승역에서
-  /// 열차 속도로 온 것으로 보지 않게.
+  /// 구간에 들어올 때 도보·따릉이 셈을 지우고 열차 이탈 판정의 기준점을 다시 잡는다. trustBoard 거나 마지막 위치(here)가
+  /// 탑승역 offLineMeters 안이면 탑승역·지금이 기준점이고, 아니면 첫 믿을 만한 표본이다 — 역에서 먼 곳의 첫 표본들을
+  /// 탑승역에서 열차 속도로 온 것으로 보지 않게. 안내를 시작·이어받았거나 손으로 구간을 옮겼을 때는 trustBoard 가 아니다.
   void startLeg(
     DateTime at, {
     required LatLng? here,
@@ -86,11 +82,9 @@ class RouteDeviationDetector {
   /// 다시 찾기가 실패했거나 결과가 없어 원래 경로로 이어 갈 때 도보 이탈을 처음부터 다시 센다.
   void restartWalkCount() => _offRoute.reset();
 
-  /// 도보 구간에서 경로를 벗어났으면 그 구간을 현재 위치에서 다시 찾는다. 대중교통은 정해진 노선을 따라가고
-  /// 자전거는 양끝이 대여소로 묶여 있어(어디로 달리든 대여소에 반납한다) 둘 다 경로 이탈이 성립하지 않는다.
-  /// 역 안 환승 통로도 보지 않는다 — 지하 위치는 정차 중에도 이탈 기준 60m 넘게 흔들린다(운영 궤적
-  /// 실측). 거기서 다른 열차를 타거나 역 밖으로 나오는 것은 _checkTransitDeviation 이 맡는다.
-  /// 대중교통 바로 뒤 도보 구간인데 아직 탈것 안(활동 인식 vehicle)이면 판정하지 않는다.
+  /// 도보 구간에서 경로선을 벗어났는지 판정한다. 대중교통은 노선을, 자전거는 양끝 대여소를 따르므로 보지 않는다.
+  /// 역 안 환승 통로도 보지 않는다 — 지하 위치는 서 있어도 이탈 기준보다 크게 흔들린다(실측). 거기서 다른 열차를 타거나
+  /// 역 밖으로 나오는 것은 _checkTransitDeviation 이 맡는다.
   bool _checkOffRoute(
     Position position,
     DateTime at,
@@ -123,12 +117,9 @@ class RouteDeviationDetector {
     return true;
   }
 
-  /// 열차로 가는 동안 계획과 다르게 움직이면(다른 역에서 내려 걷거나, 다른 열차를 탔거나, 내릴 역을 지나쳤으면) 남은
-  /// 여정을 지금 자리에서 다시 찾는다. 판정은 TransitDeviationDetector 로, 지하철·철도 구간과 역 안 환승 통로에서는 둘 다,
-  /// 지하철·철도에서 내려서 걷는 구간에서는 다른 열차만 본다(정차 중 하차역 40m 안에 들어 구간이 먼저 넘어가도 열차에
-  /// 남아 있을 수 있다). 지하철·철도를 타러 가는 도보 구간(LegTracker.walksToBoardRail)에서도 다른 열차만 본다(역 안·열차
-  /// 안에서 안내를 시작하면 첫 구간이 역 밖으로 걷는 도보다). 경유지가 있는 안내는 지금이 어느 경유지 앞 구간인지 알 수
-  /// 없어(체류 없는 경유지는 구간에 표시가 없다) 하지 않는다.
+  /// 지하철·철도 구간과 역 안 환승 통로에서 내려 걷기와 다른 열차를 판정한다. 열차에 타 있을 수 있는 앞뒤 도보 구간
+  /// (afterRail, beforeRail)에서는 다른 열차만 본다. 경유지가 있는 안내는 하지 않는다 — 체류 없는 경유지는 구간에
+  /// 표시가 없어 지금이 어느 경유지 앞인지 알 수 없다.
   TransitDeviation _checkTransitDeviation(
     Position position,
     DateTime at,
@@ -138,8 +129,10 @@ class RouteDeviationDetector {
     final leg = _tracker.current;
     final i = _tracker.index;
     final watchWalk = leg.ridesRail || leg.inStation;
+    // 정차 중 표본이 하차역에 들어 구간이 먼저 넘어가도 열차에 남아 있을 수 있다.
     final afterRail =
         leg.mode == 'WALK' && i > 0 && _tracker.legs[i - 1].ridesRail;
+    // 역 안·열차 안에서 안내를 시작하면 첫 구간이 역 밖으로 걷는 도보다.
     final beforeRail = _tracker.walksToBoardRail;
     if (paused || !(watchWalk || afterRail || beforeRail) || _hasVia) {
       return TransitDeviation.none;
@@ -201,8 +194,8 @@ class RouteDeviationDetector {
     return best;
   }
 
-  /// 따릉이 구간에서 계획과 다른 대여소에 반납하고 걷기 시작한 것으로 보이면 자전거 구간과 뒤 도보 구간을 걸어가는
-  /// 경로로 갈아 끼운다. 판정은 BikeReturnDetector. 자동 판정 없이도 안내 화면의 "다른 대여소에 반납" 으로 바로 한다.
+  /// 따릉이 구간에서 계획과 다른 대여소에 반납하고 걷기 시작했는지 판정한다. 따릉이 구간이 아니거나 멈춤(paused)이면
+  /// 셈을 지운다. 안내 화면의 "다른 대여소에 반납" 버튼은 이 판정을 거치지 않는다.
   bool _checkBikeReturned(Position position, DateTime at, bool paused) {
     if (paused || _tracker.current.mode != 'BICYCLE') {
       _bikeReturn.reset();
