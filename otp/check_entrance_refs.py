@@ -61,8 +61,8 @@ def measure_distance_meters(latitude1: float, longitude1: float, latitude2: floa
 
 
 def parse_exit_number(exit_number: str) -> tuple[int, int]:
-    main, _, sub = exit_number.partition("-")
-    return int(main), int(sub or 0)
+    main, _, branch_number = exit_number.partition("-")
+    return int(main), int(branch_number or 0)
 
 
 def load_stations(path: str) -> dict[str, Station]:

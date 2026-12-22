@@ -21,6 +21,7 @@ import math
 import os
 import sys
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import foot_graph
@@ -96,7 +97,9 @@ def _find_reopen_candidates(ctx: Ctx, bounding_box) -> dict[tuple, list[tuple[in
     return out
 
 
-def find_candidates(ctx: Ctx, bounding_box) -> dict[tuple, list[tuple[int, int, float]]]:
+def find_candidates(
+    ctx: Ctx, bounding_box: tuple[float, float, float, float]
+) -> dict[tuple, list[tuple[int, int, float]]]:
     """후보 표지 → 간선 [(a, b, 길이)…]. R 은 ("R", way id), L 은 ("L", 막다른 끝, 이을 노드).
 
     L 은 램프·간선도로(NO_LINK_HIGHWAY)와 다리·터널 중간으로 잇지 않고, 담장·철로·물·고속도로(link_barriers.HARD)를
@@ -139,7 +142,7 @@ def find_candidates(ctx: Ctx, bounding_box) -> dict[tuple, list[tuple[int, int, 
     return out
 
 
-def build_extra(candidate_edges: dict[tuple, list[tuple[int, int, float]]], keys) -> foot_graph.Extra:
+def build_extra(candidate_edges: dict[tuple, list[tuple[int, int, float]]], keys: Iterable[tuple]) -> foot_graph.Extra:
     extra: foot_graph.Extra = {}
     for key in keys:
         for start, end, meters in candidate_edges[key]:

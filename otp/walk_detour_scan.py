@@ -81,11 +81,12 @@ def load_shops() -> list[dict]:
             try:
                 out.append({"lat": float(row["lat"]), "lon": float(row["lon"]), "name": row["name"], "kind": "shop"})
             except ValueError:
+                # fetch_shop_places.py 는 좌표가 숫자인 행만 쓴다. 그 밖의 행이 섞여도 표본 도착 후보 하나가 빠질 뿐이다.
                 continue
     return out
 
 
-def classify_poi(tags) -> str:
+def classify_poi(tags: osmium.osm.TagList | dict[str, str]) -> str:
     for key, values in POI_KEYS.items():
         value = tags.get(key)
         if value in values:
@@ -177,7 +178,7 @@ def query_otp_walk(otp: str, origin: dict, destination: dict) -> float | None:
 
 
 def read_dotenv_value(path: str, key: str) -> str:
-    """.env 에서 key 값. 백엔드 config.readDotEnv 와 같게 첫 '=' 에서 나누고 양끝 같은 따옴표를 벗긴다. 없으면 빈 값."""
+    """.env 에서 key 값. 백엔드 config.readEnvironmentFile 과 같게 첫 '=' 에서 나누고 양끝 같은 따옴표를 벗긴다. 없으면 빈 값."""
     try:
         with open(path, encoding="utf-8") as f:
             lines = f.readlines()

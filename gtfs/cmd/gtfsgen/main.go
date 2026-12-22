@@ -41,7 +41,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: gtfsgen fetch [-budget N] | build")
 		os.Exit(2)
 	}
-	root, err := repoRoot()
+	root, err := findRepositoryRoot()
 	if err != nil {
 		fail(err)
 	}
@@ -54,7 +54,7 @@ func main() {
 		if *budget < 0 || flags.NArg() > 0 {
 			fail(errors.New("사용법: gtfsgen fetch [-budget N] (N 은 양수, 0 이면 캐시 없는 노선만)"))
 		}
-		key, err := readDotEnvKey(filepath.Join(root, ".env"), "DATA_GO_KR_KEY")
+		key, err := readEnvironmentFileKey(filepath.Join(root, ".env"), "DATA_GO_KR_KEY")
 		if err != nil {
 			fail(err)
 		}
@@ -289,7 +289,7 @@ func printReport(report *build.Report, out string) {
 		report.LoopLinkCount, report.LoopBlockCount, report.LoopUnpairedCount)
 }
 
-func readDotEnvKey(path, name string) (string, error) {
+func readEnvironmentFileKey(path, name string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return "", fmt.Errorf(".env 없음: %w", err)
@@ -314,8 +314,8 @@ func readDotEnvKey(path, name string) (string, error) {
 	return "", fmt.Errorf("%s 가 .env 에 없다", name)
 }
 
-// repoRoot 는 실행 위치에서 위로 올라가며 공개 설정 예시(.env.example)가 있는 저장소 루트를 찾는다.
-func repoRoot() (string, error) {
+// findRepositoryRoot 는 실행 위치에서 위로 올라가며 공개 설정 예시(.env.example)가 있는 저장소 루트를 찾는다.
+func findRepositoryRoot() (string, error) {
 	directory, err := os.Getwd()
 	if err != nil {
 		return "", err

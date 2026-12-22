@@ -349,7 +349,7 @@ func truncate(text string, limit int) string {
 
 // write 는 docs/eval/<시각>.md·.json 을 쓴다(레포 루트는 .env.example 로 찾는다).
 func write(rows []row, started time.Time, depart *time.Time, reference string) error {
-	root, err := repoRoot()
+	root, err := findRepositoryRoot()
 	if err != nil {
 		return err
 	}
@@ -428,7 +428,7 @@ func writeDeltaSummary(builder *strings.Builder, deltas []float64, match int) {
 		match, valid, 100*float64(match)/float64(valid))
 }
 
-func repoRoot() (string, error) {
+func findRepositoryRoot() (string, error) {
 	directory, err := os.Getwd()
 	if err != nil {
 		return "", err

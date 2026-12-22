@@ -35,18 +35,18 @@ type Config struct {
 func Load() (Config, error) {
 	values := map[string]string{}
 	defaultGTFS := ""
-	if root, err := repoRoot(); err == nil {
-		readDotEnv(filepath.Join(root, ".env"), values)
+	if root, err := findRepositoryRoot(); err == nil {
+		readEnvironmentFile(filepath.Join(root, ".env"), values)
 		defaultGTFS = filepath.Join(root, "otp", "data", "seoul-gtfs.zip")
 	}
-	get := func(key, def string) string {
+	get := func(key, fallback string) string {
 		if value := os.Getenv(key); value != "" {
 			return value
 		}
 		if value := values[key]; value != "" {
 			return value
 		}
-		return def
+		return fallback
 	}
 	config := Config{
 		Port:                get("PORT", "8081"),
@@ -85,7 +85,7 @@ func (c Config) validate() error {
 	return nil
 }
 
-func readDotEnv(path string, into map[string]string) {
+func readEnvironmentFile(path string, into map[string]string) {
 	file, err := os.Open(path)
 	if err != nil {
 		return
@@ -109,8 +109,8 @@ func readDotEnv(path string, into map[string]string) {
 	}
 }
 
-// repoRoot 는 실행 위치에서 위로 올라가며 공개 설정 예시(.env.example)가 있는 저장소 루트를 찾는다.
-func repoRoot() (string, error) {
+// findRepositoryRoot 는 실행 위치에서 위로 올라가며 공개 설정 예시(.env.example)가 있는 저장소 루트를 찾는다.
+func findRepositoryRoot() (string, error) {
 	directory, err := os.Getwd()
 	if err != nil {
 		return "", err

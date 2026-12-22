@@ -13,8 +13,9 @@ $ErrorActionPreference = 'Continue'
 $container = 'deploy-postgres-1'
 
 if ($Register) {
-    $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Dir `"$Dir`" -Keep $Keep"
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
+    $arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden ' +
+        "-File `"$PSCommandPath`" -Dir `"$Dir`" -Keep $Keep"
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments
     $logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
     $logon.Delay = 'PT5M' # Docker Desktop 이 뜰 시간
     $daily = New-ScheduledTaskTrigger -Daily -At '21:00'
@@ -27,8 +28,8 @@ if ($Register) {
 
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $log = Join-Path $Dir 'backup.log'
-function Write-Log([string]$msg) {
-    $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $msg"
+function Write-Log([string]$message) {
+    $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $message"
     Add-Content -Path $log -Value $line -Encoding UTF8
     Write-Host $line
 }
@@ -37,18 +38,18 @@ $state = docker inspect -f '{{.State.Health.Status}}' $container 2>$null
 if ($LASTEXITCODE -ne 0 -or $state -ne 'healthy') { Write-Log "건너뜀: $container 가 healthy 가 아님($state)"; exit 1 }
 
 $name = "seoul_route-$(Get-Date -Format 'yyyyMMdd-HHmmss').dump"
-$tmp = "/tmp/$name"
-docker exec $container pg_dump -U seoul -Fc -f $tmp seoul_route
-if ($LASTEXITCODE -ne 0) { docker exec $container rm -f $tmp | Out-Null; Write-Log '실패: pg_dump'; exit 1 }
+$containerPath = "/tmp/$name"
+docker exec $container pg_dump -U seoul -Fc -f $containerPath seoul_route
+if ($LASTEXITCODE -ne 0) { docker exec $container rm -f $containerPath | Out-Null; Write-Log '실패: pg_dump'; exit 1 }
 # 목차(TOC)를 읽지 못하는 덤프를 거른다. 데이터 부분이 잘린 덤프는 이 검사를 통과한다.
-docker exec $container pg_restore -l $tmp | Out-Null
-if ($LASTEXITCODE -ne 0) { docker exec $container rm -f $tmp | Out-Null; Write-Log '실패: 덤프 목록 검사'; exit 1 }
-$dst = Join-Path $Dir $name
-docker cp "${container}:$tmp" $dst | Out-Null
-$cpExit = $LASTEXITCODE
-docker exec $container rm -f $tmp | Out-Null
-if ($cpExit -ne 0) { Write-Log '실패: docker cp'; exit 1 }
-Write-Log "완료: $name ($([math]::Round((Get-Item $dst).Length / 1KB)) KB)"
+docker exec $container pg_restore -l $containerPath | Out-Null
+if ($LASTEXITCODE -ne 0) { docker exec $container rm -f $containerPath | Out-Null; Write-Log '실패: 덤프 목록 검사'; exit 1 }
+$backupPath = Join-Path $Dir $name
+docker cp "${container}:$containerPath" $backupPath | Out-Null
+$copyExitCode = $LASTEXITCODE
+docker exec $container rm -f $containerPath | Out-Null
+if ($copyExitCode -ne 0) { Write-Log '실패: docker cp'; exit 1 }
+Write-Log "완료: $name ($([math]::Round((Get-Item $backupPath).Length / 1KB)) KB)"
 
 Get-ChildItem $Dir -Filter 'seoul_route-*.dump' | Sort-Object Name -Descending | Select-Object -Skip $Keep |
     ForEach-Object { Remove-Item $_.FullName; Write-Log "삭제(보관 $Keep 개 초과): $($_.Name)" }

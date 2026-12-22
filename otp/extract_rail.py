@@ -22,7 +22,7 @@ class Relations(osmium.SimpleHandler):
         super().__init__()
         self.route_references_by_way = {}  # way_id → 그 선로를 쓰는 노선 ref 집합
 
-    def relation(self, relation):
+    def relation(self, relation: osmium.osm.Relation) -> None:
         if relation.tags.get("type") != "route" or relation.tags.get("route") not in ROUTES:
             return
         route_reference = relation.tags.get("ref", "")
@@ -39,7 +39,7 @@ class Ways(osmium.SimpleHandler):
         self.route_references_by_way = route_references_by_way
         self.rows = []
 
-    def way(self, way):
+    def way(self, way: osmium.osm.Way) -> None:
         route_references = self.route_references_by_way.get(way.id)
         if not route_references or way.tags.get("railway") not in TRACKS:
             return

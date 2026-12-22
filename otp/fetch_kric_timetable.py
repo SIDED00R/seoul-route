@@ -47,7 +47,7 @@ def read_api_key() -> str:
     sys.exit(1)
 
 
-def call(key: str, path: str, **parameters) -> list:
+def call(key: str, path: str, **parameters: str) -> list:
     parameters.update(serviceKey=key, format="json")
     url = BASE_URL + path + "?" + urllib.parse.urlencode(parameters)
     shown = {name: value for name, value in parameters.items() if name != "serviceKey"}

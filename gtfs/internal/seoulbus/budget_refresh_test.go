@@ -83,7 +83,7 @@ func readCache(directory, name string) string {
 	return string(data)
 }
 
-// failedLines 는 deploy/refresh-data.ps1 이 세는 끝까지 실패한 조회 줄 패턴이다.
+// failedLines 는 deploy/refresh/checks.py 가 세는 끝까지 실패한 조회 줄 패턴이다.
 var failedLines = regexp.MustCompile(`(?m)^.*\(\d+\)( 경로)?: .*$`)
 
 func TestRefreshWithinBudget(t *testing.T) {
@@ -100,7 +100,7 @@ func TestRefreshWithinBudget(t *testing.T) {
 	t.Run("last_call_failure_not_retried_over_budget", func(t *testing.T) {
 		checkRefreshLastCallFailureNotRetried(t, base)
 	})
-	// 실패한 노선은 남은 건수 안에서 한 번 더 받는다. 두 번 다 실패한 노선만 refresh-data.ps1 이 세는 줄로 남고 이전 파일을 쓴다.
+	// 실패한 노선은 남은 건수 안에서 한 번 더 받는다. 두 번 다 실패한 노선만 갱신 스크립트가 세는 줄로 남고 이전 파일을 쓴다.
 	t.Run("budget_above_route_count_retries_failures_once", func(t *testing.T) {
 		checkRefreshAboveRouteCountRetriesFailuresOnce(t, base)
 	})

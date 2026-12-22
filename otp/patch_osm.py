@@ -15,7 +15,7 @@ extract_seoul.py 뒤, 그래프 빌드 전에 실행한다. OSM 원본의 낡은
                                                   지하철 출입구). id 는 OSM 에 없는 값(9e11 대)을 쓴다
 목록의 way·노드가 파일에 없거나 규칙에 걸린 way 가 하나도 없으면 실패한다 — OSM 을 다시 받으면 way 가 갈라지거나
 지워질 수 있으니 목록을 다시 확인한다. --skip-missing 이면 그런 항목만 빼고(노드가 빠진 add_way 포함) 나머지를
-적용한 뒤 "건너뜀(OSM 에 대상 없음): …" 줄로 알린다(월간 자동 갱신 deploy/refresh-data.ps1 이 쓴다).
+적용한 뒤 "건너뜀(OSM 에 대상 없음): …" 줄로 알린다(월간 자동 갱신 deploy/refresh 가 읽는다).
 이미 패치된 파일에 다시 돌리면 add_way·add_node 는 목록의 것으로 바뀌고, 규칙은 unset 키가 규칙이 쓰는 값과 같은 way 도
 걸린 것으로 센다.
 """
@@ -113,7 +113,7 @@ def load_overrides(path: str) -> Overrides:
             out.add_nodes[node_id] = (latitude, longitude, _check_tags(f"add_node {node_id}", item["tags"]))
         else:
             raise ValueError(f"항목에 way·add_way·rule·node·add_node 가 없다: {item}")
-    linked = {node for nodes, _ in out.add.values() for node in nodes} & set(out.add_nodes)
+    linked = set().union(*(nodes for nodes, _ in out.add.values())) & set(out.add_nodes)
     if linked:
         raise ValueError(
             f"add_way 가 add_node 노드 {sorted(linked)} 를 잇는다 — add_node 는 어느 way 에도 안 붙은 노드다"
@@ -131,7 +131,7 @@ def apply(source_path: str, output_path: str, overrides: Overrides) -> tuple[set
     applied: set[int] = set()
     applied_nodes: set[int] = set()
     rule_hits = [0] * len(overrides.rules)
-    need = {node for nodes, _ in overrides.add.values() for node in nodes}
+    need = set().union(*(nodes for nodes, _ in overrides.add.values()))
     with osmium.SimpleWriter(output_path) as writer:
         additions = _Additions(writer, overrides)
         for osm_object in osmium.FileProcessor(source_path):

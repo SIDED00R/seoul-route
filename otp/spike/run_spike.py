@@ -38,11 +38,19 @@ query Plan($origin: PlanLabeledLocationInput!, $destination: PlanLabeledLocation
 """
 
 
-def make_location(coordinate, label=None):
+def make_location(coordinate: dict[str, float], label: str | None = None) -> dict:
     return {"label": label, "location": {"coordinate": coordinate}}
 
 
-def make_case(name, origin, destination, via=None, modes=None, preferences=None, first=5):
+def make_case(
+    name: str,
+    origin: dict[str, float],
+    destination: dict[str, float],
+    via: list[dict] | None = None,
+    modes: dict | None = None,
+    preferences: dict | None = None,
+    first: int = 5,
+) -> tuple[str, dict]:
     return name, {
         "origin": make_location(origin),
         "destination": make_location(destination),
@@ -54,7 +62,7 @@ def make_case(name, origin, destination, via=None, modes=None, preferences=None,
     }
 
 
-def make_walk_speed(speed):
+def make_walk_speed(speed: float) -> dict:
     return {"street": {"walk": {"speed": speed}}}
 
 
@@ -67,7 +75,7 @@ VIA_YEOUIDO = [{"visit": {"coordinate": YEOUIDO, "label": "여의도", "minimumW
 SLOW_WALKER = {"street": {"walk": {"speed": 0.6, "reluctance": 8.0}}}
 
 
-def make_transit_modes(access, egress):
+def make_transit_modes(access: list[str], egress: list[str]) -> dict:
     return {"direct": ["WALK"], "transit": {"access": access, "egress": egress, "transfer": ["WALK"]}}
 
 
@@ -155,7 +163,7 @@ CASES = dict(
 )
 
 
-def run(name, variables):
+def run(name: str, variables: dict) -> None:
     body = json.dumps({"query": QUERY, "variables": variables}).encode()
     request = urllib.request.Request(OTP, data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=120) as response:
@@ -183,7 +191,7 @@ def run(name, variables):
         print(f"   {legs}")
 
 
-def main():
+def main() -> None:
     names = sys.argv[1:] or list(CASES)
     for name in names:
         run(name, CASES[name])

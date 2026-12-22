@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SAMPLES = os.path.join(ROOT, "otp", "spike", "samples")
 
 
-def load_dotenv_values():
+def load_dotenv_values() -> dict[str, str]:
     dotenv_values = {}
     with open(os.path.join(ROOT, ".env"), encoding="utf-8") as f:
         for line in f:
@@ -29,7 +29,7 @@ def load_dotenv_values():
     return dotenv_values
 
 
-def get_json(url, label):
+def get_json(url: str, label: str) -> dict | None:
     try:
         with urllib.request.urlopen(url, timeout=60) as response:
             raw = response.read()
@@ -48,7 +48,7 @@ def get_json(url, label):
 
 
 # ws.bus.go.kr / openapi.seoul.go.kr 는 443 미개방(실측 2026-09-12) → http 유지.
-def probe_bikelist(key):
+def probe_bikelist(key: str) -> None:
     print("## 따릉이 bikeList (열린데이터광장)")
     data = get_json(f"http://openapi.seoul.go.kr:8088/{key}/json/bikeList/1/5/", "bikeList_p1")
     if not data:
@@ -78,7 +78,7 @@ def probe_bikelist(key):
     print(f"  → 전체 row={total_rows} 고유 stationId={len(ids)} ({page}콜)")
 
 
-def probe_bus(key):
+def probe_bus(key: str) -> None:
     print("## 서울 버스 노선정보 (공공데이터포털, ws.bus.go.kr)")
     query = urllib.parse.urlencode({"serviceKey": key, "strSrch": "271", "resultType": "json"})
     data = get_json(f"http://ws.bus.go.kr/api/rest/busRouteInfo/getBusRouteList?{query}", "bus_getBusRouteList")
@@ -120,7 +120,7 @@ def probe_bus(key):
         print(f"  getRoutePath: 좌표점 {len(points)}개 (shapes.txt 용)")
 
 
-def probe_subway(key):
+def probe_subway(key: str) -> None:
     print("## TAGO 지하철정보 (공공데이터포털)")
     # 2022-09 TAGO 개편 후 경로는 /1613000/SubwayInfo, 오퍼레이션명은 대문자 Get… 이다.
     # 구 경로(SubwayInfoService/getKwrd…)는 NO_OPENAPI_SERVICE_ERROR(12) 를 낸다(실측 2026-09-12).
@@ -131,7 +131,7 @@ def probe_subway(key):
     probe_subway_timetable(key, base_url, station["subwayStationId"])
 
 
-def search_subway_stations(key, base_url):
+def search_subway_stations(key: str, base_url: str) -> dict | None:
     query = urllib.parse.urlencode(
         {"serviceKey": key, "subwayStationName": "서울", "_type": "json", "numOfRows": 20, "pageNo": 1}
     )
@@ -155,7 +155,7 @@ def search_subway_stations(key, base_url):
     return items[0]
 
 
-def probe_subway_timetable(key, base_url, station_id):
+def probe_subway_timetable(key: str, base_url: str, station_id: str) -> None:
     query = urllib.parse.urlencode(
         {
             "serviceKey": key,
@@ -180,7 +180,7 @@ def probe_subway_timetable(key, base_url, station_id):
             print(f"  예시: {items[0]}")
 
 
-def main():
+def main() -> int:
     dotenv_values = load_dotenv_values()
     seoul_key = dotenv_values.get("SEOUL_OPENAPI_KEY", "")
     data_go_kr_key = dotenv_values.get("DATA_GO_KR_KEY", "")

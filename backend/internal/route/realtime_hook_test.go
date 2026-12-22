@@ -41,36 +41,36 @@ func bus402AndSubway(subwayEnd string) *fakeOTP {
 
 func TestPlan(t *testing.T) {
 	now := time.Date(2026, 9, 15, 14, 0, 0, 0, kst)
-	nowFunc := func() time.Time { return now }
+	fixedNow := func() time.Time { return now }
 
 	t.Run("realtime_delay_reranks_candidates", func(t *testing.T) {
-		checkPlanRealtimeDelayReranksCandidates(t, now, nowFunc)
+		checkPlanRealtimeDelayReranksCandidates(t, now, fixedNow)
 	})
 
-	t.Run("future_depart_skips_realtime", func(t *testing.T) { checkPlanFutureDepartSkipsRealtime(t, now, nowFunc) })
+	t.Run("future_depart_skips_realtime", func(t *testing.T) { checkPlanFutureDepartSkipsRealtime(t, now, fixedNow) })
 
-	t.Run("arrive_by_skips_realtime", func(t *testing.T) { checkPlanArriveBySkipsRealtime(t, now, nowFunc) })
+	t.Run("arrive_by_skips_realtime", func(t *testing.T) { checkPlanArriveBySkipsRealtime(t, now, fixedNow) })
 
 	t.Run("cutoff_applied_after_realtime_delay", func(t *testing.T) {
-		checkPlanCutoffAppliedAfterRealtimeDelay(t, now, nowFunc)
+		checkPlanCutoffAppliedAfterRealtimeDelay(t, now, fixedNow)
 	})
 
 	t.Run("missed_subway_transfer_delays_arrival_past_first_delay", func(t *testing.T) {
-		checkPlanMissedSubwayTransferDelaysArrival(t, now, nowFunc)
+		checkPlanMissedSubwayTransferDelaysArrival(t, now, fixedNow)
 	})
 
 	t.Run("early_first_bus_keeps_timetabled_arrival_after_transfers", func(t *testing.T) {
-		checkPlanEarlyFirstBusKeepsTimetabledArrival(t, now, nowFunc)
+		checkPlanEarlyFirstBusKeepsTimetabledArrival(t, now, fixedNow)
 	})
 
 	t.Run("crossing_wait_before_boarding_kept_after_realtime", func(t *testing.T) {
-		checkPlanCrossingWaitBeforeBoardingKept(t, now, nowFunc)
+		checkPlanCrossingWaitBeforeBoardingKept(t, now, fixedNow)
 	})
 }
 
-func checkPlanRealtimeDelayReranksCandidates(t *testing.T, now time.Time, nowFunc func() time.Time) {
+func checkPlanRealtimeDelayReranksCandidates(t *testing.T, now time.Time, fixedNow func() time.Time) {
 	planner := &Planner{OTP: bus402AndSubway("2026-09-15T14:40:00+09:00"),
-		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: nowFunc}
+		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: fixedNow}
 	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 	if err != nil {
 		t.Fatal(err)
@@ -82,9 +82,9 @@ func checkPlanRealtimeDelayReranksCandidates(t *testing.T, now time.Time, nowFun
 	}
 }
 
-func checkPlanFutureDepartSkipsRealtime(t *testing.T, now time.Time, nowFunc func() time.Time) {
+func checkPlanFutureDepartSkipsRealtime(t *testing.T, now time.Time, fixedNow func() time.Time) {
 	planner := &Planner{OTP: bus402AndSubway("2026-09-15T14:40:00+09:00"),
-		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: nowFunc}
+		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: fixedNow}
 	depart := time.Date(2026, 9, 15, 15, 0, 0, 0, kst)
 	itineraries, err := planner.Plan(context.Background(),
 		PlanRequest{Origin: seoul, Destination: gangnam, Depart: &depart})
@@ -96,9 +96,9 @@ func checkPlanFutureDepartSkipsRealtime(t *testing.T, now time.Time, nowFunc fun
 	}
 }
 
-func checkPlanArriveBySkipsRealtime(t *testing.T, now time.Time, nowFunc func() time.Time) {
+func checkPlanArriveBySkipsRealtime(t *testing.T, now time.Time, fixedNow func() time.Time) {
 	planner := &Planner{OTP: bus402AndSubway("2026-09-15T14:40:00+09:00"),
-		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: nowFunc}
+		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: fixedNow}
 	arrive := time.Date(2026, 9, 15, 15, 0, 0, 0, kst)
 	itineraries, err := planner.Plan(context.Background(),
 		PlanRequest{Origin: seoul, Destination: gangnam, Arrive: &arrive})
@@ -110,17 +110,17 @@ func checkPlanArriveBySkipsRealtime(t *testing.T, now time.Time, nowFunc func() 
 	}
 }
 
-func checkPlanCutoffAppliedAfterRealtimeDelay(t *testing.T, now time.Time, nowFunc func() time.Time) {
+func checkPlanCutoffAppliedAfterRealtimeDelay(t *testing.T, now time.Time, fixedNow func() time.Time) {
 	// 4호선 70분은 시간표 최선(402, 38분)보다 32분 느려 컷 밖이지만, 402 가 10분 늦어지면 22분 차이라 남는다.
 	planner := &Planner{OTP: bus402AndSubway("2026-09-15T15:10:00+09:00"),
-		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: nowFunc}
+		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: fixedNow}
 	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 	if err != nil || len(itineraries) != 2 || itineraries[1].Legs[0].Route != "서울4호선" {
 		t.Errorf("itineraries = %+v, err = %v, want 402 then 서울4호선", itineraries, err)
 	}
 }
 
-func checkPlanMissedSubwayTransferDelaysArrival(t *testing.T, now time.Time, nowFunc func() time.Time) {
+func checkPlanMissedSubwayTransferDelaysArrival(t *testing.T, now time.Time, fixedNow func() time.Time) {
 	// 첫 열차가 190초 늦어 환승 여유를 넘기면 둘째 열차는 다음 차(+300초) 기준이라 철도 직행 뒤로 밀린다.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte(`{"errorMessage":{"status":200,"code":"INFO-000","message":"ok"},"realtimeArrivalList":[
@@ -146,8 +146,8 @@ func checkPlanMissedSubwayTransferDelaysArrival(t *testing.T, now time.Time, now
 		return []otp.Itinerary{transfer, direct}, nil
 	}}
 	corrector := &realtime.Corrector{Subway: &realtime.SubwayClient{Key: "s", HTTP: server.Client(), Base: server.URL},
-		Now: nowFunc}
-	planner := &Planner{OTP: fake, Realtime: corrector, Now: nowFunc}
+		Now: fixedNow}
+	planner := &Planner{OTP: fake, Realtime: corrector, Now: fixedNow}
 	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 	if err != nil || len(itineraries) != 2 {
 		t.Fatalf("itineraries = %d, err = %v, want 2", len(itineraries), err)
@@ -159,7 +159,7 @@ func checkPlanMissedSubwayTransferDelaysArrival(t *testing.T, now time.Time, now
 	}
 }
 
-func checkPlanEarlyFirstBusKeepsTimetabledArrival(t *testing.T, now time.Time, nowFunc func() time.Time) {
+func checkPlanEarlyFirstBusKeepsTimetabledArrival(t *testing.T, now time.Time, fixedNow func() time.Time) {
 	// 첫 버스가 실시간으로 17.5분 일러도 뒤 환승은 시간표 차라 도착은 시간표 그대로고, 지하철 직행이 앞선다.
 	corrector := busCorrector(t, now, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
 		 {"stId":"1","arrmsg1":"2분후[1번째 전]","exps1":"120","arrmsg2":"11분후[6번째 전]","exps2":"660"}]}}`)
@@ -184,7 +184,7 @@ func checkPlanEarlyFirstBusKeepsTimetabledArrival(t *testing.T, now time.Time, n
 	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
 		return []otp.Itinerary{threeBuses, subway}, nil
 	}}
-	planner := &Planner{OTP: fake, Realtime: corrector, Now: nowFunc}
+	planner := &Planner{OTP: fake, Realtime: corrector, Now: fixedNow}
 	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 	if err != nil || len(itineraries) != 2 {
 		t.Fatalf("itineraries = %d, err = %v, want 2", len(itineraries), err)
@@ -197,7 +197,7 @@ func checkPlanEarlyFirstBusKeepsTimetabledArrival(t *testing.T, now time.Time, n
 	}
 }
 
-func checkPlanCrossingWaitBeforeBoardingKept(t *testing.T, now time.Time, nowFunc func() time.Time) {
+func checkPlanCrossingWaitBeforeBoardingKept(t *testing.T, now time.Time, fixedNow func() time.Time) {
 	index, polylineByName := crossingIndex(map[string]int{"a": 1})
 	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
 		return []otp.Itinerary{itineraryBetween("2026-09-15T14:00:00+09:00", "2026-09-15T14:30:00+09:00",
@@ -207,7 +207,7 @@ func checkPlanCrossingWaitBeforeBoardingKept(t *testing.T, now time.Time, nowFun
 	}}
 	corrector := busCorrector(t, now, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
 		 {"stId":"1","arrmsg1":"11분후[8번째 전]","exps1":"660","arrmsg2":"출발대기","exps2":"0"}]}}`)
-	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38, Realtime: corrector, Now: nowFunc}
+	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38, Realtime: corrector, Now: fixedNow}
 	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 	if err != nil || len(itineraries) != 1 {
 		t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)

@@ -15,7 +15,7 @@ ROAD_HIGHWAY = {"primary", "primary_link", "secondary", "secondary_link", "terti
 CELL_DEGREES = 0.002
 
 
-def classify_barrier(tags) -> str:
+def classify_barrier(tags: osmium.osm.TagList | dict[str, str]) -> str:
     if tags.get("bridge", "no") != "no" or tags.get("tunnel", "no") != "no" or tags.get("covered") == "yes":
         return ""
     if tags.get("barrier") in BARRIER or tags.get("railway") in RAILWAY or tags.get("waterway") in WATERWAY:
@@ -78,7 +78,12 @@ def _orient(first, second, third) -> float:
     return (second[0] - first[0]) * (third[1] - first[1]) - (second[1] - first[1]) * (third[0] - first[0])
 
 
-def intersects(link_start, link_end, barrier_start, barrier_end) -> bool:
+def intersects(
+    link_start: tuple[float, float],
+    link_end: tuple[float, float],
+    barrier_start: tuple[float, float],
+    barrier_end: tuple[float, float],
+) -> bool:
     """연결(link_start→link_end)이 장벽 선분(barrier_start→barrier_end)을 가로지르는지. 연결 끝점이 장벽 선분에 닿기만
     하는 것은 교차가 아니고, 장벽 끝점 하나만(장벽 way 의 중간 꼭짓점일 수 있다) 연결 안쪽에 놓이면 교차다. 장벽 선분이
     연결과 한 직선 위에 겹치면 교차가 아니다."""
