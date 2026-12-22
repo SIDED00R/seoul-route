@@ -40,15 +40,15 @@ class LegTracker {
   int index = 0;
 
   // 구간 끝점 도달 반경.
-  static const arriveRadiusMeters = 40.0;
+  static const _arriveRadiusMeters = 40.0;
   // 뒤 구간 경로를 연속해서 따라갈 때 현재 구간을 넘긴다.
-  static const onRouteMeters = 25.0;
-  static const handoffAlongMeters = 40.0;
-  static const offRouteMeters = 60.0;
-  static const maxAccuracyMeters = 50.0;
-  static const handoffHits = 2;
+  static const _onRouteMeters = 25.0;
+  static const _handoffAlongMeters = 40.0;
+  static const _offRouteMeters = 60.0;
+  static const _maxAccuracyMeters = 50.0;
+  static const _handoffHits = 2;
   // 위치가 끊긴 지하 구간은 시간표로 넘긴다.
-  static const blindAfter = Duration(seconds: 20);
+  static const _blindAfter = Duration(seconds: 20);
 
   int _hits = 0;
   int _hitLeg = -1;
@@ -91,7 +91,7 @@ class LegTracker {
   }) {
     final time = now ?? DateTime.now();
     if (isLast) return false;
-    final good = accuracyMeters <= maxAccuracyMeters;
+    final good = accuracyMeters <= _maxAccuracyMeters;
     if (good) _lastGoodFix = time;
     if (good && _isAtCurrentLegEnd(latitude, longitude)) {
       if (_shouldHoldRiding(index + 1, activity)) return false;
@@ -121,7 +121,7 @@ class LegTracker {
     }
     _hits = target == _hitLeg ? _hits + 1 : 1;
     _hitLeg = target;
-    if (_hits < handoffHits) return tick(time);
+    if (_hits < _handoffHits) return tick(time);
     _goto(target, time);
     return true;
   }
@@ -133,14 +133,14 @@ class LegTracker {
         current.toLatitude,
         current.toLongitude,
       ) <=
-      arriveRadiusMeters;
+      _arriveRadiusMeters;
 
   /// 위치 없이 시간만 흘렀을 때도 부른다(지하에서는 표본이 아예 끊기기도 한다). 현재 구간이 지하일 수 있는 구간
   /// (대중교통·역 안 환승 통로)이고 믿을 만한 위치가 끊긴 상태에서 예상 종료 시각이 지났으면 다음 구간으로 넘긴다.
   bool tick(DateTime now, {String activity = 'unknown'}) {
     if (isLast || !(current.transitLeg || current.inStation)) return false;
     final last = _lastGoodFix;
-    if (last != null && now.difference(last) < blindAfter) return false;
+    if (last != null && now.difference(last) < _blindAfter) return false;
     final end = DateTime.tryParse(current.end);
     if (end == null || now.isBefore(end.add(shift))) return false;
     if (_shouldHoldRiding(index + 1, activity)) return false;
@@ -244,14 +244,14 @@ class LegTracker {
         geo
                 .projectOnPolyline(latitude, longitude, currentPoints)
                 .distanceMeters >=
-            offRouteMeters;
+            _offRouteMeters;
     if (!offCurrent) return -1;
     final mayLag = current.transitLeg || current.inStation;
     for (var k = index + 1; k < legs.length; k++) {
       if (k > index + 1 && (!mayLag || legs[k].transitLeg)) continue;
       final projection = geo.projectOnPolyline(latitude, longitude, points[k]);
-      if (projection.distanceMeters <= onRouteMeters &&
-          projection.alongMeters >= handoffAlongMeters) {
+      if (projection.distanceMeters <= _onRouteMeters &&
+          projection.alongMeters >= _handoffAlongMeters) {
         return k;
       }
     }

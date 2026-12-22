@@ -25,10 +25,10 @@ class StopTracker {
   final List<LatLng> _points;
 
   // 경로선에서 이만큼 안쪽일 때만 위치로 진행을 센다(지하철은 지상 구간에서만 잡힌다).
-  static const onRouteMeters = 80.0;
-  static const maxAccuracyMeters = 50.0;
+  static const _onRouteMeters = 80.0;
+  static const _maxAccuracyMeters = 50.0;
   // 정차를 지났다고 보는 여유(m). 정차 바로 옆에서 앞뒤로 흔들려도 한 번만 줄어든다.
-  static const passedMeters = 30.0;
+  static const _passedMeters = 30.0;
 
   int _remaining = -1;
 
@@ -82,11 +82,11 @@ class StopTracker {
   /// 경로선 진행 alongMeters 에 해당하는 계획 경과초. 정차 사이는 거리로 비례 배분한다. 마지막 정차를 지났으면 남은
   /// 계획을 알 수 없어 null(그 뒤로는 셀 정차도 없다).
   int? _estimatePlannedSeconds(double alongMeters) {
-    // 중간 정차 앞뒤 passedMeters 안에서는 재지 않는다. offsetSeconds 는 도착 시각이고 출발 시각은 받아오지 않아, 계획대로
+    // 중간 정차 앞뒤 _passedMeters 안에서는 재지 않는다. offsetSeconds 는 도착 시각이고 출발 시각은 받아오지 않아, 계획대로
     // 서 있는 시간(1~9호선 시각표 기준 20~30초)이 그대로 지연으로 잡힌다. 구간 출발역은 _alongStop 에 없어 예외다 —
     // 출발 시각을 알기 때문에 승강장에서 기다린 시간은 그대로 재야 한다.
     for (final along in _alongStop) {
-      if ((along - alongMeters).abs() <= passedMeters) return null;
+      if ((along - alongMeters).abs() <= _passedMeters) return null;
     }
     var previousAlong = 0.0, previousSeconds = 0;
     for (var i = 0; i < stops.length; i++) {
@@ -122,18 +122,18 @@ class StopTracker {
   ) {
     if (latitude == null ||
         longitude == null ||
-        accuracyMeters > maxAccuracyMeters ||
+        accuracyMeters > _maxAccuracyMeters ||
         _points.length < 2) {
       return null;
     }
     final here = projectOnPolyline(latitude, longitude, _points);
-    return here.distanceMeters > onRouteMeters ? null : here.alongMeters;
+    return here.distanceMeters > _onRouteMeters ? null : here.alongMeters;
   }
 
   int _countAfter(double alongMeters) {
     var left = 1; // 하차역
     for (final along in _alongStop) {
-      if (along > alongMeters + passedMeters) left++;
+      if (along > alongMeters + _passedMeters) left++;
     }
     return left;
   }

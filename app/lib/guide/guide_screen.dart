@@ -51,7 +51,7 @@ class GuideScreen extends StatefulWidget {
 
 class _GuideScreenState extends State<GuideScreen> {
   /// 따라가기 모드에서 지도를 이 배율 밑으로는 줄이지 않는다(도보 안내에서 모퉁이가 보이는 정도).
-  static const followZoom = 17.0;
+  static const _followZoom = 17.0;
 
   final MapController _map = MapController();
   late final GuideSession _session;
@@ -90,7 +90,7 @@ class _GuideScreenState extends State<GuideScreen> {
       _lastMoved = here;
       _map.move(
         here,
-        _map.camera.zoom < followZoom ? followZoom : _map.camera.zoom,
+        _map.camera.zoom < _followZoom ? _followZoom : _map.camera.zoom,
       );
     }
   }
@@ -330,7 +330,7 @@ class _GuideScreenState extends State<GuideScreen> {
         tooltip: '내 위치로',
         onPressed: () {
           setState(() => _follow = true);
-          if (_mapReady) _map.move(here, followZoom);
+          if (_mapReady) _map.move(here, _followZoom);
         },
         child: const Icon(Icons.my_location),
       ),

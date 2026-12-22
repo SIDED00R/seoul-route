@@ -86,7 +86,7 @@ class GuideSession extends ChangeNotifier {
 
   /// 위치 요청 간격 2초: 화면의 내 위치와 구간 넘김이 바로 따라오게. 서버로 올리는 표본은 TraceUploader 가
   /// minGap(5초)으로 솎는다 — 서버 speed 패키지의 표본 수 기준이 5초 간격을 전제한다.
-  static const sampleInterval = Duration(seconds: 2);
+  static const _sampleInterval = Duration(seconds: 2);
 
   /// 위치가 아예 끊기는 지하에서도 시간표로 구간을 넘기려고 이 간격으로 한 번씩 본다.
   static const tickInterval = Duration(seconds: 10);
@@ -213,7 +213,7 @@ class GuideSession extends ChangeNotifier {
     // 발급 전 샘플은 서버에 올리지 않는다.
     _positions =
         Geolocator.getPositionStream(
-          locationSettings: buildGuideLocationSettings(sampleInterval),
+          locationSettings: buildGuideLocationSettings(_sampleInterval),
         ).listen(
           _onPosition,
           onError: (error) => _set(() => _status = '위치 오류: $error'),

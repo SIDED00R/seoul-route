@@ -21,7 +21,7 @@ class RouteDeviationDetector {
   RouteDeviationDetector(this._tracker, {required this._hasVia});
 
   /// 경로 이탈 재탐색을 이 간격보다 자주 하지 않는다.
-  static const rerouteMinGap = Duration(minutes: 1);
+  static const _rerouteMinGap = Duration(minutes: 1);
 
   final LegTracker _tracker;
   final bool _hasVia;
@@ -60,7 +60,7 @@ class RouteDeviationDetector {
   }
 
   /// 표본 하나를 넣는다. paused 면(재탐색·종료·도착·체류 중) 판정하지 않는다. riding 은 아직 탈것 안(LegTracker.isRiding)이라는
-  /// 뜻이다. 판정이 나면 부르는 쪽이 바로 다시 찾는 것으로 보고 도보와 열차 판정을 rerouteMinGap 동안 막는다.
+  /// 뜻이다. 판정이 나면 부르는 쪽이 바로 다시 찾는 것으로 보고 도보와 열차 판정을 _rerouteMinGap 동안 막는다.
   RouteDeviation update(
     Position position,
     DateTime at, {
@@ -115,7 +115,7 @@ class RouteDeviationDetector {
         .distanceMeters;
     if (!_offRoute.update(away, position.accuracy)) return false;
     final last = _lastReroute;
-    if (last != null && at.difference(last) < rerouteMinGap) {
+    if (last != null && at.difference(last) < _rerouteMinGap) {
       _offRoute.reset(); // 제한에 걸려 버린 신호라 다음 표본부터 다시 센다
       return false;
     }
@@ -148,7 +148,7 @@ class RouteDeviationDetector {
     if (deviation == TransitDeviation.none) return deviation;
     final last = _lastReroute;
     // 제한에 걸린 판정은 버린다(판정기는 이미 셈을 지웠다). 다음 표본부터 다시 센다.
-    if (last != null && at.difference(last) < rerouteMinGap) {
+    if (last != null && at.difference(last) < _rerouteMinGap) {
       return TransitDeviation.none;
     }
     _lastReroute = at;

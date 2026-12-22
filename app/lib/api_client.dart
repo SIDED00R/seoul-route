@@ -45,7 +45,7 @@ class ApiClient {
   // 이 객체가 쓴 토큰(처음 받은 것과 연장받은 것). 저장소가 이 중 하나를 들고 있을 때만 연장 토큰을 저장한다.
   final Set<String> _usedTokens = {};
 
-  static const planTimeout = Duration(seconds: 70); // 서버 상한 60초보다 길게
+  static const _planTimeout = Duration(seconds: 70); // 서버 상한 60초보다 길게
 
   Map<String, String> get _headers => {
     'Authorization': 'Bearer $token',
@@ -261,7 +261,7 @@ class ApiClient {
           headers: _headers,
           body: jsonEncode(request.toJson()),
         )
-        .timeout(planTimeout);
+        .timeout(_planTimeout);
     return PlanResult.fromJson(await _decode(response));
   }
 

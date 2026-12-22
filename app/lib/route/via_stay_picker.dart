@@ -14,13 +14,13 @@ class ViaStayPicker extends StatelessWidget {
   final int minutes;
   final ValueChanged<int>? onChanged; // null 이면 바꿀 수 없다(경로 요청 중)
 
-  static const presets = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
-  static const maxMinutes = 180; // 서버 route.MaxStayMinutes 와 같다
+  static const _presets = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
+  static const _maxMinutes = 180; // 서버 route.MaxStayMinutes 와 같다
   static const _custom = -1;
 
   @override
   Widget build(BuildContext context) {
-    final values = {...presets, minutes}.toList()..sort();
+    final values = {..._presets, minutes}.toList()..sort();
     final change = onChanged;
     return Row(
       children: [
@@ -52,7 +52,7 @@ class ViaStayPicker extends StatelessWidget {
   }
 }
 
-/// 체류 분을 직접 입력받는다(1~maxMinutes). 취소하면 null.
+/// 체류 분을 직접 입력받는다(1~_maxMinutes). 취소하면 null.
 Future<int?> _askStayMinutes(BuildContext context, int initial) {
   final text = TextEditingController(text: initial > 0 ? '$initial' : '');
   return showDialog<int>(
@@ -61,7 +61,7 @@ Future<int?> _askStayMinutes(BuildContext context, int initial) {
       builder: (context, setState) {
         final value = int.tryParse(text.text);
         final valid =
-            value != null && value >= 1 && value <= ViaStayPicker.maxMinutes;
+            value != null && value >= 1 && value <= ViaStayPicker._maxMinutes;
         return AlertDialog(
           title: const Text('머무는 시간'),
           content: TextField(
@@ -71,10 +71,10 @@ Future<int?> _askStayMinutes(BuildContext context, int initial) {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: InputDecoration(
               suffixText: '분',
-              helperText: '1~${ViaStayPicker.maxMinutes}분',
+              helperText: '1~${ViaStayPicker._maxMinutes}분',
               errorText: text.text.isEmpty || valid
                   ? null
-                  : '1~${ViaStayPicker.maxMinutes}분 사이로 넣어 주세요',
+                  : '1~${ViaStayPicker._maxMinutes}분 사이로 넣어 주세요',
             ),
             onChanged: (_) => setState(() {}),
           ),

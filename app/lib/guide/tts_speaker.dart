@@ -19,13 +19,13 @@ class TtsSpeaker {
   );
 
   // 삼성 TTS 는 2025-06 업데이트부터 다른 앱에서 쓸 수 없다. 구글 엔진이 있으면 그걸 쓴다.
-  static const googleEngine = 'com.google.android.tts';
+  static const _googleEngine = 'com.google.android.tts';
 
   static Future<TtsSpeaker?> create() async {
     try {
       final tts = FlutterTts();
       final engines = (await tts.getEngines) as List<dynamic>? ?? const [];
-      if (engines.contains(googleEngine)) await tts.setEngine(googleEngine);
+      if (engines.contains(_googleEngine)) await tts.setEngine(_googleEngine);
       if (await tts.isLanguageAvailable('ko-KR') != true) return null;
       await tts.setLanguage('ko-KR');
       await tts.setQueueMode(1); // 이어서 읽기 — 앞 문장을 자르지 않는다

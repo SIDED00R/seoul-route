@@ -75,7 +75,7 @@ class _PlanScreenState extends State<PlanScreen> {
   String _favoritesError = '';
   int _favoritesLoadGeneration = 0;
 
-  static const maxVia = 5;
+  static const _maxVia = 5;
 
   @override
   void initState() {
@@ -327,7 +327,7 @@ class _PlanScreenState extends State<PlanScreen> {
           _buildOriginTile(),
           _buildSegmentMode(0),
           for (var i = 0; i < _via.length; i++) ..._buildVia(i),
-          if (_via.length < maxVia) _buildAddVia(),
+          if (_via.length < _maxVia) _buildAddVia(),
           _buildDestinationTile(),
           if (widget.settings.ready) _buildFavoriteDestinations(),
           PlanTimePicker(
