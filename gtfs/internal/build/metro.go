@@ -1,6 +1,7 @@
 package build
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulmetro"
@@ -27,6 +28,40 @@ type metroStatistics struct {
 	SkippedTrips int // 정차 2개 미만이라 뺀 열차
 	NameMatched  int // 역 코드 대신 이름으로 찾은 정차
 	NonMonotonic int // 시각이 역행해 뺀 열차
+}
+
+func addMetroTimetable(feed *feed, sources sources, report *Report) error {
+	stopIDs := map[string]bool{}
+	stopByName := map[string]string{}
+	stopName := map[string]string{}
+	for _, stop := range sources.subway.Stops {
+		stopIDs[stop["stop_id"]] = true
+		stopByName[stop["stop_name"]] = stop["stop_id"]
+		stopName[stop["stop_id"]] = stop["stop_name"]
+	}
+	metroRoutes, metroTrains, metroStopTimes, metroStatistics := metroRows(sources.metro, stopIDs, stopByName)
+	made := tripRoutes(metroTrains)
+	for _, row := range sources.subway.Routes {
+		if !metroReplacesRoute(row["route_id"]) {
+			continue
+		}
+		line := row["route_id"][len(metroPilotPrefix) : len(metroPilotPrefix)+1]
+		if !made["M_"+line] && !made["M_"+line+"_X"] {
+			return fmt.Errorf("서울교통공사 시각표에 %s호선 열차가 없다(파일럿 trip 을 대체할 수 없음)", line)
+		}
+	}
+	feed.routes = append(feed.routes, metroRoutes...)
+	feed.trips = append(feed.trips, metroTrains...)
+	feed.stopTimes = append(feed.stopTimes, metroStopTimes...)
+	var statistics loopStatistics
+	feed.blocks, statistics = loopBlocks(metroTrains, metroStopTimes, stopName)
+	report.LoopLinkCount, report.LoopBlockCount = statistics.Links, statistics.Blocks
+	report.LoopUnpairedCount = statistics.Unpaired
+	report.MetroTripCount = metroStatistics.Trips
+	report.MetroSkippedStopCount, report.MetroSkippedTripCount = metroStatistics.SkippedStops, metroStatistics.SkippedTrips
+	report.MetroNameMatchedCount, report.MetroNonMonotonicCount = metroStatistics.NameMatched, metroStatistics.NonMonotonic
+	report.MetroPassingCount, report.MetroNoTimeCount = sources.metro.PassingCount, sources.metro.NoTimeCount
+	return nil
 }
 
 // metroReplacesRoute 는 파일럿 route_id 가 시각표로 대체되는 1~9호선인지.

@@ -1,10 +1,12 @@
 package build
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/SIDED00R/seoul-route/gtfs/internal/kric"
+	"github.com/SIDED00R/seoul-route/gtfs/internal/ktdb"
 )
 
 // 레일포털(KRIC) 시각표(kric)로 코레일·민자 노선 trip 을 만드는 규칙. 1~9호선(metro.go)과 같은 구조다.
@@ -32,6 +34,43 @@ type pilotStop struct {
 	ID                  string
 	Name                string
 	Latitude, Longitude float64
+}
+
+func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string, lineStopIDs map[string]map[string]bool,
+	report *Report) error {
+	stopRow := map[string]ktdb.Row{}
+	for _, stop := range sources.subway.Stops {
+		stopRow[stop["stop_id"]] = stop
+	}
+	pilotStops := map[string][]pilotStop{}
+	for code, ids := range lineStopIDs {
+		sorted := make([]string, 0, len(ids))
+		for id := range ids {
+			sorted = append(sorted, id)
+		}
+		sort.Strings(sorted) // 맵 순회 순서를 고정해 동점 후보 선택이 빌드마다 같게
+		for _, id := range sorted {
+			stop := stopRow[id]
+			pilotStops[code] = append(pilotStops[code], pilotStop{ID: id, Name: stop["stop_name"],
+				Latitude: parseFloat(stop["stop_lat"]), Longitude: parseFloat(stop["stop_lon"])})
+		}
+	}
+	kricRoutes, kricTrains, kricStopTimes, statistics := kricRows(sources.kricTimetable, pilotStops, pilotNames)
+	made := tripRoutes(kricTrains)
+	for _, code := range sortedLineCodes(sources.kricTimetable) {
+		if !made["K_"+code] {
+			return fmt.Errorf("레일포털 시각표에 노선 %s 의 열차가 없다(파일럿 trip 을 대체할 수 없음)", code)
+		}
+	}
+	feed.routes = append(feed.routes, kricRoutes...)
+	feed.trips = append(feed.trips, kricTrains...)
+	feed.stopTimes = append(feed.stopTimes, kricStopTimes...)
+	report.KRICLineCount = len(sources.kricTimetable.Lines)
+	report.KRICTripCount = statistics.Trips
+	report.KRICSkippedStopCount, report.KRICSkippedTripCount = statistics.SkippedStops, statistics.SkippedTrips
+	report.KRICNearestMatchedCount, report.KRICNonMonotonicCount = statistics.NearestMatched, statistics.NonMonotonic
+	report.KRICDuplicateRowCount = sources.kricTimetable.DuplicateCount
+	return nil
 }
 
 // kricLineOf 는 파일럿 route_id "RR_ACC1_S-1-KJ-1D" 에서 노선 코드 "KJ" 를 꺼낸다. 형식이 다르면 "".

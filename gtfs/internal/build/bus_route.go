@@ -2,6 +2,7 @@ package build
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -18,6 +19,32 @@ const (
 	DwellTrunkSeconds                = 38 // routeType 3 간선
 	DwellBranchSeconds               = 30 // routeType 4 지선. 미측정 유형(순환·인천·경기·심야 등)도 정류장 간격이 비슷해 이 값을 쓴다
 )
+
+func addBuses(feed *feed, buses []BusRoute, report *Report) {
+	stops := map[string][]string{}
+	for _, bus := range buses {
+		result := addBusRoute(bus, feed.routes, &feed.trips, &feed.stopTimes, &feed.frequencies, &feed.shapes, stops)
+		report.Routes = append(report.Routes, result.report)
+		report.BusShapeCount += result.report.Shapes
+		report.BusNoShapeDirectionCount += result.report.NoShapeDirections
+		report.BusNoBoardingStopCount += result.report.NoBoardingStops
+		report.BusNarrowedDirectionCount += result.report.NarrowedDirections
+		report.BusNoServiceDirectionCount += result.report.NoServiceDirections
+		if result.report.Skipped == "" {
+			report.BusSlowSectionCount += result.report.SlowSections
+			report.BusCappedSectionCount += result.report.CappedSections
+			feed.routes = result.routes
+			report.BusRouteCount++
+		}
+	}
+	report.BusStopCount = len(stops)
+
+	feed.stopRows = make([][]string, 0, len(stops))
+	for _, stop := range stops {
+		feed.stopRows = append(feed.stopRows, append(stop, "", "")) // 버스 정류장은 부모역 없음
+	}
+	sort.Slice(feed.stopRows, func(i, j int) bool { return feed.stopRows[i][0] < feed.stopRows[j][0] })
+}
 
 type busResult struct {
 	routes [][]string

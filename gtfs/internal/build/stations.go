@@ -12,6 +12,43 @@ import (
 // 경의중앙선)보다 크고, 이 반경을 넘는 같은 기준명은 동명이역(양평)뿐이다(도봉·도봉산 좌표 ktdb 보정 뒤).
 const StationRadiusMeters = 800
 
+// addStations 는 승강장·부모역·출입구 행을 넣고 transfers.txt 와 pathways.txt 를 쓴다.
+func addStations(writer *writer, feed *feed, sources sources, report *Report) {
+	subway := sources.subway
+	parents, parentOf := stationGroups(subway.Stops)
+	for _, stop := range subway.Stops {
+		feed.stopRows = append(feed.stopRows,
+			[]string{stop["stop_id"], stop["stop_name"], stop["stop_lat"], stop["stop_lon"], "", parentOf[stop["stop_id"]]})
+	}
+	for _, parent := range parents {
+		feed.stopRows = append(feed.stopRows, append(parent, "1", ""))
+	}
+	transferRows := [][]string{}
+	for _, trip := range subway.Transfers {
+		transferRows = append(transferRows,
+			[]string{trip["from_stop_id"], trip["to_stop_id"], trip["transfer_type"], trip["min_transfer_time"]})
+	}
+	transferHeader := []string{"from_stop_id", "to_stop_id", "transfer_type", "min_transfer_time"}
+	writer.writeTable("transfers.txt", transferHeader, transferRows)
+	entranceRows, pathwayRows, statistics := stationPathways(subway.Stops, parents, parentOf, subway.Transfers,
+		sources.entrances, sources.stations, lightRailStops(subway))
+	feed.stopRows = append(feed.stopRows, entranceRows...)
+	writer.writeTable("pathways.txt", []string{"pathway_id", "from_stop_id", "to_stop_id", "pathway_mode",
+		"is_bidirectional", "traversal_time"}, pathwayRows)
+	report.EntranceCount = len(entranceRows)
+	report.PathwayCount = len(pathwayRows)
+	report.UnpairedTransferCount = unpairedTransfers(subway.Transfers, parentOf)
+	report.FarPairCount = statistics.FarPairs
+	report.RealEntranceStationCount = statistics.RealEntranceStations
+	report.FallbackEntranceStationCount = statistics.FallbackStations
+	report.NoEntrancePlatformCount = statistics.NoEntrancePlatforms
+	report.StationCenterCount = statistics.StationCenters
+	if statistics.EntrancePairs > 0 {
+		report.EntranceStraightMeanMeters = statistics.StraightSumMeters / float64(statistics.EntrancePairs)
+		report.EntranceWalkMeanMeters = statistics.WalkSumMeters / float64(statistics.EntrancePairs)
+	}
+}
+
 // stationGroups 는 지하철 stop 을 부모역(location_type=1)으로 묶는다. 규칙: 괄호 앞 기준명이 같고 서로
 // StationRadiusMeters 이내. 부모 좌표는 자식 평균. 반환: 부모 행(stop_id, stop_name, lat, lon), stop_id → 부모 id.
 // 역 단위로 묶어 두면 OTP 가 stopLocation 요청에서 여정에 맞는 stop 을 고른다.
