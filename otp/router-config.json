@@ -9,7 +9,7 @@
     "walk": { "speed": 1.23 },
     "bicycle": {
       // 5.0 m/s: OTP 기본값. 이 값은 평지 최대속도이고 학습값은 GPS 평균이라, 백엔드가 요청마다
-      // route.BikeOTPSpeed 로 바꿔 덮어쓴다. 최적화 기준·끌기 비용도 백엔드가 요청에 담는다(internal/otp/client.go).
+      // route.BikeOTPSpeed 로 바꿔 덮어쓴다. 최적화 기준·끌기 비용도 백엔드가 요청에 담는다(internal/otp/plan_request.go).
       "speed": 5.0,
       "rental": {
         // pickupTime PT1M: OTP 2.10 기본값과 동일. dropOffTime PT1M: OTP 기본 30초에서 올렸으나 근거 미정,

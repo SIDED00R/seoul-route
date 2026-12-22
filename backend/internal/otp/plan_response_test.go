@@ -140,3 +140,34 @@ func checkItineraryTransitWithoutIntermediateStopsNextStopIsDestination(t *testi
 		t.Errorf("NextStop = %q, want 정류장B", got)
 	}
 }
+
+// 앞뒤 차는 leg 출발 ±3시간 안·같은 시각 제외(배차 기반 trip 의 막차 sentinel 01:01 제거), 그리고 소요시간이
+// 현재 leg 의 0.5~2배인 것만.
+func TestNearbyDepartures(t *testing.T) {
+	t.Run("keeps_departures_within_three_hours_and_similar_duration", func(t *testing.T) {
+		itinerary := planItinerary(t,
+			`{"legs":[{"mode":"SUBWAY","transitLeg":true,"route":{"shortName":"4호선","gtfsId":"seoul:RR_4"},
+		 "duration":540,"start":{"scheduledTime":"2026-09-14T14:00:00+09:00"},"nextLegs":[
+		 {"start":{"scheduledTime":"2026-09-14T14:05:00+09:00"},"duration":540},
+		 {"start":{"scheduledTime":"2026-09-14T14:03:00+09:00"},"duration":4860},
+		 {"start":{"scheduledTime":"2026-09-14T14:07:00+09:00"},"duration":330},
+		 {"start":{"scheduledTime":"2026-09-15T01:01:00+09:00"},"duration":540},
+		 {"start":{"scheduledTime":"2026-09-14T14:00:00+09:00"},"duration":540},
+		 {"start":{"scheduledTime":"bad"},"duration":540}]}]}`)
+		// 14:03 은 반대 방향(한 바퀴), 14:07 은 1호선 계열 노선처럼 조금 다른 소요라 유지, 01:01 은 막차 sentinel, 14:00 은 자기 자신.
+		want := []string{"2026-09-14T14:05:00+09:00", "2026-09-14T14:07:00+09:00"}
+		if got := itinerary.Legs[0].NextDepartures; !reflect.DeepEqual(got, want) {
+			t.Fatalf("NextDepartures = %v, want %v", got, want)
+		}
+	})
+	t.Run("zero_leg_duration_skips_duration_filter", func(t *testing.T) {
+		itinerary := planItinerary(t,
+			`{"legs":[{"mode":"SUBWAY","transitLeg":true,"route":{"shortName":"4호선","gtfsId":"seoul:RR_4"},
+		 "start":{"scheduledTime":"2026-09-14T14:00:00+09:00"},"nextLegs":[
+		 {"start":{"scheduledTime":"2026-09-14T14:05:00+09:00"},"duration":4860}]}]}`)
+		want := []string{"2026-09-14T14:05:00+09:00"}
+		if got := itinerary.Legs[0].NextDepartures; !reflect.DeepEqual(got, want) {
+			t.Fatalf("NextDepartures = %v, want %v", got, want)
+		}
+	})
+}
