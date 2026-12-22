@@ -300,40 +300,60 @@ class DropMissingTest(unittest.TestCase):
         self.assertNotIn(900000000002, _read_ways(again))  # 없는 노드를 가리키는 way 는 쓰지 않는다
 
 
-class MainSkipMissingTest(unittest.TestCase):
-    """main 의 --skip-missing 배선. PBF·OVERRIDES 를 임시 파일로 바꿔 부른다(실제 otp/data 를 덮어쓰지 않게)."""
+class MainArgumentsTest(unittest.TestCase):
+    """main 의 인자 배선. PBF·OVERRIDES 를 임시 파일로 바꿔 부른다(실제 otp/data 를 덮어쓰지 않게)."""
 
-    def run_main(self, argv: list[str]) -> tuple[int, str, str, str]:
-        directory = tempfile.mkdtemp()
-        pbf, overrides = os.path.join(directory, "seoul.osm.pbf"), os.path.join(directory, "o.json")
-        _write_pbf(pbf)
-        with open(overrides, "w", encoding="utf-8") as f:
-            json.dump([{"way": 10, "tags": {"foot": "yes"}}, {"way": 99, "tags": {"foot": "yes"}}], f)
+    def setUp(self):
+        self.directory = tempfile.mkdtemp()
+        self.pbf = os.path.join(self.directory, "seoul.osm.pbf")
+        self.overrides = os.path.join(self.directory, "o.json")
+        _write_pbf(self.pbf)
+        self.write_overrides([10, 99])  # way 99 는 파일에 없다
+
+    def write_overrides(self, way_ids: list[int]) -> None:
+        with open(self.overrides, "w", encoding="utf-8") as f:
+            json.dump([{"way": way_id, "tags": {"foot": "yes"}} for way_id in way_ids], f)
+
+    def run_main(self, argv: list[str]) -> tuple[int, str, str]:
         stdout_buffer, stderr_buffer = io.StringIO(), io.StringIO()
         with (
-            mock.patch.object(patch_osm, "PBF", pbf),
-            mock.patch.object(patch_osm, "OVERRIDES", overrides),
+            mock.patch.object(patch_osm, "PBF", self.pbf),
+            mock.patch.object(patch_osm, "OVERRIDES", self.overrides),
             mock.patch.object(sys, "argv", ["patch_osm.py", *argv]),
             contextlib.redirect_stdout(stdout_buffer),
             contextlib.redirect_stderr(stderr_buffer),
         ):
             code = patch_osm.main()
         # 중간 파일(seoul.patching.osm.pbf)을 남기지 않는다
-        self.assertEqual(os.listdir(directory), ["o.json", "seoul.osm.pbf"])
-        return code, stdout_buffer.getvalue(), stderr_buffer.getvalue(), pbf
+        self.assertEqual(os.listdir(self.directory), ["o.json", "seoul.osm.pbf"])
+        return code, stdout_buffer.getvalue(), stderr_buffer.getvalue()
 
     def test_main_missing_target_without_flag_fails_and_keeps_input(self):
-        code, _, stderr_text, pbf = self.run_main([])
+        code, _, stderr_text = self.run_main([])
         self.assertEqual(code, 1)
         self.assertIn("way 없음: [99]", stderr_text)
-        self.assertEqual(_read_ways(pbf)[10][1]["foot"], "no")  # _write_pbf 그대로
+        self.assertEqual(_read_ways(self.pbf)[10][1]["foot"], "no")  # _write_pbf 그대로
 
     def test_main_missing_target_with_skip_missing_applies_rest(self):
-        code, stdout_text, _, pbf = self.run_main(["--skip-missing"])
+        code, stdout_text, _ = self.run_main(["--skip-missing"])
         self.assertEqual(code, 0)
-        self.assertEqual(_read_ways(pbf)[10][1]["foot"], "yes")
+        self.assertEqual(_read_ways(self.pbf)[10][1]["foot"], "yes")
         # deploy/refresh/checks.py 가 읽는 줄
         self.assertIn("건너뜀(OSM 에 대상 없음): way 99\n", stdout_text)
+
+    def test_main_help_prints_usage_and_keeps_input(self):
+        self.write_overrides([10])
+        with self.assertRaises(SystemExit) as raised:
+            self.run_main(["--help"])
+        self.assertEqual(raised.exception.code, 0)
+        self.assertEqual(_read_ways(self.pbf)[10][1]["foot"], "no")
+
+    def test_main_unknown_argument_fails_and_keeps_input(self):
+        self.write_overrides([10])
+        with self.assertRaises(SystemExit) as raised:
+            self.run_main(["--skip-mising"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(_read_ways(self.pbf)[10][1]["foot"], "no")
 
 
 class LoadOverridesTest(unittest.TestCase):
