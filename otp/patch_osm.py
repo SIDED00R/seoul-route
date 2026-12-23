@@ -1,6 +1,6 @@
 """osm-overrides.json 의 오버라이드를 data/seoul.osm.pbf 에 적용한다. 다시 적용해도 결과는 같다.
 
-실행: python otp/patch_osm.py [--skip-missing]   (extract_seoul.py 뒤, 그래프 빌드 전)
+실행: python otp/patch_osm.py [--skip-missing]   (extract_seoul.py 뒤, split_sidewalks.py 앞)
 """
 
 import argparse

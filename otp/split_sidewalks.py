@@ -1,6 +1,6 @@
 """큰길을 양쪽 보행선으로 나눈 그래프 빌드용 OSM(seoul-walk.osm.pbf)을 만든다. extract_crossings.py 뒤에 돌린다.
 
-OSM 도로는 선 하나라, 그대로 쓰면 도보 경로가 골목이 만나는 곳마다 큰길을 건넌다. 큰길을 건너는 길을 이음선으로만 두고,
+OSM 도로는 선 하나라, 그대로 쓰면 도보 경로가 골목이 만나는 곳마다 큰길을 건넌다. 큰길을 이음선으로 건너게 하고,
 횡단보도가 없는 이음선에는 비용을 더한다. 자세한 기준은 docs/crossing-wait.md 에 있다.
 """
 
@@ -247,10 +247,13 @@ class _Splitter:
 
     def _add_sidewalks(self, road: _Way) -> None:
         kept = {key: road.tags[key] for key in ("name", "layer", "bridge", "tunnel") if key in road.tags}
+        # use_sidepath 는 OTP 가 원래 도로도 타게 하므로 옮기지 않는다.
+        if road.tags.get("bicycle") in ("no", "dismount"):
+            kept["bicycle"] = road.tags["bicycle"]
         tags = {**_SIDEWALK, **kept}
         if road.tags["highway"].startswith("trunk"):  # 자동차 전용에 가까운 길이 많아 원래의 높은 비용을 지킨다
             tags = {**road.tags, "motor_vehicle": "no", "bicycle": "no", "foot": road.tags.get("foot", "yes")}
-        oneway = road.tags.get("oneway")
+        oneway = road.tags.get("oneway", "yes" if road.tags.get("junction") == "roundabout" else None)
         for is_left in (True, False):
             # 자전거가 차로 방향대로만 타도록 노드 순서를 맞춘다.
             is_backward = oneway == "-1" or (oneway != "yes" and is_left)
@@ -323,7 +326,9 @@ def _write(network: _Network, source_path: str, output_path: str) -> None:
         osmium.osm.mutable.Way(id=_FIRST_ID + i, tags=way.tags, nodes=way.nodes)
         for i, way in enumerate(network.new_ways)
     ]
-    with osmium.SimpleWriter(output_path, overwrite=True) as writer:
+    # 쓰다가 끊긴 pbf 도 오류 없이 읽히므로 다 쓴 뒤에 바꿔 넣는다.
+    temporary_path = output_path.replace(".osm.pbf", ".writing.osm.pbf")
+    with osmium.SimpleWriter(temporary_path, overwrite=True) as writer:
         for item in osmium.FileProcessor(source_path):
             if not item.is_node():
                 _write_all(writer, nodes)
@@ -335,6 +340,7 @@ def _write(network: _Network, source_path: str, output_path: str) -> None:
             writer.add(item)
         _write_all(writer, nodes)
         _write_all(writer, ways)
+    os.replace(temporary_path, output_path)
 
 
 def _write_all(writer: osmium.SimpleWriter, items: list) -> None:

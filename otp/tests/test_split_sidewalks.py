@@ -152,6 +152,28 @@ def test_split_two_way_road_north_sidewalk_runs_west(split):
     assert longitudes == sorted(longitudes, reverse=True)
 
 
+def test_split_roundabout_without_oneway_left_sidewalk_runs_forward(split):
+    points, ways = split(_NODES, {**_WAYS, 1: ([1, 2, 3], {**_ROAD, "junction": "roundabout"})}, [])
+    corner = ways[2][0][-1]
+    sidewalks = [nodes for nodes, tags in ways.values() if "oneway:bicycle" in tags and corner in nodes]
+    longitudes = [points[node][0] for node in sidewalks[0]]
+    assert longitudes == sorted(longitudes)
+
+
+@pytest.mark.parametrize("bicycle", ["no", "dismount"])
+def test_split_road_with_bicycle_ban_keeps_ban_on_sidewalks(split, bicycle):
+    _, ways = split(_NODES, {**_WAYS, 1: ([1, 2, 3], {**_ROAD, "bicycle": bicycle})}, [])
+    assert [tags["bicycle"] for _, tags in ways.values() if "oneway:bicycle" in tags] == [bicycle, bicycle]
+
+
+def test_split_existing_output_is_replaced_not_overwritten_in_place(split, tmp_path):
+    output_path, linked_path = tmp_path / "seoul-walk.osm.pbf", tmp_path / "linked"
+    output_path.write_bytes(b"previous")
+    linked_path.hardlink_to(output_path)
+    split(_NODES, _WAYS, [])
+    assert linked_path.read_bytes() == b"previous"
+
+
 def test_split_crosswalk_over_two_carriageways_crosses_both(split):
     network = split(_TWO_CARRIAGEWAY_NODES, _TWO_CARRIAGEWAY_WAYS, [_make_crosswalk(127.0012, south=0.0003)])
     assert _find_crossings(network, 10, 13).keys() == {"crossing"}

@@ -96,7 +96,11 @@ func checkArriveCrossingsMissedFirstBoarding(t *testing.T) {
 	})
 	if err != nil || len(itineraries) != 1 || itineraries[0].Start != "2026-10-05T08:29:00+09:00" ||
 		itineraries[0].End != "2026-10-05T08:58:00+09:00" {
-		t.Errorf("itineraries = %+v, err = %v, want 08:29~08:58", itineraries, err)
+		t.Fatalf("itineraries = %+v, err = %v, want 08:29~08:58", itineraries, err)
+	}
+	if walk := itineraries[0].Legs[0]; walk.Start != "2026-10-05T08:29:00+09:00" ||
+		walk.End != "2026-10-05T08:39:00+09:00" {
+		t.Errorf("first walk = %s~%s, want 08:29~08:39", walk.Start, walk.End)
 	}
 }
 

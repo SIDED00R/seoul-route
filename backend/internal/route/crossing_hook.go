@@ -85,24 +85,24 @@ func departEarlier(itinerary *otp.Itinerary, k int, waitSeconds float64, earlies
 	if k < 0 || hasTransit(otp.Itinerary{Legs: itinerary.Legs[:k]}) {
 		return false
 	}
-	slack, ok := slackSeconds(itinerary.Legs[k].End, itinerary.Legs[k+1].Start)
+	boardingSlackSeconds, ok := slackSeconds(itinerary.Legs[k].End, itinerary.Legs[k+1].Start)
 	start, err := time.Parse(time.RFC3339, itinerary.Start)
-	short := waitSeconds - slack
-	if !ok || err != nil || start.Add(-time.Duration(short*float64(time.Second))).Before(earliest) {
+	shortSeconds := waitSeconds - boardingSlackSeconds
+	if !ok || err != nil || start.Add(-time.Duration(shortSeconds*float64(time.Second))).Before(earliest) {
 		return false
 	}
-	itinerary.Start = shiftRFC3339(itinerary.Start, -short)
-	itinerary.DepartInSeconds = max(0, itinerary.DepartInSeconds-short)
+	itinerary.Start = shiftRFC3339(itinerary.Start, -shortSeconds)
+	itinerary.DepartInSeconds = max(0, itinerary.DepartInSeconds-shortSeconds)
 	for i := range itinerary.Legs[:k+1] {
 		leg := &itinerary.Legs[i]
-		leg.Start, leg.End = shiftRFC3339(leg.Start, -short), shiftRFC3339(leg.End, -short)
+		leg.Start, leg.End = shiftRFC3339(leg.Start, -shortSeconds), shiftRFC3339(leg.End, -shortSeconds)
 	}
 	return true
 }
 
 // applyCrossings 는 전 후보에 대기를 더하고, 첫 탑승을 놓치는 후보는 요청 시각 안에서 일찍 출발시킨다. 그래도 탑승을
-// 놓치는 후보 중 점수순 상위 replanMax 개는 놓친 지점부터 다시 찾은 것으로 바꾼다(실패하면 그대로 둔다). 다시 찾은 결과가
-// 다른 후보의 열등 복제면 뺀다. destinationAnchored 는 applyStationSlack 에 준 값과 같아야 한다.
+// 놓치는 후보(일찍 출발해도 환승을 놓치는 것 포함) 중 점수순 상위 replanMax 개는 놓친 지점부터 다시 찾은 것으로 바꾼다(실패하면
+// 그대로 둔다). 다시 찾은 결과가 다른 후보의 열등 복제면 뺀다. destinationAnchored 는 applyStationSlack 에 준 값과 같아야 한다.
 func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerary, request PlanRequest,
 	waitSecondsPerCrossing float64, destinationAnchored bool) []otp.Itinerary {
 	replanAt := make([]int, len(itineraries))
@@ -124,7 +124,7 @@ func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerar
 	}
 	for i := range itineraries {
 		if departEarlier(&itineraries[i], replanAt[i], replanWait[i], earliest) {
-			replanAt[i] = -1
+			replanAt[i], replanWait[i] = addCrossingWaits(&itineraries[i], p.Crossings, waitSecondsPerCrossing)
 		}
 	}
 	var group sync.WaitGroup
@@ -153,29 +153,33 @@ func selectReplans(itineraries []otp.Itinerary, replanAt []int) []int {
 	return selected
 }
 
-// dropInferiorReplans 는 재탐색 후보 중 탑승을 놓치지 않는 후보와 같은 차를 타는 것을 빼고, 같은 차를 같은 방향으로 타는
-// 재탐색 후보끼리는 점수가 가장 좋은 하나만 남긴다. replanAt 은 놓치는 탑승의 직전 leg 인덱스(놓치지 않으면 −1)다.
+// dropInferiorReplans 는 재탐색 후보 중 탑승을 놓치지 않는 후보와 같은 노선을 같은 정류장에서 타고도 더 일찍 도착하지 않는
+// 것을 빼고, 남은 것 중 같은 노선을 같은 정류장에서 같은 방향으로 타는 것끼리는 점수가 가장 좋은 하나만 남긴다. replanAt 은
+// 놓치는 탑승의 직전 leg 인덱스(놓치지 않으면 −1)다.
 func dropInferiorReplans(itineraries []otp.Itinerary, replanAt []int) []otp.Itinerary {
-	kept := map[string]bool{}
-	bestReplan := map[string]int{} // 대중교통 열+다음 정차역 → 그렇게 타는 재탐색 후보 중 점수가 가장 좋은 인덱스
+	keptEnd := map[string]string{} // 대중교통 열 → 그렇게 타며 탑승을 놓치지 않는 후보의 가장 이른 도착
 	for i, itinerary := range itineraries {
 		signature := transitSignature(itinerary.Legs)
-		if !itinerary.Replanned {
-			if replanAt[i] < 0 {
-				kept[signature] = true
-			}
-			continue
-		}
-		directionKey := signature + nextStops(itinerary.Legs)
-		if j, ok := bestReplan[directionKey]; !ok || score(itinerary) < score(itineraries[j]) {
-			bestReplan[directionKey] = i
+		if end, ok := keptEnd[signature]; !itinerary.Replanned && replanAt[i] < 0 && (!ok || itinerary.End < end) {
+			keptEnd[signature] = itinerary.End
 		}
 	}
+	bestReplan := map[string]int{} // 대중교통 열+다음 정차역 → 그렇게 타는 재탐색 후보 중 점수가 가장 좋은 것의 out 인덱스
 	out := itineraries[:0]
-	for i, itinerary := range itineraries {
-		signature := transitSignature(itinerary.Legs)
-		if itinerary.Replanned && (kept[signature] || bestReplan[signature+nextStops(itinerary.Legs)] != i) {
-			continue
+	for _, itinerary := range itineraries {
+		if itinerary.Replanned {
+			signature := transitSignature(itinerary.Legs)
+			if end, ok := keptEnd[signature]; ok && itinerary.End >= end {
+				continue
+			}
+			directionKey := signature + nextStops(itinerary.Legs)
+			if j, ok := bestReplan[directionKey]; ok {
+				if score(itinerary) < score(out[j]) {
+					out[j] = itinerary
+				}
+				continue
+			}
+			bestReplan[directionKey] = len(out)
 		}
 		out = append(out, itinerary)
 	}
