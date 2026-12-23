@@ -41,7 +41,7 @@ type SubwayTrain struct {
 	SubwayID   string // "1004" 등(열린데이터광장 노선 코드)
 	NextStop   string // trainLineNm "불암산행 - 회현방면" 의 "회현"
 	ETASeconds int    // barvlDt 에서 캐시 경과시간을 뺀 값. 음수면 이미 지나감
-	Known      bool   // 조회 시점에 ETA 를 믿을 수 있었는지(barvlDt>0 또는 도착·진입 arvlCd 0/1). 경과 차감과 무관
+	Known      bool   // 조회 시점에 ETA 를 믿을 수 있었는지(barvlDt>0 또는 이 역에 도착·진입). 경과 차감과 무관
 }
 
 // Trains 는 역(기준명, 예 "서울")에 접근 중인 열차 목록을 돌려준다. ETASeconds 는 지금 기준(캐시 경과시간 차감, 사본).
@@ -82,6 +82,7 @@ type subwayArrivalResponse struct {
 		TrainLineName  string `json:"trainLineNm"`
 		ArrivalSeconds string `json:"barvlDt"`
 		ArrivalCode    string `json:"arvlCd"`
+		Message        string `json:"arvlMsg2"`
 	} `json:"realtimeArrivalList"`
 }
 
@@ -110,8 +111,11 @@ func (c *SubwayClient) fetch(ctx context.Context, station string) ([]SubwayTrain
 	trains := make([]SubwayTrain, 0, len(out.List))
 	for _, arrival := range out.List {
 		eta, _ := strconv.Atoi(strings.TrimSpace(arrival.ArrivalSeconds))
+		// 8호선은 몇 역 전 열차에도 도착 코드 1을 준다. 그런 열차는 문구가 "[7]번째 전역 (복정)", "전역 출발" 꼴이다.
+		atStation := (arrival.ArrivalCode == "0" || arrival.ArrivalCode == "1") &&
+			!strings.Contains(arrival.Message, "전역")
 		train := SubwayTrain{SubwayID: arrival.SubwayID, NextStop: nextStopOf(arrival.TrainLineName), ETASeconds: eta,
-			Known: eta > 0 || arrival.ArrivalCode == "0" || arrival.ArrivalCode == "1"}
+			Known: eta > 0 || atStation}
 		trains = append(trains, train)
 	}
 	return trains, nil
