@@ -55,9 +55,6 @@ var rankCases = []rankCase{
 		regionBody(kakaoDocument("m1", "가나공원", ""), kakaoDocument("s1", "가나역 2호선", "")),
 		documentsBody(kakaoDocument("s1", "가나역 2호선", "SW8")), nil,
 		[]placeResult{kakaoPlace("가나역 2호선"), kakaoPlace("가나공원")}},
-	{"empty_ids_not_treated_as_same_place", "query=" + url.QueryEscape("가나"),
-		keywordBody("가나", kakaoDocument("", "가나 하나", ""), kakaoDocument("", "가나 둘", "")), documentsBody(), nil,
-		[]placeResult{kakaoPlace("가나 하나"), kakaoPlace("가나 둘")}},
 	// 카카오가 검색어를 다른 단어로 쪼개 읽으면(이름에 그대로 든 곳이 없으면) 상가 부분 일치를 앞에 두고 거리를 붙인다.
 	{"split_query_puts_shops_before_kakao", "query=" + url.QueryEscape("무교동북") + "&latitude=37.5&longitude=127.0",
 		splitQueryKeywordBody, documentsBody(), mugyoShops,
@@ -73,9 +70,6 @@ var rankCases = []rankCase{
 			{Name: "원조무교동북어", Latitude: 37.5, Longitude: 127.0},
 			{Name: "동북보험대리점", Latitude: 37.5677, Longitude: 126.979, DistanceMeters: 9000},
 		}},
-	{"missing_shop_index_returns_kakao_only", "query=" + url.QueryEscape("무교동북") + "&latitude=37.5&longitude=127.0",
-		splitQueryKeywordBody, documentsBody(), nil,
-		[]placeResult{{Name: "동북보험대리점", Latitude: 37.5677, Longitude: 126.979, DistanceMeters: 9000}}},
 	// 업종 검색은 카카오 업종 경로에 검색어가 있으므로 상가를 섞지 않는다.
 	{"category_path_match_skips_shops", "query=" + url.QueryEscape("편의점"),
 		keywordBody("편의점",

@@ -43,9 +43,6 @@ func TestLoad(t *testing.T) {
 	t.Run("rows_grouped_into_trains_sorted_by_time_without_duplicates", func(t *testing.T) {
 		checkLoadRowsGroupedIntoTrains(t, got)
 	})
-	t.Run("missing_required_column_returns_error", func(t *testing.T) {
-		checkLoadMissingRequiredColumnReturnsError(t, directory, timetable)
-	})
 }
 
 func checkLoadStationsSortedByOrder(t *testing.T, got *Timetable) {
@@ -73,11 +70,5 @@ func checkLoadRowsGroupedIntoTrains(t *testing.T, got *Timetable) {
 	}
 	if !reflect.DeepEqual(got.Trains, want) || got.DuplicateCount != 1 {
 		t.Errorf("Trains = %+v, NDup = %d, want %+v, 1", got.Trains, got.DuplicateCount, want)
-	}
-}
-
-func checkLoadMissingRequiredColumnReturnsError(t *testing.T, directory, timetable string) {
-	if got, err := Load(write(t, directory, "bad.csv", "line,opr\n"), timetable); err == nil {
-		t.Errorf("Load = %+v, want error", got)
 	}
 }

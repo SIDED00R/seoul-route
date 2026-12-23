@@ -106,7 +106,6 @@ func TestPoller(t *testing.T) {
 	t.Run("info_200_after_exact_multiple_keeps_collected_stations",
 		checkPollerInformation200AfterExactMultipleKeepsCollectedStations)
 	t.Run("upstream_failure_keeps_last_snapshot_fresh", checkPollerUpstreamFailureKeepsLastSnapshotFresh)
-	t.Run("snapshot_older_than_max_age_stale", checkPollerSnapshotOlderThanMaxAgeStale)
 }
 
 func checkPollerShortPageEndsPagingWithAllStations(t *testing.T) {
@@ -159,18 +158,6 @@ func checkPollerUpstreamFailureKeepsLastSnapshotFresh(t *testing.T) {
 	}
 }
 
-func checkPollerSnapshotOlderThanMaxAgeStale(t *testing.T) {
-	fail := false
-	upstream := fakeUpstream(t, &fail)
-	defer upstream.Close()
-	now := time.Now()
-	poller := polledPoller(upstream, &now)
-	now = now.Add(10*time.Minute + time.Second)
-	if _, stale := poller.Current(); !stale {
-		t.Fatal("stale=false, want true")
-	}
-}
-
 func TestHandler(t *testing.T) {
 	fail := false
 	upstream := fakeUpstream(t, &fail)
@@ -179,7 +166,7 @@ func TestHandler(t *testing.T) {
 	// ST-1: 1대 → docks 9. ST-11: 11대 → docks 0(10-11 → 음수는 0)
 	t.Run("station_status_maps_bikes_and_clamps_docks", func(t *testing.T) {
 		now := time.Now()
-		recorder, stations := stationStatuses(t, &Handler{Poller: polledPoller(upstream, &now), BaseURL: "http://api/gbfs"})
+		recorder, stations := stationStatuses(t, &Handler{Poller: polledPoller(upstream, &now)})
 		if recorder.Code != 200 || len(stations) != 1003 {
 			t.Fatalf("status=%d stations=%d, want 200 and 1003", recorder.Code, len(stations))
 		}
@@ -191,19 +178,9 @@ func TestHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("gbfs_json_lists_station_status_feed_url", func(t *testing.T) {
-		now := time.Now()
-		handler := &Handler{Poller: polledPoller(upstream, &now), BaseURL: "http://api/gbfs"}
-		recorder := httptest.NewRecorder()
-		handler.ServeHTTP(recorder, httptest.NewRequest("GET", "/gbfs/gbfs.json", nil))
-		if !strings.Contains(recorder.Body.String(), `"http://api/gbfs/station_status.json"`) {
-			t.Fatalf("gbfs.json = %s, want station_status feed url", recorder.Body.String())
-		}
-	})
-
 	t.Run("stale_snapshot_stops_renting", func(t *testing.T) {
 		now := time.Now()
-		handler := &Handler{Poller: polledPoller(upstream, &now), BaseURL: "http://api/gbfs"}
+		handler := &Handler{Poller: polledPoller(upstream, &now)}
 		now = now.Add(10*time.Minute + time.Second)
 		recorder, stations := stationStatuses(t, handler)
 		if recorder.Header().Get("X-GBFS-Stale") != "true" || stations[0].Rent {

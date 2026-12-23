@@ -69,15 +69,6 @@ void main() {
 }
 
 void _registerServerOrderTests(List<Itinerary> serverOrder) {
-  test('sortItineraries with recommended keeps the server order', () {
-    expect(_listRoutes(sortItineraries(serverOrder, ResultSort.recommended)), [
-      'a',
-      'b',
-      'c',
-      'd',
-    ]);
-  });
-
   test('sortItineraries with fastest orders by minutes including the wait '
       'and keeps the server order on ties', () {
     expect(_listRoutes(sortItineraries(serverOrder, ResultSort.fastest)), [

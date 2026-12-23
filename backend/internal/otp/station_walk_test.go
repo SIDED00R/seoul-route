@@ -36,8 +36,9 @@ func planStationWalkItinerary(t *testing.T) Itinerary {
 	           {"relativeDirection":"LEFT","distance":150,"lat":37.501,"lon":127.001},
 	           {"relativeDirection":"EXIT_STATION","lat":37.502,"lon":127.002,"feature":{"name":"E 5번 출구"}},
 	           {"relativeDirection":"RIGHT","distance":150,"lat":37.502,"lon":127.002}]},
-	 {"mode":"WALK","to":{"name":"C"},"distance":300,"legGeometry":{"points":"wogdFor~eWgEkH"},
-	  "steps":[{"relativeDirection":"DEPART","distance":300,"lat":37.5630,"lon":126.9740}]}
+	 {"mode":"WALK","to":{"name":"C"},"distance":300,"legGeometry":{"points":"wogdFor~eWgEkHgEgE"},
+	  "steps":[{"relativeDirection":"DEPART","distance":170,"lat":37.5630,"lon":126.9740},
+	           {"relativeDirection":"LEFT","distance":130,"lat":37.5640,"lon":126.9755}]}
 	]}`)
 }
 
@@ -121,7 +122,8 @@ func checkTrimStationWalkPassingThroughStationUntouched(t *testing.T, itinerary 
 
 func checkTrimStationWalkWithoutEntranceUntouched(t *testing.T, itinerary Itinerary) {
 	walk := itinerary.Legs[4]
-	if walk.ToName != "C" || walk.DistanceMeters != 300 || walk.Polyline != "wogdFor~eWgEkH" || len(walk.Steps) != 1 {
+	if walk.ToName != "C" || walk.DistanceMeters != 300 || walk.Polyline != "wogdFor~eWgEkHgEgE" ||
+		len(walk.Steps) != 2 {
 		t.Errorf("출입구 없는 도보가 바뀌었다: %+v", walk)
 	}
 }

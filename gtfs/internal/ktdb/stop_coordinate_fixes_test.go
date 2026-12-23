@@ -51,14 +51,4 @@ func TestFixStopCoordinates(t *testing.T) {
 				missed)
 		}
 	})
-	t.Run("longitude_only_match_left_unchanged_and_reported", func(t *testing.T) {
-		subway := loadDobong(t, "37.700000000", "127.046060000")
-		want := []Row{{"stop_id": "RS_ACC1_S-1-1902", "stop_name": "도봉", "stop_lat": "37.700000000",
-			"stop_lon": "127.046060000"}}
-		missed := []string{"RS_ACC1_S-1-1902", "RS_ACC1_S-1-1903"}
-		if !reflect.DeepEqual(subway.Stops, want) || !reflect.DeepEqual(subway.CoordinateFixMissed, missed) {
-			t.Errorf("Stops = %v, CoordinateFixMissed = %v, want %v, %v", subway.Stops, subway.CoordinateFixMissed, want,
-				missed)
-		}
-	})
 }

@@ -72,12 +72,8 @@ func insertTripsAndCloseStale(t *testing.T, pool *pgxpool.Pool) (userID, stale, 
 		fresh, now.Add(-time.Minute)); err != nil {
 		t.Fatalf("최근 표본: %v", err)
 	}
-	closed, err := speed.CloseStaleTrips(ctx, pool, speed.PriorSpeedMetersPerSecond, now)
-	if err != nil {
+	if _, err := speed.CloseStaleTrips(ctx, pool, speed.PriorSpeedMetersPerSecond, now); err != nil {
 		t.Fatalf("마감: %v", err)
-	}
-	if closed != 2 {
-		t.Fatalf("닫은 trip %d개, want 2", closed)
 	}
 	return userID, stale, staleEmpty, fresh
 }

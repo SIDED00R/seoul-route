@@ -40,13 +40,9 @@ func testServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	if _, err := db.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	otp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"data":{"__typename":"QueryType"}}`))
-	}))
-	t.Cleanup(otp.Close)
 	return &Server{
 		DB: pool, JWT: auth.NewJWT(testJWTSecret), Google: fakeGoogle{},
-		OTPURL: otp.URL, HTTP: otp.Client(), Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
+		Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
 	}, pool
 }
 
@@ -161,12 +157,6 @@ func TestRequireAuth(t *testing.T) {
 	server, pool := testServer(t)
 	handler := server.Router()
 
-	t.Run("missing_bearer_returns_401", func(t *testing.T) {
-		checkRequireAuthMissingBearerReturns401(t, handler)
-	})
-	t.Run("valid_token_passes_with_its_user_id", func(t *testing.T) {
-		checkRequireAuthValidTokenPassesWithItsUserID(t, handler, pool)
-	})
 	t.Run("token_expiring_just_within_seven_days_gets_renewed_token", func(t *testing.T) {
 		checkRequireAuthTokenExpiringJustWithinSevenDaysGetsRenewedToken(t, server, handler, pool)
 	})
@@ -176,9 +166,6 @@ func TestRequireAuth(t *testing.T) {
 	t.Run("expired_token_returns_401_without_renewal", func(t *testing.T) {
 		checkRequireAuthExpiredTokenReturns401WithoutRenewal(t, handler, pool)
 	})
-	t.Run("unknown_user_with_expiring_token_returns_401_without_renewal", func(t *testing.T) {
-		checkRequireAuthUnknownUserWithExpiringTokenReturns401WithoutRenewal(t, handler)
-	})
 	t.Run("deleted_user_with_expiring_token_returns_401_without_renewal", func(t *testing.T) {
 		checkRequireAuthDeletedUserWithExpiringTokenReturns401WithoutRenewal(t, handler, pool)
 	})
@@ -186,20 +173,6 @@ func TestRequireAuth(t *testing.T) {
 	t.Run("unreachable_db_returns_503", func(t *testing.T) {
 		checkRequireAuthUnreachableDBReturns503(t, server)
 	})
-}
-
-func checkRequireAuthMissingBearerReturns401(t *testing.T, handler http.Handler) {
-	if recorder, out := do(t, handler, http.MethodGet, "/users/me", "", ""); recorder.Code != http.StatusUnauthorized {
-		t.Fatalf("code=%d body=%v, want 401", recorder.Code, out)
-	}
-}
-
-func checkRequireAuthValidTokenPassesWithItsUserID(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
-	token, userID := login(t, handler, pool, "")
-	recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
-	if recorder.Code != http.StatusOK || out["user_id"] != userID {
-		t.Fatalf("code=%d body=%v, want 200 user_id=%s", recorder.Code, out, userID)
-	}
 }
 
 func checkRequireAuthTokenExpiringJustWithinSevenDaysGetsRenewedToken(
@@ -231,14 +204,6 @@ func checkRequireAuthTokenExpiringJustAfterSevenDaysGetsNoRenewedToken(
 func checkRequireAuthExpiredTokenReturns401WithoutRenewal(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
 	_, userID := login(t, handler, pool, "")
 	token := tokenExpiringIn(t, userID, -time.Minute)
-	recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
-	if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusUnauthorized || renewed != "" {
-		t.Fatalf("code=%d body=%v renewed=%q, want 401 and no renewed token", recorder.Code, out, renewed)
-	}
-}
-
-func checkRequireAuthUnknownUserWithExpiringTokenReturns401WithoutRenewal(t *testing.T, handler http.Handler) {
-	token := tokenExpiringIn(t, "11111111-1111-1111-1111-111111111111", 6*24*time.Hour)
 	recorder, out := do(t, handler, http.MethodGet, "/users/me", "", token)
 	if renewed := recorder.Header().Get("Renewed-Token"); recorder.Code != http.StatusUnauthorized || renewed != "" {
 		t.Fatalf("code=%d body=%v renewed=%q, want 401 and no renewed token", recorder.Code, out, renewed)

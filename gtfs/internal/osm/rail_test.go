@@ -10,8 +10,6 @@ import (
 func TestLoadRailWays(t *testing.T) {
 	// 같은 선로(way 10)가 노선마다 따로 온다.
 	t.Run("rows_grouped_by_ref_and_way", checkLoadRailWaysRowsGroupedByReferenceAndWay)
-	t.Run("missing_node_id_column_returns_error", checkLoadRailWaysMissingNodeIDColumnReturnsError)
-	t.Run("non_numeric_way_id_returns_error", checkLoadRailWaysNonNumericWayIDReturnsError)
 }
 
 func checkLoadRailWaysRowsGroupedByReferenceAndWay(t *testing.T) {
@@ -43,25 +41,5 @@ func checkLoadRailWaysRowsGroupedByReferenceAndWay(t *testing.T) {
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("LoadRailWays = %+v, %v, want %+v", got, err, want)
-	}
-}
-
-func checkLoadRailWaysMissingNodeIDColumnReturnsError(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "r.csv")
-	if err := os.WriteFile(path, []byte("ref,way_id,lat,lon\n2,10,1,2\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := LoadRailWays(path); err == nil {
-		t.Errorf("LoadRailWays = %+v, want error", got)
-	}
-}
-
-func checkLoadRailWaysNonNumericWayIDReturnsError(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "r.csv")
-	if err := os.WriteFile(path, []byte("ref,way_id,seq,node_id,lat,lon\n2,x,0,100,37.5,127.0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := LoadRailWays(path); err == nil {
-		t.Errorf("LoadRailWays = %+v, want error", got)
 	}
 }

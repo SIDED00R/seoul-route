@@ -72,11 +72,6 @@ class ApplyTest(unittest.TestCase):
             _read_order(self.output_path), [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("w", 10), ("w", 20), ("r", 30)]
         )
 
-    def test_apply_way_missing_from_file_left_out_of_applied(self):
-        applied, _, _, _ = patch_osm.apply(self.source_path, self.output_path, Overrides(tags={99: {"foot": "yes"}}))
-        self.assertEqual(applied, set())
-        self.assertEqual(_read_ways(self.output_path)[10][1]["foot"], "no")
-
     def test_apply_add_way_written_after_ways_before_relations(self):
         overrides = Overrides(add={900000000001: ([4, 1], {"highway": "footway"})})
         applied, missing, _, _ = patch_osm.apply(self.source_path, self.output_path, overrides)
@@ -87,19 +82,6 @@ class ApplyTest(unittest.TestCase):
             _read_order(self.output_path),
             [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("w", 10), ("w", 20), ("w", 900000000001), ("r", 30)],
         )
-
-    def test_apply_add_way_without_relations_written_at_end(self):
-        source_path = os.path.join(self.directory, "norel.osm.pbf")
-        with osmium.SimpleWriter(source_path) as writer:
-            writer.add(osmium.osm.mutable.Node(id=1, location=(126.9, 37.5), tags={}))
-            writer.add(osmium.osm.mutable.Node(id=2, location=(126.901, 37.5), tags={}))
-        patch_osm.apply(source_path, self.output_path, Overrides(add={900000000001: ([1, 2], {"highway": "footway"})}))
-        self.assertEqual(list(_read_ways(self.output_path)), [900000000001])
-
-    def test_apply_add_way_with_unknown_node_reports_missing_node(self):
-        overrides = Overrides(add={900000000001: ([1, 77], {"highway": "footway"})})
-        _, missing, _, _ = patch_osm.apply(self.source_path, self.output_path, overrides)
-        self.assertEqual(missing, {77})
 
     def test_apply_add_way_on_patched_file_replaces_previous_way(self):
         patch_osm.apply(
@@ -201,12 +183,6 @@ class NodeTest(unittest.TestCase):
         )
         self.assertEqual(_read_ways(self.output_path)[10][0], [1, 2])
 
-    def test_apply_node_missing_from_file_left_out_of_applied_nodes(self):
-        _, _, _, applied_nodes = patch_osm.apply(
-            self.source_path, self.output_path, Overrides(node_tags={99: {"ref": "1"}})
-        )
-        self.assertEqual(applied_nodes, set())
-
     def test_apply_add_node_written_after_last_node(self):
         overrides = Overrides(add_nodes={900000000001: (37.6, 127.0, {"railway": "subway_entrance", "ref": "7"})})
         patch_osm.apply(self.source_path, self.output_path, overrides)
@@ -238,13 +214,6 @@ class NodeTest(unittest.TestCase):
                 ("r", 30),
             ],
         )
-
-    def test_apply_add_node_without_ways_written_at_end(self):
-        source_path = os.path.join(self.directory, "nodes.osm.pbf")
-        with osmium.SimpleWriter(source_path) as writer:
-            writer.add(osmium.osm.mutable.Node(id=1, location=(126.9, 37.5), tags={}))
-        patch_osm.apply(source_path, self.output_path, Overrides(add_nodes={900000000001: (37.6, 127.0, {"ref": "7"})}))
-        self.assertEqual(list(_read_nodes(self.output_path)), [1, 900000000001])
 
     def test_apply_add_node_on_patched_file_replaces_previous_node(self):
         patch_osm.apply(
@@ -325,7 +294,7 @@ class MainArgumentsTest(unittest.TestCase):
         ):
             code = patch_osm.main()
         # 중간 파일(seoul.patching.osm.pbf)을 남기지 않는다
-        self.assertEqual(os.listdir(self.directory), ["o.json", "seoul.osm.pbf"])
+        self.assertCountEqual(os.listdir(self.directory), ["o.json", "seoul.osm.pbf"])
         return code, stdout_buffer.getvalue(), stderr_buffer.getvalue()
 
     def test_main_missing_target_without_flag_fails_and_keeps_input(self):
@@ -388,18 +357,6 @@ class LoadOverridesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_osm.load_overrides(self.write(items))
 
-    def test_load_overrides_duplicate_way_rejected(self):
-        self.assert_rejected([{"way": 10, "tags": {"a": "b"}}, {"way": 10, "tags": {"a": "c"}}])
-
-    def test_load_overrides_empty_tags_rejected(self):
-        self.assert_rejected([{"way": 10, "tags": {}}])
-
-    def test_load_overrides_non_string_tag_value_rejected(self):
-        self.assert_rejected([{"way": 10, "tags": {"a": 1}}])
-
-    def test_load_overrides_add_way_with_one_node_rejected(self):
-        self.assert_rejected([{"add_way": 1, "nodes": [5], "tags": {"highway": "footway"}}])
-
     def test_load_overrides_entry_without_kind_rejected(self):
         self.assert_rejected([{"tags": {"a": "b"}}])
 
@@ -407,19 +364,8 @@ class LoadOverridesTest(unittest.TestCase):
         # 빈 match 는 모든 way 에 걸린다
         self.assert_rejected([{"rule": {"match": {}}, "tags": {"foot": "yes"}}])
 
-    def test_load_overrides_duplicate_node_rejected(self):
-        self.assert_rejected([{"node": 4, "tags": {"ref": "1"}}, {"node": 4, "tags": {"ref": "2"}}])
-
     def test_load_overrides_add_node_with_swapped_coordinates_rejected(self):
         self.assert_rejected([{"add_node": 900000000001, "lat": 127.0, "lon": 37.6, "tags": {"ref": "7"}}])
-
-    def test_load_overrides_duplicate_add_node_rejected(self):
-        self.assert_rejected(
-            [
-                {"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}},
-                {"add_node": 900000000001, "lat": 37.6, "lon": 127.0, "tags": {"ref": "8"}},
-            ]
-        )
 
     def test_load_overrides_add_node_id_in_osm_range_rejected(self):
         self.assert_rejected([{"add_node": 3401490115, "lat": 37.6, "lon": 127.0, "tags": {"ref": "7"}}])

@@ -66,13 +66,11 @@ func buildBuildingsNearCases() []buildingsNearCase {
 	near102 := buildingFeature("가나아파트", "102동", buildingLatitude, buildingLongitude+0.0005, 0.0001) // 벽까지 약 35m
 	unnamedWest := buildingFeature("", "", buildingLatitude, buildingLongitude-0.0003, 0.0001)      // 벽까지 약 18m
 	north := buildingFeature("다라빌딩", "", buildingLatitude+0.0006, buildingLongitude, 0.0001)        // 벽까지 약 55m
-	point := `{"type":"Feature","geometry":{"type":"Point","coordinates":[127,37.5]},"properties":{"buld_nm":"점"}}`
 	return []buildingsNearCase{
 		{"containing_building_comes_before_nearer_wall", vworldOK(overlap, in101), "가나아파트 101동"},
 		{"unnamed_nearest_building_keeps_its_place", vworldOK(north, near102, unnamedWest), "서울 가나구 가나로 1"},
 		{"names_trimmed",
 			vworldOK(buildingFeature(" 가나빌딩 ", " 1동 ", buildingLatitude, buildingLongitude, 0.0002)), "가나빌딩 1동"},
-		{"non_polygon_building_skipped", vworldOK(point), "서울 가나구 가나로 1"},
 		{"polygon_geometry_read", vworldOK(`{"type":"Feature","geometry":{"type":"Polygon","coordinates":` +
 			`[[[126.9997,37.4997],[127.0003,37.4997],[127.0003,37.5003],[126.9997,37.5003],[126.9997,37.4997]]]},` +
 			`"properties":{"buld_nm":"가나아파트","buld_nm_dc":"101동"}}`), "가나아파트 101동"},

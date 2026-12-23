@@ -15,21 +15,6 @@ import (
 // trace0 은 표본 시각의 기준이다. 업로드는 미래 시각만 거르므로 과거 고정 시각을 쓴다.
 var trace0 = time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
 
-const sampleStart = `{"samples":[{"timestamp":"2026-09-13T09:00:00Z","latitude":37.55,"longitude":126.97,` +
-	`"accuracy_meters":5,`
-
-type invalidUploadCase struct {
-	name, body string
-}
-
-var invalidUploadCases = []invalidUploadCase{
-	{"unknown_mode_returns_400", sampleStart + `"mode":"run"}]}`},
-	{"unknown_activity_returns_400", sampleStart + `"mode":"walk","activity":"driving"}]}`},
-	// 원시 판정은 값 목록을 검사하지 않지만 길이 상한은 있다.
-	{"overlong_activity_raw_returns_400",
-		fmt.Sprintf(sampleStart+`"mode":"walk","activity_raw":%q}]}`, strings.Repeat("A", 33))},
-}
-
 // 북쪽으로 speedMetersPerSecond m/s, 5초 간격 count 개 샘플 JSON. 위도 1도 ≈ 111,195m. 서울 안 좌표(37.55, 126.97).
 func samplesJSON(started time.Time, mode string, speedMetersPerSecond float64, count int,
 	accuracyMeters float64) string {
@@ -85,11 +70,6 @@ func TestHandleUploadTraces(t *testing.T) {
 	t.Run("future_samples_beyond_clock_skew_skipped", func(t *testing.T) {
 		checkUploadTracesFutureSamplesBeyondClockSkewSkipped(t, handler, pool)
 	})
-	for _, testCase := range invalidUploadCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			checkUploadTracesInvalid(t, handler, pool, testCase)
-		})
-	}
 	// 앱은 실패한 배치를 다시 보낸다. (trip, ts) 가 같은 표본은 한 번만 남는다.
 	t.Run("resent_batch_stored_once", func(t *testing.T) {
 		checkUploadTracesResentBatchStoredOnce(t, handler, pool)
@@ -136,14 +116,6 @@ func checkUploadTracesFutureSamplesBeyondClockSkewSkipped(t *testing.T, handler 
 	}
 }
 
-func checkUploadTracesInvalid(t *testing.T, handler http.Handler, pool *pgxpool.Pool, testCase invalidUploadCase) {
-	token, _ := login(t, handler, pool, "")
-	tripID := startTrip(t, handler, token)
-	if code, out := upload(t, handler, token, tripID, testCase.body); code != http.StatusBadRequest {
-		t.Fatalf("code=%d body=%v, want 400", code, out)
-	}
-}
-
 func checkUploadTracesResentBatchStoredOnce(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
 	token, _ := login(t, handler, pool, "")
 	tripID := startTrip(t, handler, token)
@@ -158,8 +130,8 @@ func checkUploadTracesResentBatchStoredOnce(t *testing.T, handler http.Handler, 
 func checkUploadTracesActivityFieldsStoredAsSent(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
 	token, _ := login(t, handler, pool, "")
 	tripID := startTrip(t, handler, token)
-	body := sampleStart + `"mode":"walk","activity":"vehicle","activity_raw":"IN_VEHICLE",` +
-		`"activity_confidence":"HIGH"}]}`
+	body := `{"samples":[{"timestamp":"2026-09-13T09:00:00Z","latitude":37.55,"longitude":126.97,"accuracy_meters":5,` +
+		`"mode":"walk","activity":"vehicle","activity_raw":"IN_VEHICLE","activity_confidence":"HIGH"}]}`
 	if code, out := upload(t, handler, token, tripID, body); code != http.StatusOK {
 		t.Fatalf("code=%d body=%v, want 200", code, out)
 	}

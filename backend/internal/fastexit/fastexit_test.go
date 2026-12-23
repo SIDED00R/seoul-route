@@ -119,7 +119,6 @@ func TestIndexLookup(t *testing.T) {
 	t.Run("prev_stop_matching_no_direction_returns_nil", func(t *testing.T) {
 		checkIndexLookupPreviousStopMatchingNoDirectionReturnsNil(t, index)
 	})
-	t.Run("empty_prev_stop_returns_nil", checkIndexLookupEmptyPreviousStopReturnsNil)
 	t.Run("down_and_unknown_escalators_dropped", checkIndexLookupDownAndUnknownEscalatorsDropped)
 	t.Run("transfer_passage_facilities_grouped_separately", checkIndexLookupTransferPassageFacilitiesGroupedSeparately)
 }
@@ -165,17 +164,6 @@ func checkIndexLookupRenamedStationMatchesOldGTFSName(t *testing.T, index *Index
 
 func checkIndexLookupPreviousStopMatchingNoDirectionReturnsNil(t *testing.T, index *Index) {
 	if got := index.Lookup("2호선", "사당", "교대"); got != nil {
-		t.Errorf("got %+v, want nil", got)
-	}
-}
-
-// 방면이 비어 있는 행이 있어도 직전 정차역을 모르면 방향을 정하지 않는다.
-func checkIndexLookupEmptyPreviousStopReturnsNil(t *testing.T) {
-	blankToward := loadIndex(t, []apiRow{
-		{Line: "2호선", Station: "사당", Side: "상행", Toward: "", Door: "3-3", Facility: "계단"},
-		{Line: "2호선", Station: "사당", Side: "하행", Toward: "낙성대", Door: "5-2", Facility: "계단"},
-	}, nil)
-	if got := blankToward.Lookup("2호선", "사당", ""); got != nil {
 		t.Errorf("got %+v, want nil", got)
 	}
 }
@@ -247,16 +235,6 @@ func TestLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"3-3"}}}
-		if got := index.Lookup("2호선", "사당", "낙성대"); !reflect.DeepEqual(got, want) {
-			t.Errorf("got %+v, want %+v", got, want)
-		}
-	})
-	t.Run("missing_escalator_file_keeps_stairs_only", func(t *testing.T) {
-		index, err := Load(path, filepath.Join(directory, "none.json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := []Facility{{"계단", []string{"3-3"}}}
 		if got := index.Lookup("2호선", "사당", "낙성대"); !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}

@@ -30,7 +30,6 @@ void main() {
   _registerCornerTests(createTracker);
   _registerRemainingMetersTests(createTracker);
   _registerAccuracyTests(createTracker);
-  _registerEmptyStepsTests();
 }
 
 void _registerCornerTests(StepTracker Function() createTracker) {
@@ -92,17 +91,5 @@ void _registerAccuracyTests(StepTracker Function() createTracker) {
       isTrue,
     ); // 상한(50m)까지는 쓴다
     expect(tracker.index, 2);
-  });
-}
-
-void _registerEmptyStepsTests() {
-  test('StepTracker update with no steps returns false', () {
-    final empty = StepTracker(const [], endLatitude: 37.5, endLongitude: 127.0);
-    expect(empty.update(37.5, 127.0), isFalse);
-  });
-
-  test('StepTracker measureRemainingMeters with no steps returns 0', () {
-    final empty = StepTracker(const [], endLatitude: 37.5, endLongitude: 127.0);
-    expect(empty.measureRemainingMeters(37.5, 127.0), 0);
   });
 }

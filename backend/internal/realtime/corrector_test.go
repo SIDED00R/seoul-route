@@ -90,7 +90,7 @@ func TestCorrectorAdjust(t *testing.T) {
 		checkAdjustSameStationReusesCachedArrivals(t, line4, line1)
 	})
 	t.Run("arrivals_sorted_before_choosing_train", func(t *testing.T) {
-		checkAdjustArrivalsSortedBeforeChoosingTrain(t, line4, line1)
+		checkAdjustArrivalsSortedBeforeChoosingTrain(t, line4)
 	})
 	t.Run("later_bus_delays_departure_and_keeps_duration", checkAdjustLaterBusDelaysDepartureAndKeepsDuration)
 	t.Run("entry_gap_before_first_leg_counts_as_access", func(t *testing.T) {
@@ -199,14 +199,13 @@ func checkAdjustSameStationReusesCachedArrivals(t *testing.T, line4 otp.Leg, lin
 }
 
 // 상류 API 의 응답 순서는 보장되지 않는다.
-func checkAdjustArrivalsSortedBeforeChoosingTrain(t *testing.T, line4 otp.Leg, line1 otp.Leg) {
+func checkAdjustArrivalsSortedBeforeChoosingTrain(t *testing.T, line4 otp.Leg) {
 	upstream := fixedResponse(t, `{"errorMessage":{"status":200,"code":"INFO-000","message":"ok"},"realtimeArrivalList":[
 	 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"600","arvlCd":"99"},
 	 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"180","arvlCd":"99"}]}`)
 	corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
 		Now: func() time.Time { return now }}
-	got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line1)})[0]
-	got = corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})[0]
+	got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})[0]
 	if got.Legs[1].Start != at(180) || !reflect.DeepEqual(got.Legs[1].RealtimeArrivalsSeconds, []int{180, 600}) {
 		t.Fatalf("이른 열차 선택과 시간순 목록이 필요함: %+v", got.Legs[1])
 	}

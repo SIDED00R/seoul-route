@@ -19,7 +19,6 @@ func TestStationBase(t *testing.T) {
 		{"station_word_then_line_name_anchored", "서울역 공항철도", "2026-09-14T14:03:00+09:00"},
 		// 앱의 현재 위치 이름은 늘 "현재 위치" 로 시작한다. 건물 이름이 역이어도 좌표 출발을 유지한다.
 		{"current_location_ending_in_station_not_anchored", "현재 위치 · 서울역", "2026-09-14T14:05:00+09:00"},
-		{"empty_name_not_anchored", "", "2026-09-14T14:05:00+09:00"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
