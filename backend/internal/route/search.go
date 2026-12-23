@@ -9,7 +9,9 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// viaBoth 는 OTP의 via 탐색과 구간별 탐색을 함께 실행한다.
+// viaBoth 는 OTP 의 지하철 via 탐색과 구간별 탐색을 함께 실행한다. 구간별 탐색은 경유지마다 내렸다 다시 타므로, 타고
+// 있는 열차가 경유지를 지나가는 여정은 via 탐색에서만 나온다. 전 수단·버스 via 탐색은 몇 배 느린데 더 빠른 여정을 내지 않아
+// 쓰지 않는다.
 func (p *Planner) viaBoth(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
 	type result struct {
 		itineraries []otp.Itinerary
@@ -17,7 +19,9 @@ func (p *Planner) viaBoth(ctx context.Context, request PlanRequest) ([]otp.Itine
 	}
 	results := make(chan result, 2)
 	go func() {
-		itineraries, err := p.planSingle(ctx, request)
+		subway := p.singleRequest(request)
+		subway.Modes = transitOnlyModes("SUBWAY")
+		itineraries, err := p.OTP.Plan(ctx, subway)
 		results <- result{itineraries, err}
 	}()
 	go func() {
@@ -56,13 +60,9 @@ func (p *Planner) planSingle(ctx context.Context, request PlanRequest) ([]otp.It
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case len(request.Via) > 0:
-		// OTP via 후보는 경유지 사이에 구간을 나눌 수 없어 한도를 넘는 대여는 빼기만 한다(구간별 탐색이 나눈 후보를 낸다).
-		merged = p.dropLongRentals(request, merged)
-	case request.Arrive != nil:
+	if request.Arrive != nil {
 		merged = p.dropLongRentals(request, merged) // 나누기는 출발 시각에서 앞으로 다시 탐색하므로 도착 시각 요청에는 못 쓴다
-	default:
+	} else {
 		merged = p.fitRentals(ctx, request, request.Origin, request.Destination, request.Depart, merged)
 	}
 	if len(merged) > 0 {
