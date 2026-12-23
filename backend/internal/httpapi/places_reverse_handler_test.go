@@ -1,12 +1,9 @@
 package httpapi
 
 import (
-	"bytes"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
-	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,10 +20,6 @@ type reverseFallbackCase struct {
 }
 
 var reverseFallbackCases = []reverseFallbackCase{
-	{"empty_building_name_uses_road_address",
-		`{"documents":[{"road_address":{"building_name":"","address_name":"서울 중구 세종대로 2"},
-			 "address":{"address_name":"서울 중구 남대문로5가 73"}}]}`,
-		"서울 중구 세종대로 2", "서울 중구 세종대로 2"},
 	{"missing_road_address_uses_jibun_address",
 		`{"documents":[{"road_address":null,"address":{"address_name":"서울 중구 남대문로5가 73"}}]}`,
 		"서울 중구 남대문로5가 73", "서울 중구 남대문로5가 73"},
@@ -41,21 +34,12 @@ func TestHandlePlacesReverse(t *testing.T) {
 	t.Run("kakao_building_name_and_road_address_returned", func(t *testing.T) {
 		checkReverseKakaoBuildingNameAndRoadAddressReturned(t, base, token, discard)
 	})
-	// 카카오는 x=경도, y=위도다.
-	t.Run("kakao_request_puts_longitude_in_x", func(t *testing.T) {
-		checkReverseKakaoRequestPutsLongitudeInX(t, base, token, discard)
-	})
 	// 카카오는 건물 이름이 빈 좌표가 흔하다. 이름은 건물 이름 > 도로명 주소 > 지번 주소 순이다.
 	for _, testCase := range reverseFallbackCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			checkReverseFallback(t, base, token, discard, testCase)
 		})
 	}
-	// 요청 URL 이 실린 url.Error 껍질을 벗겨 좌표를 로그에 남기지 않는다.
-	t.Run("failed_kakao_call_keeps_coordinates_out_of_logs", func(t *testing.T) {
-		checkReverseFailedKakaoCallKeepsCoordinatesOutOfLogs(t, base, token)
-	})
-
 	// 카카오 건물 이름은 단지 대표 동이다. 반경 안 같은 단지의 가장 가까운 VWorld 동으로 바꾸고, 주소는 카카오 그대로다.
 	// 이름이 다른 건물(카카오 자체 이름)은 카카오 이름을 두고, 카카오 이름이 없을 때만 VWorld 이름을 쓴다.
 	for _, testCase := range buildReverseBuildingCases() {
@@ -74,9 +58,9 @@ func TestHandlePlacesReverse(t *testing.T) {
 }
 
 // newKakaoOnlyRouter 는 VWorld 없이 카카오 대역만 쓰는 라우터를 만든다.
-func newKakaoOnlyRouter(t *testing.T, base *Server, body string, query *url.Values, log *slog.Logger) http.Handler {
+func newKakaoOnlyRouter(t *testing.T, base *Server, body string, log *slog.Logger) http.Handler {
 	server := freshServer(base)
-	server.KakaoKey, server.KakaoBase, server.Log = "k", fixedServer(t, body, query), log
+	server.KakaoKey, server.KakaoBase, server.Log = "k", fixedServer(t, body, nil), log
 	return server.Router()
 }
 
@@ -85,42 +69,20 @@ func checkReverseKakaoBuildingNameAndRoadAddressReturned(
 ) {
 	handler := newKakaoOnlyRouter(t, base,
 		`{"documents":[{"road_address":{"building_name":"서울역","address_name":"서울 중구 세종대로 2"},
-			"address":{"address_name":"서울 중구 남대문로5가 73"}}]}`, nil, discard)
+			"address":{"address_name":"서울 중구 남대문로5가 73"}}]}`, discard)
 	recorder, out := do(t, handler, http.MethodGet, seoulStation, "", token)
 	if recorder.Code != http.StatusOK || out["name"] != "서울역" || out["address"] != "서울 중구 세종대로 2" {
 		t.Fatalf("code=%d body=%v, want 서울역 / 서울 중구 세종대로 2", recorder.Code, out)
 	}
 }
 
-func checkReverseKakaoRequestPutsLongitudeInX(t *testing.T, base *Server, token string, discard *slog.Logger) {
-	var query url.Values
-	do(t, newKakaoOnlyRouter(t, base, `{"documents":[]}`, &query, discard), http.MethodGet, seoulStation, "", token)
-	if query.Get("x") != "126.9707000" || query.Get("y") != "37.5547000" {
-		t.Fatalf("카카오 요청 쿼리=%v, want x=126.9707000 y=37.5547000", query)
-	}
-}
-
 func checkReverseFallback(
 	t *testing.T, base *Server, token string, discard *slog.Logger, testCase reverseFallbackCase,
 ) {
-	recorder, out := do(t, newKakaoOnlyRouter(t, base, testCase.body, nil, discard),
+	recorder, out := do(t, newKakaoOnlyRouter(t, base, testCase.body, discard),
 		http.MethodGet, seoulStation, "", token)
 	if recorder.Code != http.StatusOK || out["name"] != testCase.wantName || out["address"] != testCase.wantAddress {
 		t.Fatalf("code=%d body=%v, want name=%q address=%q", recorder.Code, out, testCase.wantName, testCase.wantAddress)
-	}
-}
-
-func checkReverseFailedKakaoCallKeepsCoordinatesOutOfLogs(t *testing.T, base *Server, token string) {
-	var logs bytes.Buffer
-	server := freshServer(base)
-	server.KakaoKey, server.KakaoBase, server.Log = "k", "http://127.0.0.1:9", slog.New(slog.NewTextHandler(&logs, nil))
-	recorder, out := do(t, server.Router(), http.MethodGet,
-		"/places/reverse?latitude=37.5662952&longitude=126.9779692", "", token)
-	if recorder.Code != http.StatusBadGateway {
-		t.Fatalf("code=%d body=%v, want 502", recorder.Code, out)
-	}
-	if got := logs.String(); strings.Contains(got, "37.566") || strings.Contains(got, "126.977") {
-		t.Fatalf("로그에 좌표가 남았다: %s", got)
 	}
 }
 

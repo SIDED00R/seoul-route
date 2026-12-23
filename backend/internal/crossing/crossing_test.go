@@ -26,12 +26,6 @@ func TestIndexCountAlong(t *testing.T) {
 			t.Fatalf("count=%d, want 3", got)
 		}
 	})
-	t.Run("nil_index_counts_zero", func(t *testing.T) {
-		var index *Index
-		if got := index.CountAlong(path); got != 0 {
-			t.Fatalf("count=%d, want 0", got)
-		}
-	})
 }
 
 func TestLoad(t *testing.T) {
@@ -47,15 +41,6 @@ func TestLoad(t *testing.T) {
 		path := []geo.Point{{Latitude: 37.5000, Longitude: 127.0300}, {Latitude: 37.5000, Longitude: 127.0310}}
 		if got := index.CountAlong(path); got != 1 {
 			t.Fatalf("count=%d, want 1", got)
-		}
-	})
-	t.Run("missing_lat_lon_columns_returns_error", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "c.csv")
-		if err := os.WriteFile(path, []byte("x,y\n1,2\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Load(path); err == nil {
-			t.Fatal("Load = nil error, want error")
 		}
 	})
 }

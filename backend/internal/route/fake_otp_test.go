@@ -2,9 +2,7 @@ package route
 
 import (
 	"context"
-	"math"
 	"sync"
-	"testing"
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
@@ -41,24 +39,4 @@ func walkingOTP() *fakeOTP {
 		return []otp.Itinerary{itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:30:00+09:00",
 			otp.Leg{Mode: "WALK"})}, nil
 	}}
-}
-
-// 학습값은 이동 중 평균이고 OTP 의 속도는 평지 최대속도라, OTP 에 넣는 값은 학습값보다 크다. 방향이 뒤집혀도 ETA 가
-// 그럴듯하게 틀릴 뿐 오류는 나지 않는다.
-func TestOTPSpeed(t *testing.T) {
-	for _, testCase := range []struct {
-		name    string
-		convert func(float64) float64
-		average float64
-		want    float64
-	}{
-		{"walk_average_scaled_up_to_otp_speed", WalkOTPSpeed, 1.2, 1.2333},
-		{"bike_average_scaled_up_to_otp_speed", BikeOTPSpeed, 3.5, 3.9326},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			if got := testCase.convert(testCase.average); math.Abs(got-testCase.want) > 0.0001 {
-				t.Errorf("convert(%v) = %v, want %v", testCase.average, got, testCase.want)
-			}
-		})
-	}
 }

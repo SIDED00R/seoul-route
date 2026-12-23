@@ -87,12 +87,6 @@ test/support/   여러 테스트가 쓰는 대역과 픽스처
 
 ## 실행 검증
 
-prod flavor 전용 테스트(첫 실행 토큰 폐기, 고정 주소)는 기본 `flutter test`에서 skip되므로 따로 돌립니다.
-
-```powershell
-flutter test --flavor prod --dart-define=API_BASE_URL=http://prod.example:8081 test/settings/prod_flavor_test.dart
-```
-
 1. 설정 화면에서 `/health`, `/users/me`, `/users/me/speed` 연결 확인
 2. 장소를 검색하고 경로 목록에서 지도 상세로 진입
 3. 안내 시작 후 위치, 알림, 활동 권한 확인

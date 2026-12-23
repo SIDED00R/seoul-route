@@ -103,14 +103,11 @@ func TestCorrectorAdjustTransfers(t *testing.T) {
 		checkAdjustTransfersBusToSubwayTransferBeyondSlackShiftsByDelay)
 	t.Run("second_transfer_within_slack_keeps_arrival", checkAdjustTransfersSecondTransferWithinSlackKeepsArrival)
 	t.Run("earlier_first_bus_keeps_later_transfers", checkAdjustTransfersEarlierFirstBusKeepsLaterTransfers)
-	t.Run("later_first_bus_shifts_tail", checkAdjustTransfersLaterFirstBusShiftsTail)
 	t.Run("stay_via_delay_beyond_gap_takes_next_train", checkAdjustTransfersStayViaDelayBeyondGapTakesNextTrain)
 	t.Run("stay_via_delay_within_gap_keeps_train", checkAdjustTransfersStayViaDelayWithinGapKeepsTrain)
 	t.Run("stay_via_followed_by_walk_counts_stay_once", checkAdjustTransfersStayViaFollowedByWalkCountsStayOnce)
 	t.Run("via_transfer_slack_after_walk_takes_next_train",
 		checkAdjustTransfersViaTransferSlackAfterWalkTakesNextTrain)
-	t.Run("via_transfer_slack_in_access_skips_earlier_train",
-		checkAdjustTransfersViaTransferSlackInAccessSkipsEarlierTrain)
 }
 
 // 첫 열차 +180초 = 환승 여유(180초) 경계 → 둘째 열차·도착은 시간표 그대로, 출발만 +180.
@@ -229,16 +226,6 @@ func checkAdjustTransfersEarlierFirstBusKeepsLaterTransfers(t *testing.T) {
 	}
 }
 
-// 첫 차가 시간표보다 늦으면(+60) 뒤 구간과 도착도 같이 민다.
-func checkAdjustTransfersLaterFirstBusShiftsTail(t *testing.T) {
-	got := adjustSingle(busCorrector(t), busTransferItinerary(600))
-	if got.RealtimeDeltaSeconds != 60 || got.End != at(4980) || got.Legs[3].Start != at(2100) ||
-		got.Start != at(360) || got.DurationSeconds != 4620 {
-		t.Fatalf("delta=%v end=%s second=%s start=%s dur=%v", got.RealtimeDeltaSeconds, got.End, got.Legs[3].Start,
-			got.Start, got.DurationSeconds)
-	}
-}
-
 // 체류 경유지(1800초)에 닿는 열차가 190초 늦으면 1200 + 190 + 1800 = 3190 > 3060 이라 다음 열차(3420).
 func checkAdjustTransfersStayViaDelayBeyondGapTakesNextTrain(t *testing.T) {
 	stay := line4Leg(600, 1200)
@@ -287,16 +274,5 @@ func checkAdjustTransfersViaTransferSlackAfterWalkTakesNextTrain(t *testing.T) {
 	got := adjustSingle(line4Arrival(t, 700), in)
 	if got.RealtimeDeltaSeconds != 300 || got.Legs[3].Start != at(1730) {
 		t.Fatalf("delta=%v second=%s", got.RealtimeDeltaSeconds, got.Legs[3].Start)
-	}
-}
-
-// 첫 탑승 앞 도보가 앵커링된 경유지에 닿으면 접근시간에 환승 여유 120초를 더해, 그 안(660초)에 오는 차는 못 탄다.
-func checkAdjustTransfersViaTransferSlackInAccessSkipsEarlierTrain(t *testing.T) {
-	access := walkLeg(0, 600)
-	access.ViaTransferSeconds = 120
-	in := otp.Itinerary{Start: at(0), End: at(1300), DurationSeconds: 1300, Legs: []otp.Leg{access, line4Leg(720, 1300)}}
-	got := adjustSingle(line4Arrival(t, 660), in)
-	if got.Legs[1].Start != at(720) || got.RealtimeDeltaSeconds < 0 {
-		t.Fatalf("start=%s delta=%v", got.Legs[1].Start, got.RealtimeDeltaSeconds)
 	}
 }

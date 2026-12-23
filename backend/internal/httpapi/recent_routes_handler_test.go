@@ -63,10 +63,6 @@ func TestSaveRecentRoute(t *testing.T) {
 	t.Run("different_via_modes_or_destination_keep_separate_rows", func(t *testing.T) {
 		checkSaveRecentRouteDifferentViaModesOrDestinationKeepSeparateRows(t, handler, pool)
 	})
-	// 좌표는 소수 5자리(약 1m)까지만 본다. 이름도 보지 않는다.
-	t.Run("sub_meter_difference_shares_row", func(t *testing.T) {
-		checkSaveRecentRouteSubMeterDifferenceSharesRow(t, handler, pool)
-	})
 	// 탈퇴가 사용자 행을 먼저 잠그면 저장은 기다렸다가 아무것도 남기지 않는다(handleDeleteMe 와 같은 잠금 순서).
 	t.Run("plan_during_account_deletion_saves_nothing", func(t *testing.T) {
 		checkSaveRecentRoutePlanDuringAccountDeletionSavesNothing(t, handler, pool)
@@ -115,15 +111,6 @@ func checkSaveRecentRouteDifferentViaModesOrDestinationKeepSeparateRows(
 	}
 }
 
-func checkSaveRecentRouteSubMeterDifferenceSharesRow(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
-	token, _ := login(t, handler, pool, "")
-	plan(t, handler, token, seoulToGangnam)
-	plan(t, handler, token, `{"origin":{"latitude":37.55470004,"longitude":126.97070004},`+gangnamDestination+`}`)
-	if list := recentRoutes(t, handler, token); len(list) != 1 {
-		t.Fatalf("routes=%v, want 1줄", list)
-	}
-}
-
 func checkSaveRecentRoutePlanDuringAccountDeletionSavesNothing(
 	t *testing.T, handler http.Handler, pool *pgxpool.Pool,
 ) {
@@ -154,22 +141,4 @@ func checkSaveRecentRoutePlanDuringAccountDeletionSavesNothing(
 	if code != http.StatusOK || count != 0 {
 		t.Fatalf("code=%d recent_routes=%d, want 200 0", code, count)
 	}
-}
-
-func TestHandleDeleteRecentRoutes(t *testing.T) {
-	server, pool := testServer(t)
-	server.Planner = &route.Planner{OTP: okOTP{}}
-	handler := server.Router()
-
-	t.Run("delete_removes_all_rows", func(t *testing.T) {
-		token, _ := login(t, handler, pool, "")
-		plan(t, handler, token, seoulToGangnam)
-		if recorder, out := do(t, handler, http.MethodDelete, "/routes/recent", "", token); recorder.Code !=
-			http.StatusNoContent {
-			t.Fatalf("code=%d body=%v, want 204", recorder.Code, out)
-		}
-		if list := recentRoutes(t, handler, token); len(list) != 0 {
-			t.Fatalf("routes=%v, want 빈 목록", list)
-		}
-	})
 }

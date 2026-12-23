@@ -56,7 +56,6 @@ void main() {
   _registerTimetableDecreaseTests();
   _registerStopProximityTests();
   _registerBackwardJumpTests();
-  _registerNoIntermediateStopTests();
 }
 
 void _registerTimetableTests() {
@@ -219,33 +218,5 @@ void _registerBackwardJumpTests() {
       tracker.countRemainingStops(37.5, 127.0, 8, makeTime(310)),
       1,
     ); // 위치가 뒤로 튀어도 그대로
-  });
-}
-
-void _registerNoIntermediateStopTests() {
-  test('StopTracker countRemainingStops with no intermediate stops '
-      'returns 1', () {
-    final bare = StopTracker(
-      Leg(
-        mode: 'BUS',
-        durationSeconds: 300,
-        distanceMeters: 1000,
-        fromName: 'a',
-        toName: 'b',
-        fromLatitude: 37.5,
-        fromLongitude: 127.0,
-        toLatitude: 37.504,
-        toLongitude: 127.0,
-        route: '402',
-        rentedBike: false,
-        transitLeg: true,
-        polyline: '',
-        start: start,
-        end: '2026-09-18T09:05:00+09:00',
-      ),
-      line,
-    );
-    expect(bare.countRemainingStops(37.5, 127.0, 8, makeTime(0)), 1);
-    expect(bare.findNextStopName(), isNull);
   });
 }

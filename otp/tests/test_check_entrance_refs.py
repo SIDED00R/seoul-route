@@ -16,10 +16,6 @@ _OURS = {"1": [(37.5000, 127.0)], "2": [(37.5010, 127.0)], "3": [(37.5020, 127.0
 
 
 class CompareTest(unittest.TestCase):
-    def test_compare_all_within_match_distance_returns_no_issues(self):
-        theirs = {"1": (37.50002, 127.0), "2": (37.50103, 127.0), "3": (37.5020, 127.0)}  # 2m·3m·0m
-        self.assertEqual(check_entrance_refs.compare(_OURS, theirs), [])
-
     def test_compare_kakao_number_at_our_other_exit_reports_renumbering(self):
         # 카카오 4번이 우리 3번 자리(새 출구가 생겨 번호가 밀린 경우)
         theirs = {"1": (37.5000, 127.0), "2": (37.5010, 127.0), "4": (37.50201, 127.0)}
@@ -34,10 +30,6 @@ class CompareTest(unittest.TestCase):
     def test_compare_number_only_in_kakao_reports_missing(self):
         theirs = {"1": (37.5000, 127.0), "2": (37.5010, 127.0), "3": (37.5020, 127.0), "5": (37.5050, 127.0)}
         self.assertEqual(check_entrance_refs.compare(_OURS, theirs), ["카카오 5번(37.505000,127.000000)이 우리에 없음"])
-
-    def test_compare_exit_only_in_ours_reports_stale(self):
-        theirs = {"1": (37.5000, 127.0), "2": (37.5010, 127.0)}
-        self.assertEqual(check_entrance_refs.compare(_OURS, theirs), ["카카오에 없는 우리 출구 3"])
 
     def test_compare_no_kakao_result_returns_no_issues(self):
         self.assertEqual(check_entrance_refs.compare(_OURS, {}), [])

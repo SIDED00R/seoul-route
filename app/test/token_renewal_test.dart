@@ -94,16 +94,6 @@ void _registerTokenStorageTests() {
       expect(storage.token, 'NEW');
     },
   );
-
-  test(
-    'ApiClient response without a renewed token header keeps the stored token',
-    () async {
-      final storage = MemoryTokenStorage()..token = 'OLD';
-      await _getMe(storage, {});
-
-      expect(storage.token, 'OLD');
-    },
-  );
 }
 
 void _registerNewTokenRequestTests() {

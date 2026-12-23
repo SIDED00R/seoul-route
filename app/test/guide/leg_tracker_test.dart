@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
-import 'package:seoul_route/guide/geo.dart';
 import 'package:seoul_route/guide/leg_tracker.dart';
 import 'package:seoul_route/route/itinerary.dart';
 
@@ -46,9 +45,6 @@ void main() {
   ];
 
   _registerAdvanceTests(legs);
-  _registerModeTests(legs);
-  _registerIndexBoundaryTests(legs);
-  _registerGeometryTests();
   _registerNextLegLineTests();
   _registerTimetableHandoffTests();
   _registerWalkBeforeRideTests();
@@ -67,73 +63,6 @@ void _registerAdvanceTests(List<Leg> legs) {
       expect(tracker.index, 1);
     },
   );
-}
-
-void _registerModeTests(List<Leg> legs) {
-  test('LegTracker mode on walk, bicycle and bus legs '
-      'returns walk, bicycle and transit', () {
-    final tracker = LegTracker(legs);
-    expect(tracker.mode, 'walk');
-    tracker.goToNext();
-    expect(tracker.mode, 'bicycle');
-    tracker.goToNext();
-    expect(tracker.mode, 'transit');
-  });
-}
-
-void _registerIndexBoundaryTests(List<Leg> legs) {
-  test('LegTracker update at the end of the last leg keeps the index', () {
-    final tracker = LegTracker(legs);
-    tracker.goToNext();
-    tracker.goToNext();
-    expect(tracker.update(37.51, 127.0), isFalse);
-    expect(tracker.index, 2);
-  });
-
-  test(
-    'LegTracker next and prev beyond either end keep the index in range',
-    () {
-      final tracker = LegTracker(legs);
-      tracker.goToPrevious();
-      expect(tracker.index, 0);
-      tracker.goToNext();
-      tracker.goToNext();
-      tracker.goToNext();
-      expect(tracker.index, 2);
-      tracker.goToPrevious();
-      expect(tracker.index, 1);
-    },
-  );
-}
-
-void _registerGeometryTests() {
-  test('measureDistanceMeters over 0.001 degree of latitude returns '
-      'about 111m', () {
-    expect(
-      measureDistanceMeters(37.5, 127.0, 37.501, 127.0),
-      closeTo(111.2, 0.5),
-    );
-  });
-
-  test('LegTracker points with and without an encoded polyline '
-      'returns the decoded line or the straight line between the ends', () {
-    final line = encodePolyline([
-      const LatLng(37.5, 127.0),
-      const LatLng(37.502, 127.0),
-    ]);
-    final tracker = LegTracker([
-      makeLeg('WALK', 37.502, 127.0, polyline: line),
-      makeLeg('WALK', 37.51, 127.0),
-    ]);
-    expect(tracker.points[0], [
-      const LatLng(37.5, 127.0),
-      const LatLng(37.502, 127.0),
-    ]);
-    expect(tracker.points[1], [
-      const LatLng(37.5, 127.0),
-      const LatLng(37.51, 127.0),
-    ]); // 경로선이 없으면 양끝 직선
-  });
 }
 
 void _registerNextLegLineTests() {

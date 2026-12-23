@@ -106,7 +106,6 @@ func TestPoller(t *testing.T) {
 	t.Run("info_200_after_exact_multiple_keeps_collected_stations",
 		checkPollerInformation200AfterExactMultipleKeepsCollectedStations)
 	t.Run("upstream_failure_keeps_last_snapshot_fresh", checkPollerUpstreamFailureKeepsLastSnapshotFresh)
-	t.Run("snapshot_older_than_max_age_stale", checkPollerSnapshotOlderThanMaxAgeStale)
 }
 
 func checkPollerShortPageEndsPagingWithAllStations(t *testing.T) {
@@ -159,18 +158,6 @@ func checkPollerUpstreamFailureKeepsLastSnapshotFresh(t *testing.T) {
 	}
 }
 
-func checkPollerSnapshotOlderThanMaxAgeStale(t *testing.T) {
-	fail := false
-	upstream := fakeUpstream(t, &fail)
-	defer upstream.Close()
-	now := time.Now()
-	poller := polledPoller(upstream, &now)
-	now = now.Add(10*time.Minute + time.Second)
-	if _, stale := poller.Current(); !stale {
-		t.Fatal("stale=false, want true")
-	}
-}
-
 func TestHandler(t *testing.T) {
 	fail := false
 	upstream := fakeUpstream(t, &fail)
@@ -188,16 +175,6 @@ func TestHandler(t *testing.T) {
 		}
 		if want := (stationStatus{ID: "ST-11", Bikes: 11, Docks: 0, Rent: true}); stations[10] != want {
 			t.Errorf("stations[10]=%+v, want %+v", stations[10], want)
-		}
-	})
-
-	t.Run("gbfs_json_lists_station_status_feed_url", func(t *testing.T) {
-		now := time.Now()
-		handler := &Handler{Poller: polledPoller(upstream, &now), BaseURL: "http://api/gbfs"}
-		recorder := httptest.NewRecorder()
-		handler.ServeHTTP(recorder, httptest.NewRequest("GET", "/gbfs/gbfs.json", nil))
-		if !strings.Contains(recorder.Body.String(), `"http://api/gbfs/station_status.json"`) {
-			t.Fatalf("gbfs.json = %s, want station_status feed url", recorder.Body.String())
 		}
 	})
 

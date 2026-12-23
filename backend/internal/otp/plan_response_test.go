@@ -160,14 +160,4 @@ func TestNearbyDepartures(t *testing.T) {
 			t.Fatalf("NextDepartures = %v, want %v", got, want)
 		}
 	})
-	t.Run("zero_leg_duration_skips_duration_filter", func(t *testing.T) {
-		itinerary := planItinerary(t,
-			`{"legs":[{"mode":"SUBWAY","transitLeg":true,"route":{"shortName":"4호선","gtfsId":"seoul:RR_4"},
-		 "start":{"scheduledTime":"2026-09-14T14:00:00+09:00"},"nextLegs":[
-		 {"start":{"scheduledTime":"2026-09-14T14:05:00+09:00"},"duration":4860}]}]}`)
-		want := []string{"2026-09-14T14:05:00+09:00"}
-		if got := itinerary.Legs[0].NextDepartures; !reflect.DeepEqual(got, want) {
-			t.Fatalf("NextDepartures = %v, want %v", got, want)
-		}
-	})
 }

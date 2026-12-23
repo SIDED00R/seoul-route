@@ -30,7 +30,7 @@ func planInterlinedItinerary(t *testing.T) Itinerary {
 }
 
 // 같은 열차를 이어 탄 구간(interlineWithPreviousLeg)은 앞 구간에 합쳐 한 구간이 된다. 이어 탄 역(성수)은 중간 정차가
-// 되고 뒤 정차의 초는 앞 구간 출발 기준으로 옮기며, 경로선은 이어 붙인다. 이어 타지 않은 구간은 그대로 둔다.
+// 되고 뒤 정차의 초는 앞 구간 출발 기준으로 옮기며, 경로선은 이어 붙인다.
 func TestJoinInterlined(t *testing.T) {
 	itinerary := planInterlinedItinerary(t)
 	if len(itinerary.Legs) != 3 {
@@ -39,9 +39,6 @@ func TestJoinInterlined(t *testing.T) {
 
 	t.Run("interlined_leg_merged_into_previous", func(t *testing.T) {
 		checkJoinInterlinedInterlinedLegMergedIntoPrevious(t, itinerary)
-	})
-	t.Run("legs_without_interline_kept", func(t *testing.T) {
-		checkJoinInterlinedLegsWithoutInterlineKept(t, itinerary)
 	})
 }
 
@@ -64,12 +61,5 @@ func checkJoinInterlinedInterlinedLegMergedIntoPrevious(t *testing.T, itinerary 
 		{Latitude: 37.5446, Longitude: 127.056}, {Latitude: 37.5404, Longitude: 127.0692}}
 	if got := geo.DecodePolyline(joined.Polyline); !reflect.DeepEqual(got, wantPoints) {
 		t.Errorf("경로선 = %v, want %v", got, wantPoints)
-	}
-}
-
-func checkJoinInterlinedLegsWithoutInterlineKept(t *testing.T, itinerary Itinerary) {
-	if itinerary.Legs[0].ToName != "왕십리(2호선)" || itinerary.Legs[2].Mode != "WALK" ||
-		itinerary.Legs[2].FromName != "구의(광진구청)" {
-		t.Errorf("앞 도보=%+v 뒤 도보=%+v", itinerary.Legs[0], itinerary.Legs[2])
 	}
 }

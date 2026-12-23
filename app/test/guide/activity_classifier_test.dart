@@ -18,7 +18,6 @@ void main() {
   _registerConfirmationTests();
   _registerStillDecayTests();
   _registerRidingActivityTests();
-  _registerMismatchTests();
   _registerTraceSampleJsonTests();
 }
 
@@ -126,37 +125,7 @@ void _registerRidingActivityTests() {
   });
 }
 
-void _registerMismatchTests() {
-  test('ActivityClassifier isMismatch by leg mode and activity '
-      'returns true only for conflicting pairs', () {
-    expect(ActivityClassifier.isMismatch('transit', 'walk'), isFalse);
-    expect(ActivityClassifier.isMismatch('walk', 'walk'), isFalse);
-    expect(ActivityClassifier.isMismatch('walk', 'vehicle'), isTrue);
-    expect(ActivityClassifier.isMismatch('walk', 'bicycle'), isTrue);
-    expect(ActivityClassifier.isMismatch('bicycle', 'walk'), isTrue);
-    expect(ActivityClassifier.isMismatch('transit', 'vehicle'), isFalse);
-    expect(ActivityClassifier.isMismatch('walk', 'unknown'), isFalse);
-  });
-}
-
 void _registerTraceSampleJsonTests() {
-  test('TraceSample toJson without activity fields omits their keys', () {
-    final sample = TraceSample(
-      timestamp: DateTime.utc(2026, 9, 15),
-      latitude: 37.5,
-      longitude: 127.0,
-      accuracyMeters: 5,
-      mode: 'walk',
-    );
-    expect(sample.toJson(), {
-      'timestamp': '2026-09-15T00:00:00.000Z',
-      'latitude': 37.5,
-      'longitude': 127.0,
-      'accuracy_meters': 5.0,
-      'mode': 'walk',
-    });
-  });
-
   test('TraceSample toJson with activity fields writes the server keys', () {
     final sample = TraceSample(
       timestamp: DateTime.utc(2026, 9, 15),

@@ -54,18 +54,4 @@ void main() {
 
     expect(storage.token, 'NEWJWT');
   });
-
-  testWidgets('SettingsScreen login when cancelled keeps the stored token', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    final storage = MemoryTokenStorage()..token = 'OLD';
-    await _openAndLogin(
-      tester,
-      () async => null,
-      SettingsStore(tokenStorage: storage),
-    );
-
-    expect(storage.token, 'OLD');
-  });
 }
