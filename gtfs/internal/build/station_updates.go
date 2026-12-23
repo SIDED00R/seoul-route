@@ -9,8 +9,9 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/ktdb"
 )
 
-// newStationMaximumMeters: 레일포털 역이 같은 노선의 아는 역에서 이보다 멀면 좌표가 틀린 것으로 보고 넣지 않는다. 레일포털에는
-// 다른 도시 좌표가 적힌 역이 있다. 측정 없이 정한 값이라 "위치를 몰라 넣지 못한 역" 경고에 실제 새 역이 나오면 다시 정한다.
+// newStationMaximumMeters: 레일포털 역이 같은 노선의 아는 역에서 이보다 멀거나 kricNearestMeters 안이면 좌표가 틀린 것으로
+// 보고 넣지 않는다. 레일포털에는 다른 도시 좌표가 적힌 역이 있다. 측정 없이 정한 값이라 "위치를 몰라 넣지 못한 역" 경고에
+// 실제 새 역이 나오면 다시 정한다.
 const newStationMaximumMeters = 15000.0
 
 // addNewStations 는 레일포털 노선에서 열차가 서는 역 중 파일럿에 없는 역을 subway.Stops 와 그 노선의 후보 pilotStops 에
@@ -26,17 +27,18 @@ func addNewStations(subway *ktdb.Subway, timetable *kric.Timetable, pilotStops m
 		line := timetable.Lines[code]
 		var missing []kric.Station
 		for _, station := range line.Stations {
-			if _, _, ok := matchPilotStop(station, pilotStops[code]); !ok && served[[2]string{code, station.Code}] {
+			if _, _, ok := matchPilotStop(station, line, pilotStops[code]); !ok && served[[2]string{code, station.Code}] {
 				missing = append(missing, station)
 			}
 		}
 		for _, station := range missing {
 			label := station.Name + "(" + line.Name + ")"
-			if nearestStopMeters(station, pilotStops[code]) > newStationMaximumMeters {
+			meters := nearestStopMeters(station, pilotStops[code])
+			if meters < kricNearestMeters || meters > newStationMaximumMeters {
 				report.UnplacedStations = append(report.UnplacedStations, label)
 				continue
 			}
-			stop := pilotStop{ID: "RS_KRIC_" + code + "_" + station.Code, Name: baseName(station.Name),
+			stop := pilotStop{ID: "RS_KRIC_" + code + "_" + station.Code, Name: pilotStationName(station.Name),
 				Latitude: station.Latitude, Longitude: station.Longitude}
 			pilotStops[code] = append(pilotStops[code], stop)
 			subway.Stops = append(subway.Stops, ktdb.Row{"stop_id": stop.ID, "stop_name": stop.Name,
@@ -70,7 +72,7 @@ func timetableStationNames(sources sources, pilotStops map[string][]pilotStop) m
 	if sources.useKRIC {
 		for code, line := range sources.kricTimetable.Lines {
 			for _, station := range line.Stations {
-				if id, nearest, ok := matchPilotStop(station, pilotStops[code]); ok && nearest {
+				if id, nearest, ok := matchPilotStop(station, line, pilotStops[code]); ok && nearest {
 					names[id] = station.Name
 				}
 			}
@@ -111,7 +113,7 @@ func renameStations(stops []ktdb.Row, names map[string]string, report *Report) {
 func agreedName(base string, ids []string, names map[string]string) (renamed string, agreed bool) {
 	agreed = true
 	for _, id := range ids {
-		name := strings.TrimSpace(baseName(names[id]))
+		name := pilotStationName(names[id])
 		if name == "" || comparableName(name) == comparableName(base) {
 			agreed = false
 			continue
@@ -122,6 +124,12 @@ func agreedName(base string, ids []string, names map[string]string) (renamed str
 		renamed = name
 	}
 	return renamed, agreed && renamed != ""
+}
+
+// pilotStationName 은 시각표 역 이름을 파일럿 표기로 바꾼다. 파일럿은 끝에 "역" 을 붙이지 않으므로("서울역"은 "서울") 그대로
+// 두면 같은 역의 다른 노선 승강장과 부모역이 갈린다.
+func pilotStationName(name string) string {
+	return strings.TrimSuffix(strings.TrimSpace(baseName(name)), "역")
 }
 
 // comparableName 은 표기만 다른 이름을 같게 본다: "4·19민주묘지"와 "4.19민주묘지", "서울"과 "서울역".

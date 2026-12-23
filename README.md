@@ -152,7 +152,7 @@ bash deploy/smoke.sh http://localhost:8081            # 스모크만 다시 돌�
 
 운영 DB는 `.\deploy\backup_db.ps1`이 `%USERPROFILE%\seoul-route-db-backup`에 최근 14개를 남깁니다. `-Register`로 작업 스케줄러에 등록하면 로그인 5분 뒤와 매일 21:00에 돕니다. `release.ps1 prod`도 배포 직전에 한 번 뜹니다. 복구 절차는 [DB 백업과 복구](docs/db-backup.md)에 있습니다.
 
-경로 데이터(OSM, 지하철 시간표, 버스 노선, 빠른 하차, 상가 목록)는 `deploy/refresh/refresh_data.py`가 매달 1일 다시 받습니다. 버스 노선은 하루 한도 때문에 28일과 나눠 받습니다. 받은 데이터로 GTFS와 그래프를 만들고, 개발 OTP에서 새로 받은 ODsay 결과와 대조해 이전 데이터보다 나빠지지 않았으면 운영에 반영합니다. 실패하거나 PC가 꺼져 중간에 끊기면 되돌립니다. 출구 번호는 카카오 장소와, 역 이름은 실시간 도착 API·OSM과 대조합니다. 실패나 경고가 있으면 Windows 알림이 뜹니다. 등록 방법과 기준은 [경로 데이터 갱신](docs/data-refresh.md)에 있습니다.
+경로 데이터(OSM, 지하철 시간표, 버스 노선, 빠른 하차, 상가 목록)는 `deploy/refresh/refresh_data.py`가 매달 1일 다시 받습니다. 버스 노선은 하루 한도 때문에 28일과 나눠 받습니다. 받은 데이터로 GTFS와 그래프를 만들고, 개발 OTP에서 새로 받은 ODsay 결과와 대조해 이전 데이터보다 나빠지지 않았으면 운영에 반영합니다. 실패하거나 PC가 꺼져 중간에 끊기면 되돌립니다. 출구 번호는 카카오 장소와 대조하고, 역 이름은 실시간 도착 API, OSM과 대조합니다. 실패나 경고가 있으면 Windows 알림이 뜹니다. 등록 방법과 기준은 [경로 데이터 갱신](docs/data-refresh.md)에 있습니다.
 
 ## API
 

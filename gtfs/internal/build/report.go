@@ -47,7 +47,8 @@ type Report struct {
 	KRICSkippedTripCount         int // 정차 2개 미만이라 뺀 열차
 	KRICNearestMatchedCount      int // 이름이 달라 좌표(kricNearestMeters 안)로 붙인 역
 	KRICNonMonotonicCount        int // 시각이 역행해 뺀 열차
-	KRICDuplicateRowCount        int // 같은 열차·같은 역 중복 행(뒤 것을 버림)
+	KRICDuplicateRowCount        int // 같은 운행·같은 역 중복 행(뒤 것을 버림)
+	KRICPassingCount             int // 급행 통과역 행으로 뺀 정차
 	BusShapeCount                int // 버스 shape 수(방향당 하나)
 	BusNoShapeDirectionCount     int // shape 없이 둔 버스 방향 수
 	BusNoBoardingStopCount       int // 가상·미정차라 승하차 불가로 둔 버스 정차(방향마다 셈)

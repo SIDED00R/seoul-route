@@ -24,7 +24,7 @@ _OSM_STATIONS_PATH = os.path.join(_DIRECTORY, "data", "subway-stations.csv")
 _REALTIME_NAMES_PATH = os.path.join(_ROOT, "backend", "internal", "realtime", "station_names.json")
 _DOTENV_PATH = os.path.join(_ROOT, ".env")
 _REALTIME_URL = "http://swopenapi.seoul.go.kr/api/subway/{}/json/realtimeStationArrival/ALL"
-# 이름이 달라도 이만큼 안에 우리 역이 있으면 같은 역으로 본다. 개명된 역은 50m 안, 빠진 역은 1km 밖이었다(2026-12-24).
+# 이름이 달라도 이만큼 안에 우리 역이 있으면 같은 역으로 본다.
 _SAME_STATION_METERS = 300.0
 # 넣을 수 없다고 이미 확인한 역.
 _KNOWN_MISSING_STATIONS = {

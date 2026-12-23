@@ -47,6 +47,7 @@ func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string,
 	report.KRICSkippedStopCount, report.KRICSkippedTripCount = statistics.SkippedStops, statistics.SkippedTrips
 	report.KRICNearestMatchedCount, report.KRICNonMonotonicCount = statistics.NearestMatched, statistics.NonMonotonic
 	report.KRICDuplicateRowCount = sources.kricTimetable.DuplicateCount
+	report.KRICPassingCount = sources.kricTimetable.PassingCount
 	return nil
 }
 
@@ -132,7 +133,7 @@ func kricRows(timetable *kric.Timetable, pilotStops map[string][]pilotStop, pilo
 		stopOf[code], stationOf[code] = map[string]string{}, map[string]kric.Station{}
 		for _, station := range line.Stations {
 			stationOf[code][station.Code] = station
-			if id, nearest, ok := matchPilotStop(station, pilotStops[code]); ok {
+			if id, nearest, ok := matchPilotStop(station, line, pilotStops[code]); ok {
 				stopOf[code][station.Code] = id
 				if nearest {
 					statistics.NearestMatched++
@@ -237,8 +238,9 @@ func kricService(day string, hasSaturday bool) string {
 }
 
 // matchPilotStop 은 레일포털 역을 파일럿 stop 에 붙인다. 레일포털 역 코드가 파일럿 stop_id 와 무관해 이름(괄호 앞)이 같은 것 중
-// 최근접을 고르고, 없으면 kricNearestMeters 안 최근접을 고른다(nearest 가 true).
-func matchPilotStop(station kric.Station, candidates []pilotStop) (id string, nearest, ok bool) {
+// 최근접을 고르고, 없으면 kricNearestMeters 안 최근접을 고른다(nearest 가 true). 레일포털 좌표가 틀릴 수 있어, line 의 다른
+// 역과 이름이 같은 stop 은 좌표로 고르지 않는다.
+func matchPilotStop(station kric.Station, line *kric.Line, candidates []pilotStop) (id string, nearest, ok bool) {
 	base := baseName(station.Name)
 	bestMeters := -1.0
 	for _, candidate := range candidates {
@@ -259,9 +261,19 @@ func matchPilotStop(station kric.Station, candidates []pilotStop) (id string, ne
 	bestMeters = kricNearestMeters
 	for _, candidate := range candidates {
 		meters := haversineMeters(station.Latitude, station.Longitude, candidate.Latitude, candidate.Longitude)
-		if meters < bestMeters {
+		if meters < bestMeters && !isOtherStation(station, line, candidate) {
 			bestMeters, id = meters, candidate.ID
 		}
 	}
 	return id, id != "", id != ""
+}
+
+// isOtherStation 은 candidate 가 line 에서 station 이 아닌 다른 역의 이름을 쓰는지다.
+func isOtherStation(station kric.Station, line *kric.Line, candidate pilotStop) bool {
+	for _, other := range line.Stations {
+		if other.Code != station.Code && pilotStationName(other.Name) == baseName(candidate.Name) {
+			return true
+		}
+	}
+	return false
 }

@@ -179,11 +179,15 @@ def _choose_comparison_date(record: RunRecord) -> date:
 
 def _compare_with_odsay(record: RunRecord, day: date) -> Path:
     """개발 OTP 를 새로 받은 ODsay 값과 대조한다(20콜). 하루 한도 등으로 못 받으면 레포에 있는 가장 최근 값을 쓴다."""
-    report_path = _run_comparison(record, "odcompare", _DEVELOPMENT_OTP_URL, day)
-    if not checks.has_odsay_errors(report_path.read_text(encoding="utf-8")):
-        return report_path
+    try:
+        report_path = _run_comparison(record, "odcompare", _DEVELOPMENT_OTP_URL, day)
+        if not checks.has_odsay_errors(report_path.read_text(encoding="utf-8")):
+            return report_path
+        reason = str(report_path)
+    except RefreshError as e:  # ODSAY_API_KEY 가 없으면 보고서 없이 끝난다
+        reason = str(e)
     reference_path = max(path for path in _EVALUATION_DIRECTORY.iterdir() if path.suffix == ".json")
-    record.warn(f"ODsay 값을 새로 받지 못해 {reference_path.name} 의 값으로 대조({report_path})")
+    record.warn(f"ODsay 값을 새로 받지 못해 {reference_path.name} 의 값으로 대조({reason})")
     return _run_comparison(record, "odcompare_reference", _DEVELOPMENT_OTP_URL, day, reference_path)
 
 

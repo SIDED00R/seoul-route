@@ -95,6 +95,13 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual((run_directory / "done").read_text(), "recovered")
         self.restart.assert_called_once_with(mock.ANY, [DEVELOPMENT, PRODUCTION])
 
+    def test_main_recover_copy_fails_returns_failure(self):
+        self.make_run("20260101-000000", "backup.ok")
+        self.patch(backup.shutil, "copy2", mock.Mock(side_effect=PermissionError))
+        self.assertEqual(self.run_main("--recover"), 1)
+        self.restart.assert_called_once_with(mock.ANY, [DEVELOPMENT, PRODUCTION])
+        self.assertIn("실패: 되돌리지 못한 파일", self.show_notification.call_args.args[1][0])
+
     def test_main_recover_interrupted_keeps_unfinished_backup(self):
         run_directory = self.make_run("20260101-000000", "backup.ok")
         self.patch(backup.shutil, "copy2", mock.Mock(side_effect=KeyboardInterrupt))
