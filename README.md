@@ -20,7 +20,7 @@ deploy/    PostgreSQL, OTP, API Docker Compose와 배포 스크립트
 docs/      모델 근거, 운영 절차, 정확도 평가
 ```
 
-앱과 OTP는 API를 통해서만 통신합니다. 카카오, VWorld 같은 외부 API 키는 앱에 넣지 않습니다.
+앱과 OTP는 API를 통해서만 통신합니다. 카카오 REST, VWorld 같은 외부 API 키는 앱에 넣지 않습니다. 앱에 들어가는 외부 키는 지도를 그리는 카카오 네이티브 앱 키 하나이고, 이 키는 등록한 패키지와 서명의 앱에서만 동작합니다([앱 README](app/README.md#카카오-지도)).
 
 ## 주요 기능
 
@@ -66,7 +66,7 @@ Copy-Item .env.example .env
 | `SEOUL_SUBWAY_REALTIME_KEY` | 지하철 실시간 도착 |
 | `KRIC_API_KEY` | 코레일과 민자 노선 시간표 |
 | `KAKAO_REST_API_KEY` | 장소 검색과 역지오코딩 |
-| `VWORLD_API_KEY` | 지도 타일과 건물 이름 |
+| `VWORLD_API_KEY` | 미니 지도와 카카오 지도를 쓸 수 없을 때의 지도 타일, 건물 이름 |
 | `GOOGLE_OAUTH_CLIENT_ID` | Google 로그인 |
 | `AUTH_ALLOWED_EMAILS` | Google 로그인 허용 계정(쉼표 구분). 비우면 전부 허용, 목록 밖은 403 |
 | `ODSAY_API_KEY` | 경로 정확도 대조 |

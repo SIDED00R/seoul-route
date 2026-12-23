@@ -1,0 +1,239 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:kakao_map_sdk/kakao_map_sdk.dart' as kakao;
+import 'package:latlong2/latlong.dart';
+
+import '../build_environment.dart';
+import '../theme/app_colors.dart';
+import 'app_map_controller.dart';
+import 'kakao_map_overlays.dart';
+
+/// 카카오 지도를 쓰는 빌드(네이티브 앱 키가 있는 빌드)면 SDK 를 켠다. 첫 지도보다 먼저 불러야 한다.
+Future<void> initializeKakaoMap() async {
+  const key = BuildEnvironment.kakaoNativeAppKey;
+  if (key.isNotEmpty) await kakao.KakaoMapSdk.instance.initialize(key);
+}
+
+/// 카카오 지도. 안드로이드 뷰로 그려져 flutter_map 의 층을 얹을 수 없으므로 선과 표시를 SDK 의 것으로 옮겨 그린다.
+///
+/// 앱을 떠날 때 다른 화면에 덮여 있는 지도는 없애고, 그 화면이 걷히면 보던 자리로 다시 만든다. 앱으로 돌아올 때 덮인
+/// 지도까지 모두 다시 켜져 그만큼 늦어지기 때문이다.
+class KakaoMapView extends StatefulWidget {
+  const KakaoMapView({
+    super.key,
+    required this.controller,
+    required this.initialFit,
+    required this.lines,
+    required this.marks,
+    required this.closeUpMarks,
+    required this.onMovedByHand,
+  });
+
+  final AppMapController controller;
+  final CameraFit initialFit;
+  final List<Polyline> lines;
+  final List<Marker> marks;
+  final List<Marker> closeUpMarks;
+  final VoidCallback? onMovedByHand;
+
+  @override
+  State<KakaoMapView> createState() => _KakaoMapViewState();
+}
+
+class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
+  /// 준비된 지도와 그 위의 그림. 준비 전이거나 없앴으면 null.
+  kakao.KakaoMapController? _map;
+  KakaoMapOverlays? _overlays;
+
+  /// 지금 비추는 카메라. SDK 의 카메라를 flutter_map 의 배율로 옮긴 것이다. 처음 그리기 전에는 null.
+  MapCamera? _camera;
+
+  /// 이 화면을 덮는 화면의 전환. 다 덮으면 completed 다.
+  Animation<double>? _covering;
+  bool _dropped = false; // 덮여 있어 지도를 없앴는지
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // 이 다음 단계(hidden)부터는 화면을 다시 그리지 않아 지도를 없앨 수 없다.
+    _lifecycle = AppLifecycleListener(onInactive: _dropIfCovered);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covering = ModalRoute.of(context)?.secondaryAnimation;
+    if (identical(covering, _covering)) return;
+    _covering?.removeStatusListener(_onCovering);
+    _covering = covering?..addStatusListener(_onCovering);
+  }
+
+  @override
+  void didUpdateWidget(KakaoMapView old) {
+    super.didUpdateWidget(old);
+    _showOverlays();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _covering?.removeStatusListener(_onCovering);
+    widget.controller.detach(this);
+    super.dispose();
+  }
+
+  void _dropIfCovered() {
+    if (_dropped || _covering?.status != AnimationStatus.completed) return;
+    widget.controller.detach(this);
+    _map = null;
+    _overlays = null;
+    setState(() => _dropped = true);
+  }
+
+  void _onCovering(AnimationStatus status) {
+    if (_dropped && !status.isForwardOrCompleted) {
+      setState(() => _dropped = false);
+    }
+  }
+
+  void _onReady(kakao.KakaoMapController map) {
+    if (!mounted || _dropped) return;
+    _map = map;
+    _overlays = KakaoMapOverlays(
+      map,
+      pixelRatio: MediaQuery.devicePixelRatioOf(context),
+    );
+    // 기울이면 가려지지 않은 자리를 재는 계산이 맞지 않는다.
+    unawaited(map.setGesture(kakao.GestureType.tilt, false));
+    moveCamera((current) => current);
+    widget.controller.attach(this);
+    _showOverlays();
+  }
+
+  void _showOverlays() => unawaited(
+    _overlays?.show(
+      lines: widget.lines,
+      marks: widget.marks,
+      closeUpMarks: widget.closeUpMarks,
+    ),
+  );
+
+  /// 옮길 카메라가 비추는 범위의 두 모서리를 화면에 꽉 차게 맞춘다. SDK 의 확대 단계는 정수라 단계로는 정확히 맞출 수
+  /// 없다. 손으로 돌려 둔 지도는 모서리가 어긋나므로 먼저 북쪽을 위로 되돌린다.
+  @override
+  void moveCamera(CameraMove move) {
+    final camera = _camera = move(_camera!);
+    final bounds = camera.visibleBounds;
+    unawaited(_map?.moveCamera(kakao.CameraUpdate.rotate(0)));
+    unawaited(
+      _map?.moveCamera(
+        kakao.CameraUpdate.fitMapPoints([
+          toKakaoPoint(bounds.northWest),
+          toKakaoPoint(bounds.southEast),
+        ], padding: 0),
+      ),
+    );
+    unawaited(_restoreDots());
+  }
+
+  /// SDK 는 선을 새로 그린 뒤 처음 카메라를 옮기면 점선의 점을 지우고, 다음 카메라 명령이 와야 다시 그린다. 그래서 보이는
+  /// 것을 바꾸지 않는 명령(기울기는 늘 0)을 다음 프레임 뒤에 하나 더 보낸다.
+  Future<void> _restoreDots() async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (mounted) await _map?.moveCamera(kakao.CameraUpdate.tilt(0));
+  }
+
+  /// 손으로 옮긴 자리와 배율을 _camera 에 담는다. 배율은 지도를 돌려도 변하지 않는 화면 대각선의 길이로 구한다.
+  Future<void> _rememberCamera() async {
+    final map = _map;
+    final camera = _camera;
+    if (map == null || camera == null) return;
+    final size = camera.nonRotatedSize * MediaQuery.devicePixelRatioOf(context);
+    final start = await map.fromScreenPoint(0, 0);
+    // 묻는 사이에 지도가 없어졌으면 더 물을 수 없다.
+    if (start == null || !mounted || _map != map) return;
+    // 화면 밖을 물으면 null 이 온다.
+    final end = await map.fromScreenPoint(
+      size.width.floor() - 1,
+      size.height.floor() - 1,
+    );
+    // 묻는 사이에 앱이 지도를 옮겼으면 그쪽이 맞다.
+    if (end == null || !identical(camera, _camera)) return;
+    final from = camera.projectAtZoom(LatLng(start.latitude, start.longitude));
+    final to = camera.projectAtZoom(LatLng(end.latitude, end.longitude));
+    _camera = camera.withPosition(
+      center: camera.unprojectAtZoom((from + to) / 2),
+      zoom: camera.getScaleZoom(
+        camera.nonRotatedSize.bottomRight(Offset.zero).distance /
+            (to - from).distance,
+      ),
+    );
+  }
+
+  @override
+  void placeLogo(LogoPlace place) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !place.area.attached) return;
+    final local = box.globalToLocal(place.area.localToGlobal(place.corner));
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    unawaited(
+      _map?.logo.changePosition(
+        const kakao.MapGravity(
+          kakao.HorizontalAlign.left,
+          kakao.VerticalAlign.bottom,
+        ),
+        local.dx * ratio,
+        (box.size.height - local.dy) * ratio,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: AppColors.mapPlaceholder,
+    child: LayoutBuilder(
+      builder: (_, constraints) {
+        final size = constraints.biggest;
+        final camera = _camera =
+            _camera?.withNonRotatedSize(size) ??
+            widget.initialFit.fit(
+              MapCamera(
+                crs: const Epsg3857(),
+                center: const LatLng(0, 0),
+                zoom: 0,
+                rotation: 0,
+                nonRotatedSize: size,
+              ),
+            );
+        return _dropped ? const SizedBox.expand() : _buildMap(camera);
+      },
+    ),
+  );
+
+  Widget _buildMap(MapCamera camera) => kakao.KakaoMap(
+    option: kakao.KakaoMapOption(
+      position: toKakaoPoint(camera.center),
+      zoomLevel: camera.zoom.round(),
+    ),
+    // 기본 방식(가상 디스플레이)은 앱으로 돌아올 때마다 지도를 떼었다 붙여 엔진을 다시 켜느라 늦다.
+    forceHybridComposition: true,
+    onMapReady: _onReady,
+    onMapError: (error) {
+      debugPrint('kakao map failed: $error');
+      if (mounted) widget.controller.giveUpKakao();
+    },
+    onCameraMoveStart: (gesture) {
+      if (mounted && gesture != kakao.GestureType.unknown) {
+        widget.onMovedByHand?.call();
+      }
+    },
+    onCameraMoveEnd: (_, gesture) {
+      if (mounted && gesture != kakao.GestureType.unknown) {
+        unawaited(_rememberCamera());
+      }
+    },
+  );
+}

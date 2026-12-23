@@ -3,6 +3,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api_client.dart';
+import '../map/app_map.dart';
+import '../map/app_map_controller.dart';
 import '../map/map_layers.dart';
 import '../map/map_markers.dart';
 import '../map/map_overlays.dart';
@@ -56,13 +58,12 @@ class _GuideScreenState extends State<GuideScreen> {
   /// 따라가기 모드에서 지도를 이 배율 밑으로는 줄이지 않는다(도보 안내에서 모퉁이가 보이는 정도).
   static const _followZoom = 17.0;
 
-  final MapController _map = MapController();
+  final AppMapController _map = AppMapController();
 
   /// 띠와 시트 사이, 지도가 가려지지 않은 자리.
   final GlobalKey _visibleArea = GlobalKey();
   late final GuideSession _session;
   bool _follow = true; // 지도가 내 위치를 따라간다. 손으로 지도를 옮기면 꺼진다
-  bool _mapReady = false;
   LatLng? _lastMoved;
 
   @override
@@ -92,29 +93,25 @@ class _GuideScreenState extends State<GuideScreen> {
     if (!mounted) return;
     setState(() {});
     final here = _session.here;
-    if (_follow && _mapReady && here != null && here != _lastMoved) {
+    if (_follow && here != null && here != _lastMoved) {
       _lastMoved = here;
-      _moveTo(
-        here,
-        _map.camera.zoom < _followZoom ? _followZoom : _map.camera.zoom,
-      );
+      _map.moveTo(here, minimumZoom: _followZoom, offset: _visibleOffset);
     }
   }
 
-  /// point 가 지도의 가려지지 않은 자리 가운데에 오게 옮긴다.
-  void _moveTo(LatLng point, double zoom) {
+  /// 지도의 가려지지 않은 자리 가운데가 화면 가운데에서 떨어진 거리.
+  Offset get _visibleOffset {
     final area = _visibleArea.currentContext?.findRenderObject();
     final screen = context.findRenderObject();
-    final offset = area is RenderBox && screen is RenderBox
+    return area is RenderBox && screen is RenderBox
         ? area.localToGlobal(area.size.center(Offset.zero), ancestor: screen) -
               screen.size.center(Offset.zero)
         : Offset.zero;
-    _map.move(point, zoom, offset: offset);
   }
 
   void _recenter(LatLng here) {
     setState(() => _follow = true);
-    if (_mapReady) _moveTo(here, _followZoom);
+    _map.moveTo(here, zoom: _followZoom, offset: _visibleOffset);
   }
 
   Future<void> _end() async {
@@ -214,7 +211,7 @@ class _GuideScreenState extends State<GuideScreen> {
     final here = _session.here;
     return Stack(
       children: [
-        const MapAttribution(),
+        MapAttribution(map: _map),
         if (!_follow && here != null)
           Positioned(
             right: 14,
@@ -236,40 +233,29 @@ class _GuideScreenState extends State<GuideScreen> {
     return EdgeInsets.fromLTRB(40, 190 * scale, 40, 330 * scale);
   }
 
-  Widget _buildMap(Leg leg, LatLng? here) => FlutterMap(
-    mapController: _map,
-    options: MapOptions(
-      initialCameraFit: CameraFit.bounds(
-        bounds: LatLngBounds.fromPoints(
-          _session.tracker.points.expand((points) => points).toList(),
-        ),
-        padding: _routePadding,
+  Widget _buildMap(Leg leg, LatLng? here) => AppMap(
+    api: widget.api,
+    controller: _map,
+    initialFit: CameraFit.bounds(
+      bounds: LatLngBounds.fromPoints(
+        _session.tracker.points.expand((points) => points).toList(),
       ),
-      backgroundColor: AppColors.mapPlaceholder,
-      onMapReady: () => _mapReady = true,
-      // 손으로 지도를 옮기면 따라가기를 멈춘다. 다시 켜는 버튼은 지도 오른쪽 아래에 나온다.
-      onPositionChanged: (_, hasGesture) {
-        if (hasGesture && _follow) setState(() => _follow = false);
-      },
+      padding: _routePadding,
     ),
-    children: [
-      BaseTileLayer(
-        urlTemplate: widget.api.tileUrlTemplate,
-        headers: widget.api.tileHeaders,
+    lines: _buildPolylines(),
+    marks: [
+      buildIconMarker(
+        LatLng(leg.toLatitude, leg.toLongitude),
+        AppIcons.flag,
+        AppColors.via,
+        size: 28,
       ),
-      PolylineLayer(polylines: _buildPolylines()),
-      MarkerLayer(
-        markers: [
-          buildIconMarker(
-            LatLng(leg.toLatitude, leg.toLongitude),
-            AppIcons.flag,
-            AppColors.via,
-            size: 28,
-          ),
-          if (here != null) buildMyLocationMarker(here),
-        ],
-      ),
+      if (here != null) buildMyLocationMarker(here),
     ],
+    // 손으로 지도를 옮기면 따라가기를 멈춘다. 다시 켜는 버튼은 지도 오른쪽 아래에 나온다.
+    onMovedByHand: () {
+      if (_follow) setState(() => _follow = false);
+    },
   );
 
   /// 구간마다 한 줄. 지금 구간만 진하고, 그 줄이 다른 구간에 가리지 않게 맨 위에 그린다.
