@@ -141,7 +141,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(
-        () => _status = '${describeFailure(e)}\n서버 주소: ${settings.baseUrl}',
+        () => _status =
+            '${describeFailure(e)}\n서버 주소가 맞는지 확인하세요: ${settings.baseUrl}',
       );
     } finally {
       if (mounted) {
@@ -177,9 +178,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       // 403 = 서버 허용목록(AUTH_ALLOWED_EMAILS) 밖 계정. 토큰이 발급되지 않으므로 여기서만 알려 줄 수 있다.
       setState(
-        () => _status = e.status == 403
-            ? '로그인 실패: 이 계정은 이 서버의 허용목록에 없습니다(서버 AUTH_ALLOWED_EMAILS 확인)'
-            : '로그인 실패: ${describeFailure(e)}',
+        () => _status = switch (e.status) {
+          403 => '로그인 실패: 이 계정은 이 서버의 허용목록에 없습니다(서버 AUTH_ALLOWED_EMAILS 확인)',
+          401 => '로그인 실패: ${e.message}', // 토큰 없이 부르므로 만료가 아니라 서버가 거절한 이유다
+          _ => '로그인 실패: ${describeFailure(e)}',
+        },
       );
     } on GoogleLoginException catch (e) {
       if (!mounted) return;

@@ -222,8 +222,10 @@ class GuideSession extends ChangeNotifier {
           locationSettings: buildGuideLocationSettings(_sampleInterval),
         ).listen(
           _onPosition,
-          onError: (_) =>
-              _set(() => _status = '위치를 받지 못하고 있습니다. 기기의 위치 설정을 확인하세요.'),
+          onError: (error) {
+            if (kDebugMode) debugPrint('position stream failed: $error');
+            _set(() => _status = '위치를 받지 못하고 있습니다. 기기의 위치 설정을 확인하세요.');
+          },
         );
     if (!await _openTrip()) return;
     _persist();

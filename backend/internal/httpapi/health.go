@@ -21,19 +21,24 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		version = "dev"
 	}
 	status := map[string]string{"db": "ok", "otp": "ok", "version": version}
-	code := http.StatusOK
+	var reasons []string
 	// 오류 원문(연결 문자열·내부 URL)은 무인증 응답에 싣지 않고 로그로 남긴다.
 	if err := s.DB.Ping(ctx); err != nil {
 		s.Log.Error("health db", "err", err)
 		status["db"] = "fail"
-		code = http.StatusServiceUnavailable
+		reasons = append(reasons, "DB가 응답하지 않습니다.")
 	}
 	if err := s.otpAlive(ctx); err != nil {
 		s.Log.Error("health otp", "err", err)
 		status["otp"] = "fail"
-		code = http.StatusServiceUnavailable
+		reasons = append(reasons, "경로 엔진이 응답하지 않습니다.")
 	}
-	writeJSON(w, code, status)
+	if len(reasons) > 0 {
+		status["error"] = strings.Join(reasons, " ")
+		writeJSON(w, http.StatusServiceUnavailable, status)
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
 }
 
 // otpAlive 는 `{ __typename }` 질의를 보내 OTP GraphQL 이 살아 있는지 본다. 상태코드만 보지 않고 본문의

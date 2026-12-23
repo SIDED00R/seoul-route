@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../api_client.dart';
@@ -35,6 +36,7 @@ class GoogleLogin {
       account = await google.authenticate();
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
+      if (kDebugMode) debugPrint('google sign-in failed: $e');
       throw GoogleLoginException('Google 로그인을 마치지 못했습니다(${e.code.name})');
     }
     final idToken = account.authentication.idToken;

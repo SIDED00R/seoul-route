@@ -24,7 +24,7 @@ const (
 	defaultFirst                                         = 10
 )
 
-var ErrBadRequest = errors.New("bad request")
+var ErrBadRequest = errors.New("잘못된 요청")
 
 type SegmentMode string
 

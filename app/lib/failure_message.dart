@@ -16,7 +16,7 @@ String describeFailure(Object error) {
     // 서버가 직접 답한 오류에는 이유가 있다. 이유가 없으면 서버 앞의 프록시가 답한 것이다.
     ApiException(status: 502 || 503 || 504) => '서버가 꺼져 있거나 다시 켜지는 중입니다.',
     ApiException(:final status) => '서버가 요청을 처리하지 못했습니다(HTTP $status).',
-    TimeoutException() => '서버의 답이 너무 늦습니다.',
+    TimeoutException() => '서버가 제때 답하지 않습니다. PC 서버가 켜져 있는지와 Tailscale을 확인하세요.',
     http.ClientException() => '서버에 연결하지 못했습니다. 인터넷과 Tailscale을 확인하세요.',
     _ => '예상하지 못한 오류가 났습니다.',
   };
