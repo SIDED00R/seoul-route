@@ -29,6 +29,10 @@ query Plan($origin: PlanLabeledLocationInput!, $destination: PlanLabeledLocation
 // (bicycle=dismount 인 한강 다리 보도 등)을 피해 크게 돌아간다. docs/bicycle-routing.md
 const bikeWalkReluctance = 2.0
 
+// repeatedViaOffset 은 다시 지나는 경유지를 옮기는 간격(위도, 약 0.1m)이다. 좌표가 똑같은 경유지가 둘이면 OTP 가
+// "Duplicate key" 로 요청 전체를 거절한다(실측).
+const repeatedViaOffset = 1e-6
+
 type Coordinate struct {
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
@@ -76,15 +80,7 @@ func queryVariables(request Request) map[string]any {
 		"first":       request.First,
 	}
 	if len(request.Via) > 0 {
-		via := make([]map[string]any, 0, len(request.Via))
-		for i, coordinate := range request.Via {
-			visit := map[string]any{"coordinate": coordinate, "minimumWaitTime": "PT0S"}
-			if i < len(request.ViaStops) && request.ViaStops[i] != "" {
-				visit = map[string]any{"stopLocationIds": []string{request.ViaStops[i]}, "minimumWaitTime": "PT0S"}
-			}
-			via = append(via, map[string]any{"visit": visit})
-		}
-		variables["via"] = via
+		variables["via"] = viaVisits(request)
 	}
 	preferences := map[string]any{"bicycle": bicyclePreferences(request.BikeSpeedMetersPerSecond)}
 	if request.WalkSpeedMetersPerSecond > 0 {
@@ -98,6 +94,25 @@ func queryVariables(request Request) map[string]any {
 		variables["dateTime"] = map[string]any{"earliestDeparture": request.Depart.Format(time.RFC3339)}
 	}
 	return variables
+}
+
+// viaVisits 는 경유지 목록이다. 앞에 나온 좌표가 다시 나오면 repeatedViaOffset 만큼 옮긴다.
+func viaVisits(request Request) []map[string]any {
+	visits := make([]map[string]any, 0, len(request.Via))
+	repeats := map[Coordinate]int{}
+	for i, coordinate := range request.Via {
+		visit := map[string]any{"minimumWaitTime": "PT0S"}
+		if i < len(request.ViaStops) && request.ViaStops[i] != "" {
+			visit["stopLocationIds"] = []string{request.ViaStops[i]}
+		} else {
+			moved := coordinate
+			moved.Latitude += float64(repeats[coordinate]) * repeatedViaOffset
+			visit["coordinate"] = moved
+			repeats[coordinate]++
+		}
+		visits = append(visits, map[string]any{"visit": visit})
+	}
+	return visits
 }
 
 // bicyclePreferences 는 자전거 선호. 최적화 기준은 소요시간(SHORTEST_DURATION)이다 — OTP 기본 SAFE_STREETS 는

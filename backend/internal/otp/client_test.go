@@ -3,6 +3,7 @@ package otp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -146,5 +147,18 @@ func checkPlanViaStopIDsReplaceCoordinatesPerEntry(t *testing.T, stops map[strin
 	}
 	if !reflect.DeepEqual(stops["via"], want) {
 		t.Fatalf("via = %v, want %v", stops["via"], want)
+	}
+}
+
+// OTP 는 좌표가 똑같은 경유지가 둘이면 요청 전체를 거절한다.
+func TestPlanSendsRepeatedViaCoordinatesDistinct(t *testing.T) {
+	mall, station := Coordinate{37.5118, 127.0592}, Coordinate{37.4979, 127.0276}
+	variables := planVariables(t, Request{Via: []Coordinate{mall, station, mall, mall}})
+	seen := map[string]bool{}
+	for _, entry := range variables["via"].([]any) {
+		seen[fmt.Sprint(entry.(map[string]any)["visit"].(map[string]any)["coordinate"])] = true
+	}
+	if len(seen) != 4 {
+		t.Fatalf("distinct via coordinates = %d, want 4: %v", len(seen), variables["via"])
 	}
 }
