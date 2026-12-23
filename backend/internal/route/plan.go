@@ -104,6 +104,11 @@ func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerar
 		request.BikeSpeedMetersPerSecond = DefaultBikeSpeedMetersPerSecond
 	}
 
+	if !hasLockedMode(request.Modes) && !hasStay(request.Via) {
+		request.Via = p.dropRepeatedVias(request)
+		request.Modes = request.Modes[:len(request.Via)+1]
+	}
+
 	itineraries, err := p.search(ctx, request)
 	if err != nil {
 		return nil, err
@@ -118,17 +123,19 @@ func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerar
 	return itineraries, nil
 }
 
-// search 는 요청 형태(수단 고정·경유지·체류)에 맞는 탐색을 고른다.
-func (p *Planner) search(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
-	locked := false
-	for _, mode := range request.Modes {
+func hasLockedMode(modes []SegmentMode) bool {
+	for _, mode := range modes {
 		if mode != ModeAny {
-			locked = true
-			break
+			return true
 		}
 	}
+	return false
+}
+
+// search 는 요청 형태(수단 고정·경유지·체류)에 맞는 탐색을 고른다.
+func (p *Planner) search(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
 	switch {
-	case locked:
+	case hasLockedMode(request.Modes):
 		return p.planSegmented(ctx, request)
 	case len(request.Via) == 0:
 		return p.planSingle(ctx, request)

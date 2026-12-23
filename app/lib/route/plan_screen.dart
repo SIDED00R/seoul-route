@@ -282,7 +282,7 @@ class _PlanScreenState extends State<PlanScreen> {
     if (_error.isNotEmpty) {
       return _Message(text: _error, onRetry: request == null ? null : _search);
     }
-    if (_searching) return _Searching(hasVia: request!.via.isNotEmpty);
+    if (_searching) return const _Searching();
     final result = _result;
     if (request == null || result == null) {
       return _Message(text: _locating ? '현재 위치를 찾고 있습니다' : '출발지와 도착지를 골라 주세요');
@@ -368,21 +368,14 @@ class _PlanScreenState extends State<PlanScreen> {
 }
 
 class _Searching extends StatelessWidget {
-  const _Searching({required this.hasVia});
-
-  final bool hasVia;
+  const _Searching();
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => const Column(
     children: [
-      const LinearProgressIndicator(minHeight: 3),
-      const SizedBox(height: 28),
-      const Text('경로를 찾고 있습니다', style: AppTextStyles.strong),
-      if (hasVia)
-        const Padding(
-          padding: EdgeInsets.only(top: 4),
-          child: Text('경유지가 있으면 30초 넘게 걸릴 수 있습니다', style: AppTextStyles.small),
-        ),
+      LinearProgressIndicator(minHeight: 3),
+      SizedBox(height: 28),
+      Text('경로를 찾고 있습니다', style: AppTextStyles.strong),
     ],
   );
 }

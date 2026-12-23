@@ -2,6 +2,7 @@ package route
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
@@ -95,27 +96,36 @@ func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerar
 	if len(request.Via) > 0 { // replanFrom 은 목적지로 바로 가므로 경유지 요청에는 쓰지 못한다
 		return itineraries
 	}
-	// 순서는 호출자가 나중에 정하므로(rank) itineraries 는 그대로 두고 점수순 인덱스만 만든다.
+	var group sync.WaitGroup
+	for _, i := range selectReplans(itineraries, replanAt) {
+		group.Add(1)
+		go func() { // 후보마다 제 자리(i)만 읽고 쓴다
+			defer group.Done()
+			if tail, ok := p.replanFrom(ctx, itineraries[i], replanAt[i], replanWait[i], request, waitSecondsPerCrossing,
+				destinationAnchored); ok {
+				itineraries[i] = tail
+			}
+		}()
+	}
+	group.Wait()
+	return dropInferiorReplans(itineraries, replanAt)
+}
+
+// selectReplans 는 탑승을 놓치는 후보 중 점수순 상위 replanMax 개의 인덱스다. 후보의 순서는 호출자가 나중에
+// 정하므로(rank) itineraries 는 그대로 둔다.
+func selectReplans(itineraries []otp.Itinerary, replanAt []int) []int {
 	order := make([]int, len(itineraries))
 	for i := range order {
 		order[i] = i
 	}
 	sortIndexByScore(itineraries, order)
-	done := 0
+	var selected []int
 	for _, i := range order {
-		if done >= replanMax {
-			break
-		}
-		if replanAt[i] < 0 {
-			continue
-		}
-		done++
-		if tail, ok := p.replanFrom(ctx, itineraries[i], replanAt[i], replanWait[i], request, waitSecondsPerCrossing,
-			destinationAnchored); ok {
-			itineraries[i] = tail
+		if replanAt[i] >= 0 && len(selected) < replanMax {
+			selected = append(selected, i)
 		}
 	}
-	return dropInferiorReplans(itineraries, replanAt)
+	return selected
 }
 
 // dropInferiorReplans 는 재탐색 후보 중 탑승을 놓치지 않는 후보와 같은 차를 타는 것을 빼고, 같은 차를 같은 방향으로 타는
