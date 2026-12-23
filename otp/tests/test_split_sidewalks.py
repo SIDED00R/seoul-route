@@ -38,6 +38,12 @@ _TWO_CARRIAGEWAY_WAYS = {
     3: ([4, 5, 6], {**_ROAD, "oneway": "yes"}),
     4: ([5, 13], _ALLEY),
 }
+# 같은 두 차도를 달리는 방향과 거꾸로 그린 것
+_BACKWARD_CARRIAGEWAY_WAYS = {
+    **_TWO_CARRIAGEWAY_WAYS,
+    1: ([1, 2, 3], {**_ROAD, "oneway": "-1"}),
+    3: ([6, 5, 4], {**_ROAD, "oneway": "-1"}),
+}
 
 
 def _make_crosswalk(longitude: float, south: float = 0.0001) -> list[str]:
@@ -179,20 +185,24 @@ def test_split_crosswalk_over_two_carriageways_crosses_both(split):
     assert _find_crossings(network, 10, 13).keys() == {"crossing"}
 
 
-@pytest.mark.parametrize("is_drawn_backward", [False, True])
-def test_split_divided_road_only_median_sidewalks_cost_more(split, is_drawn_backward):
-    ways = {}
-    for way_id, (nodes, tags) in _TWO_CARRIAGEWAY_WAYS.items():
-        if is_drawn_backward and "oneway" in tags:
-            nodes, tags = nodes[::-1], {**tags, "oneway": "-1"}
-        ways[way_id] = nodes, tags
+@pytest.mark.parametrize(
+    "ways", [_TWO_CARRIAGEWAY_WAYS, _BACKWARD_CARRIAGEWAY_WAYS], ids=["drawn_forward", "drawn_backward"]
+)
+def test_split_divided_road_only_median_sidewalks_cost_more(split, ways):
     points, result = split(_TWO_CARRIAGEWAY_NODES, ways, [])
     sidewalks = [(nodes, tags["highway"]) for nodes, tags in result.values() if "oneway:bicycle" in tags]
     is_between = [_LATITUDE - 0.0002 < points[nodes[1]][1] < _LATITUDE for nodes, _ in sidewalks]
     assert sorted(zip(is_between, (highway for _, highway in sidewalks), strict=True)) == [
         *[(False, "residential")] * 2,
-        *[(True, "primary")] * 2,
+        *[(True, "secondary")] * 2,
     ]
+
+
+def test_split_divided_trunk_keeps_trunk_cost_on_both_sides(split):
+    trunk = {"highway": "trunk", "oneway": "yes"}
+    ways = {**_TWO_CARRIAGEWAY_WAYS, 1: ([3, 2, 1], trunk), 3: ([4, 5, 6], trunk)}
+    _, result = split(_TWO_CARRIAGEWAY_NODES, ways, [])
+    assert [tags["highway"] for _, tags in result.values() if tags.get("foot") == "yes"] == ["trunk"] * 4
 
 
 def test_split_parallel_roads_in_same_direction_have_no_median(split):

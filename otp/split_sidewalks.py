@@ -25,7 +25,7 @@ _PLATFORM_KEYS = ("public_transport", "railway")
 # 보행선은 골목과 보행 비용이 같은 태그로 둔다. footway 로 두면 골목보다 싸서 더 긴 큰길로 돌아간다.
 _SIDEWALK = {"highway": "residential", "motor_vehicle": "no", "foot": "yes", "bicycle": "yes", "oneway:bicycle": "yes"}
 # 방향별로 나뉜 도로의 중앙분리대 쪽 보행선은 보행 비용이 비싼 등급으로 둔다. 중앙버스정류장이 붙는 선이라 없애지 않는다.
-_MEDIAN_HIGHWAY = "primary"
+_MEDIAN_HIGHWAY = "secondary"
 _CROSSWALK = {"highway": "footway", "footway": "crossing", "bicycle": "yes"}
 # 횡단보도가 없는 이음선. 건너는 도로의 등급을 highway 로 더하면 OTP 기본 태그 매퍼에서 걷는 시간은 그대로이고 보행 안전
 # 비용만 거리의 6.25배(tertiary), 9.5배(secondary), 13배(primary)가 된다. 횡단보도 자료가 빠진 곳이 있어 막지 않는다.
