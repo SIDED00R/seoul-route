@@ -179,6 +179,28 @@ def test_split_crosswalk_over_two_carriageways_crosses_both(split):
     assert _find_crossings(network, 10, 13).keys() == {"crossing"}
 
 
+@pytest.mark.parametrize("is_drawn_backward", [False, True])
+def test_split_divided_road_only_median_sidewalks_cost_more(split, is_drawn_backward):
+    ways = {}
+    for way_id, (nodes, tags) in _TWO_CARRIAGEWAY_WAYS.items():
+        if is_drawn_backward and "oneway" in tags:
+            nodes, tags = nodes[::-1], {**tags, "oneway": "-1"}
+        ways[way_id] = nodes, tags
+    points, result = split(_TWO_CARRIAGEWAY_NODES, ways, [])
+    sidewalks = [(nodes, tags["highway"]) for nodes, tags in result.values() if "oneway:bicycle" in tags]
+    is_between = [_LATITUDE - 0.0002 < points[nodes[1]][1] < _LATITUDE for nodes, _ in sidewalks]
+    assert sorted(zip(is_between, (highway for _, highway in sidewalks), strict=True)) == [
+        *[(False, "residential")] * 2,
+        *[(True, "primary")] * 2,
+    ]
+
+
+def test_split_parallel_roads_in_same_direction_have_no_median(split):
+    ways = {**_TWO_CARRIAGEWAY_WAYS, 3: ([6, 5, 4], {**_ROAD, "oneway": "yes"})}
+    _, result = split(_TWO_CARRIAGEWAY_NODES, ways, [])
+    assert {tags["highway"] for _, tags in result.values() if "oneway:bicycle" in tags} == {"residential"}
+
+
 def test_split_crosswalk_under_bridge_is_not_on_bridge(split):
     network = split(_NODES, {**_WAYS, 1: ([1, 2, 3], {**_ROAD, "bridge": "yes"})}, [_make_crosswalk(127.0014)])
     assert _find_crossings(network, 10, 11).keys() == {"unmarked"}

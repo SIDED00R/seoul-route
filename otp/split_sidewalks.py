@@ -24,6 +24,8 @@ _FOOTPATHS = {"footway", "path", "pedestrian", "cycleway", "steps", "corridor", 
 _PLATFORM_KEYS = ("public_transport", "railway")
 # 보행선은 골목과 보행 비용이 같은 태그로 둔다. footway 로 두면 골목보다 싸서 더 긴 큰길로 돌아간다.
 _SIDEWALK = {"highway": "residential", "motor_vehicle": "no", "foot": "yes", "bicycle": "yes", "oneway:bicycle": "yes"}
+# 방향별로 나뉜 도로의 중앙분리대 쪽 보행선은 보행 비용이 비싼 등급으로 둔다. 중앙버스정류장이 붙는 선이라 없애지 않는다.
+_MEDIAN_HIGHWAY = "primary"
 _CROSSWALK = {"highway": "footway", "footway": "crossing", "bicycle": "yes"}
 # 횡단보도가 없는 이음선. 건너는 도로의 등급을 highway 로 더하면 OTP 기본 태그 매퍼에서 걷는 시간은 그대로이고 보행 안전
 # 비용만 거리의 6.25배(tertiary), 9.5배(secondary), 13배(primary)가 된다. 횡단보도 자료가 빠진 곳이 있어 막지 않는다.
@@ -35,6 +37,8 @@ _ELEVATED_METERS = 0.5
 _CROSSWALK_MARGIN_METERS = 3.0  # 횡단보도 선이 도로 가운데선에 못 미친 경우를 위해 양 끝을 늘리는 길이
 _SAME_NODE_METERS = 2.5
 _MINIMUM_CROSSING_SINE = 0.35  # 도로와 약 20도 안쪽으로 나란한 횡단보도 선은 그 도로를 건너지 않는다
+_MEDIAN_REACH_METERS = 40.0  # 반대 방향 차도를 찾는 거리
+_MINIMUM_OPPOSITE_SINE = 0.8  # 왼쪽 수직선과 이보다 비스듬한 차도는 마주 달리는 차도가 아니다
 _FIRST_ID = 910_000_000_000  # patch_osm.py 가 만드는 id(900_000_000_000 이상)와 겹치지 않는 대역
 _CELL_METERS = 50.0
 _FULL_TURN = 2 * math.pi
@@ -97,6 +101,24 @@ def _is_elevated(tags: dict[str, str]) -> bool:
     return any(tags.get(key, "no") not in ("no", "0") for key in ("bridge", "tunnel", "layer"))
 
 
+def _get_oneway(tags: dict[str, str]) -> str | None:
+    return tags.get("oneway", "yes" if tags.get("junction") == "roundabout" else None)
+
+
+def _intersect(start: _Point, unit: _Point, first: _Point, second: _Point) -> tuple[float, float, float]:
+    """start 에서 unit 방향으로 뻗은 직선이 선분 first-second 를 지나는 (사잇각의 사인, 직선을 따라 m, 선분 위 비율).
+
+    사인은 선분이 직선의 왼쪽을 향하면 양수다. 나란하면 모두 0 이다."""
+    segment_x, segment_y = second[0] - first[0], second[1] - first[1]
+    cross = unit[0] * segment_y - unit[1] * segment_x
+    if not cross:
+        return 0.0, 0.0, 0.0
+    offset_x, offset_y = first[0] - start[0], first[1] - start[1]
+    along = (offset_x * segment_y - offset_y * segment_x) / cross
+    fraction = (offset_x * unit[1] - offset_y * unit[0]) / cross
+    return cross / math.hypot(segment_x, segment_y), along, fraction
+
+
 def _list_cells(start: _Point, end: _Point) -> itertools.product:
     columns, rows = (
         range(int(min(values) // _CELL_METERS), int(max(values) // _CELL_METERS) + 1)
@@ -148,14 +170,10 @@ class _CrosswalkInserter:
         found = []
         for way_id, i in {entry for cell in _list_cells(start, end) for entry in self._segments.get(cell, ())}:
             first, second = (self._network.points[node] for node in self._network.roads[way_id].nodes[i : i + 2])
-            road_x, road_y, road_length = second[0] - first[0], second[1] - first[1], math.dist(first, second)
-            cross = unit_x * road_y - unit_y * road_x
-            if not road_length or abs(cross) < _MINIMUM_CROSSING_SINE * road_length:
-                continue
-            offset_x, offset_y = first[0] - start[0], first[1] - start[1]
-            along = (offset_x * road_y - offset_y * road_x) / cross
-            fraction = (offset_x * unit_y - offset_y * unit_x) / cross
-            if 0 <= along <= length + 2 * _CROSSWALK_MARGIN_METERS and 0 <= fraction <= 1:
+            sine, along, fraction = _intersect(start, (unit_x, unit_y), first, second)
+            is_within = 0 <= along <= length + 2 * _CROSSWALK_MARGIN_METERS and 0 <= fraction <= 1
+            if abs(sine) >= _MINIMUM_CROSSING_SINE and is_within:
+                road_length = math.dist(first, second)
                 found.append((along, way_id, i, fraction * road_length, road_length))
         return sorted(found)
 
@@ -222,12 +240,51 @@ class _Corners:
         return self.corners[node][index]
 
 
+class _Carriageways:
+    """일방통행 큰길의 선분을 달리는 방향대로 모아, 왼쪽에 반대 방향 차도가 있는 도로를 가려낸다."""
+
+    def __init__(self, network: _Network):
+        self._network = network
+        self._segments = defaultdict(set)  # 칸 → (시작, 끝)
+        for road in network.roads.values():
+            for segment in self._list_segments(road):
+                for cell in _list_cells(*segment):
+                    self._segments[cell].add(segment)
+
+    def is_divided(self, road: _Way) -> bool:
+        """도로 길이의 절반 넘게 왼쪽에 반대 방향 차도가 있으면 참. 일방통행이 아니면 거짓이다."""
+        segments = self._list_segments(road)
+        facing_meters = sum(math.dist(*segment) for segment in segments if self._faces_opposite(*segment))
+        return facing_meters > sum(math.dist(*segment) for segment in segments) / 2
+
+    def _list_segments(self, road: _Way) -> list[tuple[_Point, _Point]]:
+        oneway = _get_oneway(road.tags)
+        if oneway not in ("yes", "-1"):
+            return []
+        nodes = road.nodes if oneway == "yes" else road.nodes[::-1]
+        return list(itertools.pairwise(self._network.points[node] for node in nodes))
+
+    def _faces_opposite(self, start: _Point, end: _Point) -> bool:
+        length = math.dist(start, end)
+        if not length:
+            return False
+        left = (start[1] - end[1]) / length, (end[0] - start[0]) / length
+        middle = (start[0] + end[0]) / 2, (start[1] + end[1]) / 2
+        reach = middle[0] + left[0] * _MEDIAN_REACH_METERS, middle[1] + left[1] * _MEDIAN_REACH_METERS
+        for other in {segment for cell in _list_cells(middle, reach) for segment in self._segments.get(cell, ())}:
+            sine, along, fraction = _intersect(middle, left, *other)
+            if sine >= _MINIMUM_OPPOSITE_SINE and 0 < along <= _MEDIAN_REACH_METERS and 0 <= fraction <= 1:
+                return True
+        return False
+
+
 class _Splitter:
     """큰길을 보행선으로 나누고, 붙은 길을 모퉁이로 옮기고, 건너는 이음선을 놓는다."""
 
     def __init__(self, network: _Network, corners: _Corners):
         self._network = network
         self._corners = corners
+        self._carriageways = _Carriageways(network)
         self._joined: set[int] = set()  # 큰길이 아닌 길이 붙은 큰길 노드
         self._kinds: dict[int, int] = defaultdict(int)  # 큰길 노드 → 지나는 가장 큰 도로의 _UNMARKED_KINDS 번호
         for way in network.roads.values():
@@ -251,14 +308,18 @@ class _Splitter:
         if road.tags.get("bicycle") in ("no", "dismount"):
             kept["bicycle"] = road.tags["bicycle"]
         tags = {**_SIDEWALK, **kept}
+        median_tags = {**tags, "highway": _MEDIAN_HIGHWAY}
         if road.tags["highway"].startswith("trunk"):  # 자동차 전용에 가까운 길이 많아 원래의 높은 비용을 지킨다
             tags = {**road.tags, "motor_vehicle": "no", "bicycle": "no", "foot": road.tags.get("foot", "yes")}
-        oneway = road.tags.get("oneway", "yes" if road.tags.get("junction") == "roundabout" else None)
+            median_tags = tags
+        oneway, is_divided = _get_oneway(road.tags), self._carriageways.is_divided(road)
         for is_left in (True, False):
             # 자전거가 차로 방향대로만 타도록 노드 순서를 맞춘다.
             is_backward = oneway == "-1" or (oneway != "yes" and is_left)
+            is_median = is_divided and is_left == (oneway == "yes")
             for nodes in self._trace_side(road.nodes, is_left):
-                self._network.new_ways.append(_Way(tags, nodes[::-1] if is_backward else nodes))
+                side_tags = median_tags if is_median else tags
+                self._network.new_ways.append(_Way(side_tags, nodes[::-1] if is_backward else nodes))
 
     def _trace_side(self, nodes: list[int], is_left: bool) -> list[list[int]]:
         """도로 한쪽의 모퉁이들을 이은 선. 다른 큰길이 끼어든 교차로에서는 끊긴다."""
