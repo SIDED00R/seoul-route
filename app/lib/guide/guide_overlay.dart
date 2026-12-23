@@ -346,18 +346,18 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
     ];
   }
 
-  /// 회전 방향(OTP relativeDirection)의 아이콘. 빈 문자열(구간 끝)과 방향이 없는 동작은 깃발이다.
+  /// 회전 방향(OTP relativeDirection)의 아이콘. 빈 문자열(구간 끝)과 아래에 없는 값은 깃발이다.
   IconData _selectTurnIcon(String direction) => switch (direction) {
     'SLIGHTLY_LEFT' => Icons.turn_slight_left,
     'SLIGHTLY_RIGHT' => Icons.turn_slight_right,
-    'LEFT' => Icons.turn_left,
-    'RIGHT' => Icons.turn_right,
-    'HARD_LEFT' => Icons.turn_sharp_left,
-    'HARD_RIGHT' => Icons.turn_sharp_right,
+    // turn_sharp_* 는 화살촉이 앞을 향해 뒤로 꺾는 회전으로 보이지 않는다.
+    'LEFT' || 'HARD_LEFT' => Icons.turn_left,
+    'RIGHT' || 'HARD_RIGHT' => Icons.turn_right,
     'UTURN_LEFT' => Icons.u_turn_left,
     'UTURN_RIGHT' => Icons.u_turn_right,
-    'CIRCLE_CLOCKWISE' => Icons.roundabout_left,
-    'CIRCLE_COUNTERCLOCKWISE' => Icons.roundabout_right,
+    // 이름의 left·right 는 나가는 쪽이다. roundabout_left 가 반시계로 도는 그림이다.
+    'CIRCLE_CLOCKWISE' => Icons.roundabout_right,
+    'CIRCLE_COUNTERCLOCKWISE' => Icons.roundabout_left,
     'ELEVATOR' => Icons.elevator,
     'ENTER_STATION' || 'EXIT_STATION' => Icons.subway,
     _ => Icons.flag,

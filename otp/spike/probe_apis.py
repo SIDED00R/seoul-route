@@ -180,7 +180,7 @@ def _probe_subway_timetable(key: str, base_url: str, station_id: str) -> None:
 
 
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
     dotenv_values = _load_dotenv_values()
     seoul_key = dotenv_values.get("SEOUL_OPENAPI_KEY", "")
     data_go_kr_key = dotenv_values.get("DATA_GO_KR_KEY", "")
