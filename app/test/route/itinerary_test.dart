@@ -164,6 +164,7 @@ void _registerWalkLegTests() {
           'longitude': 127.0,
           'exit': '3',
           'entrance': '강남 8번 출구',
+          'crosswalk': true,
         },
       ],
     });
@@ -171,6 +172,7 @@ void _registerWalkLegTests() {
     expect(leg.crossings, 2);
     expect(leg.crossingWaitSeconds, 70.5);
     expect(leg.inStation, isTrue);
+    expect(leg.steps.single.crosswalk, isTrue);
     expect(leg.steps.single.direction, 'RIGHT');
     expect(leg.steps.single.street, '테헤란로');
     expect(leg.steps.single.distanceMeters, 46);

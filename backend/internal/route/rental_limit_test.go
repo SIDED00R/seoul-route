@@ -197,8 +197,8 @@ func checkFitRentalsBikeLockedSegmentOverLimitSplit(t *testing.T) {
 func TestLegRentalSeconds(t *testing.T) {
 	t.Run("crossing_waits_push_rental_over_limit", func(t *testing.T) {
 		// 대여 54분은 예산 55분 안이지만 경로선의 신호 횡단보도 5곳 × 38초를 더하면 넘는다. 나눌 대여소가 없어 빠진다.
-		index := crossing.New([]geo.Point{{Latitude: 37.5, Longitude: 126.95}, {Latitude: 37.5, Longitude: 126.96},
-			{Latitude: 37.5, Longitude: 126.97}, {Latitude: 37.5, Longitude: 126.98}, {Latitude: 37.5, Longitude: 126.99}})
+		index := crossing.New([]crossing.Crosswalk{crosswalkAt(37.5, 126.95), crosswalkAt(37.5, 126.96),
+			crosswalkAt(37.5, 126.97), crosswalkAt(37.5, 126.98), crosswalkAt(37.5, 126.99)})
 		start := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
 		fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
 			if request.Modes.TransitOnly {

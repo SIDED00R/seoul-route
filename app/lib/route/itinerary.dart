@@ -83,8 +83,9 @@ class Leg {
   final List<String> nextDepartures; // 다음 차 출발(RFC3339, 지하철)
   final int headwaySeconds; // 배차간격(버스, 생성 GTFS)
   final List<int> realtimeArrivalsSeconds; // 첫 탑승 정류장의 실시간 다음 차(초)
-  final int crossings; // 도보·따릉이 leg 가 지나는 신호 횡단보도 수
-  final double crossingWaitSeconds; // 그 기대 대기(초). durationSeconds 에 이미 포함
+  final int crossings; // 도보·따릉이 leg 가 건너는 횡단보도 수
+  final double
+  crossingWaitSeconds; // 그중 신호가 있는 곳의 기대 대기(초). durationSeconds 에 이미 포함
   final bool inStation; // 역 출입구를 지나지 않는 역 안 환승 통로 도보(지하라 위치가 잡히지 않는다)
   final String
   color; // 노선 색(GTFS route_color, # 없는 6자리 16진수). 없으면 수단별 기본 팔레트를 쓴다
@@ -137,10 +138,12 @@ class Leg {
     staySeconds: (json['stay_seconds'] as num?)?.toDouble() ?? 0,
   );
 
-  /// "횡단보도 3곳 · 신호 대기 약 2분". 신호 횡단보도가 없으면 null.
-  String? get crossingLabel => crossings == 0
-      ? null
-      : '횡단보도 $crossings곳 · 신호 대기 약 ${(crossingWaitSeconds / 60).round()}분';
+  /// "횡단보도 3곳 · 신호 대기 약 2분". 신호가 있는 곳이 없으면 앞부분만, 횡단보도가 없으면 null.
+  String? get crossingLabel {
+    if (crossings == 0) return null;
+    if (crossingWaitSeconds == 0) return '횡단보도 $crossings곳';
+    return '횡단보도 $crossings곳 · 신호 대기 약 ${(crossingWaitSeconds / 60).round()}분';
+  }
 
   /// 내 발로 움직이는 구간(도보·자전거). 거리는 이때만 보여 준다.
   bool get selfPowered => mode == 'WALK' || mode == 'BICYCLE';

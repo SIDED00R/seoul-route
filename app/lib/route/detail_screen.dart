@@ -100,6 +100,19 @@ class DetailScreen extends StatelessWidget {
         : const StrokePattern.solid(),
   );
 
+  /// 도보로 건너는 횡단보도.
+  List<Marker> _buildCrosswalkMarkers() => [
+    for (final leg in itinerary.legs)
+      for (final step in leg.steps)
+        if (step.crosswalk)
+          _buildMarker(
+            LatLng(step.latitude, step.longitude),
+            Icons.directions_walk,
+            Colors.orange.shade800,
+            size: 16,
+          ),
+  ];
+
   /// 출발지·경유지·도착지와 따릉이 대여·반납 대여소.
   List<Marker> _buildMarkers() {
     return [
@@ -165,7 +178,7 @@ class DetailScreen extends StatelessWidget {
           retinaMode: true,
         ),
         PolylineLayer(polylines: polylines),
-        MarkerLayer(markers: _buildMarkers()),
+        MarkerLayer(markers: [..._buildCrosswalkMarkers(), ..._buildMarkers()]),
         const RichAttributionWidget(
           attributions: [
             TextSourceAttribution('© VWorld(국토교통부) · OSM · 서울시 따릉이'),
@@ -224,7 +237,7 @@ class DetailScreen extends StatelessWidget {
           leg.fastExitLabel!,
           style: TextStyle(color: Colors.indigo.shade700),
         ),
-      // 도보·따릉이: 지나는 신호 횡단보도와 그 대기(소요에 포함)
+      // 도보·따릉이: 건너는 횡단보도와 그 신호 대기(소요에 포함)
       if (leg.crossingLabel != null)
         Text(
           leg.crossingLabel!,
@@ -236,10 +249,15 @@ class DetailScreen extends StatelessWidget {
   String _resolveName(String name, double latitude, double longitude) =>
       resolveLegEndpointName(request, name, latitude, longitude);
 
-  Marker _buildMarker(LatLng point, IconData icon, Color color) => Marker(
+  Marker _buildMarker(
+    LatLng point,
+    IconData icon,
+    Color color, {
+    double size = 28,
+  }) => Marker(
     point: point,
-    width: 32,
-    height: 32,
-    child: Icon(icon, color: color, size: 28),
+    width: size + 4,
+    height: size + 4,
+    child: Icon(icon, color: color, size: size),
   );
 }

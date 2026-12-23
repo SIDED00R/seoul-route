@@ -1,179 +1,314 @@
-// Package crossing 은 도보·따릉이 구간이 지나는 신호 횡단보도를 세고 기대 대기를 더한다.
-// 입력은 otp/extract_crossings.py 가 서울 OSM 에서 뽑은 crossings.csv(신호 있는 횡단보도 노드 좌표).
+// Package crossing 은 도보·따릉이 구간이 건너는 횡단보도를 찾고 신호 대기 기댓값을 준다.
+// 입력은 otp/extract_crossings.py 가 만든 crossings.csv(횡단보도 양 끝 좌표와 신호 유무, 도로 아래 보행로 선분)다.
 package crossing
 
 import (
 	"encoding/csv"
 	"fmt"
-	"io"
 	"math"
 	"os"
+	"sort"
 	"strconv"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// matchRadiusMeters 는 경로가 지나는 신호로 볼 거리, mergeMeters 는 하나로 합칠 신호 사이의 거리다.
-// cycleSeconds·greenSeconds 는 모든 횡단보도에 가정하는 신호 주기와 녹색 시간이다(docs/crossing-wait.md).
+// 건넘 판정 기준. TMap 보행자 경로의 횡단보도와 대조해 정했고, 다시 정하는 방법은 docs/crossing-wait.md 에 있다.
 const (
-	matchRadiusMeters = 8.0
-	mergeMeters       = 15.0
-	cycleSeconds      = 130.0
-	greenSeconds      = 30.0
+	// sideMeters: 경로가 횡단보도에서 옆으로 이만큼 떨어져 있어도 그 횡단보도로 건넌다고 본다. OTP 경로는 도로
+	// 중심선을 따라가 실제 횡단보도와 어긋난다.
+	sideMeters = 25.0
+	// endRatio: 횡단보도 길이의 이 비율까지를 끝으로 본다. 한쪽 끝에서 반대쪽 끝으로 넘어가야 건넌 것이다.
+	endRatio = 0.3
+	// mergeMeters: 나란한 두 횡단보도를 건넌 구간 사이가 이보다 짧으면 하나로 센다(교통섬으로 나뉜 횡단보도).
+	mergeMeters  = 15.0
+	sampleMeters = 2.0
+)
+
+// 모든 신호 횡단보도에 가정하는 신호 주기와 녹색 시간(docs/crossing-wait.md).
+const (
+	cycleSeconds = 130.0
+	greenSeconds = 30.0
 )
 
 const cellDegrees = 0.001
+
+// parallelCosine 은 두 횡단보도를 나란하다고 볼 각도(30도)의 코사인이다.
+const parallelCosine = 0.866
 
 // ExpectedWaitSeconds 는 임의 시각에 도착했을 때의 신호 대기 기대값(초)이다. 값은 38.
 var ExpectedWaitSeconds = math.Round(
 	(cycleSeconds - greenSeconds) * (cycleSeconds - greenSeconds) / (2 * cycleSeconds))
 
-// Index 는 신호 횡단보도 좌표를 격자로 담는다. 격자 한 칸은 위경도 0.001도(약 111m×89m).
+// Crosswalk 는 횡단보도 하나의 양 끝과 신호 유무다.
+type Crosswalk struct {
+	Start, End geo.Point
+	Signalized bool
+}
+
+// Crossing 은 경로가 횡단보도를 한 번 건너는 구간이다. 거리는 경로선 시작부터 잰다.
+type Crossing struct {
+	Start                  geo.Point // 건너기 시작하는 경로 위의 점
+	StartMeters, EndMeters float64
+	Signalized             bool
+}
+
+// CountSignalized 는 신호가 있는 횡단 수.
+func CountSignalized(crossings []Crossing) int {
+	count := 0
+	for _, crossing := range crossings {
+		if crossing.Signalized {
+			count++
+		}
+	}
+	return count
+}
+
+// Segment 는 경로선에서 이어진 두 점이다.
+type Segment [2]geo.Point
+
+// Index 는 횡단보도를 가운데 점 기준 격자로 담는다. 격자 한 칸은 위경도 0.001도(약 111m×89m).
 type Index struct {
-	cells map[[2]int][]geo.Point
-	count int
+	crosswalks  []Crosswalk
+	cells       map[[2]int][]int // 칸 → 횡단보도 번호
+	underpasses map[[4]int]bool  // 도로 아래 보행로 선분(segmentKey)
 }
 
 func cellOf(point geo.Point) [2]int {
 	return [2]int{int(math.Floor(point.Latitude / cellDegrees)), int(math.Floor(point.Longitude / cellDegrees))}
 }
 
-// New 는 점 목록으로 색인을 만든다.
-func New(points []geo.Point) *Index {
-	index := &Index{cells: map[[2]int][]geo.Point{}}
-	for _, point := range points {
-		cell := cellOf(point)
-		index.cells[cell] = append(index.cells[cell], point)
-		index.count++
+// segmentKey 는 선분 양 끝의 위도·경도를 경로선 좌표 단위(0.00001도) 정수로 바꾼 값이다.
+func segmentKey(start, end geo.Point) [4]int {
+	var key [4]int
+	for i, degrees := range []float64{start.Latitude, start.Longitude, end.Latitude, end.Longitude} {
+		key[i] = int(math.Round(degrees * 1e5))
+	}
+	return key
+}
+
+// New 는 횡단보도 목록으로 색인을 만든다. underpasses 는 도로 아래를 지나 횡단보도를 건너지 않는 보행로 선분이다.
+func New(crosswalks []Crosswalk, underpasses ...Segment) *Index {
+	index := &Index{crosswalks: crosswalks, cells: map[[2]int][]int{}, underpasses: map[[4]int]bool{}}
+	for _, segment := range underpasses {
+		index.underpasses[segmentKey(segment[0], segment[1])] = true
+		index.underpasses[segmentKey(segment[1], segment[0])] = true
+	}
+	for number, crosswalk := range crosswalks {
+		cell := cellOf(geo.Point{Latitude: (crosswalk.Start.Latitude + crosswalk.End.Latitude) / 2,
+			Longitude: (crosswalk.Start.Longitude + crosswalk.End.Longitude) / 2})
+		index.cells[cell] = append(index.cells[cell], number)
 	}
 	return index
 }
 
 // Len 은 담긴 횡단보도 수.
-func (ix *Index) Len() int { return ix.count }
+func (ix *Index) Len() int { return len(ix.crosswalks) }
 
-// Load 는 crossings.csv(lat, lon, …)를 읽는다.
+// csvColumns 는 crossings.csv 에서 읽는 열이다. parseCrosswalk 와 Load 가 이 순서로 쓴다.
+var csvColumns = [6]string{"start_lat", "start_lon", "end_lat", "end_lon", "signal", "kind"}
+
+// Load 는 crossings.csv 를 읽는다. kind 가 underpass 인 행은 횡단보도가 아니라 도로 아래 보행로 선분이다.
 func Load(path string) (*Index, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
-	reader := csv.NewReader(file)
-	header, err := reader.Read()
+	records, err := csv.NewReader(file).ReadAll()
 	if err != nil {
-		return nil, fmt.Errorf("%s: 헤더 없음: %w", path, err)
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	latitudeColumn, longitudeColumn := -1, -1
-	for i, name := range header {
-		switch name {
-		case "lat":
-			latitudeColumn = i
-		case "lon":
-			longitudeColumn = i
+	if len(records) == 0 {
+		return nil, fmt.Errorf("%s: 헤더 없음", path)
+	}
+	columnByName := map[string]int{}
+	for i, name := range records[0] {
+		columnByName[name] = i
+	}
+	var columns [6]int
+	for i, name := range csvColumns {
+		column, ok := columnByName[name]
+		if !ok {
+			return nil, fmt.Errorf("%s: %s 열 없음(otp/extract_crossings.py 를 다시 돌린다)", path, name)
 		}
+		columns[i] = column
 	}
-	if latitudeColumn < 0 || longitudeColumn < 0 {
-		return nil, fmt.Errorf("%s: lat/lon 열 없음", path)
-	}
-	var points []geo.Point
-	for {
-		record, err := reader.Read()
-		if err == io.EOF {
-			break
-		}
+	var crosswalks []Crosswalk
+	var underpasses []Segment
+	for _, record := range records[1:] {
+		crosswalk, err := parseCrosswalk(record, columns)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %v: %w", path, record, err)
 		}
-		latitude, err1 := strconv.ParseFloat(record[latitudeColumn], 64)
-		longitude, err2 := strconv.ParseFloat(record[longitudeColumn], 64)
-		if err1 != nil || err2 != nil {
-			return nil, fmt.Errorf("%s: 좌표 파싱 실패: %v", path, record)
+		if record[columns[5]] == "underpass" {
+			underpasses = append(underpasses, Segment{crosswalk.Start, crosswalk.End})
+		} else {
+			crosswalks = append(crosswalks, crosswalk)
 		}
-		points = append(points, geo.Point{Latitude: latitude, Longitude: longitude})
 	}
-	return New(points), nil
+	return New(crosswalks, underpasses...), nil
 }
 
-// Count 는 폴리라인이 matchRadiusMeters 안으로 지나는 신호 횡단보도 수. 같은 노드는 한 번, mergeMeters 안에 붙은 노드들은
-// 하나로 센다(중앙분리대 양쪽 노드).
-func (ix *Index) Count(polyline string) int {
-	return ix.CountAlong(geo.DecodePolyline(polyline))
+// parseCrosswalk 의 columns 는 csvColumns 의 열 번호다.
+func parseCrosswalk(record []string, columns [6]int) (Crosswalk, error) {
+	var degrees [4]float64
+	for i := range degrees {
+		value, err := strconv.ParseFloat(record[columns[i]], 64)
+		if err != nil {
+			return Crosswalk{}, err
+		}
+		degrees[i] = value
+	}
+	return Crosswalk{Start: geo.Point{Latitude: degrees[0], Longitude: degrees[1]},
+		End: geo.Point{Latitude: degrees[2], Longitude: degrees[3]}, Signalized: record[columns[4]] == "1"}, nil
 }
 
-// CountAlong 은 점 목록(경로)에 대해 Count 와 같다.
-func (ix *Index) CountAlong(path []geo.Point) int {
-	if ix == nil || len(path) < 2 {
-		return 0
+// Find 는 폴리라인이 건너는 횡단보도를 지나는 순서로 돌려준다.
+func (ix *Index) Find(polyline string) []Crossing {
+	return ix.FindAlong(geo.DecodePolyline(polyline))
+}
+
+// passage 는 경로가 횡단보도 하나의 옆 sideMeters 안을 지나는 동안의 상태다.
+type passage struct {
+	sampleIndex int    // 마지막으로 본 표본
+	end         int    // 마지막으로 있던 횡단보도 끝(시작 쪽 -1, 끝 쪽 1). 아직 없으면 0
+	left        sample // 그 끝에 마지막으로 있던 곳
+}
+
+// directedCrossing 은 합치기 전의 횡단과 횡단보도 번호다.
+type directedCrossing struct {
+	Crossing
+	number int
+}
+
+// FindAlong 은 점 목록(경로)에 대해 Find 와 같다.
+func (ix *Index) FindAlong(path []geo.Point) []Crossing {
+	if ix == nil {
+		return nil
 	}
-	// 붙어 있는 노드 병합
-	var kept []geo.Point
-	for _, hit := range ix.hitsAlong(path) {
-		merged := false
-		for _, keptPoint := range kept {
-			if distanceMeters(hit, keptPoint) <= mergeMeters {
-				merged = true
-				break
+	var found []directedCrossing
+	passages := map[int]passage{}
+	for i, at := range ix.samplesAlong(path) {
+		if at.belowRoad {
+			continue
+		}
+		for _, number := range ix.near(at.point) {
+			end, beside := ix.crosswalks[number].endAt(at.point)
+			if !beside {
+				delete(passages, number)
+				continue
+			}
+			state := passages[number]
+			if state.sampleIndex != i-1 { // 멀어졌다가 돌아왔다
+				state = passage{}
+			}
+			if end != 0 {
+				if state.end == -end {
+					found = append(found, directedCrossing{Crossing{Start: state.left.point, StartMeters: state.left.meters,
+						EndMeters: at.meters, Signalized: ix.crosswalks[number].Signalized}, number})
+				}
+				state.end, state.left = end, at
+			}
+			state.sampleIndex = i
+			passages[number] = state
+		}
+	}
+	return ix.merge(found)
+}
+
+// near 는 가운데 점이 point 의 칸과 둘레 여덟 칸에 있는 횡단보도 번호.
+func (ix *Index) near(point geo.Point) []int {
+	cell := cellOf(point)
+	var numbers []int
+	for row := cell[0] - 1; row <= cell[0]+1; row++ {
+		for column := cell[1] - 1; column <= cell[1]+1; column++ {
+			numbers = append(numbers, ix.cells[[2]int{row, column}]...)
+		}
+	}
+	return numbers
+}
+
+// merge 는 같은 도로를 한 번에 건너며 여러 횡단보도에 걸린 것(교차로 양쪽, 교통섬으로 나뉜 것)을 하나로 합친다.
+func (ix *Index) merge(found []directedCrossing) []Crossing {
+	sort.SliceStable(found, func(i, j int) bool { return found[i].StartMeters < found[j].StartMeters })
+	var merged []Crossing
+	last := 0 // merged 의 마지막 횡단에 합친 횡단보도 번호
+	for _, next := range found {
+		if len(merged) > 0 {
+			previous := &merged[len(merged)-1]
+			gap := next.StartMeters - previous.EndMeters
+			if gap <= 0 || gap < mergeMeters && ix.crosswalks[last].parallel(ix.crosswalks[next.number]) {
+				previous.EndMeters = math.Max(previous.EndMeters, next.EndMeters)
+				previous.Signalized = previous.Signalized || next.Signalized
+				last = next.number
+				continue
 			}
 		}
-		if !merged {
-			kept = append(kept, hit)
-		}
+		merged, last = append(merged, next.Crossing), next.number
 	}
-	return len(kept)
+	return merged
 }
 
-// hitsAlong 은 경로에서 matchRadiusMeters 안에 있는 횡단보도 노드를 겹치지 않게 모은다.
-func (ix *Index) hitsAlong(path []geo.Point) []geo.Point {
-	var hits []geo.Point
-	seenCell := map[[2]int]bool{}
+// endAt 은 point 가 횡단보도의 어느 끝에 있는지(시작 쪽 -1, 끝 쪽 1, 가운데 0)와 옆 sideMeters 안에 있는지.
+func (c Crosswalk) endAt(point geo.Point) (int, bool) {
+	lineX, lineY := planeMeters(c.Start, c.End)
+	pointX, pointY := planeMeters(c.Start, point)
+	length := math.Hypot(lineX, lineY)
+	if length == 0 || math.Abs(pointY*lineX-pointX*lineY)/length > sideMeters {
+		return 0, false
+	}
+	switch ratio := (pointX*lineX + pointY*lineY) / (length * length); {
+	case ratio <= endRatio:
+		return -1, true
+	case ratio >= 1-endRatio:
+		return 1, true
+	default:
+		return 0, true
+	}
+}
+
+func (c Crosswalk) parallel(other Crosswalk) bool {
+	firstX, firstY := planeMeters(c.Start, c.End)
+	secondX, secondY := planeMeters(other.Start, other.End)
+	return math.Abs(firstX*secondX+firstY*secondY) >
+		parallelCosine*math.Hypot(firstX, firstY)*math.Hypot(secondX, secondY)
+}
+
+// planeMeters 는 from 에서 to 까지의 동쪽·북쪽 거리(m). 서울 위도의 등장방형 근사(오차 0.5% 미만).
+func planeMeters(from, to geo.Point) (float64, float64) {
+	return (to.Longitude - from.Longitude) * 111320.0 * math.Cos(from.Latitude*math.Pi/180),
+		(to.Latitude - from.Latitude) * 110574.0
+}
+
+// sample 은 경로 위의 한 점과 경로 시작부터의 거리다.
+type sample struct {
+	point     geo.Point
+	meters    float64
+	belowRoad bool // 도로 아래 보행로 위의 점
+}
+
+// samplesAlong 은 경로를 sampleMeters 이하 간격의 점으로 나눈다. 거리는 안내 단계의 위치를 재는 stepStarts
+// (otp/crosswalk_steps.go)와 같은 함수로 재야 회전과 횡단의 순서가 맞는다.
+func (ix *Index) samplesAlong(path []geo.Point) []sample {
+	if len(path) == 0 {
+		return nil
+	}
+	samples := []sample{{point: path[0]}}
+	walked := 0.0
 	for i := 1; i < len(path); i++ {
 		first, second := path[i-1], path[i]
-		// 구간의 양 끝 셀 사각형(±1 셀)을 훑는다. 구간이 한 셀(약 100m)보다 길 수 있어 범위를 양 끝으로 잡는다.
-		firstCell, secondCell := cellOf(first), cellOf(second)
-		lowRow, highRow := min(firstCell[0], secondCell[0])-1, max(firstCell[0], secondCell[0])+1
-		lowColumn, highColumn := min(firstCell[1], secondCell[1])-1, max(firstCell[1], secondCell[1])+1
-		for row := lowRow; row <= highRow; row++ {
-			for column := lowColumn; column <= highColumn; column++ {
-				for _, point := range ix.cells[[2]int{row, column}] {
-					if segmentDistanceMeters(point, first, second) > matchRadiusMeters {
-						continue
-					}
-					cell := [2]int{int(point.Latitude * 1e6), int(point.Longitude * 1e6)}
-					if seenCell[cell] {
-						continue
-					}
-					seenCell[cell] = true
-					hits = append(hits, point)
-				}
-			}
+		length := geo.DistanceMeters(first.Latitude, first.Longitude, second.Latitude, second.Longitude)
+		belowRoad := ix.underpasses[segmentKey(first, second)]
+		count := int(math.Ceil(length / sampleMeters))
+		for step := 1; step <= count; step++ {
+			fraction := float64(step) / float64(count)
+			samples = append(samples, sample{point: geo.Point{
+				Latitude:  first.Latitude + (second.Latitude-first.Latitude)*fraction,
+				Longitude: first.Longitude + (second.Longitude-first.Longitude)*fraction,
+			}, meters: walked + length*fraction, belowRoad: belowRoad})
 		}
+		walked += length
 	}
-	return hits
-}
-
-// segmentDistanceMeters 는 점 point 에서 선분 first-second 까지의 거리(m). 서울 위도의 등장방형 근사(오차 0.1% 미만).
-func segmentDistanceMeters(point, first, second geo.Point) float64 {
-	metersPerLongitudeDegree := 111320.0 * math.Cos(first.Latitude*math.Pi/180)
-	metersPerLatitudeDegree := 110574.0
-	pointX := (point.Longitude - first.Longitude) * metersPerLongitudeDegree
-	pointY := (point.Latitude - first.Latitude) * metersPerLatitudeDegree
-	secondX := (second.Longitude - first.Longitude) * metersPerLongitudeDegree
-	secondY := (second.Latitude - first.Latitude) * metersPerLatitudeDegree
-	lengthSquared := secondX*secondX + secondY*secondY
-	fraction := 0.0
-	if lengthSquared > 0 {
-		fraction = (pointX*secondX + pointY*secondY) / lengthSquared
-		if fraction < 0 {
-			fraction = 0
-		} else if fraction > 1 {
-			fraction = 1
-		}
-	}
-	deltaX, deltaY := pointX-fraction*secondX, pointY-fraction*secondY
-	return math.Sqrt(deltaX*deltaX + deltaY*deltaY)
-}
-
-func distanceMeters(first, second geo.Point) float64 {
-	return segmentDistanceMeters(first, second, second)
+	return samples
 }

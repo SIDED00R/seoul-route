@@ -94,6 +94,7 @@ def _refresh(record: RunRecord, arguments: argparse.Namespace, touched_stacks: l
     record.log("백업 완료")
 
     steps.download_osm(record)
+    steps.fetch_crosswalks(record)
     steps.extract_osm(record)
     steps.fetch_timetables(record)
     steps.fetch_bus_routes(record, arguments.bus_budget)

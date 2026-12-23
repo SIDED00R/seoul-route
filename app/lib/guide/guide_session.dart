@@ -752,6 +752,9 @@ class GuideSession extends ChangeNotifier {
       stepRemainMeters: at == null || _steps.isEmpty
           ? null
           : _steps.measureRemainingMeters(at.latitude, at.longitude),
+      stepPassedMeters: at == null || _steps.isEmpty
+          ? 0
+          : _steps.measurePassedMeters(at.latitude, at.longitude),
       remainingStops: _remainingStops,
       nextStopName: _stops.findNextStopName(),
       landmark: landmark,

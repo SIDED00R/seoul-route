@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
@@ -51,7 +52,7 @@ func rentalRuns(legs []otp.Leg) [][2]int {
 func (p *Planner) legRentalSeconds(leg otp.Leg) float64 {
 	seconds := leg.DurationSeconds
 	if p.Crossings != nil && leg.CrossingWaitSeconds == 0 {
-		seconds += float64(p.Crossings.Count(leg.Polyline)) * p.CrossingSeconds
+		seconds += float64(crossing.CountSignalized(p.Crossings.Find(leg.Polyline))) * p.CrossingSeconds
 	}
 	return seconds
 }

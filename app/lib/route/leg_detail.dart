@@ -9,6 +9,7 @@ class WalkStep {
     required this.longitude,
     this.exit = '',
     this.entrance = '',
+    this.crosswalk = false,
   });
 
   factory WalkStep.fromJson(Map<String, dynamic> json) => WalkStep(
@@ -19,6 +20,7 @@ class WalkStep {
     longitude: (json['longitude'] as num?)?.toDouble() ?? 0,
     exit: json['exit'] as String? ?? '',
     entrance: json['entrance'] as String? ?? '',
+    crosswalk: json['crosswalk'] as bool? ?? false,
   );
 
   final String direction;
@@ -28,6 +30,10 @@ class WalkStep {
   final double longitude;
   final String exit;
   final String entrance;
+  final bool crosswalk; // 이 단계 시작점에서 횡단보도를 건넌다(direction 은 CONTINUE)
+
+  /// 할 일 없이 앞 단계에서 곧장 이어지는 단계.
+  bool get isPlainStraight => direction == 'CONTINUE' && !crosswalk;
 }
 
 /// 대중교통 구간의 중간 정차 하나(서버 leg.stops[]). offsetSeconds 는 구간 출발부터 이 정차 도착까지의 초다.

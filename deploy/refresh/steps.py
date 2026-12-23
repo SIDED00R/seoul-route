@@ -18,9 +18,9 @@ _OSM_MINIMUM_BYTES = 200 * 1024 * 1024
 _DEFAULT_JAVA = Path.home() / "tools" / "jdk-25.0.4.1+1" / "bin" / "java.exe"
 _GTFS_DIRECTORY = ROOT / "gtfs"
 _EVALUATION_DIRECTORY = ROOT / "docs" / "eval"
-# 추출 결과와 시간표가 이 비율 밑으로 줄면 빈 응답이나 잘린 파일로 본다. 측정 없이 정한 값이다.
+# 추출 결과와 받은 파일이 이 비율 밑으로 줄면 빈 응답이나 잘린 파일로 본다. 측정 없이 정한 값이다.
 _MINIMUM_EXTRACT_RATIO = 0.95
-_MINIMUM_TIMETABLE_RATIO = 0.9
+_MINIMUM_FETCH_RATIO = 0.9
 # OTP 가 첫 질의를 받기 전에 따릉이 피드를 읽는 시간.
 _BIKE_FEED_SECONDS = 20
 
@@ -62,15 +62,22 @@ def _find_drop(record: RunRecord, name: str, minimum_ratio: float) -> str | None
     return f"{name} {previous} → {current}줄" if current < minimum_ratio * previous else None
 
 
+def fetch_crosswalks(record: RunRecord) -> None:
+    """서울시 횡단보도를 받는다. extract_osm 이 OSM 횡단보도와 합치므로 그보다 먼저 부른다."""
+    _fetch_or_keep_previous(record, "fetch_seoul_crosswalks.py", ["seoul-crosswalks.csv"], "서울시 횡단보도")
+
+
 def fetch_timetables(record: RunRecord) -> None:
-    _fetch_timetable(record, "fetch_metro_timetable.py", ["seoul-metro-timetable.csv"], "서울교통공사 시간표")
-    _fetch_timetable(record, "fetch_kric_timetable.py", ["kric-stations.csv", "kric-timetable.csv"], "레일포털 시간표")
+    _fetch_or_keep_previous(record, "fetch_metro_timetable.py", ["seoul-metro-timetable.csv"], "서울교통공사 시간표")
+    _fetch_or_keep_previous(
+        record, "fetch_kric_timetable.py", ["kric-stations.csv", "kric-timetable.csv"], "레일포털 시간표"
+    )
 
 
-def _fetch_timetable(record: RunRecord, script: str, names: Sequence[str], label: str) -> None:
-    """시간표를 받는다. 실패하거나 키 만료 등으로 행이 크게 줄면 이전 파일로 이어 간다."""
+def _fetch_or_keep_previous(record: RunRecord, script: str, names: Sequence[str], label: str) -> None:
+    """파일을 받는다. 실패하거나 키 만료 등으로 행이 크게 줄면 이전 파일로 이어 간다."""
     exit_code = record.run_step(script, ["python", f"otp/{script}"])
-    drops = [drop for name in names if (drop := _find_drop(record, name, _MINIMUM_TIMETABLE_RATIO))]
+    drops = [drop for name in names if (drop := _find_drop(record, name, _MINIMUM_FETCH_RATIO))]
     if exit_code == 0 and not drops:
         return
     for name in names:

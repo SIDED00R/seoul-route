@@ -19,6 +19,10 @@ class Instruction {
   final String cueKey;
 }
 
+/// 다 건넌 것으로 보는 거리(넓은 도로의 폭). 횡단보도 단계는 건넌 뒤에도 다음 행동까지 이어지므로, 시작점에서 이보다
+/// 멀어지면 화면 문구에서 "횡단보도를 건너"를 뺀다.
+const _crosswalkMeters = 40.0;
+
 /// 회전 방향 문구(OTP relativeDirection). entrance 는 역 출입구 이름, exit 은 회전교차로 출구 번호.
 String _formatTurnPhrase(
   String direction, {
@@ -70,17 +74,17 @@ String _go(double distanceMeters, {required bool bike}) {
   return '${_formatDistanceText(distanceMeters)} $verb';
 }
 
-/// 현재 단계부터 이어지는 CONTINUE 를 건너뛴 다음 실제 행동 단계. 없으면 -1이다.
+/// 현재 단계부터 이어지는 직진을 건너뛴 다음 실제 행동 단계(회전·횡단보도·출입구). 없으면 -1이다.
 int findNextTurnStepIndex(List<WalkStep> steps, int stepIndex) {
   var j = stepIndex.clamp(0, steps.isEmpty ? 0 : steps.length - 1) + 1;
-  while (j < steps.length && steps[j].direction == 'CONTINUE') {
+  while (j < steps.length && steps[j].isPlainStraight) {
     j++;
   }
   return j < steps.length ? j : -1;
 }
 
-/// 안내 카드 문구를 만든다. stepRemainMeters 는 현재 단계의 남은 거리(도보·자전거), remainingStops 는 하차까지
-/// 남은 정거장 수(하차역 포함, 대중교통).
+/// 안내 카드 문구를 만든다. stepRemainMeters 는 현재 단계의 남은 거리(도보·자전거), stepPassedMeters 는 그 단계의
+/// 시작점에서 떨어진 거리, remainingStops 는 하차까지 남은 정거장 수(하차역 포함, 대중교통).
 Instruction buildInstruction({
   required PlanRequest request,
   required Itinerary itinerary,
@@ -90,6 +94,7 @@ Instruction buildInstruction({
   List<Leg>? legs,
   int stepIndex = 0,
   double? stepRemainMeters,
+  double stepPassedMeters = 0,
   int remainingStops = 0,
   String? nextStopName,
   String landmark = '',
@@ -115,6 +120,7 @@ Instruction buildInstruction({
     next: next,
     stepIndex: stepIndex,
     stepRemainMeters: stepRemainMeters,
+    stepPassedMeters: stepPassedMeters,
     landmark: landmark,
   );
 }
@@ -171,6 +177,7 @@ Instruction _buildWalkInstruction({
   required String next,
   required int stepIndex,
   required double? stepRemainMeters,
+  required double stepPassedMeters,
   required String landmark,
 }) {
   final to = resolveLegEndpointName(
@@ -196,6 +203,7 @@ Instruction _buildWalkInstruction({
     next: next,
     stepIndex: stepIndex,
     stepRemainMeters: stepRemainMeters,
+    stepPassedMeters: stepPassedMeters,
     landmark: landmark,
   );
 }
@@ -207,15 +215,16 @@ Instruction _buildStepInstruction({
   required String next,
   required int stepIndex,
   required double? stepRemainMeters,
+  required double stepPassedMeters,
   required String landmark,
 }) {
   final i = stepIndex.clamp(0, leg.steps.length - 1);
   final step = leg.steps[i];
   final bike = leg.mode == 'BICYCLE';
-  // 다음 "실제 회전"까지 이어지는 직진 단계들은 한 안내로 합친다(OTP 는 길 이름·종류가 바뀔 때마다 CONTINUE 를 낸다).
+  // 다음 회전이나 횡단보도까지 이어지는 직진 단계들은 한 안내로 합친다(OTP 는 길 이름·종류가 바뀔 때마다 CONTINUE 를 낸다).
   var j = i + 1;
   var ahead = 0.0; // 현재 단계 뒤, 회전 전까지의 직진 단계 거리 합
-  while (j < leg.steps.length && leg.steps[j].direction == 'CONTINUE') {
+  while (j < leg.steps.length && leg.steps[j].isPlainStraight) {
     final straight = leg.steps[j];
     ahead += straight.distanceMeters;
     j++;
@@ -223,31 +232,36 @@ Instruction _buildStepInstruction({
   final live = (stepRemainMeters ?? step.distanceMeters) + ahead;
   final fixed = step.distanceMeters + ahead;
   final lead = _formatActionLead(step);
+  final hasCrossed = step.crosswalk && stepPassedMeters > _crosswalkMeters;
+  final liveLead = hasCrossed ? '' : lead;
   if (j >= leg.steps.length) {
     return Instruction(
-      now: '$lead${_go(live, bike: bike)} 하면 $to 도착',
+      now: '$liveLead${_go(live, bike: bike)} 하면 $to 도착',
       next: next,
       utterance: '$lead${_go(fixed, bike: bike)} 하면 $to 도착',
       cueKey: 'L$legIndex:arrive',
     );
   }
   final after = leg.steps[j];
-  final turn = _formatTurnPhrase(
-    after.direction,
-    entrance: after.entrance,
-    exit: after.exit,
-  );
+  final turn = after.crosswalk
+      ? '횡단보도 건너기'
+      : _formatTurnPhrase(
+          after.direction,
+          entrance: after.entrance,
+          exit: after.exit,
+        );
   final cue = landmark.isEmpty ? turn : '$landmark 근처에서 $turn';
   return Instruction(
-    now: '$lead${_go(live, bike: bike)} 후 $cue',
+    now: '$liveLead${_go(live, bike: bike)} 후 $cue',
     next: next,
     utterance: '$lead${_go(fixed, bike: bike)} 후 $cue',
     cueKey: 'L$legIndex:T$j', // 같은 회전을 향하는 동안은 단계가 바뀌어도 같은 안내다
   );
 }
 
-/// 현재 단계가 그 자리에서 하는 동작(출입구·엘리베이터)이면 문장 앞에 붙일 말.
+/// 현재 단계가 그 자리에서 하는 동작(횡단보도·출입구·엘리베이터)이면 문장 앞에 붙일 말.
 String _formatActionLead(WalkStep step) {
+  if (step.crosswalk) return '횡단보도를 건너 ';
   switch (step.direction) {
     case 'EXIT_STATION':
       return step.entrance.isEmpty ? '역에서 나가서 ' : '${step.entrance}로 나가서 ';

@@ -31,8 +31,8 @@ type Leg struct {
 	HeadwaySeconds     int      `json:"headway_seconds,omitempty"` // 생성 GTFS frequencies 의 배차간격(버스)
 	// 첫 탑승 정류장의 실시간 다음 차(초, 지금 기준)
 	RealtimeArrivalsSeconds []int `json:"realtime_arrivals_seconds,omitempty"`
-	// 도보·따릉이 leg 가 지나는 신호 횡단보도 수와 그 기대 대기(초). DurationSeconds 에 이미 더해져 있다
-	// (route/crossing_hook.go).
+	// 도보·따릉이 leg 가 건너는 횡단보도 수와 그중 신호가 있는 곳의 기대 대기(초). 대기는 DurationSeconds 에 이미 더해져
+	// 있다(route/crossing_hook.go).
 	Crossings           int     `json:"crossings,omitempty"`
 	CrossingWaitSeconds float64 `json:"crossing_wait_seconds,omitempty"`
 	// 탑승 차량이 정류장에 내거는 행선지(대중교통 leg). 2호선 본선은 순환 방향 + 주요역("내선순환 잠실·강남") 또는
@@ -63,8 +63,9 @@ type Step struct {
 	DistanceMeters    float64 `json:"distance_meters"`
 	Latitude          float64 `json:"latitude"`
 	Longitude         float64 `json:"longitude"`
-	Exit              string  `json:"exit,omitempty"`     // 회전교차로 출구 번호
-	Entrance          string  `json:"entrance,omitempty"` // 역 출입구 이름(ENTER_STATION·EXIT_STATION), 예 "강남 8번 출구"
+	Exit              string  `json:"exit,omitempty"`      // 회전교차로 출구 번호
+	Entrance          string  `json:"entrance,omitempty"`  // 역 출입구 이름(ENTER_STATION·EXIT_STATION), 예 "강남 8번 출구"
+	Crosswalk         bool    `json:"crosswalk,omitempty"` // 이 단계 시작점에서 횡단보도를 건넌다(crosswalk_steps.go)
 }
 
 // Stop 은 대중교통 leg 의 중간 정차. OffsetSeconds 는 leg 출발(Start) 기준 도착까지의 초 — 상대값이라

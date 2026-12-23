@@ -10,12 +10,14 @@ WalkStep makeStep(
   double longitude,
   double distanceMeters, {
   String street = '',
+  bool crosswalk = false,
 }) => WalkStep(
   direction: direction,
   latitude: latitude,
   longitude: longitude,
   distanceMeters: distanceMeters,
   street: street,
+  crosswalk: crosswalk,
 );
 
 void main() {
@@ -30,6 +32,39 @@ void main() {
   _registerCornerTests(createTracker);
   _registerRemainingMetersTests(createTracker);
   _registerAccuracyTests(createTracker);
+  _registerCrosswalkTests();
+}
+
+void _registerCrosswalkTests() {
+  test('StepTracker update past a crosswalk 18m aside advances one step', () {
+    final tracker = StepTracker(
+      [
+        makeStep('DEPART', 37.5, 127.0, 111),
+        makeStep('CONTINUE', 37.501, 127.0, 111, crosswalk: true),
+        makeStep('RIGHT', 37.502, 127.0, 88),
+      ],
+      endLatitude: 37.502,
+      endLongitude: 127.001,
+    );
+    expect(tracker.update(37.5009, 127.0002), isFalse); // 11m 앞
+    expect(tracker.update(37.5011, 127.0002), isTrue);
+    expect(tracker.index, 1);
+  });
+
+  test('StepTracker update 44m before a crosswalk on a path that comes back '
+      'keeps the step', () {
+    final tracker = StepTracker(
+      [
+        makeStep('DEPART', 37.5, 127.0, 111),
+        makeStep('CONTINUE', 37.501, 127.0, 89, crosswalk: true),
+        makeStep('RIGHT', 37.5002, 127.00003, 86),
+      ],
+      endLatitude: 37.5002,
+      endLongitude: 127.001,
+    );
+    expect(tracker.update(37.5006, 127.00005), isFalse);
+    expect(tracker.index, 0);
+  });
 }
 
 void _registerCornerTests(StepTracker Function() createTracker) {
