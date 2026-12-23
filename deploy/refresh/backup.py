@@ -12,6 +12,7 @@ GTFS_OUTPUT_PATH = ROOT / "gtfs" / "out" / "seoul-gtfs.zip"
 # 원본 남한 OSM 은 받기가 성공했을 때만 바꾸므로 백업하지 않는다.
 _DATA_FILE_NAMES = (
     "seoul.osm.pbf",
+    "seoul-walk.osm.pbf",
     "subway-entrances.csv",
     "subway-stations.csv",
     "seoul-crosswalks.csv",

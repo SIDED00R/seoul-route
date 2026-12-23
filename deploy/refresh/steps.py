@@ -43,7 +43,7 @@ def download_osm(record: RunRecord) -> None:
 
 
 def extract_osm(record: RunRecord) -> None:
-    """서울을 잘라 오버라이드를 적용하고 출입구, 역, 횡단보도, 선로를 뽑는다."""
+    """서울을 잘라 오버라이드를 적용하고 출입구, 역, 횡단보도, 선로를 뽑은 뒤 그래프를 빌드할 OSM 을 만든다."""
     record.run_required_step("extract_seoul.py", ["python", "otp/extract_seoul.py"])
     record.run_required_step("patch_osm.py", ["python", "otp/patch_osm.py", "--skip-missing"])
     if skipped := checks.find_skipped_overrides(record.read_step_log("patch_osm.py")):
@@ -53,6 +53,7 @@ def extract_osm(record: RunRecord) -> None:
     for name in ("subway-stations.csv", "crossings.csv", "rail-ways.csv"):
         if drop := _find_drop(record, name, _MINIMUM_EXTRACT_RATIO):
             raise RefreshError(f"급감: {drop}")
+    record.run_required_step("split_sidewalks.py", ["python", "otp/split_sidewalks.py"])
 
 
 def _find_drop(record: RunRecord, name: str, minimum_ratio: float) -> str | None:

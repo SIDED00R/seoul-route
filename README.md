@@ -85,6 +85,7 @@ python otp/extract_entrances.py
 python otp/extract_stations.py    # 출입구 통로 거리를 잴 승강장 중심(OSM 역 노드)
 python otp/fetch_seoul_crosswalks.py   # 서울시 횡단보도. 아래 스크립트가 OSM 과 합친다
 python otp/extract_crossings.py
+python otp/split_sidewalks.py     # 큰길을 양쪽 보행선으로 나눈 그래프 빌드용 OSM
 python otp/extract_rail.py
 python otp/fetch_metro_timetable.py
 python otp/fetch_kric_timetable.py
