@@ -4,6 +4,7 @@ pyosmium 4.x 에는 bbox 필터가 없어 직접 자른다. osmium extract 의 c
 통째로 남긴다. relation 은 재귀하지 않는다.
 """
 
+import argparse
 import os
 import sys
 import time
@@ -12,6 +13,8 @@ import osmium
 
 _SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "south-korea-latest.osm.pbf")
 _OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
+# osmium 이 확장자로 형식을 정하므로 임시 파일도 .osm.pbf 로 끝난다.
+_TEMPORARY_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.extracting.osm.pbf")
 # 서울시 행정경계에 5km 남짓 여유를 둔다. 경계 밖 정류장·대여소도 그래프에 연결되게 한다.
 _MIN_LONGITUDE, _MIN_LATITUDE, _MAX_LONGITUDE, _MAX_LATITUDE = 126.70, 37.38, 127.25, 37.75
 
@@ -21,11 +24,10 @@ def _log(message: str) -> None:
 
 
 def main() -> int:
+    argparse.ArgumentParser(description=__doc__).parse_args()
     if not os.path.exists(_SOURCE_PATH):
         print(f"입력 없음: {_SOURCE_PATH}", file=sys.stderr)
         return 1
-    if os.path.exists(_OUTPUT_PATH):
-        os.remove(_OUTPUT_PATH)
 
     keep_nodes: set[int] = set()
     for node in osmium.FileProcessor(_SOURCE_PATH, osmium.osm.NODE):
@@ -60,9 +62,14 @@ def main() -> int:
 
 
 def _write_kept(keep_nodes: set[int], keep_ways: set[int], keep_relations: set[int]) -> dict[str, int]:
-    """채택한 노드·way·relation 만 _OUTPUT_PATH 에 쓰고 종류별로 쓴 개수를 돌려준다."""
+    """채택한 노드·way·relation 만 _OUTPUT_PATH 에 쓰고 종류별로 쓴 개수를 돌려준다.
+
+    임시 파일에 끝까지 쓴 뒤 바꿔 넣으므로 도중에 실패하면 기존 파일은 그대로다.
+    """
+    if os.path.exists(_TEMPORARY_PATH):
+        os.remove(_TEMPORARY_PATH)
     written = {"node": 0, "way": 0, "relation": 0}
-    with osmium.SimpleWriter(_OUTPUT_PATH) as writer:
+    with osmium.SimpleWriter(_TEMPORARY_PATH) as writer:
         for osm_object in osmium.FileProcessor(_SOURCE_PATH):
             if osm_object.is_node():
                 kind, keep = "node", osm_object.id in keep_nodes
@@ -73,6 +80,7 @@ def _write_kept(keep_nodes: set[int], keep_ways: set[int], keep_relations: set[i
             if keep:
                 writer.add(osm_object)
                 written[kind] += 1
+    os.replace(_TEMPORARY_PATH, _OUTPUT_PATH)
     return written
 
 

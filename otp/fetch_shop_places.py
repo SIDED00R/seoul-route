@@ -5,6 +5,7 @@ zip 을 주지 않으면 공공데이터포털에서 현재 판을 내려받는�
 """
 
 import _csv
+import argparse
 import csv
 import io
 import os
@@ -129,7 +130,9 @@ def _convert(source_path: str) -> None:
 
 
 def main() -> int:
-    source_path = sys.argv[1] if len(sys.argv) > 1 else None
+    parser = argparse.ArgumentParser(description="서울 상가를 뽑아 장소 부분 일치 검색용 CSV 로 저장한다")
+    parser.add_argument("zip_path", nargs="?", help="내려받은 zip. 주지 않으면 공공데이터포털에서 받는다(약 350MB)")
+    source_path = parser.parse_args().zip_path
     temporary_path = None
     try:
         if source_path is None:

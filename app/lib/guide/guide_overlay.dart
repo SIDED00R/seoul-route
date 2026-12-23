@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../route/clock.dart';
 import '../route/itinerary.dart';
+import '../route/leg_detail.dart';
 import '../settings/settings_store.dart';
 import 'instruction.dart';
 
@@ -17,6 +18,7 @@ class GuideOverlaySnapshot {
     required this.points,
     required this.here,
     required this.turn,
+    required this.turnDirection,
     required this.now,
     required this.next,
     required this.remainMinutes,
@@ -24,7 +26,8 @@ class GuideOverlaySnapshot {
     required this.color,
   });
 
-  /// 지금 구간의 내용. turn 은 도보·자전거면 다음 회전점이고, 회전점이 없거나 대중교통이면 구간 끝이다.
+  /// 지금 구간의 내용. turn 은 도보·자전거면 다음 회전점이고, 회전점이 없거나 대중교통이면 구간 끝이다. 구간 끝이면
+  /// turnDirection 은 빈 문자열이다.
   factory GuideOverlaySnapshot.fromLeg(
     Leg leg, {
     required String baseUrl,
@@ -36,19 +39,20 @@ class GuideOverlaySnapshot {
     required int remainMinutes,
     required DateTime? arrival,
   }) {
-    LatLng? turn;
+    WalkStep? turnStep;
     if (!leg.transitLeg && leg.steps.isNotEmpty) {
       final index = findNextTurnStepIndex(leg.steps, stepIndex);
-      if (index >= 0) {
-        turn = LatLng(leg.steps[index].latitude, leg.steps[index].longitude);
-      }
+      if (index >= 0) turnStep = leg.steps[index];
     }
     return GuideOverlaySnapshot(
       baseUrl: baseUrl,
       token: token,
       points: points,
       here: here,
-      turn: turn ?? LatLng(leg.toLatitude, leg.toLongitude),
+      turn: turnStep == null
+          ? LatLng(leg.toLatitude, leg.toLongitude)
+          : LatLng(turnStep.latitude, turnStep.longitude),
+      turnDirection: turnStep?.direction ?? '',
       now: instruction.now,
       next: instruction.next,
       remainMinutes: remainMinutes,
@@ -75,6 +79,7 @@ class GuideOverlaySnapshot {
   final List<LatLng> points;
   final LatLng? here;
   final LatLng? turn;
+  final String turnDirection;
   final String now;
   final String next;
   final int remainMinutes;
@@ -89,6 +94,7 @@ class GuideOverlaySnapshot {
     ],
     if (here != null) 'here': [here!.latitude, here!.longitude],
     if (turn != null) 'turn': [turn!.latitude, turn!.longitude],
+    'turn_direction': turnDirection,
     'now': now,
     'next': next,
     'remain_minutes': remainMinutes,
@@ -111,6 +117,7 @@ class GuideOverlaySnapshot {
           .toList(),
       here: parsePoint(map['here']),
       turn: parsePoint(map['turn']),
+      turnDirection: map['turn_direction'] as String? ?? '',
       now: map['now'] as String? ?? '',
       next: map['next'] as String? ?? '',
       remainMinutes: (map['remain_minutes'] as num?)?.toInt() ?? 0,
@@ -262,10 +269,15 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
             : snapshot.points.first);
     return ColoredBox(
       color: const Color(0xE6FFFFFF),
+      // 창 높이가 고정이라 문구가 필요한 높이를 먼저 쓰고 지도가 나머지를 채운다. 글꼴마다 줄 높이가 달라 문구 높이를
+      // 고정하면 잘린다.
       child: Column(
         children: [
-          SizedBox(height: 170, child: _buildMap(snapshot, center)),
-          Expanded(child: _buildInstruction(snapshot)),
+          Expanded(child: _buildMap(snapshot, center)),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 90),
+            child: _buildInstruction(snapshot),
+          ),
         ],
       ),
     );
@@ -318,7 +330,11 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
           point: snapshot.turn!,
           width: 28,
           height: 28,
-          child: const Icon(Icons.turn_right, color: Colors.orange, size: 26),
+          child: Icon(
+            _selectTurnIcon(snapshot.turnDirection),
+            color: Colors.orange,
+            size: 26,
+          ),
         ),
       if (snapshot.here != null)
         Marker(
@@ -329,6 +345,23 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
         ),
     ];
   }
+
+  /// 회전 방향(OTP relativeDirection)의 아이콘. 빈 문자열(구간 끝)과 아래에 없는 값은 깃발이다.
+  IconData _selectTurnIcon(String direction) => switch (direction) {
+    'SLIGHTLY_LEFT' => Icons.turn_slight_left,
+    'SLIGHTLY_RIGHT' => Icons.turn_slight_right,
+    // turn_sharp_* 는 화살촉이 앞을 향해 뒤로 꺾는 회전으로 보이지 않는다.
+    'LEFT' || 'HARD_LEFT' => Icons.turn_left,
+    'RIGHT' || 'HARD_RIGHT' => Icons.turn_right,
+    'UTURN_LEFT' => Icons.u_turn_left,
+    'UTURN_RIGHT' => Icons.u_turn_right,
+    // 이름의 left·right 는 나가는 쪽이다. roundabout_left 가 반시계로 도는 그림이다.
+    'CIRCLE_CLOCKWISE' => Icons.roundabout_right,
+    'CIRCLE_COUNTERCLOCKWISE' => Icons.roundabout_left,
+    'ELEVATOR' => Icons.elevator,
+    'ENTER_STATION' || 'EXIT_STATION' => Icons.subway,
+    _ => Icons.flag,
+  };
 
   /// 지금·다음 안내 문구와 남은 시간·도착 시각.
   Widget _buildInstruction(GuideOverlaySnapshot snapshot) {
