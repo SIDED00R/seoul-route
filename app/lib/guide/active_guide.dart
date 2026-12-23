@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import 'guide_session.dart';
 
@@ -30,4 +30,27 @@ class ActiveGuide {
     session.value = null;
     old?.dispose();
   }
+}
+
+/// 안내가 바뀌거나 진행될 때마다 다시 그린다. 안내 중이 아니거나 안내가 스스로 끝났으면 builder 는 null 을 받는다.
+class RunningGuideBuilder extends StatelessWidget {
+  const RunningGuideBuilder({super.key, required this.builder, this.child});
+
+  final ValueWidgetBuilder<GuideSession?> builder;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: ActiveGuide.instance.session,
+    builder: (_, session, child) => ListenableBuilder(
+      listenable: Listenable.merge([session]),
+      builder: (context, child) => builder(
+        context,
+        session == null || session.ended ? null : session,
+        child,
+      ),
+      child: child,
+    ),
+    child: child,
+  );
 }

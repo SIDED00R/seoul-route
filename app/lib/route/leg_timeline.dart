@@ -109,12 +109,16 @@ class _TimelineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final leg = this.leg;
+    // 안드로이드 14부터는 큰 값일수록 덜 키우므로, 칸 너비가 아니라 글자 크기가 커진 비율로 칸을 넓힌다.
+    final fontSize = AppTextStyles.small.fontSize!;
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            width: 42,
+            width: 42 * textScale,
             child: Padding(
               padding: const EdgeInsets.only(top: 2),
               child: Text(clock, style: AppTextStyles.small),

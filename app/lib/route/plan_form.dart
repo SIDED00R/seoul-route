@@ -103,9 +103,13 @@ class PlanForm extends StatelessWidget {
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ViaStayPicker(
-          minutes: draft.viaStayMinutes[i],
-          onChanged: (minutes) => onStayChanged(i, minutes),
+        // 글자를 아주 크게 쓰는 폰에서 체류 문구가 경유지 이름과 빼기 버튼을 밀어내지 않게 한다.
+        MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: ViaStayPicker(
+            minutes: draft.viaStayMinutes[i],
+            onChanged: (minutes) => onStayChanged(i, minutes),
+          ),
         ),
         IconButton(
           tooltip: '경유지 빼기',

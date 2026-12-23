@@ -52,10 +52,12 @@ class GuidePanel extends StatelessWidget {
           Text(formatClock(arrival.toLocal()), style: AppTextStyles.hugeTime),
           const Text(' 도착', style: AppTextStyles.strong),
         ],
-        const Spacer(),
-        Text(
-          '${session.remainMinutes}분 남음',
-          style: AppTextStyles.strong.copyWith(fontSize: 16),
+        Expanded(
+          child: Text(
+            '${session.remainMinutes}분 남음',
+            textAlign: TextAlign.end,
+            style: AppTextStyles.strong.copyWith(fontSize: 16),
+          ),
         ),
       ],
     );

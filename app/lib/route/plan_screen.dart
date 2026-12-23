@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
@@ -57,6 +60,10 @@ class PlanScreen extends StatefulWidget {
 }
 
 class _PlanScreenState extends State<PlanScreen> {
+  /// 화면이 낮아도(가로, 분할 화면) 조건 상자와 지도에 내주지 않는 목록의 높이.
+  static const _listHeightBelowForm = 170.0;
+  static const _listHeightBelowMap = 110.0;
+
   late final PlanDraft _draft = widget.draft;
   bool _locating = false;
 
@@ -99,11 +106,19 @@ class _PlanScreenState extends State<PlanScreen> {
       _search();
     } catch (e) {
       if (!mounted || quiet) return;
-      setState(
-        () => _error = e is LocationException ? e.message : '현재 위치 실패: $e',
-      );
+      _showLocationError(e is LocationException ? e.message : '현재 위치 실패: $e');
     } finally {
       if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  /// 찾은 목록이나 찾는 중 표시를 위치 오류가 가리지 않게 한다.
+  void _showLocationError(String message) {
+    if (_searching || _result != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } else {
+      setState(() => _error = message);
     }
   }
 
@@ -115,7 +130,7 @@ class _PlanScreenState extends State<PlanScreen> {
     final at = _draft.time.at;
     final isPast = at != null && !at.isAfter(widget.now());
     setState(() {
-      _request = request;
+      _request = isPast ? null : request;
       _result = null;
       _selected = null;
       _searchedAt = widget.now();
@@ -178,40 +193,69 @@ class _PlanScreenState extends State<PlanScreen> {
     if (modes != null && mounted) _change((draft) => draft.setModes(modes));
   }
 
-  void _open(PlanRequest request, Itinerary itinerary) => Navigator.push(
-    context,
-    MaterialPageRoute<void>(
-      builder: (_) =>
-          DetailScreen(api: widget.api, request: request, itinerary: itinerary),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final request = _request;
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            _buildForm(),
-            if (request != null)
-              SizedBox(
-                // 경유지가 많으면 위 상자가 길어지므로 목록 자리를 남긴다.
-                height: _draft.via.length > 2 ? 140 : 206,
-                child: RouteMap(
-                  api: widget.api,
-                  request: request,
-                  itinerary: _selected,
-                  padding: const EdgeInsets.all(28),
-                ),
-              ),
-            Expanded(child: _buildResults(request)),
-          ],
+  /// 최근 경로는 열어 본 것만 남긴다. 조건을 바꿀 때마다 찾으므로 검색마다 남기면 중간 조합이 쌓인다.
+  void _open(PlanRequest request, Itinerary itinerary) {
+    unawaited(
+      widget.api.saveRecentRoute(request).catchError((_) {
+        // 못 남겨도 경로를 보는 데는 지장이 없다
+      }),
+    );
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => DetailScreen(
+          api: widget.api,
+          request: request,
+          itinerary: itinerary,
         ),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    resizeToAvoidBottomInset: false, // 체류 입력 창의 키보드가 뒤 화면을 누르지 않게 한다
+    body: SafeArea(
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (_, constraints) => Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: max(0, constraints.maxHeight - _listHeightBelowForm),
+              ),
+              child: SingleChildScrollView(child: _buildForm()),
+            ),
+            Expanded(child: _buildMapAndResults()),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildMapAndResults() => LayoutBuilder(
+    builder: (_, constraints) {
+      final request = _request;
+      // 경유지가 많으면 위 상자가 길어지므로 지도를 낮춘다.
+      final mapHeight = _draft.via.length > 2 ? 140.0 : 206.0;
+      final fitsMap = constraints.maxHeight >= mapHeight + _listHeightBelowMap;
+      return Column(
+        children: [
+          if (request != null && fitsMap)
+            SizedBox(
+              height: mapHeight,
+              child: RouteMap(
+                api: widget.api,
+                request: request,
+                itinerary: _selected,
+                padding: const EdgeInsets.all(28),
+              ),
+            ),
+          Expanded(child: _buildResults(request)),
+        ],
+      );
+    },
+  );
 
   Widget _buildForm() => PlanForm(
     draft: _draft,
@@ -238,13 +282,14 @@ class _PlanScreenState extends State<PlanScreen> {
     if (_error.isNotEmpty) {
       return _Message(text: _error, onRetry: request == null ? null : _search);
     }
-    if (request == null) {
+    if (_searching) return _Searching(hasVia: request!.via.isNotEmpty);
+    final result = _result;
+    if (request == null || result == null) {
       return _Message(text: _locating ? '현재 위치를 찾고 있습니다' : '출발지와 도착지를 골라 주세요');
     }
-    if (_searching) return _Searching(hasVia: request.via.isNotEmpty);
     final itineraries = _sorted;
     if (itineraries.isEmpty) {
-      return _Message(text: _result?.reason ?? '경로 없음', onRetry: _search);
+      return _Message(text: result.reason ?? '경로 없음', onRetry: _search);
     }
     return Column(
       children: [

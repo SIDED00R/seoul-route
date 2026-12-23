@@ -6,6 +6,9 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
+// Validate 는 좌표·경유지·수단이 탐색할 수 있는 요청인지 본다. 어긋나면 ErrBadRequest 다.
+func Validate(request PlanRequest) error { return validate(&request) }
+
 func validate(request *PlanRequest) error {
 	points := append([]Point{request.Origin, request.Destination}, request.Via...)
 	for _, point := range points {

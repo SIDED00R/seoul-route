@@ -20,7 +20,7 @@ class RecentRoutesSection extends StatefulWidget {
 
   final ApiClient api;
 
-  /// 홈이 다른 화면에서 돌아올 때마다 올린다. 값이 바뀌면 목록을 새로 받는다 — 방금 찾은 경로가 바로 보이게.
+  /// 홈이 다른 화면에서 돌아올 때마다 올린다. 값이 바뀌면 목록을 새로 받는다 — 방금 열어 본 경로가 바로 보이게.
   final int refreshKey;
 
   final void Function(PlanRequest request) onPick;
@@ -119,7 +119,7 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
         else if (routes.isEmpty)
           const Padding(
             padding: EdgeInsets.fromLTRB(20, 8, 20, 24),
-            child: Text('찾아본 경로가 여기에 쌓입니다.', style: AppTextStyles.small),
+            child: Text('열어 본 경로가 여기에 쌓입니다.', style: AppTextStyles.small),
           ),
         for (final route in routes ?? const <RecentRoute>[])
           _buildRouteTile(route),
@@ -152,7 +152,13 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
       spacing: 10,
       children: [
         Text(_error),
-        FilledButton.tonal(onPressed: _load, child: const Text('다시 받기')),
+        FilledButton.tonal(
+          onPressed: () {
+            setState(() => _error = '');
+            _load();
+          },
+          child: const Text('다시 받기'),
+        ),
       ],
     ),
   );

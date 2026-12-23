@@ -134,11 +134,13 @@ class DetailScreen extends StatelessWidget {
     textBaseline: TextBaseline.alphabetic,
     children: [
       Text('${itinerary.minutes}분', style: AppTextStyles.hugeTime),
-      const Spacer(),
       if (itinerary.startClock.isNotEmpty)
-        Text(
-          '${itinerary.startClock} 출발, ${itinerary.endClock} 도착',
-          style: AppTextStyles.strong,
+        Expanded(
+          child: Text(
+            '${itinerary.startClock} 출발, ${itinerary.endClock} 도착',
+            textAlign: TextAlign.end,
+            style: AppTextStyles.strong,
+          ),
         ),
     ],
   );

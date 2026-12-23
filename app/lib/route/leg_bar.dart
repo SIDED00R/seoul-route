@@ -42,7 +42,11 @@ class LegBar extends StatelessWidget {
         builder: (context, constraints) => Center(
           child: constraints.maxWidth < 16
               ? null
-              : Text('$minutes', style: _labelStyle(AppColors.walkText)),
+              : Text(
+                  '$minutes',
+                  textScaler: TextScaler.noScaling,
+                  style: _labelStyle(AppColors.walkText),
+                ),
         ),
       ),
     );

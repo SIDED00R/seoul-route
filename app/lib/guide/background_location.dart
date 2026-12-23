@@ -16,6 +16,10 @@ LocationSettings buildGuideLocationSettings(Duration interval) =>
         notificationTitle: '안내 중',
         notificationText: '위치를 기록하고 있습니다. 안내를 종료하면 멈춥니다.',
         notificationChannelName: '안내 위치 기록',
+        // 기본값인 앱 아이콘은 투명한 자리가 없어 상태 표시줄에 흰 동그라미로 나온다.
+        notificationIcon: AndroidResource(
+          name: 'android:drawable/ic_menu_directions',
+        ),
         enableWakeLock: true, // 서비스가 도는 동안 partial wake lock
         setOngoing: true,
       ),

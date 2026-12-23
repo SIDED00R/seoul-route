@@ -64,44 +64,56 @@ func (s *Server) handleDeleteRecentRoutes(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// saveRecentRoute 는 성공한 검색을 기록한다. 같은 요청이면 시각만 갱신하고, 오래된 것은 지운다.
-// 경로 응답과는 무관한 부가 기능이라 실패해도 요청은 성공으로 둔다(로그만 남긴다).
-func (s *Server) saveRecentRoute(ctx context.Context, userID string, request route.PlanRequest) {
+// handleSaveRecentRoute 는 앱이 열어 본 경로의 검색 조건(/routes/plan 과 같은 본문)을 기록한다.
+func (s *Server) handleSaveRecentRoute(w http.ResponseWriter, r *http.Request) {
+	var request route.PlanRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&request); err != nil {
+		writeError(w, http.StatusBadRequest, "요청 본문 오류")
+		return
+	}
+	if err := route.Validate(request); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.saveRecentRoute(r.Context(), userIDFrom(r.Context()), request); err != nil {
+		s.Log.Error("recent route save", "err", err)
+		writeError(w, http.StatusInternalServerError, "최근 경로 저장 실패")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// saveRecentRoute 는 검색 조건을 기록한다. 같은 요청이면 시각만 갱신하고, 오래된 것은 지운다.
+func (s *Server) saveRecentRoute(ctx context.Context, userID string, request route.PlanRequest) error {
 	body, err := json.Marshal(map[string]any{
 		"origin": request.Origin, "destination": request.Destination, "via": request.Via, "segment_modes": request.Modes,
 	})
 	if err != nil {
-		s.Log.Warn("recent route marshal", "err", err)
-		return
+		return err
 	}
 	// 사용자 행을 잠가 탈퇴(handleDeleteMe 도 같은 행을 먼저 잠근다)와 순서를 정하고, 살아 있을 때만 넣는다.
 	transaction, err := s.DB.Begin(ctx)
 	if err != nil {
-		s.Log.Warn("recent route begin", "err", err)
-		return
+		return err
 	}
 	defer transaction.Rollback(ctx)
 	var alive string
 	switch err := transaction.QueryRow(ctx,
 		`SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, userID).Scan(&alive); {
 	case errors.Is(err, pgx.ErrNoRows):
-		return // 탈퇴한 사용자 — 기록을 남기지 않는다
+		return nil // 탈퇴한 사용자 — 기록을 남기지 않는다
 	case err != nil:
-		s.Log.Warn("recent route lock", "err", err)
-		return
+		return err
 	}
 	if _, err := transaction.Exec(ctx, `
 		INSERT INTO recent_routes(user_id, dedup_key, request, searched_at)
 		VALUES ($1, $2, $3, now())
 		ON CONFLICT (user_id, dedup_key) DO UPDATE SET request = EXCLUDED.request, searched_at = now()`,
 		userID, recentRouteKey(request), body); err != nil {
-		s.Log.Warn("recent route save", "err", err)
-		return
+		return err
 	}
 	s.trimRecentRoutes(ctx, transaction, userID)
-	if err := transaction.Commit(ctx); err != nil {
-		s.Log.Warn("recent route commit", "err", err)
-	}
+	return transaction.Commit(ctx)
 }
 
 // trimRecentRoutes 는 오래된 줄을 지운다. 지우는 데 실패해도 목록은 LIMIT 로 잘려 나가므로 로그만 남긴다.

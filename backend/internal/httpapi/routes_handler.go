@@ -52,8 +52,7 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "요청 본문 오류")
 		return
 	}
-	userID := userIDFrom(r.Context())
-	s.setUserSpeeds(r.Context(), userID, &request)
+	s.setUserSpeeds(r.Context(), userIDFrom(r.Context()), &request)
 	itineraries, err := s.Planner.Plan(r.Context(), request)
 	switch {
 	case errors.Is(err, route.ErrBadRequest):
@@ -67,7 +66,6 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "경로 엔진 오류")
 		return
 	}
-	s.saveRecentRoute(r.Context(), userID, request)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"itineraries":    itineraries,
 		"walk_speed_mps": request.WalkSpeedMetersPerSecond,

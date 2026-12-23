@@ -229,6 +229,13 @@ class _GuideScreenState extends State<GuideScreen> {
     );
   }
 
+  /// 위 띠와 아래 시트가 가리는 자리. 화면이 낮으면(가로, 분할 화면) 경로를 맞출 자리가 남도록 줄인다.
+  EdgeInsets get _routePadding {
+    final height = MediaQuery.sizeOf(context).height;
+    final scale = ((height - 120) / 520).clamp(0.0, 1.0);
+    return EdgeInsets.fromLTRB(40, 190 * scale, 40, 330 * scale);
+  }
+
   Widget _buildMap(Leg leg, LatLng? here) => FlutterMap(
     mapController: _map,
     options: MapOptions(
@@ -236,7 +243,7 @@ class _GuideScreenState extends State<GuideScreen> {
         bounds: LatLngBounds.fromPoints(
           _session.tracker.points.expand((points) => points).toList(),
         ),
-        padding: const EdgeInsets.fromLTRB(40, 190, 40, 330),
+        padding: _routePadding,
       ),
       backgroundColor: AppColors.mapPlaceholder,
       onMapReady: () => _mapReady = true,

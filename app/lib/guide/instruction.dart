@@ -18,7 +18,7 @@ class Instruction {
   final String headline;
   final List<String> details;
 
-  /// 자리가 한 덩어리뿐인 곳(알림창, 미니 지도, 홈)에 쓰는 지금 할 일.
+  /// 자리가 한 덩어리뿐인 곳(알림창, 미니 지도)에 쓰는 지금 할 일.
   String get now => [headline, ...details].join(' · ');
 
   final String next;
@@ -90,7 +90,7 @@ int findNextTurnStepIndex(List<WalkStep> steps, int stepIndex) {
   return j < steps.length ? j : -1;
 }
 
-/// 안내 카드 문구를 만든다. stepRemainMeters 는 현재 단계의 남은 거리(도보·자전거), stepPassedMeters 는 그 단계의
+/// 안내 문구를 만든다. stepRemainMeters 는 현재 단계의 남은 거리(도보·자전거), stepPassedMeters 는 그 단계의
 /// 시작점에서 떨어진 거리, remainingStops 는 하차까지 남은 정거장 수(하차역 포함, 대중교통).
 Instruction buildInstruction({
   required PlanRequest request,

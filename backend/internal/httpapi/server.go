@@ -99,8 +99,9 @@ func (s *Server) Router() http.Handler {
 		router.With(short).Put("/users/me/favorites/{id}", s.handleUpdateFavoritePlace)
 		router.With(short).Delete("/users/me/favorites/{id}", s.handleDeleteFavoritePlace)
 		router.With(middleware.Timeout(PlanTimeout)).Post("/routes/plan", s.handlePlan)
-		// 최근 경로: 성공한 검색을 기록하고(handlePlan) 홈의 "최근 경로" 목록이 읽는다. recent_routes_handler.go
+		// 최근 경로: 앱이 경로를 열어 볼 때 저장하고 홈의 "최근 경로" 목록이 읽는다. recent_routes_handler.go
 		router.With(short).Get("/routes/recent", s.handleGetRecentRoutes)
+		router.With(short).Post("/routes/recent", s.handleSaveRecentRoute)
 		router.With(short).Delete("/routes/recent", s.handleDeleteRecentRoutes)
 	})
 	return router

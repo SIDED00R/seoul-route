@@ -15,9 +15,10 @@ class LocationException implements Exception {
   String toString() => message;
 }
 
-/// 폰의 현재 위치를 출발지로 쓸 Place 로 만든다. 이름은 "현재 위치 · <건물 이름>"(서버 역 앵커링은 첫 낱말이
-/// "…역" 일 때만 걸리므로 건물 이름이 역이어도 좌표 출발이 유지된다), 주소 자리에는 좌표 대신 도로명 주소와
-/// 정확도를 둔다(화면·스크린샷에 집 좌표를 드러내지 않는다). ask 가 false 면 권한이 없을 때 묻지 않고 실패한다.
+/// 오차가 이보다 크면 가까운 건물 이름이 엉뚱할 수 있어 이름 대신 오차를 보인다.
+const _nameableAccuracyMeters = 100;
+
+/// 폰의 현재 위치를 출발지로 쓸 Place 로 만든다. ask 가 false 면 권한이 없을 때 묻지 않고 실패한다.
 Future<Place> locateCurrentPlace(ApiClient api, {bool ask = true}) async {
   await _requireLocationAccess(ask: ask);
   try {
@@ -27,35 +28,32 @@ Future<Place> locateCurrentPlace(ApiClient api, {bool ask = true}) async {
         timeLimit: Duration(seconds: 15),
       ),
     );
-    final accuracy = '정확도 약 ${position.accuracy.round()}m';
-    // 이름 조회는 있으면 좋은 것이다. 서버 미설정(503)·오류·시간 초과면 좌표만 쓴다.
-    try {
-      final reversed = await api.reversePlace(
-        position.latitude,
-        position.longitude,
-      );
-      if (reversed.name.isNotEmpty) {
-        final address = reversed.address.isEmpty
-            ? accuracy
-            : '${reversed.address} · $accuracy';
-        return Place(
-          name: '현재 위치 · ${reversed.name}',
-          address: address,
-          latitude: position.latitude,
-          longitude: position.longitude,
-        );
-      }
-    } catch (_) {
-      // 이름 없이 진행
-    }
+    final description = await _describePosition(api, position);
     return Place(
-      name: '현재 위치',
-      address: accuracy,
+      name: description.isEmpty ? '현재 위치' : '현재 위치 · $description',
+      address: '',
       latitude: position.latitude,
       longitude: position.longitude,
     );
   } on TimeoutException {
     throw const LocationException('15초 안에 위치를 받지 못했습니다. 잠시 뒤 다시 누르세요.');
+  }
+}
+
+/// "현재 위치" 뒤에 붙일 건물 이름이나 오차. 이름을 못 받으면 빈 문자열이다. 서버는 첫 낱말이 "…역" 인 출발지만 역에
+/// 맞추므로, 건물 이름이 역이어도 "현재 위치" 뒤에 붙이면 받은 좌표에서 출발한다.
+Future<String> _describePosition(ApiClient api, Position position) async {
+  if (position.accuracy > _nameableAccuracyMeters) {
+    return '오차 약 ${position.accuracy.round()}m';
+  }
+  try {
+    final reversed = await api.reversePlace(
+      position.latitude,
+      position.longitude,
+    );
+    return reversed.name;
+  } catch (_) {
+    return ''; // 이름은 있으면 좋은 것이라 서버 미설정(503)·오류·시간 초과면 좌표만 쓴다
   }
 }
 
@@ -74,6 +72,6 @@ Future<void> _requireLocationAccess({required bool ask}) async {
   }
 }
 
-/// 권한을 묻지 않는 locateCurrentPlace. 홈을 열 때와 경로 목록의 빈 출발지를 채울 때 쓴다.
+/// 권한을 묻지 않는 locateCurrentPlace. 사용자가 누르지 않았을 때 쓴다.
 Future<Place> locateCurrentPlaceQuietly(ApiClient api) =>
     locateCurrentPlace(api, ask: false);

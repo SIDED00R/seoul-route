@@ -237,7 +237,19 @@ class ApiClient {
     };
   }
 
-  /// 지난 검색 목록(새 것부터). 서버가 /routes/plan 성공 때마다 쌓는다.
+  /// 열어 본 경로의 검색 조건을 최근 경로로 남긴다. 같은 조건이면 줄을 늘리지 않고 맨 위로 올린다.
+  Future<void> saveRecentRoute(PlanRequest request) async {
+    final response = await http
+        .post(
+          Uri.parse('$baseUrl/routes/recent'),
+          headers: _headers,
+          body: jsonEncode(request.toJson()),
+        )
+        .timeout(const Duration(seconds: 10));
+    await _decode(response);
+  }
+
+  /// 지난 검색 목록(새 것부터).
   Future<List<RecentRoute>> fetchRecentRoutes() async {
     final response = await http
         .get(Uri.parse('$baseUrl/routes/recent'), headers: _headers)

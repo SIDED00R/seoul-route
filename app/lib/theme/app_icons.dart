@@ -20,7 +20,6 @@ abstract final class AppIcons {
   static const alert = IconData(0xEA05, fontFamily: _family);
 
   static const currentLocation = IconData(0xECEF, fontFamily: _family);
-  static const pin = IconData(0xEAE8, fontFamily: _family);
   static const flag = IconData(0xEAA6, fontFamily: _family);
   static const history = IconData(0xEBEA, fontFamily: _family);
   static const clock = IconData(0xEA70, fontFamily: _family);

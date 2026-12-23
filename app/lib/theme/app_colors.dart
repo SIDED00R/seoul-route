@@ -1,6 +1,6 @@
 import 'package:flutter/painting.dart';
 
-/// 앱 화면의 색. 화면은 색을 직접 적지 않고 여기서 고른다. 노선 색만 서버가 준 값을 쓴다(route/mode_icon.dart).
+/// 여러 화면이 같이 쓰는 색. 노선 색은 서버가 준 값을 쓰고, 없으면 수단별 기본색을 쓴다(route/mode_icon.dart).
 abstract final class AppColors {
   static const primary = Color(0xFF1B64DA);
   static const onPrimary = Color(0xFFFFFFFF);

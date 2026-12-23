@@ -44,7 +44,7 @@ class HomeScreen extends StatefulWidget {
   /// 현재 위치를 Place 로 받는다. 실패하면 LocationException. 테스트가 가짜로 바꾼다.
   final Future<Place> Function(ApiClient api) locate;
 
-  /// 홈을 열 때 지도를 옮기고 경로 목록에서 빈 출발지를 채울 현재 위치. null 이면 받지 않는다.
+  /// 사용자가 누르지 않아도 받는 현재 위치. 홈 지도와 경로 목록의 빈 출발지에 쓴다. null 이면 받지 않는다.
   final Future<Place> Function(ApiClient api)? locateOnOpen;
 
   /// 디스크에 남은 안내를 되살린다. 테스트가 가짜로 바꾼다.
@@ -59,7 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _zoom = 15.0;
   static const _sheetFraction = 0.34; // 처음 열렸을 때 시트가 차지하는 몫
 
-  /// 홈이 받아 둔 현재 위치를 출발지로 그대로 쓰는 시간. 지나면 경로 목록이 다시 받는다.
+  /// 홈이 받아 둔 현재 위치를 그대로 쓰는 시간. 지나면 경로를 찾을 때와 앱에 돌아왔을 때 다시 받는다.
   static const _hereLifetime = Duration(minutes: 1);
 
   late Settings _settings = widget.settings;
@@ -72,6 +72,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Place? _here;
   DateTime? _locatedAt;
   bool _locating = false;
+  bool _movedByHand = false; // 손으로 옮긴 지도는 누르지 않은 위치 갱신이 끌고 가지 않는다
+  late final AppLifecycleListener _lifecycle;
 
   /// 다른 화면에서 돌아온 횟수. 돌아올 때마다 최근 경로를 새로 받게 하는 신호다.
   int _returns = 0;
@@ -79,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refreshOldLocation);
     if (!_settings.ready) return;
     // 앱이 죽어 있는 동안에도 안내는 끝나지 않는다 — 남아 있으면 이어받는다.
     unawaited(widget.restore(_api));
@@ -87,6 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _map.dispose();
     super.dispose();
   }
@@ -97,7 +101,18 @@ class _HomeScreenState extends State<HomeScreen> {
     tokenStorage: widget.settingsStore.tokenStorage,
   );
 
-  /// 홈을 열 때 한 번. 못 받아도 알리지 않는다(사용자가 누른 것이 아니다).
+  bool get _isHereFresh {
+    final locatedAt = _locatedAt;
+    return locatedAt != null &&
+        DateTime.now().difference(locatedAt) < _hereLifetime;
+  }
+
+  /// 앱에 돌아왔을 때 떠나기 전 위치가 지도에 남아 있지 않게 한다.
+  void _refreshOldLocation() {
+    if (_here != null && !_isHereFresh) unawaited(_locateQuietly());
+  }
+
+  /// 사용자가 누르지 않았을 때 쓴다. 못 받아도 알리지 않는다.
   Future<void> _locateQuietly() async {
     final locate = widget.locateOnOpen;
     if (locate == null) return;
@@ -112,14 +127,16 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 정확한 위치는 몇 초 걸린다. 그동안 지도에 폰이 기억하는 마지막 위치 둘레를 보여 준다.
   Future<void> _moveToLastKnown() async {
     final last = await readLastKnownLocation();
-    if (!mounted || last == null || _here != null) return;
+    if (!mounted || last == null || _here != null || _movedByHand) return;
     _moveMap(LatLng(last.latitude, last.longitude));
   }
 
   Future<void> _locate() async {
     setState(() => _locating = true);
     try {
-      _showHere(await widget.locate(_api));
+      final place = await widget.locate(_api);
+      _movedByHand = false; // 직접 눌렀으니 받는 동안 지도를 옮겼어도 내 위치로 간다
+      _showHere(place);
     } catch (e) {
       if (!mounted) return;
       final message = e is LocationException ? e.message : '현재 위치 실패: $e';
@@ -136,7 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _here = place;
       _locatedAt = DateTime.now();
     });
-    _moveMap(LatLng(place.latitude, place.longitude));
+    if (!_movedByHand) _moveMap(LatLng(place.latitude, place.longitude));
   }
 
   /// point 를 시트가 가리지 않는 자리의 가운데에 둔다.
@@ -176,15 +193,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (place != null && mounted) await _goTo(place);
   }
 
-  Future<void> _goTo(Place destination) {
-    final locatedAt = _locatedAt;
-    final isFresh =
-        locatedAt != null &&
-        DateTime.now().difference(locatedAt) < _hereLifetime;
-    return _openPlan(
-      PlanDraft(origin: isFresh ? _here : null, destination: destination),
-    );
-  }
+  Future<void> _goTo(Place destination) => _openPlan(
+    PlanDraft(origin: _isHereFresh ? _here : null, destination: destination),
+  );
 
   Future<void> _openPlan(PlanDraft draft) async {
     await Navigator.push<void>(
@@ -203,11 +214,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: ActiveGuide.instance.session,
+  Widget build(BuildContext context) => RunningGuideBuilder(
     builder: (context, session, child) => PopScope(
       // 안내 중에는 뒤로가기로 앱을 끝내지 않는다. 대신 뒤로 보낸다.
-      canPop: session == null || session.ended,
+      canPop: session == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(moveApplicationToBack());
       },
@@ -258,10 +268,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final here = _here;
     return FlutterMap(
       mapController: _map,
-      options: const MapOptions(
+      options: MapOptions(
         initialCenter: _seoulCityHall,
         initialZoom: _zoom,
         backgroundColor: AppColors.mapPlaceholder,
+        onPositionChanged: (_, hasGesture) {
+          if (hasGesture) _movedByHand = true;
+        },
       ),
       children: [
         if (_settings.ready)
@@ -292,7 +305,7 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
           const SheetGrip(),
-          CurrentGuideCard(onEnded: () => setState(() {})),
+          const CurrentGuideCard(),
           if (_settings.ready)
             RecentRoutesSection(
               api: _api,
@@ -334,33 +347,32 @@ class _SearchBar extends StatelessWidget {
       color: AppColors.surface,
       borderRadius: _radius,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onSearch,
-        child: Row(
-          children: [
-            const SizedBox(width: 15),
-            const Icon(AppIcons.search, size: 22, color: AppColors.primary),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: Text(
-                '어디로 갈까요?',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.secondaryText,
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: '설정',
-              onPressed: onOpenSettings,
-              icon: const Icon(AppIcons.settings, color: AppColors.faintIcon),
-            ),
-            const SizedBox(width: 4),
-          ],
+      child: InkWell(onTap: onSearch, child: _buildContent()),
+    ),
+  );
+
+  Widget _buildContent() => Row(
+    children: [
+      const SizedBox(width: 15),
+      const Icon(AppIcons.search, size: 22, color: AppColors.primary),
+      const SizedBox(width: 10),
+      const Expanded(
+        child: Text(
+          '어디로 갈까요?',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: AppColors.secondaryText,
+          ),
         ),
       ),
-    ),
+      IconButton(
+        tooltip: '설정',
+        onPressed: onOpenSettings,
+        icon: const Icon(AppIcons.settings, color: AppColors.faintIcon),
+      ),
+      const SizedBox(width: 4),
+    ],
   );
 }
 
