@@ -30,25 +30,8 @@ type pilotStop struct {
 // addKRICTimetable 은 레일포털(KRIC) 시각표 trip 으로 코레일·민자 노선의 파일럿 trip 을 대체한다. 대상은 kric-stations.csv 에
 // 있는 노선(otp/fetch_kric_timetable.py 산출)이고, 역·부모역·통로는 파일럿 것을 계속 쓴다. 열차가 하나도 없는 노선이
 // 있으면 오류다.
-func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string, lineStopIDs map[string]map[string]bool,
+func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string, pilotStops map[string][]pilotStop,
 	report *Report) error {
-	stopRow := map[string]ktdb.Row{}
-	for _, stop := range sources.subway.Stops {
-		stopRow[stop["stop_id"]] = stop
-	}
-	pilotStops := map[string][]pilotStop{}
-	for code, ids := range lineStopIDs {
-		sorted := make([]string, 0, len(ids))
-		for id := range ids {
-			sorted = append(sorted, id)
-		}
-		sort.Strings(sorted) // 맵 순회 순서를 고정해 동점 후보 선택이 빌드마다 같게
-		for _, id := range sorted {
-			stop := stopRow[id]
-			pilotStops[code] = append(pilotStops[code], pilotStop{ID: id, Name: stop["stop_name"],
-				Latitude: parseFloat(stop["stop_lat"]), Longitude: parseFloat(stop["stop_lon"])})
-		}
-	}
 	kricRoutes, kricTrains, kricStopTimes, statistics := kricRows(sources.kricTimetable, pilotStops, pilotNames)
 	made := tripRoutes(kricTrains)
 	for _, code := range sortedLineCodes(sources.kricTimetable) {
@@ -65,6 +48,28 @@ func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string,
 	report.KRICNearestMatchedCount, report.KRICNonMonotonicCount = statistics.NearestMatched, statistics.NonMonotonic
 	report.KRICDuplicateRowCount = sources.kricTimetable.DuplicateCount
 	return nil
+}
+
+// linePilotStops 는 노선 코드 → 정차역 집합 lineStopIDs 를 노선 코드 → 이름·좌표가 있는 파일럿 stop 목록으로 바꾼다.
+func linePilotStops(stops []ktdb.Row, lineStopIDs map[string]map[string]bool) map[string][]pilotStop {
+	stopRow := map[string]ktdb.Row{}
+	for _, stop := range stops {
+		stopRow[stop["stop_id"]] = stop
+	}
+	pilotStops := map[string][]pilotStop{}
+	for code, ids := range lineStopIDs {
+		sorted := make([]string, 0, len(ids))
+		for id := range ids {
+			sorted = append(sorted, id)
+		}
+		sort.Strings(sorted) // 맵 순회 순서를 고정해 동점 후보 선택이 빌드마다 같게
+		for _, id := range sorted {
+			stop := stopRow[id]
+			pilotStops[code] = append(pilotStops[code], pilotStop{ID: id, Name: stop["stop_name"],
+				Latitude: parseFloat(stop["stop_lat"]), Longitude: parseFloat(stop["stop_lon"])})
+		}
+	}
+	return pilotStops
 }
 
 // kricLineOf 는 파일럿 route_id "RR_ACC1_S-1-KJ-1D" 에서 노선 코드 "KJ" 를 꺼낸다. 형식이 다르면 "".

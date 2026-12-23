@@ -188,16 +188,20 @@ func (c *Corrector) subwayETA(ctx context.Context, leg otp.Leg) []int {
 	if id == "" {
 		return nil
 	}
-	station := baseName(leg.FromName)
 	next := baseName(leg.NextStop)
-	trains, err := c.Subway.Trains(ctx, station)
+	nextInAPI := baseName(apiStationName(id, next))
+	trains, err := c.Subway.Trains(ctx, apiStationName(id, baseName(leg.FromName)))
 	if err != nil {
 		c.warn("subway arrival", err)
 		return nil
 	}
 	var eta []int
 	for _, train := range trains {
-		if train.SubwayID == id && train.Known && baseName(train.NextStop) == next {
+		if train.SubwayID != id || !train.Known {
+			continue
+		}
+		// GTX-A 는 역 이름이 "서울역" 인데 방면은 "서울" 로 온다.
+		if direction := baseName(train.NextStop); direction == next || direction == nextInAPI {
 			eta = append(eta, train.ETASeconds)
 		}
 	}

@@ -14,7 +14,7 @@ go run ./cmd/fastexit
 - 공공데이터포털 빠른하차정보 → `fast-exit.json`
 - 서울 열린데이터광장 에스컬레이터 현황 → `escalator.json`
 
-`DATA_GO_KR_KEY`가 필요하고, 에스컬레이터 방향에는 `SEOUL_OPENAPI_KEY`가 필요합니다. 서버는 기동할 때만 파일을 읽습니다.
+`DATA_GO_KR_KEY`가 필요하고, 에스컬레이터 방향에는 `SEOUL_OPENAPI_KEY`가 필요합니다. 서버는 기동할 때만 파일을 읽습니다. [경로 데이터 갱신](data-refresh.md)이 매달 다시 받습니다.
 
 ## 동작
 

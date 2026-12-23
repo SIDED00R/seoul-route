@@ -68,7 +68,7 @@ func newKRICRowsTimetable() *kric.Timetable {
 				{Code: "K111", Name: "이촌", Order: 2, Latitude: 37.5225, Longitude: 126.9738},
 				{Code: "K114", Name: "옥수", Order: 5, Latitude: 37.5405, Longitude: 127.0177},
 				{Code: "K334", Name: "파주(두원대학)", Order: 50, Latitude: 37.8330, Longitude: 126.7970},
-				{Code: "K999", Name: "없는역", Order: 60, Latitude: 37.9, Longitude: 126.9},
+				{Code: "K999", Name: "없는역", Order: 60, Latitude: 36.2, Longitude: 128.6}, // 노선에서 멀어 좌표를 믿지 않는다
 			}},
 			"WS": {Operator: "UI", Name: "우이신설", HasSaturday: true, Stations: []kric.Station{
 				{Code: "S110", Name: "북한산우이", Order: 1, Latitude: 37.663, Longitude: 127.012},

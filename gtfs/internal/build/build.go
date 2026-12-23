@@ -27,8 +27,8 @@ type BusRoute struct {
 	Path  []seoulbus.PathPoint // 노선 경로(getRoutePath). 없으면 그 노선은 shape 없이 정류장 사이를 직선으로 잇는다
 }
 
-// Build 는 out 에 GTFS zip 을 쓴다. 실패하면 out 을 건드리지 않는다. subway 가 nil 이면 버스만 쓴다.
-// metro·kricTimetable 이 nil 이면 그 노선은 파일럿 trip 을 그대로 쓰고, rail 이 nil 이면 도시철도 shape 을 만들지 않는다.
+// Build 는 out 에 GTFS zip 을 쓴다. 실패하면 out 을 건드리지 않는다. subway 가 nil 이면 버스만 쓰고, 아니면 subway.Stops 를
+// 시각표의 역에 맞춰 고친다. metro·kricTimetable 이 nil 이면 그 노선은 파일럿 trip 을 쓰고, rail 이 nil 이면 도시철도 shape 이 없다.
 // entrances 가 nil 이면 승강장 좌표에 출입구를 두고, stations 가 nil 이면 출입구 통로 거리를 승강장 좌표에서 잰다.
 func Build(
 	out string, buses []BusRoute, subway *ktdb.Subway, entrances []osm.Entrance, metro *seoulmetro.Timetable,
@@ -149,9 +149,10 @@ func writeAgencyAndCalendar(writer *writer, sources sources) {
 
 func addSubway(writer *writer, feed *feed, sources sources, report *Report) error {
 	pilotNames := addPilotRoutes(feed, sources)
-	lineStopIDs := addPilotTrips(feed, sources, report)
+	pilotStops := linePilotStops(sources.subway.Stops, addPilotTrips(feed, sources, report))
 	if sources.useKRIC {
-		if err := addKRICTimetable(feed, sources, pilotNames, lineStopIDs, report); err != nil {
+		addNewStations(sources.subway, sources.kricTimetable, pilotStops, report)
+		if err := addKRICTimetable(feed, sources, pilotNames, pilotStops, report); err != nil {
 			return err
 		}
 	}
@@ -160,6 +161,7 @@ func addSubway(writer *writer, feed *feed, sources sources, report *Report) erro
 			return err
 		}
 	}
+	renameStations(sources.subway.Stops, timetableStationNames(sources, pilotStops), report)
 	addStations(writer, feed, sources, report)
 	report.SubwayTripCount = len(sources.subway.Trips)
 	report.SubwayStopCount = len(sources.subway.Stops)

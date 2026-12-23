@@ -31,10 +31,11 @@ var kricColors = map[string]string{
 	"KP": "A17800", // 김포도시철도
 	"I1": "7CA8D5", // 인천1
 	"I2": "ED8B00", // 인천2
+	"SH": "81A914", // 서해
 }
 
-// pilotSubwayColors 는 노선 코드 표에 없는 파일럿 노선(서해선·GTX-A)의 색. 노선 이름으로 찾는다.
-var pilotSubwayColors = map[string]string{"서해": "81A914", "GTX-A": "9A6292"}
+// pilotSubwayColors 는 노선 코드 표에 없는 파일럿 노선(GTX-A)의 색. 노선 이름으로 찾는다.
+var pilotSubwayColors = map[string]string{"GTX-A": "9A6292"}
 
 // busColors 는 서울 버스 API routeType 별 색. 서울시가 16진수 값을 공표하지 않아 통용값(리브레위키 「틀:버스 노선색」)을 쓴다.
 // 1 공항·7 인천·8 경기·10 관광·14 한강·0 공용은 비워 둔다(서울시 색 체계가 정한 유형이 아니다. 앱이 수단별 기본 팔레트를
@@ -55,7 +56,7 @@ var lightBackground = map[string]bool{
 	"81A914": true, "FDA600": true, "7CA8D5": true, "F2B70A": true,
 }
 
-// pilotColor 는 파일럿 도시철도 노선의 색. 시각표 CSV 가 없으면 1~9호선·레일포털 12개 노선도 파일럿 행으로 나오므로
+// pilotColor 는 파일럿 도시철도 노선의 색. 시각표 CSV 가 없으면 1~9호선·레일포털 노선도 파일럿 행으로 나오므로
 // route_id 의 노선 코드로 먼저 찾는다. 파일럿 코드는 0 을 채운 "01"~"09" 라 metroColors 키("1"~"9")와 다르다.
 func pilotColor(routeID, name string) string {
 	code := kricLineOf(routeID)
@@ -90,7 +91,7 @@ func metroColor(line string) string { return metroColors[line] }
 // kricColor 는 레일포털 노선 코드 색.
 func kricColor(code string) string { return kricColors[code] }
 
-// pilotSubwayColor 는 파일럿 노선 이름("서해선"·"GTX-A")으로 색을 찾는다.
+// pilotSubwayColor 는 파일럿 노선 이름("GTX-A")으로 색을 찾는다.
 func pilotSubwayColor(name string) string {
 	for key, color := range pilotSubwayColors {
 		if strings.Contains(name, key) {

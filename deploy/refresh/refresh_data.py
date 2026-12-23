@@ -15,6 +15,7 @@ from pathlib import Path
 
 import backup
 import checks
+import notification
 import steps
 from run_record import (
     CREATION_FLAGS,
@@ -23,6 +24,7 @@ from run_record import (
     AlreadyRunningError,
     RefreshError,
     RunRecord,
+    find_latest_log,
     find_unfinished_run,
     format_now,
     hold_lock,
@@ -76,7 +78,7 @@ def _restore(record: RunRecord, backup_directory: Path) -> None:
 
 def _recover(record: RunRecord, unfinished_run: Path) -> bool:
     """끝나지 못한 실행의 백업으로 되돌린다. 재부팅으로 컨테이너가 새 데이터를 읽었을 수 있어 둘 다 다시 띄운다."""
-    record.log(f"이전 실행이 끝나지 못했다({unfinished_run}) — 그 실행의 백업으로 되돌린다")
+    record.warn(f"이전 실행이 끝나지 못했다({unfinished_run}) — 그 실행의 백업으로 되돌린다")
     _restore(record, unfinished_run / "backup")
     mark_run_done(unfinished_run, "recovered")
     if not is_docker_running():
@@ -98,6 +100,7 @@ def _refresh(record: RunRecord, arguments: argparse.Namespace, touched_stacks: l
     steps.extract_osm(record)
     steps.fetch_timetables(record)
     steps.fetch_bus_routes(record, arguments.bus_budget)
+    steps.fetch_places(record)
     counts = steps.build_graph(record)
     record.log(f"버스 노선 {counts.bus_routes}, 출입구 {counts.entrances}, 정류장 {counts.stops}")
     if last_success:
@@ -106,6 +109,7 @@ def _refresh(record: RunRecord, arguments: argparse.Namespace, touched_stacks: l
     touched_stacks.append(DEVELOPMENT)
     steps.compare_accuracy(record)
     steps.check_entrance_references(record)
+    steps.check_station_names(record)
     if arguments.skip_production:
         record.log("운영 교체 건너뜀(--skip-production)")
         return counts
@@ -155,7 +159,7 @@ def _run(arguments: argparse.Namespace) -> int:
         if arguments.recover:
             record.log("복구 완료" if restarted else "복구: 파일은 되돌렸지만 OTP·api 를 다시 띄우지 못했다")
             record.mark_done("recover")
-            return 0 if restarted else 1
+            return _WARNING_EXIT_CODE if restarted else 1
         counts = _refresh(record, arguments, touched_stacks)
     except Exception as e:
         record.log(f"실패: {e if isinstance(e, RefreshError) else traceback.format_exc()}")
@@ -166,6 +170,20 @@ def _run(arguments: argparse.Namespace) -> int:
         return _record_success(record, counts)
     finally:
         remove_old_runs(arguments.keep_runs)
+
+
+def _notify(exit_code: int, is_bus_only: bool) -> None:
+    """작업 스케줄러로 돌면 화면이 없으므로 실패와 경고를 Windows 알림으로 알린다. 알림이 안 떠도 결과는 그대로다."""
+    result = "경고" if exit_code == _WARNING_EXIT_CODE else "실패"
+    title = f"{'버스 노선 받기' if is_bus_only else '경로 데이터 갱신'} {result}"
+    log_path = REFRESH_DIRECTORY / "bus-only.log" if is_bus_only else find_latest_log()
+    try:
+        problems = checks.find_problem_lines(log_path.read_text(encoding="utf-8", errors="replace"))
+        shown = notification.show(title, problems[:2] or [str(log_path)], log_path)
+    except OSError:
+        shown = False
+    if not shown:
+        print(f"알림을 띄우지 못했다: {title}({log_path})", file=sys.stderr)
 
 
 def _parse_positive(text: str) -> int:
@@ -203,9 +221,10 @@ def main() -> int:
             # 잠금을 쥐고 있으면 그동안 복구 작업이 돌지 못하므로 겹치는지만 보고 놓는다.
             with hold_lock():
                 pass
-            return _fetch_bus_routes_only(arguments.bus_budget)
-        with hold_lock():
-            return _run(arguments)
+            exit_code = _fetch_bus_routes_only(arguments.bus_budget)
+        else:
+            with hold_lock():
+                exit_code = _run(arguments)
     except AlreadyRunningError:
         print("중단: 다른 갱신이 돌고 있다", file=sys.stderr)
         if arguments.bus_only:
@@ -219,7 +238,10 @@ def main() -> int:
         )
         _logger.exception("실패")
         print(f"실패: {log_path} 에 오류를 남겼다", file=sys.stderr)
-        return 1
+        exit_code = 1
+    if exit_code:
+        _notify(exit_code, arguments.bus_only)
+    return exit_code
 
 
 if __name__ == "__main__":
