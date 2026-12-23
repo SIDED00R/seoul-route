@@ -51,6 +51,28 @@ func TestLegAddCrosswalkSteps(t *testing.T) {
 			t.Errorf("steps = %+v, want the single original step", leg.Steps)
 		}
 	})
+
+	t.Run("uturn_after_crosswalk", checkAddCrosswalkStepsUturnAfterCrosswalk)
+}
+
+func checkAddCrosswalkStepsUturnAfterCrosswalk(t *testing.T) {
+	cases := []struct {
+		name        string
+		startMeters float64 // 유턴 자리(약 111m)에서 OTP 거리로 약 28m, 32m 앞
+		want        string
+	}{
+		{"within_30m_becomes_turn", 80, "RIGHT"},
+		{"beyond_30m_kept", 76, "UTURN_RIGHT"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			leg := northWalk("DEPART", "UTURN_RIGHT")
+			leg.AddCrosswalkSteps([]crossing.Crossing{{StartMeters: tc.startMeters, EndMeters: tc.startMeters + 15}})
+			if len(leg.Steps) != 3 || leg.Steps[2].Direction != tc.want {
+				t.Errorf("steps = %+v, want DEPART, crosswalk, %s", leg.Steps, tc.want)
+			}
+		})
+	}
 }
 
 func checkAddCrosswalkStepsRightAfterTurn(t *testing.T) {
