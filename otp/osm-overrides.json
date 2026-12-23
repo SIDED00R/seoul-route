@@ -690,5 +690,53 @@
     "tags": { "railway": "subway_entrance", "ref": "4" },
     "reason": "하남검단산역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 1m 차이. 이슈 #228.",
     "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000033,
+    "lat": 37.710974,
+    "lon": 127.047382,
+    "tags": { "railway": "subway_entrance", "ref": "6" },
+    "reason": "망월사역 6번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 8m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000034,
+    "lat": 37.442133,
+    "lon": 126.699549,
+    "tags": { "railway": "subway_entrance", "ref": "6" },
+    "reason": "인천터미널역 6번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 3m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000035,
+    "lat": 37.653843,
+    "lon": 127.047992,
+    "tags": { "railway": "subway_entrance", "ref": "5" },
+    "reason": "창동역 5번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 1m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000036,
+    "lat": 37.653068,
+    "lon": 127.048264,
+    "tags": { "railway": "subway_entrance", "ref": "6" },
+    "reason": "창동역 6번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 21m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000037,
+    "lat": 37.595317,
+    "lon": 127.062845,
+    "tags": { "railway": "subway_entrance", "ref": "5" },
+    "reason": "외대앞역 5번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 4m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000038,
+    "lat": 37.67098,
+    "lon": 127.07982,
+    "tags": { "railway": "subway_entrance", "ref": "6" },
+    "reason": "불암산역 6번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 4m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
   }
 ]
