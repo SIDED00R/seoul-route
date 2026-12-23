@@ -6,8 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:seoul_route/api_client.dart';
-import 'package:seoul_route/route/plan_screen.dart';
-import 'package:seoul_route/settings/settings_store.dart';
+import 'package:seoul_route/place/favorite_chips.dart';
 
 http.Response _favoritesResponse(String label) => http.Response(
   '{"favorites":[{"id":"1","kind":"custom","label":"$label",'
@@ -16,10 +15,12 @@ http.Response _favoritesResponse(String label) => http.Response(
   headers: const {'content-type': 'application/json; charset=utf-8'},
 );
 
-Widget _planScreen(String token) => MaterialApp(
-  home: PlanScreen(
-    settings: Settings(baseUrl: 'http://server', token: token),
-    api: ApiClient(baseUrl: 'http://server', token: token),
+Widget _buildChips(String token) => MaterialApp(
+  home: Scaffold(
+    body: FavoriteChips(
+      api: ApiClient(baseUrl: 'http://server', token: token),
+      onPick: (_) {},
+    ),
   ),
 );
 
@@ -29,14 +30,15 @@ void main() {
 }
 
 void _registerPreviousAccountHidingTests() {
-  testWidgets('PlanScreen with another account hides the previous account '
+  testWidgets('FavoriteChips with another account hides the previous account '
       'favorites before the new ones load', (tester) async {
     final second = Completer<http.Response>();
     await http.runWithClient(
       () async {
-        await tester.pumpWidget(_planScreen('first'));
+        await tester.pumpWidget(_buildChips('first'));
         await tester.pumpAndSettle();
-        await tester.pumpWidget(_planScreen('second'));
+        expect(find.text('첫 계정'), findsOneWidget);
+        await tester.pumpWidget(_buildChips('second'));
         await tester.pump();
 
         expect(find.text('첫 계정'), findsNothing);
@@ -54,14 +56,14 @@ void _registerPreviousAccountHidingTests() {
 }
 
 void _registerLateResponseTests() {
-  testWidgets('PlanScreen with another account ignores a late response for '
+  testWidgets('FavoriteChips with another account ignores a late response for '
       'the previous account', (tester) async {
     final second = Completer<http.Response>();
     await http.runWithClient(
       () async {
-        await tester.pumpWidget(_planScreen('second'));
+        await tester.pumpWidget(_buildChips('second'));
         await tester.pump();
-        await tester.pumpWidget(_planScreen('third'));
+        await tester.pumpWidget(_buildChips('third'));
         await tester.pumpAndSettle();
         second.complete(_favoritesResponse('두 번째 계정'));
         await tester.pumpAndSettle();

@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import '../api_client.dart';
 import '../auth/login_expired_message.dart';
 import '../location/last_known_location.dart';
+import '../route/distance.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import 'place.dart';
 
 /// 장소 검색. 입력 후 400ms 뒤 서버(/places/search → 카카오)를 호출하고, 고르면 Place 를 돌려준다.
@@ -81,15 +84,19 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(titleSpacing: 0, title: _buildSearchField()),
       body: Column(
         children: [
-          _searchField(),
+          SizedBox(
+            height: 3,
+            child: _busy ? const LinearProgressIndicator() : const Divider(),
+          ),
           if (_error.isNotEmpty)
-            Padding(padding: const EdgeInsets.all(8), child: Text(_error)),
+            Padding(padding: const EdgeInsets.all(20), child: Text(_error)),
           Expanded(
-            child: ListView.builder(
+            child: ListView.separated(
               itemCount: _results.length,
+              separatorBuilder: (_, _) => const Divider(indent: 20),
               itemBuilder: (context, i) => _buildResultTile(_results[i]),
             ),
           ),
@@ -98,44 +105,33 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
     );
   }
 
-  Widget _searchField() => Padding(
-    padding: const EdgeInsets.all(12),
-    child: TextField(
-      controller: _controller,
-      autofocus: true,
-      onChanged: _onChanged,
-      onSubmitted: (query) => _search(query.trim()),
-      decoration: InputDecoration(
-        hintText: '장소·주소 (서울)',
-        prefixIcon: const Icon(Icons.search),
-        suffixIcon: _busy
-            ? const Padding(
-                padding: EdgeInsets.all(12),
-                child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              )
-            : null,
-      ),
+  Widget _buildSearchField() => TextField(
+    controller: _controller,
+    autofocus: true,
+    textInputAction: TextInputAction.search,
+    onChanged: _onChanged,
+    onSubmitted: (query) => _search(query.trim()),
+    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+    decoration: InputDecoration(
+      hintText: '${widget.title} 검색',
+      hintStyle: const TextStyle(color: AppColors.faintIcon),
+      border: InputBorder.none,
     ),
   );
 
   Widget _buildResultTile(Place place) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 20),
     title: Text(place.name),
     subtitle: Text(
-      [
-        if (place.distanceMeters != null)
-          _formatDistance(place.distanceMeters!),
-        if (place.category.isNotEmpty) place.category,
-        place.address,
-      ].join(' · '),
+      [if (place.category.isNotEmpty) place.category, place.address].join('\n'),
+      style: AppTextStyles.small,
     ),
+    trailing: place.distanceMeters == null
+        ? null
+        : Text(
+            formatDistance(place.distanceMeters!),
+            style: AppTextStyles.small,
+          ),
     onTap: () => Navigator.pop(context, place),
   );
 }
-
-/// 직선거리 표시. 1km 미만은 m, 이상은 소수 한 자리 km("850m", "1.2km").
-String _formatDistance(int meters) =>
-    meters < 1000 ? '${meters}m' : '${(meters / 1000).toStringAsFixed(1)}km';

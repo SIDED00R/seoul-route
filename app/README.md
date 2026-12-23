@@ -69,21 +69,37 @@ Google 로그인 없이 개발할 때는 `backend`에서 `go run ./cmd/devtoken 
 ## 구조
 
 ```text
-lib/home_screen.dart        홈(최근 경로, 현재 경로, 길찾기 탭과 설정 열기)
+lib/home_screen.dart        홈(지도 위의 검색창, 자주 가는 곳, 안내 카드와 최근 경로 시트)
 lib/api_client.dart         서버 HTTP 호출
 lib/application_task.dart   안내 중 뒤로가기 때 앱을 뒤로 보내는 Android 채널
 lib/build_environment.dart  빌드 때 정해지는 flavor 와 서버 주소
 lib/auth/       Google 로그인
-lib/guide/      안내 세션, 위치 추적, 구간 추적, 정차 추적, 음성, 궤적 업로드, 안내 화면, 현재 경로 탭
+lib/guide/      안내 세션, 위치 추적, 구간 추적, 정차 추적, 음성, 궤적 업로드, 안내 화면, 홈의 안내 카드
 lib/location/   현재 위치 선택
+lib/map/        여러 화면의 지도가 같이 쓰는 타일, 경로선, 표시, 지도 위 버튼과 시트
 lib/place/      장소 검색 결과와 검색 화면, 자주 가는 곳과 그 화면
-lib/route/      경로 찾기 요청과 시각 조건, 경로 결과와 정렬, 지난 검색, 길찾기 화면, 결과 화면, 상세 화면, 최근 경로 탭, OTP 경로선(encoded polyline) 풀기, 표시 문구(시각, 체류, 구간 끝 이름)
+lib/route/      경로 찾기 요청과 시각 조건, 경로 결과와 정렬, 지난 검색, 경로 목록 화면, 상세 화면, 홈의 최근 경로, OTP 경로선(encoded polyline) 풀기, 표시 문구(시각, 체류, 구간 끝 이름)
 lib/settings/   API 주소와 JWT 저장, 설정 화면
+lib/theme/      색, 글자 모양, 아이콘 코드. 화면은 값을 직접 적지 않고 여기서 고른다
+assets/fonts/   글꼴 SUIT(OFL-1.1)와 Tabler Icons(MIT), 라이선스 원문
 test/           lib 와 같은 폴더로 나눈 모델, 화면, 안내 회귀 테스트
 test/support/   여러 테스트가 쓰는 대역과 픽스처
 ```
 
 폴더는 도메인으로 나누고, 그 도메인의 화면과 위젯도 같은 폴더에 둡니다.
+
+아이콘을 더 쓰려면 [Tabler Icons](https://tabler.io/icons)에서 고른 글자 코드를 `lib/theme/app_icons.dart`에 `const`로 추가합니다. release 빌드는 여기 적힌 글자만 글꼴에 남깁니다.
+
+## 화면
+
+| 화면 | 그림 |
+|---|---|
+| 홈 | `docs/app/44-home-map.png` |
+| 경로 목록 | `docs/app/45-route-list.png` |
+| 경유지와 구간 수단을 정한 목록 | `docs/app/46-route-list-via.png` |
+| 경로 상세 | `docs/app/47-route-detail.png` |
+| 안내 | `docs/app/48-guide.png` |
+| 안내 중인 홈 | `docs/app/49-home-guiding.png` |
 
 ## 실행 검증
 

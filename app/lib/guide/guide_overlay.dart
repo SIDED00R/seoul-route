@@ -5,10 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../map/map_layers.dart';
+import '../map/map_markers.dart';
 import '../route/clock.dart';
 import '../route/itinerary.dart';
 import '../route/leg_detail.dart';
+import '../route/mode_icon.dart';
 import '../settings/settings_store.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import 'instruction.dart';
 
 class GuideOverlaySnapshot {
@@ -59,21 +64,8 @@ class GuideOverlaySnapshot {
       next: instruction.next,
       remainMinutes: remainMinutes,
       arrival: arrival == null ? '' : formatClock(arrival.toLocal()),
-      color: _pickLegColor(leg),
+      color: resolveMapLineColor(leg).toARGB32(),
     );
-  }
-
-  /// 노선 색(불투명). 없으면 수단별 기본 색이다.
-  static int _pickLegColor(Leg leg) {
-    final color = int.tryParse(leg.color, radix: 16);
-    if (color != null) return 0xFF000000 | color;
-    return switch (leg.mode) {
-      'WALK' => 0xFF616161,
-      'BICYCLE' => 0xFF2E7D32,
-      'BUS' => 0xFF1565C0,
-      'SUBWAY' || 'RAIL' => 0xFFD84315,
-      _ => 0xFF6A1B9A,
-    };
   }
 
   final String baseUrl;
@@ -199,6 +191,7 @@ class _GuideOverlayApplication extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
+    theme: buildAppTheme(),
     builder: (context, child) {
       final media = MediaQuery.of(context);
       return MediaQuery(
@@ -298,13 +291,9 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
       ),
       children: [
         if (snapshot.baseUrl.isNotEmpty)
-          TileLayer(
+          BaseTileLayer(
             urlTemplate: '${snapshot.baseUrl}/tiles/{z}/{x}/{y}.png',
-            tileProvider: NetworkTileProvider(
-              headers: {'Authorization': 'Bearer ${snapshot.token}'},
-            ),
-            userAgentPackageName: 'kr.seoulroute.seoul_route',
-            retinaMode: true,
+            headers: {'Authorization': 'Bearer ${snapshot.token}'},
           ),
         if (snapshot.points.length > 1)
           PolylineLayer(
@@ -313,13 +302,13 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
                 points: snapshot.points,
                 color: Color(snapshot.color),
                 strokeWidth: 7,
+                borderStrokeWidth: 3,
+                borderColor: AppColors.surface,
               ),
             ],
           ),
         MarkerLayer(markers: _buildMarkers(snapshot)),
-        const RichAttributionWidget(
-          attributions: [TextSourceAttribution('© VWorld · OSM · 서울시')],
-        ),
+        const MapAttribution(),
       ],
     );
   }
@@ -328,23 +317,13 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
   List<Marker> _buildMarkers(GuideOverlaySnapshot snapshot) {
     return [
       if (snapshot.turn != null)
-        Marker(
-          point: snapshot.turn!,
-          width: 28,
-          height: 28,
-          child: Icon(
-            _selectTurnIcon(snapshot.turnDirection),
-            color: Colors.orange,
-            size: 26,
-          ),
+        buildIconMarker(
+          snapshot.turn!,
+          _selectTurnIcon(snapshot.turnDirection),
+          AppColors.via,
+          size: 30,
         ),
-      if (snapshot.here != null)
-        Marker(
-          point: snapshot.here!,
-          width: 28,
-          height: 28,
-          child: const Icon(Icons.my_location, color: Colors.blue, size: 25),
-        ),
+      if (snapshot.here != null) buildMyLocationMarker(snapshot.here!),
     ];
   }
 
@@ -372,8 +351,6 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Row(
         children: [
-          Icon(Icons.navigation, color: Color(snapshot.color), size: 26),
-          const SizedBox(width: 10),
           Expanded(child: _buildCues(snapshot)),
           const SizedBox(width: 8),
           Text(

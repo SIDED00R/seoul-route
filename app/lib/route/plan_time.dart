@@ -21,7 +21,7 @@ class PlanTime {
   DateTime? get depart => kind == PlanTimeKind.depart ? at : null;
   DateTime? get arrive => kind == PlanTimeKind.arrive ? at : null;
 
-  /// 경로 찾기 버튼 문구에 쓰는 시각: "09:05 출발", "내일 09:05 도착", "10월 5일(월) 09:05 도착". now 면 "지금 출발".
+  /// 시각 버튼에 쓰는 문구: "09:05 출발", "내일 09:05 도착", "10월 5일(월) 09:05 도착". now 면 "지금 출발".
   String label(DateTime today) {
     final time = at;
     if (kind == PlanTimeKind.now || time == null) return PlanTimeKind.now.label;

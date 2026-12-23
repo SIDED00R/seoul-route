@@ -109,7 +109,7 @@ class GuideSession extends ChangeNotifier {
   /// 이어받은 안내의 서버 trip. null 이면 start() 가 새로 발급한다.
   final String? _resumedTripId;
 
-  /// 안내를 시작한 시각. "현재 경로" 탭이 언제 시작했는지 보여 준다.
+  /// 안내를 시작한 시각. 디스크에 같이 남겨, 되살릴 때 너무 오래된 안내를 거른다.
   final DateTime startedAt;
 
   /// 지금 어느 구간인가. 화면이 경로선·현재 구간을 그릴 때 읽는다.
@@ -167,7 +167,7 @@ class GuideSession extends ChangeNotifier {
   String get status => _status;
   bool get ending => _ending;
 
-  /// 안내가 끝났거나 시작하지 못했다. "현재 경로" 탭은 이때 비운다.
+  /// 안내가 끝났거나 시작하지 못했다. 홈의 현재 안내는 이때 사라진다.
   bool get ended => _ended;
 
   /// 경유지에서 머무는 중이다. 안내 화면은 이때 "지금 출발" 버튼을 보여 준다.

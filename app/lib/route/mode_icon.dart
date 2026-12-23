@@ -1,31 +1,37 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
+import '../theme/app_colors.dart';
+import '../theme/app_icons.dart';
 import 'itinerary.dart';
 
 /// leg 의 수단 아이콘.
 IconData resolveModeIcon(Leg leg) {
   switch (leg.mode) {
     case 'WALK':
-      return Icons.directions_walk;
+      return AppIcons.walk;
     case 'BICYCLE':
-      return Icons.pedal_bike;
+      return AppIcons.bike;
     case 'BUS':
-      return Icons.directions_bus;
+      return AppIcons.bus;
     case 'SUBWAY':
     case 'RAIL':
-      return Icons.subway;
+      return AppIcons.train;
     default:
-      return Icons.commute;
+      return AppIcons.route;
   }
 }
 
-/// leg 색. 서버가 노선 색(GTFS route_color)을 줬으면 그 색, 아니면 수단별 기본 팔레트. 목록과 지도 폴리라인이 같은 색을 쓴다.
+/// leg 색. 서버가 노선 색(GTFS route_color)을 줬으면 그 색, 아니면 수단별 기본 팔레트.
 Color resolveModeColor(Leg leg) =>
     _parseHexadecimalColor(leg.color) ?? _resolveDefaultModeColor(leg);
 
+/// 지도에 그리는 선의 색. 도보는 회색이면 길과 섞여 안 보이므로 앱의 파랑으로 그린다.
+Color resolveMapLineColor(Leg leg) =>
+    leg.mode == 'WALK' ? AppColors.primary : resolveModeColor(leg);
+
 /// 노선 색 위에 얹을 글자색. 서버가 준 값이 없으면 흰색.
 Color resolveLegTextColor(Leg leg) =>
-    _parseHexadecimalColor(leg.textColor) ?? Colors.white;
+    _parseHexadecimalColor(leg.textColor) ?? AppColors.onPrimary;
 
 /// "00A84D" 같은 6자리 16진수를 색으로. 형식이 아니면 null.
 Color? _parseHexadecimalColor(String hexadecimal) {
@@ -37,15 +43,15 @@ Color? _parseHexadecimalColor(String hexadecimal) {
 Color _resolveDefaultModeColor(Leg leg) {
   switch (leg.mode) {
     case 'WALK':
-      return Colors.grey.shade700;
+      return AppColors.walkText;
     case 'BICYCLE':
-      return Colors.green.shade700;
+      return AppColors.bike;
     case 'BUS':
-      return Colors.blue.shade700;
+      return const Color(0xFF0068B7);
     case 'SUBWAY':
     case 'RAIL':
-      return Colors.deepOrange.shade700;
+      return const Color(0xFF3D4DA5);
     default:
-      return Colors.purple.shade700;
+      return const Color(0xFF6A1B9A);
   }
 }

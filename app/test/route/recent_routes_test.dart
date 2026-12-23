@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/route/plan_request.dart';
 import 'package:seoul_route/route/recent_route.dart';
-import 'package:seoul_route/route/recent_routes_tab.dart';
+import 'package:seoul_route/route/recent_routes_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 정해 둔 최근 경로를 돌려주는 서버.
@@ -29,9 +29,9 @@ Map<String, dynamic> _makeRow(String from, String to) => {
   'searched_at': '2026-09-28T08:16:00Z',
 };
 
-Widget _buildTab(_Api api) => MaterialApp(
+Widget _buildSection(_Api api) => MaterialApp(
   home: Scaffold(
-    body: RecentRoutesTab(api: api, ready: true, onPick: (_) {}),
+    body: RecentRoutesSection(api: api, onPick: (_) {}),
   ),
 );
 
@@ -95,12 +95,14 @@ void _registerViaAndFixedModesTests() {
 }
 
 void _registerPreviousAccountHidingTests() {
-  testWidgets('RecentRoutesTab with another account hides the previous '
+  testWidgets('RecentRoutesSection with another account hides the previous '
       'account routes before the new ones load', (tester) async {
-    await tester.pumpWidget(_buildTab(_Api(routes: [_makeRow('서울역', '강남역')])));
+    await tester.pumpWidget(
+      _buildSection(_Api(routes: [_makeRow('서울역', '강남역')])),
+    );
     await tester.pumpAndSettle();
     await tester.pumpWidget(
-      _buildTab(
+      _buildSection(
         _Api(
           routes: [_makeRow('이태원', '홍대입구')],
           delay: const Duration(milliseconds: 300),
@@ -119,10 +121,10 @@ void _registerPreviousAccountHidingTests() {
 }
 
 void _registerLateResponseTests() {
-  testWidgets('RecentRoutesTab with another account ignores a late response '
-      'for the previous account', (tester) async {
+  testWidgets('RecentRoutesSection with another account ignores a late '
+      'response for the previous account', (tester) async {
     await tester.pumpWidget(
-      _buildTab(
+      _buildSection(
         _Api(
           routes: [_makeRow('서울역', '강남역')],
           delay: const Duration(milliseconds: 300),
@@ -131,7 +133,7 @@ void _registerLateResponseTests() {
     );
     await tester.pump(); // 조회를 걸어 둔 채로
     await tester.pumpWidget(
-      _buildTab(_Api(routes: [_makeRow('이태원', '홍대입구')], token: 'other')),
+      _buildSection(_Api(routes: [_makeRow('이태원', '홍대입구')], token: 'other')),
     );
     await tester.pumpAndSettle(const Duration(milliseconds: 500));
 

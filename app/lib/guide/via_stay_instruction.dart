@@ -23,7 +23,8 @@ Instruction buildStayInstruction({
   final at = until.toLocal();
   final spokenAt = at.minute == 0 ? '${at.hour}시' : '${at.hour}시 ${at.minute}분';
   return Instruction(
-    now: '$name에서 머무는 중 · ${formatClock(at)} 출발 · $leftMinutes분 남음',
+    headline: '$name에서 머무는 중',
+    details: ['${formatClock(at)} 출발', '$leftMinutes분 남음'],
     next: after.now,
     utterance:
         '$name에 도착했습니다. ${formatStay((staySeconds / 60).round())} 머무른 뒤 $spokenAt에 출발합니다',
@@ -33,7 +34,8 @@ Instruction buildStayInstruction({
 
 /// 체류가 끝났을 때 한 번 읽을 안내. after 의 안내 시점(cueKey)으로 읽어 같은 안내를 다시 읽지 않게 한다.
 Instruction buildStayOverInstruction(Instruction after) => Instruction(
-  now: after.now,
+  headline: after.headline,
+  details: after.details,
   next: after.next,
   utterance: after.utterance == null
       ? '출발할 시간입니다'

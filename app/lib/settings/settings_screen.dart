@@ -5,6 +5,7 @@ import '../auth/google_login.dart';
 import '../build_environment.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_overlay.dart';
+import '../theme/app_icons.dart';
 import 'settings_store.dart';
 
 /// 서버 주소와 토큰 입력. "연결 확인" 은 /health(무인증)와 /users/me·/users/me/speed(인증) 를 실제로 호출한다.
@@ -220,7 +221,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           FilledButton.tonalIcon(
             onPressed: _busy ? null : _loginGoogle,
-            icon: const Icon(Icons.login),
+            icon: const Icon(AppIcons.login),
             label: const Text('Google 계정으로 로그인'),
           ),
           const SizedBox(height: 12),

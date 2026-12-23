@@ -29,7 +29,7 @@ docs/      모델 근거, 운영 절차, 정확도 평가
 - 출발지 현재 위치 자동 채움, 출발지와 도착지 바꾸기
 - 결과 목록에 출발 시각과 도착 시각, 상세에 구간별 시각과 대중교통 방면, 정거장 수
 - 따릉이 이용권(1시간권, 2시간권) 한도를 넘는 대여는 중간 대여소에 반납하고 다시 빌리는 경로로 탐색
-- 결과 목록은 최소시간순이고, 전환하면 출발 대기와 환승, 대여 비용을 포함한 추천순
+- 결과 목록은 빠른 순이고, 전환하면 출발 대기와 환승, 대여 비용을 포함한 추천 순
 - 서울 버스와 지하철 첫 탑승의 실시간 도착 보정
 - 버스 배차, 지하철 앞뒤 열차, 따릉이 잔여 대수 표시
 - 도보 안내의 횡단보도 표시, 신호 횡단보도 기대 대기와 탑승 실패 시 재탐색
@@ -162,7 +162,7 @@ bash deploy/smoke.sh http://localhost:8081            # 스모크만 다시 돌�
 | `POST /auth/google` | 아니요 | Google ID token을 서버 JWT로 교환 |
 | `GET /gbfs/*.json` | 아니요 | OTP용 따릉이 GBFS |
 | `POST /routes/plan` | 예 | 경로 탐색 |
-| `GET`, `DELETE /routes/recent` | 예 | 최근 경로 조회와 삭제 |
+| `GET`, `POST`, `DELETE /routes/recent` | 예 | 최근 경로 조회, 저장, 모두 삭제 |
 | `GET /places/search`, `/places/reverse`, `/places/landmark` | 예 | 장소 검색, 역지오코딩, 회전점 랜드마크 |
 | `GET /tiles/{z}/{x}/{y}.png` | 예 | 지도 타일 |
 | `GET`, `DELETE /users/me` | 예 | 내 계정 조회와 탈퇴 |

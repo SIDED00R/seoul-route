@@ -3,19 +3,22 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api_client.dart';
+import '../map/map_layers.dart';
+import '../map/map_markers.dart';
+import '../map/map_overlays.dart';
 import '../route/itinerary.dart';
-import '../route/leg_endpoint_name.dart';
-import '../route/mode_icon.dart';
+import '../route/leg_polyline.dart';
 import '../route/plan_request.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_icons.dart';
 import 'active_guide.dart';
-import 'activity_classifier.dart';
-import 'geo.dart';
-import 'guide_card.dart';
+import 'guide_banner.dart';
+import 'guide_panel.dart';
 import 'guide_session.dart';
 import 'speed_profile.dart';
 import 'voice_guide.dart';
 
-/// 안내 화면. 진행 중인 안내(GuideSession)를 지도·카드·버튼으로 보여 준다. 안내 자체는 이 화면이 아니라 세션이
+/// 안내 화면. 진행 중인 안내(GuideSession)를 지도 위의 띠와 시트로 보여 준다. 안내 자체는 이 화면이 아니라 세션이
 /// 들고 있어서 뒤로가기로 이 화면을 닫아도 위치 기록·음성·알림창은 이어진다 — "안내 종료" 를 눌러야 끝난다.
 class GuideScreen extends StatefulWidget {
   const GuideScreen({
@@ -27,7 +30,7 @@ class GuideScreen extends StatefulWidget {
     this.clock,
   });
 
-  /// 이미 진행 중인 안내를 다시 연다("현재 경로" 탭·홈에서).
+  /// 이미 진행 중인 안내를 다시 연다(홈의 현재 안내에서).
   GuideScreen.resume(GuideSession session, {super.key})
     : api = session.api,
       request = session.request,
@@ -54,6 +57,9 @@ class _GuideScreenState extends State<GuideScreen> {
   static const _followZoom = 17.0;
 
   final MapController _map = MapController();
+
+  /// 띠와 시트 사이, 지도가 가려지지 않은 자리.
+  final GlobalKey _visibleArea = GlobalKey();
   late final GuideSession _session;
   bool _follow = true; // 지도가 내 위치를 따라간다. 손으로 지도를 옮기면 꺼진다
   bool _mapReady = false;
@@ -88,11 +94,27 @@ class _GuideScreenState extends State<GuideScreen> {
     final here = _session.here;
     if (_follow && _mapReady && here != null && here != _lastMoved) {
       _lastMoved = here;
-      _map.move(
+      _moveTo(
         here,
         _map.camera.zoom < _followZoom ? _followZoom : _map.camera.zoom,
       );
     }
+  }
+
+  /// point 가 지도의 가려지지 않은 자리 가운데에 오게 옮긴다.
+  void _moveTo(LatLng point, double zoom) {
+    final area = _visibleArea.currentContext?.findRenderObject();
+    final screen = context.findRenderObject();
+    final offset = area is RenderBox && screen is RenderBox
+        ? area.localToGlobal(area.size.center(Offset.zero), ancestor: screen) -
+              screen.size.center(Offset.zero)
+        : Offset.zero;
+    _map.move(point, zoom, offset: offset);
+  }
+
+  void _recenter(LatLng here) {
+    setState(() => _follow = true);
+    if (_mapReady) _moveTo(here, _followZoom);
   }
 
   Future<void> _end() async {
@@ -159,246 +181,106 @@ class _GuideScreenState extends State<GuideScreen> {
   Widget build(BuildContext context) {
     final session = _session;
     final tracker = session.tracker;
-    final here = session.here;
-    final leg = tracker.current;
     return Scaffold(
-      appBar: AppBar(
-        title: Text('안내 · 구간 ${tracker.index + 1}/${tracker.legs.length}'),
-      ),
-      body: Column(
+      body: Stack(
         children: [
-          GuideCard(
-            icon: resolveModeIcon(leg),
-            color: resolveModeColor(leg),
-            arrival: session.arrival,
-            remainMinutes: session.remainMinutes,
-            now: session.instruction.now,
-            next: session.instruction.next,
+          _buildMap(tracker.current, session.here),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              GuideBanner(
+                leg: tracker.current,
+                legNumber: tracker.index + 1,
+                legCount: tracker.legs.length,
+                instruction: session.instruction,
+              ),
+              Expanded(key: _visibleArea, child: _buildVisibleArea()),
+              ConstrainedBox(
+                // 글자를 크게 쓰는 폰에서도 지도와 띠의 자리를 남긴다.
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+                ),
+                child: GuidePanel(session: session, onEnd: _end),
+              ),
+            ],
           ),
-          ..._buildActions(),
-          Expanded(
-            child: Stack(
-              children: [
-                _buildMap(leg, here),
-                if (!_follow && here != null) _buildRecenterButton(here),
-              ],
-            ),
-          ),
-          _buildFooter(context, leg, here),
         ],
       ),
     );
   }
 
-  Widget _buildFooter(BuildContext context, Leg leg, LatLng? here) {
-    // 끝까지 남은 거리는 걷거나 타고 가는 구간에서만 쓸모가 있다.
-    final remainMeters = here == null || !leg.selfPowered
-        ? null
-        : measureDistanceMeters(
-            here.latitude,
-            here.longitude,
-            leg.toLatitude,
-            leg.toLongitude,
-          );
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildLegSummary(leg, remainMeters),
-            _buildLegButtons(),
-            const SizedBox(height: 4),
-            ..._buildStatus(context),
-          ],
-        ),
-      ),
+  /// 지도 위 빈 자리에 얹는 것: 자료 출처와, 지도를 손으로 옮긴 뒤 내 위치로 돌아가는 버튼.
+  Widget _buildVisibleArea() {
+    final here = _session.here;
+    return Stack(
+      children: [
+        const MapAttribution(),
+        if (!_follow && here != null)
+          Positioned(
+            right: 14,
+            bottom: 14,
+            child: MapRoundButton(
+              icon: AppIcons.currentLocation,
+              tooltip: '내 위치로',
+              onPressed: () => _recenter(here),
+            ),
+          ),
+      ],
     );
   }
 
-  /// 체류 중이거나 따릉이를 타는 동안에만 나오는 버튼.
-  List<Widget> _buildActions() {
-    final session = _session;
-    return [
-      if (session.staying)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          child: FilledButton.tonalIcon(
-            onPressed: session.endStay,
-            icon: const Icon(Icons.directions_walk),
-            label: const Text('지금 출발'),
-          ),
-        ),
-      if (session.canReturnBike)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          child: OutlinedButton.icon(
-            onPressed: session.returnBikeElsewhere,
-            icon: const Icon(Icons.pedal_bike),
-            label: const Text('다른 대여소에 반납'),
-          ),
-        ),
-    ];
+  /// 위 띠와 아래 시트가 가리는 자리. 화면이 낮으면(가로, 분할 화면) 경로를 맞출 자리가 남도록 줄인다.
+  EdgeInsets get _routePadding {
+    final height = MediaQuery.sizeOf(context).height;
+    final scale = ((height - 120) / 520).clamp(0.0, 1.0);
+    return EdgeInsets.fromLTRB(40, 190 * scale, 40, 330 * scale);
   }
 
-  /// 구간마다 한 줄. 지금 구간만 진하고 굵다.
+  Widget _buildMap(Leg leg, LatLng? here) => FlutterMap(
+    mapController: _map,
+    options: MapOptions(
+      initialCameraFit: CameraFit.bounds(
+        bounds: LatLngBounds.fromPoints(
+          _session.tracker.points.expand((points) => points).toList(),
+        ),
+        padding: _routePadding,
+      ),
+      backgroundColor: AppColors.mapPlaceholder,
+      onMapReady: () => _mapReady = true,
+      // 손으로 지도를 옮기면 따라가기를 멈춘다. 다시 켜는 버튼은 지도 오른쪽 아래에 나온다.
+      onPositionChanged: (_, hasGesture) {
+        if (hasGesture && _follow) setState(() => _follow = false);
+      },
+    ),
+    children: [
+      BaseTileLayer(
+        urlTemplate: widget.api.tileUrlTemplate,
+        headers: widget.api.tileHeaders,
+      ),
+      PolylineLayer(polylines: _buildPolylines()),
+      MarkerLayer(
+        markers: [
+          buildIconMarker(
+            LatLng(leg.toLatitude, leg.toLongitude),
+            AppIcons.flag,
+            AppColors.via,
+            size: 28,
+          ),
+          if (here != null) buildMyLocationMarker(here),
+        ],
+      ),
+    ],
+  );
+
+  /// 구간마다 한 줄. 지금 구간만 진하고, 그 줄이 다른 구간에 가리지 않게 맨 위에 그린다.
   List<Polyline> _buildPolylines() {
     final tracker = _session.tracker;
     final legs = tracker.legs; // 경로 이탈 재탐색으로 갈아 낀 구간을 그린다
-    final polylines = <Polyline>[];
-    for (var i = 0; i < legs.length; i++) {
-      final leg = legs[i];
-      final points = tracker.points[i];
-      final isCurrent = i == tracker.index;
-      polylines.add(
-        Polyline(
-          points: points,
-          color: isCurrent
-              ? resolveModeColor(leg)
-              : resolveModeColor(leg).withValues(alpha: 0.35),
-          strokeWidth: isCurrent ? 8 : 4,
-          pattern: leg.mode == 'WALK'
-              ? const StrokePattern.dotted()
-              : const StrokePattern.solid(),
-        ),
-      );
-    }
-    return polylines;
-  }
-
-  Widget _buildMap(Leg leg, LatLng? here) {
-    final all = _session.tracker.points.expand((points) => points).toList();
-    return FlutterMap(
-      mapController: _map,
-      options: MapOptions(
-        initialCameraFit: CameraFit.bounds(
-          bounds: LatLngBounds.fromPoints(all),
-          padding: const EdgeInsets.all(32),
-        ),
-        onMapReady: () => _mapReady = true,
-        // 손으로 지도를 옮기면 따라가기를 멈춘다. 다시 켜는 버튼은 지도 오른쪽 아래에 나온다.
-        onPositionChanged: (_, hasGesture) {
-          if (hasGesture && _follow) {
-            setState(() => _follow = false);
-          }
-        },
-      ),
-      children: [
-        TileLayer(
-          urlTemplate: widget.api.tileUrlTemplate,
-          tileProvider: NetworkTileProvider(headers: widget.api.tileHeaders),
-          userAgentPackageName: 'kr.seoulroute.seoul_route',
-          retinaMode: true,
-        ),
-        PolylineLayer(polylines: _buildPolylines()),
-        MarkerLayer(markers: _buildMarkers(leg, here)),
-        const RichAttributionWidget(
-          attributions: [
-            TextSourceAttribution('© VWorld(국토교통부) · OSM · 서울시 따릉이'),
-          ],
-        ),
-      ],
-    );
-  }
-
-  /// 구간 끝 깃발과, 위치를 알 때 내 위치.
-  List<Marker> _buildMarkers(Leg leg, LatLng? here) {
     return [
-      Marker(
-        point: LatLng(leg.toLatitude, leg.toLongitude),
-        width: 32,
-        height: 32,
-        child: const Icon(Icons.flag, color: Colors.orange, size: 28),
-      ),
-      if (here != null)
-        Marker(
-          point: here,
-          width: 28,
-          height: 28,
-          child: const Icon(Icons.my_location, color: Colors.blue, size: 26),
-        ),
-    ];
-  }
-
-  Widget _buildRecenterButton(LatLng here) {
-    return Positioned(
-      right: 12,
-      bottom: 12,
-      child: FloatingActionButton.small(
-        heroTag: 'recenter',
-        tooltip: '내 위치로',
-        onPressed: () {
-          setState(() => _follow = true);
-          if (_mapReady) _map.move(here, _followZoom);
-        },
-        child: const Icon(Icons.my_location),
-      ),
-    );
-  }
-
-  Widget _buildLegSummary(Leg leg, double? remainMeters) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(resolveModeIcon(leg), color: resolveModeColor(leg)),
-      title: Text('${leg.label} · ${(leg.durationSeconds / 60).round()}분'),
-      subtitle: Text(
-        '${resolveLegEndpointName(widget.request, leg.fromName, leg.fromLatitude, leg.fromLongitude)} → '
-        '${resolveLegEndpointName(widget.request, leg.toName, leg.toLatitude, leg.toLongitude)}'
-        '${remainMeters == null ? '' : ' · 끝까지 ${remainMeters.round()}m'}'
-        '${leg.bikesLabel == null ? '' : '\n${leg.bikesLabel}'}'
-        '${leg.fastExitLabel == null ? '' : '\n${leg.fastExitLabel}'}',
-      ),
-    );
-  }
-
-  Widget _buildLegButtons() {
-    final session = _session;
-    final tracker = session.tracker;
-    return Row(
-      children: [
-        OutlinedButton(
-          onPressed: tracker.index > 0 && !session.ending && !session.ended
-              ? session.goToPreviousLeg
-              : null,
-          child: const Text('이전 구간'),
-        ),
-        const SizedBox(width: 8),
-        OutlinedButton(
-          onPressed: !tracker.isLast && !session.ending && !session.ended
-              ? session.goToNextLeg
-              : null,
-          child: const Text('다음 구간'),
-        ),
-        const Spacer(),
-        FilledButton.icon(
-          onPressed: session.ending ? null : _end,
-          icon: const Icon(Icons.stop),
-          label: const Text('안내 종료'),
-        ),
-      ],
-    );
-  }
-
-  /// 활동이 구간과 다르다는 경고(있을 때)와 수집 상태 한 줄.
-  List<Widget> _buildStatus(BuildContext context) {
-    final session = _session;
-    final uploader = session.uploader;
-    return [
-      if (session.activityMismatch)
-        Text(
-          '감지된 활동(${ActivityClassifier.label(session.activity)})이 이 구간과 다릅니다. '
-          '구간을 넘기거나 안내를 종료하세요 — 이 동안의 샘플은 속도 학습에서 뺍니다.',
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
-      Text(
-        '${session.status} · 샘플 ${session.samples}'
-        '${session.activityOn ? ' · 활동 ${ActivityClassifier.label(session.activity)}' : ''}'
-        '${session.accuracyMeters == null ? '' : ' · 정확도 ${session.accuracyMeters!.round()}m'}'
-        '${uploader == null ? '' : ' · 업로드 ${uploader.uploaded} · 대기 ${uploader.pending}'
-                  '${uploader.failures > 0 ? ' · 실패 ${uploader.failures}' : ''}'}',
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
+      for (var i = 0; i < legs.length; i++)
+        if (i != tracker.index)
+          buildLegPolyline(legs[i], tracker.points[i], faded: true),
+      buildLegPolyline(tracker.current, tracker.points[tracker.index]),
     ];
   }
 }

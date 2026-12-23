@@ -3,17 +3,24 @@ import '../route/leg_detail.dart';
 import '../route/leg_endpoint_name.dart';
 import '../route/plan_request.dart';
 
-/// 안내 카드에 넣을 문구. now 는 실시간 남은 거리·정거장 수가 들어가 매 위치마다 바뀐다. utterance 는 읽어 줄 문장이고
-/// cueKey 는 그 안내 시점의 이름(탑승·하차·몇 번째 회전)이다 — VoiceGuide 는 같은 cueKey 를 한 번만 읽는다.
+/// 안내 화면에 넣을 문구. headline 은 지금 할 일 한 문장, details 는 그 아래 덧붙는 사실(다음 정차역, 탈 문)이다.
+/// headline 은 실시간 남은 거리·정거장 수가 들어가 매 위치마다 바뀐다. utterance 는 읽어 줄 문장이고 cueKey 는 그 안내
+/// 시점의 이름(탑승·하차·몇 번째 회전)이다 — VoiceGuide 는 같은 cueKey 를 한 번만 읽는다.
 class Instruction {
   const Instruction({
-    required this.now,
+    required this.headline,
+    this.details = const [],
     required this.next,
     this.utterance,
     this.cueKey = '',
   });
 
-  final String now;
+  final String headline;
+  final List<String> details;
+
+  /// 자리가 한 덩어리뿐인 곳(알림창, 미니 지도)에 쓰는 지금 할 일.
+  String get now => [headline, ...details].join(' · ');
+
   final String next;
   final String? utterance;
   final String cueKey;
@@ -83,7 +90,7 @@ int findNextTurnStepIndex(List<WalkStep> steps, int stepIndex) {
   return j < steps.length ? j : -1;
 }
 
-/// 안내 카드 문구를 만든다. stepRemainMeters 는 현재 단계의 남은 거리(도보·자전거), stepPassedMeters 는 그 단계의
+/// 안내 문구를 만든다. stepRemainMeters 는 현재 단계의 남은 거리(도보·자전거), stepPassedMeters 는 그 단계의
 /// 시작점에서 떨어진 거리, remainingStops 는 하차까지 남은 정거장 수(하차역 포함, 대중교통).
 Instruction buildInstruction({
   required PlanRequest request,
@@ -150,18 +157,21 @@ Instruction _buildTransitInstruction({
     // 한 정거장짜리 구간은 탑승 안내 없이 바로 여기로 오므로 무엇을 타는지(와 빠른 하차 칸-문)도 함께 읽는다.
     final head = total <= 1 ? '${_appendObjectParticle(ride)} 타고 ' : '';
     final board = total <= 1 && fast.isNotEmpty ? '$fast. ' : '';
-    final shown = total <= 1 && door.isNotEmpty ? ' · $door' : '';
     return Instruction(
-      now: '다음 $unit에서 내리세요 · $to$shown',
+      headline: '다음 $unit에서 내리세요',
+      details: [to, if (total <= 1 && door.isNotEmpty) door],
       next: next,
       utterance:
           '$head다음 $unit에서 내리세요. $board${_describeNextAction(request, legList, legIndex)}',
       cueKey: 'L$legIndex:alight',
     );
   }
-  final via = nextStopName == null ? '' : ' · 다음 정차 $nextStopName';
   return Instruction(
-    now: '$remainingStops정거장 뒤 $to에서 내리기$via${door.isEmpty ? '' : ' · $door'}',
+    headline: '$remainingStops정거장 뒤 $to에서 내리기',
+    details: [
+      if (nextStopName != null) '다음 정차 $nextStopName',
+      if (door.isNotEmpty) door,
+    ],
     next: next,
     // 탑승 안내는 구간에 들어올 때 한 번만 읽는다. 문장의 정거장 수는 구간 전체 값이라 역을 지나도 바뀌지 않는다.
     utterance:
@@ -190,7 +200,7 @@ Instruction _buildWalkInstruction({
     final minutes = (leg.durationSeconds / 60).round();
     final text = '$to까지 ${leg.label} $minutes분';
     return Instruction(
-      now: text,
+      headline: text,
       next: next,
       utterance: text,
       cueKey: 'L$legIndex:walk',
@@ -236,7 +246,7 @@ Instruction _buildStepInstruction({
   final liveLead = hasCrossed ? '' : lead;
   if (j >= leg.steps.length) {
     return Instruction(
-      now: '$liveLead${_go(live, bike: bike)} 하면 $to 도착',
+      headline: '$liveLead${_go(live, bike: bike)} 하면 $to 도착',
       next: next,
       utterance: '$lead${_go(fixed, bike: bike)} 하면 $to 도착',
       cueKey: 'L$legIndex:arrive',
@@ -252,7 +262,7 @@ Instruction _buildStepInstruction({
         );
   final cue = landmark.isEmpty ? turn : '$landmark 근처에서 $turn';
   return Instruction(
-    now: '$liveLead${_go(live, bike: bike)} 후 $cue',
+    headline: '$liveLead${_go(live, bike: bike)} 후 $cue',
     next: next,
     utterance: '$lead${_go(fixed, bike: bike)} 후 $cue',
     cueKey: 'L$legIndex:T$j', // 같은 회전을 향하는 동안은 단계가 바뀌어도 같은 안내다
