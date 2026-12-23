@@ -15,9 +15,6 @@ import (
 // trace0 은 표본 시각의 기준이다. 업로드는 미래 시각만 거르므로 과거 고정 시각을 쓴다.
 var trace0 = time.Date(2026, 9, 13, 9, 0, 0, 0, time.UTC)
 
-const sampleStart = `{"samples":[{"timestamp":"2026-09-13T09:00:00Z","latitude":37.55,"longitude":126.97,` +
-	`"accuracy_meters":5,`
-
 // 북쪽으로 speedMetersPerSecond m/s, 5초 간격 count 개 샘플 JSON. 위도 1도 ≈ 111,195m. 서울 안 좌표(37.55, 126.97).
 func samplesJSON(started time.Time, mode string, speedMetersPerSecond float64, count int,
 	accuracyMeters float64) string {
@@ -133,8 +130,8 @@ func checkUploadTracesResentBatchStoredOnce(t *testing.T, handler http.Handler, 
 func checkUploadTracesActivityFieldsStoredAsSent(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
 	token, _ := login(t, handler, pool, "")
 	tripID := startTrip(t, handler, token)
-	body := sampleStart + `"mode":"walk","activity":"vehicle","activity_raw":"IN_VEHICLE",` +
-		`"activity_confidence":"HIGH"}]}`
+	body := `{"samples":[{"timestamp":"2026-09-13T09:00:00Z","latitude":37.55,"longitude":126.97,"accuracy_meters":5,` +
+		`"mode":"walk","activity":"vehicle","activity_raw":"IN_VEHICLE","activity_confidence":"HIGH"}]}`
 	if code, out := upload(t, handler, token, tripID, body); code != http.StatusOK {
 		t.Fatalf("code=%d body=%v, want 200", code, out)
 	}

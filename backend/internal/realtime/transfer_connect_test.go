@@ -51,7 +51,7 @@ func subwayTransferItinerary() otp.Itinerary {
 	return otp.Itinerary{Start: at(540), End: at(2160), DurationSeconds: 1620, Transfers: 1, Legs: legs}
 }
 
-// 도보(300) → 402 → 도보 → 버스 → 도보 → 버스 → 도보(환승 2회). b = 시간표 첫 탑승(초, now 기준).
+// 도보(300) → 402 → 도보 → 버스 → 도보 → 버스 → 도보(환승 2회). boardSeconds = 시간표 첫 탑승(초, now 기준).
 func busTransferItinerary(boardSeconds int) otp.Itinerary {
 	legs := []otp.Leg{
 		{Mode: "WALK", DurationSeconds: 300, Start: at(boardSeconds - 300), End: at(boardSeconds)},

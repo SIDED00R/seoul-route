@@ -34,7 +34,6 @@ func TestHandlePlacesReverse(t *testing.T) {
 	t.Run("kakao_building_name_and_road_address_returned", func(t *testing.T) {
 		checkReverseKakaoBuildingNameAndRoadAddressReturned(t, base, token, discard)
 	})
-	// 카카오는 건물 이름이 빈 좌표가 흔하다. 이름은 건물 이름 > 도로명 주소 > 지번 주소 순이다.
 	for _, testCase := range reverseFallbackCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			checkReverseFallback(t, base, token, discard, testCase)

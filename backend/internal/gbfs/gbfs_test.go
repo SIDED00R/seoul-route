@@ -166,7 +166,7 @@ func TestHandler(t *testing.T) {
 	// ST-1: 1대 → docks 9. ST-11: 11대 → docks 0(10-11 → 음수는 0)
 	t.Run("station_status_maps_bikes_and_clamps_docks", func(t *testing.T) {
 		now := time.Now()
-		recorder, stations := stationStatuses(t, &Handler{Poller: polledPoller(upstream, &now), BaseURL: "http://api/gbfs"})
+		recorder, stations := stationStatuses(t, &Handler{Poller: polledPoller(upstream, &now)})
 		if recorder.Code != 200 || len(stations) != 1003 {
 			t.Fatalf("status=%d stations=%d, want 200 and 1003", recorder.Code, len(stations))
 		}
@@ -180,7 +180,7 @@ func TestHandler(t *testing.T) {
 
 	t.Run("stale_snapshot_stops_renting", func(t *testing.T) {
 		now := time.Now()
-		handler := &Handler{Poller: polledPoller(upstream, &now), BaseURL: "http://api/gbfs"}
+		handler := &Handler{Poller: polledPoller(upstream, &now)}
 		now = now.Add(10*time.Minute + time.Second)
 		recorder, stations := stationStatuses(t, handler)
 		if recorder.Header().Get("X-GBFS-Stale") != "true" || stations[0].Rent {

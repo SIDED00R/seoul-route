@@ -40,7 +40,7 @@ class GapTest(unittest.TestCase):
         nodes = {
             1: _offset_from_origin(0, 0),
             2: _offset_from_origin(500, 0),
-            # 출발(x) ─ 막다른 끝(x+200) … 틈 … 이을 노드(x+200+gap) ─ 도착(x+500)
+            # 출발(50000) ─ 막다른 끝(50001) … 15m 틈 … 이을 노드(50002) ─ 도착(50003)
             50000: _offset_from_origin(5000, 0),
             50001: _offset_from_origin(5200, 0),
             50002: _offset_from_origin(5215, 0),
@@ -92,7 +92,7 @@ class GapTest(unittest.TestCase):
         )
 
 
-class DetourScanTest(unittest.TestCase):
+class ParseTmapTest(unittest.TestCase):
     def test_parse_tmap_feature_collection_returns_total_and_line(self):
         body = {
             "type": "FeatureCollection",

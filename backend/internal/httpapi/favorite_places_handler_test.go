@@ -11,14 +11,13 @@ import (
 
 const favoriteCustom = `{"kind":"custom","label":"테스트","place":{"name":"강남역","latitude":37.4979,"longitude":127.0276}}`
 
-// createFavorite 는 즐겨찾기를 만들고 id 를 돌려준다.
-func createFavorite(t *testing.T, handler http.Handler, token, body string) string {
+// createFavorite 는 즐겨찾기를 만든다.
+func createFavorite(t *testing.T, handler http.Handler, token, body string) {
 	t.Helper()
 	recorder, out := do(t, handler, http.MethodPost, "/users/me/favorites", body, token)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("즐겨찾기 생성 code=%d body=%v", recorder.Code, out)
 	}
-	return out["id"].(string)
 }
 
 func TestHandleCreateFavoritePlace(t *testing.T) {

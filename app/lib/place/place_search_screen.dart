@@ -8,18 +8,12 @@ import '../location/last_known_location.dart';
 import 'place.dart';
 
 /// 장소 검색. 입력 후 400ms 뒤 서버(/places/search → 카카오)를 호출하고, 고르면 Place 를 돌려준다.
-/// 화면을 열 때 사용자 위치(locate)를 받기 시작해, 받은 뒤의 검색부터 함께 보낸다(가까운 곳·거리 표시).
+/// 화면을 열 때 사용자 위치를 받기 시작해, 받은 뒤의 검색부터 함께 보낸다(가까운 곳·거리 표시).
 class PlaceSearchScreen extends StatefulWidget {
-  const PlaceSearchScreen({
-    super.key,
-    required this.api,
-    required this.title,
-    this.locate = readLastKnownLocation,
-  });
+  const PlaceSearchScreen({super.key, required this.api, required this.title});
 
   final ApiClient api;
   final String title;
-  final Future<({double latitude, double longitude})?> Function() locate;
 
   @override
   State<PlaceSearchScreen> createState() => _PlaceSearchScreenState();
@@ -37,7 +31,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
   @override
   void initState() {
     super.initState();
-    widget.locate().then((near) => _near = near);
+    readLastKnownLocation().then((near) => _near = near);
   }
 
   void _onChanged(String query) {

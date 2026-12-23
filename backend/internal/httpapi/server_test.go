@@ -40,13 +40,9 @@ func testServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	if _, err := db.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	otp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"data":{"__typename":"QueryType"}}`))
-	}))
-	t.Cleanup(otp.Close)
 	return &Server{
 		DB: pool, JWT: auth.NewJWT(testJWTSecret), Google: fakeGoogle{},
-		OTPURL: otp.URL, HTTP: otp.Client(), Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
+		Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
 	}, pool
 }
 
