@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../api_client.dart';
 import '../auth/login_expired_message.dart';
+import '../theme/app_icons.dart';
+import 'favorite_icon.dart';
 import 'favorite_place.dart';
 import 'place.dart';
 import 'place_search_screen.dart';
@@ -46,7 +48,7 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
     final place = await Navigator.push<Place>(
       context,
       MaterialPageRoute(
-        builder: (_) => PlaceSearchScreen(api: widget.api, title: '즐겨찾기 장소'),
+        builder: (_) => PlaceSearchScreen(api: widget.api, title: '자주 가는 곳'),
       ),
     );
     if (place == null || !mounted) return;
@@ -95,7 +97,7 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('${favorite.label} 삭제'),
-        content: const Text('이 즐겨찾기를 삭제할까요?'),
+        content: const Text('자주 가는 곳에서 삭제할까요?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -137,7 +139,7 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
         IconButton(
           onPressed: _busy ? null : _add,
           tooltip: '장소 추가',
-          icon: const Icon(Icons.add),
+          icon: const Icon(AppIcons.add),
         ),
       ],
     ),
@@ -170,23 +172,17 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
   );
 
   Widget _buildFavoriteTile(FavoritePlace favorite) => ListTile(
-    leading: Icon(_pickIcon(favorite.kind)),
+    leading: Icon(resolveFavoriteIcon(favorite.kind)),
     title: Text(favorite.label),
     subtitle: Text('${favorite.place.name}\n${favorite.place.address}'),
     isThreeLine: favorite.place.address.isNotEmpty,
     onTap: _busy ? null : () => _edit(favorite),
     trailing: IconButton(
       tooltip: '삭제',
-      icon: const Icon(Icons.delete_outline),
+      icon: const Icon(AppIcons.delete),
       onPressed: _busy ? null : () => _delete(favorite),
     ),
   );
-
-  static IconData _pickIcon(FavoriteKind kind) => switch (kind) {
-    FavoriteKind.home => Icons.home,
-    FavoriteKind.work => Icons.business,
-    FavoriteKind.custom => Icons.star,
-  };
 }
 
 class _FavoriteEditDialog extends StatefulWidget {
@@ -220,7 +216,7 @@ class _FavoriteEditDialogState extends State<_FavoriteEditDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.current == null ? '즐겨찾기 추가' : '즐겨찾기 수정'),
+    title: Text(widget.current == null ? '자주 가는 곳 추가' : '자주 가는 곳 수정'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

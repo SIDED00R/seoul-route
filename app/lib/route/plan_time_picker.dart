@@ -1,20 +1,47 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
+import 'option_sheet.dart';
 import 'plan_time.dart';
 
-/// 길찾기 시각 조건 고르기. 출발·도착 시각을 고르면 기본값(출발 = 지금, 도착 = 1시간 뒤, 5분 단위 올림)이 들어가고,
-/// 시각 버튼을 누르면 날짜(오늘부터 30일)와 시각을 묻는다. arriveEnabled 가 false 면 도착 시각을 고를 수 없다.
-class PlanTimePicker extends StatelessWidget {
-  const PlanTimePicker({
-    super.key,
+/// 출발·도착 시각을 아래 시트에서 고른다. 고르지 않고 닫으면 null. arriveEnabled 가 false 면 도착 시각을 고를 수 없다.
+Future<PlanTime?> showPlanTimeSheet(
+  BuildContext context, {
+  required PlanTime initial,
+  required bool arriveEnabled,
+  required DateTime Function() now,
+}) {
+  var time = initial;
+  return showModalBottomSheet<PlanTime>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => OptionSheet(
+        title: '출발·도착 시각',
+        onApply: () => Navigator.pop(context, time),
+        child: _PlanTimePicker(
+          value: time,
+          arriveEnabled: arriveEnabled,
+          onChanged: (value) => setState(() => time = value),
+          now: now,
+        ),
+      ),
+    ),
+  );
+}
+
+/// 출발·도착 시각을 고르면 기본값(출발 = 지금, 도착 = 1시간 뒤, 5분 단위 올림)이 들어가고, 시각 버튼을 누르면
+/// 날짜(오늘부터 30일)와 시각을 묻는다.
+class _PlanTimePicker extends StatelessWidget {
+  const _PlanTimePicker({
     required this.value,
     required this.onChanged,
-    this.arriveEnabled = true,
-    this.now = DateTime.now,
+    required this.arriveEnabled,
+    required this.now,
   });
 
   final PlanTime value;
-  final ValueChanged<PlanTime>? onChanged; // null 이면 꺼진다
+  final ValueChanged<PlanTime> onChanged;
   final bool arriveEnabled;
   final DateTime Function() now;
 
@@ -50,7 +77,7 @@ class PlanTimePicker extends StatelessWidget {
       initialTime: TimeOfDay.fromDateTime(base),
     );
     if (timeOfDay == null) return;
-    onChanged?.call(
+    onChanged(
       PlanTime(
         value.kind,
         DateTime(
@@ -65,32 +92,26 @@ class PlanTimePicker extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final change = onChanged;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildKindSelector(),
-          if (value.kind != PlanTimeKind.now)
-            TextButton.icon(
-              onPressed: change == null ? null : () => _pickAt(context),
-              icon: const Icon(Icons.schedule),
-              label: Text(value.label(now())),
-            ),
-          if (!arriveEnabled)
-            Text(
-              '경유지가 있거나 구간 수단을 고정하면 도착 시각은 고를 수 없습니다',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 8,
+    children: [
+      _buildKindSelector(),
+      if (value.kind != PlanTimeKind.now)
+        OutlinedButton.icon(
+          onPressed: () => _pickAt(context),
+          icon: const Icon(AppIcons.clock),
+          label: Text(value.label(now())),
+        ),
+      if (!arriveEnabled)
+        const Text(
+          '경유지가 있거나 구간 수단을 고정하면 도착 시각은 고를 수 없습니다',
+          style: AppTextStyles.small,
+        ),
+    ],
+  );
 
   Widget _buildKindSelector() {
-    final change = onChanged;
     return SegmentedButton<PlanTimeKind>(
       segments: [
         for (final kind in PlanTimeKind.values)
@@ -102,17 +123,11 @@ class PlanTimePicker extends StatelessWidget {
       ],
       selected: {value.kind},
       showSelectedIcon: false,
-      style: const ButtonStyle(visualDensity: VisualDensity.compact),
-      onSelectionChanged: change == null
-          ? null
-          : (selected) => change(
-              selected.first == PlanTimeKind.now
-                  ? PlanTime.now
-                  : PlanTime(
-                      selected.first,
-                      _computeDefaultTime(selected.first),
-                    ),
-            ),
+      onSelectionChanged: (selected) => onChanged(
+        selected.first == PlanTimeKind.now
+            ? PlanTime.now
+            : PlanTime(selected.first, _computeDefaultTime(selected.first)),
+      ),
     );
   }
 }

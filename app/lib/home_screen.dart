@@ -1,21 +1,33 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 import 'api_client.dart';
 import 'application_task.dart';
 import 'guide/active_guide.dart';
-import 'guide/current_guide_tab.dart';
+import 'guide/current_guide_card.dart';
 import 'guide/guide_restore.dart';
 import 'location/current_location.dart';
+import 'location/last_known_location.dart';
+import 'map/map_layers.dart';
+import 'map/map_markers.dart';
+import 'map/map_overlays.dart';
+import 'place/favorite_chips.dart';
 import 'place/place.dart';
+import 'place/place_search_screen.dart';
+import 'route/plan_draft.dart';
 import 'route/plan_screen.dart';
-import 'route/recent_routes_tab.dart';
+import 'route/recent_routes_section.dart';
 import 'settings/settings_screen.dart';
 import 'settings/settings_store.dart';
+import 'theme/app_colors.dart';
+import 'theme/app_icons.dart';
+import 'theme/app_theme.dart';
 
-/// 홈. 최근 경로·현재 경로·길찾기 세 탭이다. 안내는 화면이 아니라 세션이 들고 있어(ActiveGuide) 안내 중에도
-/// 길찾기 탭에서 다른 경로를 찾아볼 수 있고, 현재 경로 탭으로 안내 화면에 돌아간다.
+/// 홈. 내 주변 지도 위에 도착지 검색창과 자주 가는 곳을 얹고, 아래 시트에 현재 안내와 최근 경로를 둔다. 안내는 화면이
+/// 아니라 세션이 들고 있어(ActiveGuide) 안내 중에도 여기서 다른 경로를 찾아볼 수 있다.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -23,7 +35,6 @@ class HomeScreen extends StatefulWidget {
     this.locate = locateCurrentPlace,
     this.locateOnOpen = locateCurrentPlaceQuietly,
     this.settingsStore = const SettingsStore(),
-    this.initialTab = 2,
     this.restore = restoreGuide,
   });
 
@@ -33,11 +44,8 @@ class HomeScreen extends StatefulWidget {
   /// 현재 위치를 Place 로 받는다. 실패하면 LocationException. 테스트가 가짜로 바꾼다.
   final Future<Place> Function(ApiClient api) locate;
 
-  /// 길찾기 탭을 열 때 출발지를 채울 현재 위치(PlanScreen.locateOnOpen). null 이면 채우지 않는다.
+  /// 홈을 열 때 지도를 옮기고 경로 목록에서 빈 출발지를 채울 현재 위치. null 이면 받지 않는다.
   final Future<Place> Function(ApiClient api)? locateOnOpen;
-
-  /// 처음 보여 줄 탭(0 최근 · 1 현재 · 2 길찾기). 기본은 길찾기다.
-  final int initialTab;
 
   /// 디스크에 남은 안내를 되살린다. 테스트가 가짜로 바꾼다.
   final Future<bool> Function(ApiClient api) restore;
@@ -47,28 +55,95 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const _seoulCityHall = LatLng(37.5665, 126.978);
+  static const _zoom = 15.0;
+  static const _sheetFraction = 0.34; // 처음 열렸을 때 시트가 차지하는 몫
+
+  /// 홈이 받아 둔 현재 위치를 출발지로 그대로 쓰는 시간. 지나면 경로 목록이 다시 받는다.
+  static const _hereLifetime = Duration(minutes: 1);
+
   late Settings _settings = widget.settings;
-  late int _tab = widget.initialTab;
+
+  /// 홈과 그 아래 화면, 되살린 안내가 함께 쓴다. 서버가 연장한 토큰을 이 객체가 들고 있으므로 빌드마다가 아니라
+  /// 설정을 저장할 때만 새로 만든다.
+  late ApiClient _api = _createApiClient(_settings);
+
+  final MapController _map = MapController();
+  Place? _here;
+  DateTime? _locatedAt;
+  bool _locating = false;
+
+  /// 다른 화면에서 돌아온 횟수. 돌아올 때마다 최근 경로를 새로 받게 하는 신호다.
+  int _returns = 0;
 
   @override
   void initState() {
     super.initState();
+    if (!_settings.ready) return;
     // 앱이 죽어 있는 동안에도 안내는 끝나지 않는다 — 남아 있으면 이어받는다.
-    if (_settings.ready) unawaited(widget.restore(_api));
+    unawaited(widget.restore(_api));
+    unawaited(_locateQuietly());
   }
 
-  /// 최근 경로에서 고른 요청. 길찾기 탭이 이 값으로 입력을 채운다.
-  PlanScreenPreset? _preset;
-
-  /// 최근 경로·길찾기 탭과 그 아래 화면, 되살린 안내가 함께 쓴다. 서버가 연장한 토큰을 이 객체가 들고 있으므로
-  /// 빌드마다가 아니라 설정을 저장할 때만 새로 만든다.
-  late ApiClient _api = _createApiClient(_settings);
+  @override
+  void dispose() {
+    _map.dispose();
+    super.dispose();
+  }
 
   ApiClient _createApiClient(Settings settings) => ApiClient(
     baseUrl: settings.baseUrl,
     token: settings.token,
     tokenStorage: widget.settingsStore.tokenStorage,
   );
+
+  /// 홈을 열 때 한 번. 못 받아도 알리지 않는다(사용자가 누른 것이 아니다).
+  Future<void> _locateQuietly() async {
+    final locate = widget.locateOnOpen;
+    if (locate == null) return;
+    unawaited(_moveToLastKnown());
+    try {
+      _showHere(await locate(_api));
+    } catch (_) {
+      // 지도는 있던 자리에 그대로 둔다
+    }
+  }
+
+  /// 정확한 위치는 몇 초 걸린다. 그동안 지도에 폰이 기억하는 마지막 위치 둘레를 보여 준다.
+  Future<void> _moveToLastKnown() async {
+    final last = await readLastKnownLocation();
+    if (!mounted || last == null || _here != null) return;
+    _moveMap(LatLng(last.latitude, last.longitude));
+  }
+
+  Future<void> _locate() async {
+    setState(() => _locating = true);
+    try {
+      _showHere(await widget.locate(_api));
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is LocationException ? e.message : '현재 위치 실패: $e';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  void _showHere(Place place) {
+    if (!mounted) return;
+    setState(() {
+      _here = place;
+      _locatedAt = DateTime.now();
+    });
+    _moveMap(LatLng(place.latitude, place.longitude));
+  }
+
+  /// point 를 시트가 가리지 않는 자리의 가운데에 둔다.
+  void _moveMap(LatLng point) {
+    final sheetHeight = MediaQuery.sizeOf(context).height * _sheetFraction;
+    _map.move(point, _zoom, offset: Offset(0, -sheetHeight / 2));
+  }
 
   Future<void> _openSettings() async {
     final settings = await Navigator.push<Settings>(
@@ -87,92 +162,227 @@ class _HomeScreenState extends State<HomeScreen> {
         _settings = settings;
         _api = _createApiClient(settings);
       });
+      if (settings.ready && _here == null) await _locateQuietly();
     }
   }
 
-  /// 최근 경로 탭에 들어온 횟수. 들어올 때마다 목록을 새로 받게 하는 신호다.
-  int _recentVisits = 0;
+  Future<void> _searchDestination() async {
+    final place = await Navigator.push<Place>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PlaceSearchScreen(api: _api, title: '도착지'),
+      ),
+    );
+    if (place != null && mounted) await _goTo(place);
+  }
 
-  /// 최근 경로를 골랐을 때: 길찾기 탭에 그 출발·도착을 채우고 바로 탐색한다.
-  void _useRecent(PlanScreenPreset preset) => setState(() {
-    _preset = preset;
-    _tab = 2;
-  });
+  Future<void> _goTo(Place destination) {
+    final locatedAt = _locatedAt;
+    final isFresh =
+        locatedAt != null &&
+        DateTime.now().difference(locatedAt) < _hereLifetime;
+    return _openPlan(
+      PlanDraft(origin: isFresh ? _here : null, destination: destination),
+    );
+  }
 
-  void _selectTab(int i) => setState(() {
-    _tab = i;
-    if (i == 0) _recentVisits++;
-  });
+  Future<void> _openPlan(PlanDraft draft) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PlanScreen(
+          settings: _settings,
+          api: _api,
+          draft: draft,
+          locate: widget.locate,
+          locateOnOpen: widget.locateOnOpen,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _returns++);
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final api = _api;
-    return ValueListenableBuilder(
-      valueListenable: ActiveGuide.instance.session,
-      builder: (context, session, child) => PopScope(
-        // 안내 중에는 뒤로가기로 앱을 끝내지 않는다. 대신 뒤로 보낸다.
-        canPop: session == null || session.ended,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) unawaited(moveApplicationToBack());
-        },
-        child: child!,
-      ),
-      child: _buildHome(api),
-    );
-  }
-
-  Widget _buildHome(ApiClient api) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('서울 길찾기'),
-        actions: [
-          IconButton(
-            onPressed: _openSettings,
-            icon: const Icon(Icons.settings),
-          ),
-        ],
-      ),
-      // 탭을 바꿔도 길찾기 탭에 고른 출발·도착이 남아 있어야 하므로 화면을 버리지 않고 쌓아 둔다.
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          RecentRoutesTab(
-            api: api,
-            ready: _settings.ready,
-            onPick: _useRecent,
-            refreshKey: _recentVisits,
-          ),
-          CurrentGuideTab(onEnded: () => setState(() {})),
-          PlanScreen(
-            settings: _settings,
-            api: api,
-            locate: widget.locate,
-            locateOnOpen: widget.locateOnOpen,
-            preset: _preset,
-            onOpenSettings: _openSettings,
-          ),
-        ],
-      ),
-      bottomNavigationBar: _buildNavigationBar(),
-    );
-  }
-
-  Widget _buildNavigationBar() => ValueListenableBuilder(
+  Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: ActiveGuide.instance.session,
-    builder: (context, session, _) => NavigationBar(
-      selectedIndex: _tab,
-      onDestinationSelected: _selectTab,
-      destinations: [
-        const NavigationDestination(icon: Icon(Icons.history), label: '최근 경로'),
-        NavigationDestination(
-          // 안내 중이면 탭에 점을 찍어 다른 탭에 있어도 진행 중임을 알린다.
-          icon: Badge(
-            isLabelVisible: session != null && !session.ended,
-            child: const Icon(Icons.navigation),
-          ),
-          label: '현재 경로',
+    builder: (context, session, child) => PopScope(
+      // 안내 중에는 뒤로가기로 앱을 끝내지 않는다. 대신 뒤로 보낸다.
+      canPop: session == null || session.ended,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(moveApplicationToBack());
+      },
+      child: child!,
+    ),
+    child: Scaffold(
+      resizeToAvoidBottomInset: false,
+      body: LayoutBuilder(
+        builder: (_, constraints) =>
+            _buildLayers(constraints.maxHeight * _sheetFraction),
+      ),
+    ),
+  );
+
+  Widget _buildLayers(double sheetHeight) => Stack(
+    children: [
+      _buildMap(sheetHeight),
+      const StatusBarHaze(),
+      SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 10),
+            _SearchBar(
+              onSearch: _settings.ready ? _searchDestination : _openSettings,
+              onOpenSettings: _openSettings,
+            ),
+            const SizedBox(height: 6),
+            if (_settings.ready) FavoriteChips(api: _api, onPick: _goTo),
+          ],
         ),
-        const NavigationDestination(icon: Icon(Icons.directions), label: '길찾기'),
+      ),
+      if (_settings.ready)
+        Positioned(
+          right: 14,
+          bottom: sheetHeight + 14,
+          child: MapRoundButton(
+            icon: AppIcons.currentLocation,
+            tooltip: '현재 위치',
+            onPressed: _locating ? null : _locate,
+          ),
+        ),
+      _buildSheet(),
+    ],
+  );
+
+  Widget _buildMap(double sheetHeight) {
+    final here = _here;
+    return FlutterMap(
+      mapController: _map,
+      options: const MapOptions(
+        initialCenter: _seoulCityHall,
+        initialZoom: _zoom,
+        backgroundColor: AppColors.mapPlaceholder,
+      ),
+      children: [
+        if (_settings.ready)
+          BaseTileLayer(
+            urlTemplate: _api.tileUrlTemplate,
+            headers: _api.tileHeaders,
+          ),
+        if (here != null)
+          MarkerLayer(
+            markers: [
+              buildMyLocationMarker(LatLng(here.latitude, here.longitude)),
+            ],
+          ),
+        MapAttribution(bottom: sheetHeight),
+      ],
+    );
+  }
+
+  Widget _buildSheet() => DraggableScrollableSheet(
+    initialChildSize: _sheetFraction,
+    minChildSize: 0.12,
+    maxChildSize: 0.8,
+    snap: true,
+    snapSizes: const [_sheetFraction],
+    builder: (context, controller) => MapSheetSurface(
+      child: ListView(
+        controller: controller,
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        children: [
+          const SheetGrip(),
+          CurrentGuideCard(onEnded: () => setState(() {})),
+          if (_settings.ready)
+            RecentRoutesSection(
+              api: _api,
+              refreshKey: _returns,
+              onPick: (request) => _openPlan(PlanDraft.fromRequest(request)),
+            )
+          else
+            _SetupPrompt(onOpenSettings: _openSettings),
+        ],
+      ),
+    ),
+  );
+}
+
+/// 지도 위 도착지 검색창. 누르면 검색 화면이 열린다.
+class _SearchBar extends StatelessWidget {
+  const _SearchBar({required this.onSearch, required this.onOpenSettings});
+
+  final VoidCallback onSearch;
+  final VoidCallback onOpenSettings;
+
+  static const _radius = BorderRadius.all(Radius.circular(14));
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 52,
+    margin: const EdgeInsets.symmetric(horizontal: 14),
+    decoration: const BoxDecoration(
+      borderRadius: _radius,
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.shadow,
+          blurRadius: 10,
+          offset: Offset(0, 2),
+        ),
+      ],
+    ),
+    child: Material(
+      color: AppColors.surface,
+      borderRadius: _radius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onSearch,
+        child: Row(
+          children: [
+            const SizedBox(width: 15),
+            const Icon(AppIcons.search, size: 22, color: AppColors.primary),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                '어디로 갈까요?',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.secondaryText,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: '설정',
+              onPressed: onOpenSettings,
+              icon: const Icon(AppIcons.settings, color: AppColors.faintIcon),
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// 서버 주소나 토큰이 없을 때 시트에 보이는 안내.
+class _SetupPrompt extends StatelessWidget {
+  const _SetupPrompt({required this.onOpenSettings});
+
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        const Text('서버 주소와 토큰을 먼저 설정하세요.', style: AppTextStyles.strong),
+        FilledButton(
+          style: wideButtonStyle,
+          onPressed: onOpenSettings,
+          child: const Text('설정 열기'),
+        ),
       ],
     ),
   );

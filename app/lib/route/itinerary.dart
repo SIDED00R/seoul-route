@@ -1,3 +1,4 @@
+import 'distance.dart';
 import 'leg_detail.dart';
 
 // 백엔드 /routes/plan 응답 모델. 필드명은 backend/internal/otp 의 Itinerary·Leg JSON 태그와 같다.
@@ -138,11 +139,11 @@ class Leg {
     staySeconds: (json['stay_seconds'] as num?)?.toDouble() ?? 0,
   );
 
-  /// "횡단보도 3곳 · 신호 대기 약 2분". 신호가 있는 곳이 없으면 앞부분만, 횡단보도가 없으면 null.
+  /// "횡단보도 3곳, 신호 대기 약 2분". 신호가 있는 곳이 없으면 앞부분만, 횡단보도가 없으면 null.
   String? get crossingLabel {
     if (crossings == 0) return null;
     if (crossingWaitSeconds == 0) return '횡단보도 $crossings곳';
-    return '횡단보도 $crossings곳 · 신호 대기 약 ${(crossingWaitSeconds / 60).round()}분';
+    return '횡단보도 $crossings곳, 신호 대기 약 ${(crossingWaitSeconds / 60).round()}분';
   }
 
   /// 내 발로 움직이는 구간(도보·자전거). 거리는 이때만 보여 준다.
@@ -157,19 +158,19 @@ class Leg {
   String? get bikesLabel =>
       bikesAvailable == null ? null : '검색 당시 자전거 $bikesAvailable대';
 
-  /// "내릴 때 · 에스컬레이터 3-3, 8-1 · 계단 2-1". 하차역 설비 앞 칸-문. 자료가 없으면 null.
+  /// "내릴 때 에스컬레이터 3-3, 8-1 / 계단 2-1". 하차역 설비 앞 칸-문. 자료가 없으면 null.
   String? get fastExitLabel => fastExit.isEmpty
       ? null
-      : '내릴 때 · ${fastExit.map((facility) => '${facility.name} ${facility.doors.join(', ')}').join(' · ')}';
+      : '내릴 때 ${fastExit.map((facility) => '${facility.name} ${facility.doors.join(', ')}').join(' / ')}';
 
-  /// 앞뒤 차 안내 한 줄. 실시간 > 시간표 앞뒤 차 > 배차간격 순으로 있는 것만 보여준다. 없으면 null.
+  /// "실시간 5분, 12분 뒤 도착". 실시간 도착 정보가 없으면 null.
+  String? get realtimeArrivalsLabel => realtimeArrivalsSeconds.isEmpty
+      ? null
+      : '실시간 ${realtimeArrivalsSeconds.map((seconds) => '${(seconds / 60).round()}분').join(', ')} 뒤 도착';
+
+  /// 앞뒤 차 안내 한 줄. 시간표 앞뒤 차 > 배차간격 순으로 있는 것만 보여준다. 없으면 null.
   String? get scheduleLabel {
     final parts = <String>[];
-    if (realtimeArrivalsSeconds.isNotEmpty) {
-      parts.add(
-        '실시간 다음 차 ${realtimeArrivalsSeconds.map((seconds) => '${(seconds / 60).round()}분').join(', ')} 후',
-      );
-    }
     if (previousDepartures.isNotEmpty) {
       parts.add('앞차 ${previousDepartures.map(_extractClock).join(', ')}');
     }
@@ -177,15 +178,21 @@ class Leg {
       parts.add('다음 ${nextDepartures.map(_extractClock).join(', ')}');
     }
     if (headwaySeconds > 0) parts.add('배차 약 ${(headwaySeconds / 60).round()}분');
-    return parts.isEmpty ? null : parts.join(' · ');
+    return parts.isEmpty ? null : parts.join('\n');
   }
 
-  /// 대중교통 구간의 "성수 방면 · 5정거장"(정거장 수는 하차역 포함). 행선지가 없으면 정거장 수만, 대중교통이 아니면 null.
+  /// 대중교통 구간의 "성수 방면, 5정거장"(정거장 수는 하차역 포함). 행선지가 없으면 정거장 수만, 대중교통이 아니면 null.
   String? get rideLabel {
     if (!transitLeg) return null;
     final count = stops.length + 1;
-    return headsign.isEmpty ? '$count정거장' : '$headsign 방면 · $count정거장';
+    return headsign.isEmpty ? '$count정거장' : '$headsign 방면, $count정거장';
   }
+
+  /// "16분". 반올림한 소요 시간.
+  String get minutesLabel => '${(durationSeconds / 60).round()}분';
+
+  /// 노선 색 칸에 넣을 짧은 이름("402", "2호선"). 노선이 없으면 수단 이름이다.
+  String get shortLabel => route.isEmpty ? label : route;
 
   /// "14:05" 출발·"14:17" 도착. 시각이 없으면 빈 값.
   String get startClock => start.isEmpty ? '' : _extractClock(start);
@@ -270,10 +277,17 @@ class Itinerary {
   /// 횡단보도 대기로 원래 탑승을 놓쳐 다시 탐색한 여정이면 "재탐색" 배지 문구, 아니면 null.
   String? get replannedLabel => replanned ? '재탐색' : null;
 
-  /// "14:05 출발 → 14:40 도착". 시각이 없으면 null.
-  String? get timeRangeLabel => start.isEmpty || end.isEmpty
-      ? null
-      : '${_extractClock(start)} 출발 → ${_extractClock(end)} 도착';
+  /// "환승 1회, 걷기 113m". 걷지 않으면 앞부분만.
+  String get transferWalkLabel {
+    final transfer = transfers == 0 ? '환승 없음' : '환승 $transfers회';
+    return walkDistanceMeters < 1
+        ? transfer
+        : '$transfer, 걷기 ${formatDistance(walkDistanceMeters)}';
+  }
+
+  /// "14:05" 출발·"14:40" 도착. 시각이 없으면 빈 값.
+  String get startClock => _extractClock(start);
+  String get endClock => _extractClock(end);
 
   /// 지금부터 도착까지(출발 대기 포함). 카카오맵의 "총 소요"와 같은 기준.
   int get minutes => ((departInSeconds + durationSeconds) / 60).round();

@@ -3,54 +3,50 @@ import 'package:flutter/material.dart';
 import '../api_client.dart';
 import '../auth/login_expired_message.dart';
 import '../location/current_location.dart';
-import '../place/favorite_place.dart';
-import '../place/favorite_places_screen.dart';
 import '../place/place.dart';
 import '../place/place_search_screen.dart';
 import '../settings/settings_store.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
+import 'clock.dart';
+import 'detail_screen.dart';
+import 'itinerary.dart';
+import 'itinerary_tile.dart';
+import 'plan_draft.dart';
+import 'plan_form.dart';
 import 'plan_request.dart';
-import 'plan_time.dart';
 import 'plan_time_picker.dart';
-import 'results_screen.dart';
-import 'via_stay_picker.dart';
+import 'result_sort.dart';
+import 'route_map.dart';
+import 'segment_mode_sheet.dart';
+import 'stay.dart';
 
-/// 최근 경로에서 고른 검색. 같은 값이 다시 와도 입력을 덮어쓰도록 새 객체인지로 구분한다.
-class PlanScreenPreset {
-  const PlanScreenPreset(this.request);
-
-  final PlanRequest request;
-}
-
-/// 길찾기 탭: 출발·경유(최대 5)·도착을 고르고 구간마다 수단을 고정한 뒤 경로를 요청한다.
-/// 출발지는 현재 위치로도 고를 수 있고, 출발·도착을 맞바꿀 수 있다. 지금 출발 대신 출발·도착 시각을 고를 수 있다.
+/// 경로 목록. 위에서 출발·경유(최대 5)·도착과 시각·수단을 바꾸고, 바꿀 때마다 다시 찾는다. 찾는 동안에도 화면은 먼저
+/// 떠 있고, 찾은 경로는 하나를 골라 지도로 본다.
 class PlanScreen extends StatefulWidget {
   const PlanScreen({
     super.key,
     required this.settings,
     required this.api,
+    required this.draft,
     this.locate = locateCurrentPlace,
     this.locateOnOpen,
-    this.preset,
-    this.onOpenSettings,
     this.now = DateTime.now,
   });
 
   final Settings settings;
 
-  /// 서버 호출. 홈이 다른 탭과 함께 쓰는 것을 받는다(서버가 연장한 토큰을 이 객체가 들고 있다).
+  /// 서버 호출. 홈과 같이 쓰는 것을 받는다(서버가 연장한 토큰을 이 객체가 들고 있다).
   final ApiClient api;
 
-  /// 최근 경로에서 고른 검색. 바뀌면 입력을 그 값으로 채운다.
-  final PlanScreenPreset? preset;
-
-  /// 설정 화면 열기. 홈이 앱바를 들고 있어 여기서는 안내 카드의 탭으로만 쓴다.
-  final VoidCallback? onOpenSettings;
+  /// 처음 검색 조건. 출발이 비어 있으면 locateOnOpen 으로 채운 뒤 찾는다.
+  final PlanDraft draft;
 
   /// 현재 위치를 Place 로 받는다. 실패하면 LocationException. 테스트가 가짜로 바꾼다.
   final Future<Place> Function(ApiClient api) locate;
 
-  /// 화면을 열 때(설정이 나중에 채워지면 그때) 출발지를 채울 현재 위치. null 이면 채우지 않는다.
-  /// 홈은 권한을 묻지 않는 locateCurrentPlaceQuietly 를 준다.
+  /// 화면을 열 때 빈 출발지를 채울 현재 위치. null 이면 채우지 않는다.
   final Future<Place> Function(ApiClient api)? locateOnOpen;
 
   /// 지금 시각. 출발·도착 시각의 기본값과 지난 시각 검사에 쓴다. 테스트가 바꾼다.
@@ -61,517 +57,306 @@ class PlanScreen extends StatefulWidget {
 }
 
 class _PlanScreenState extends State<PlanScreen> {
-  Place? _origin;
-  Place? _destination;
-  final List<Place> _via = [];
-  final List<int> _viaStay = []; // _via 와 같은 길이. 경유지마다 머무는 분
-  final List<SegmentMode> _modes = [SegmentMode.any];
-  PlanTime _time = PlanTime.now;
-  bool _busy = false;
+  late final PlanDraft _draft = widget.draft;
   bool _locating = false;
-  // 화면을 열 때 받는 현재 위치. _locating 과 달리 입력을 막지 않는다
-  bool _locatingAutomatically = false;
-  String _error = '';
-  List<FavoritePlace>? _favorites;
-  String _favoritesError = '';
-  int _favoritesLoadGeneration = 0;
 
-  static const _maxVia = 5;
+  PlanRequest? _request; // 지금 보여 주는 결과를 찾은 조건
+  PlanResult? _result;
+  DateTime? _searchedAt;
+  bool _searching = false;
+  String _error = '';
+  int _generation = 0; // 검색 세대. 조건을 바꾼 뒤 늦게 온 이전 응답은 버린다
+
+  ResultSort _sort = ResultSort.fastest;
+  Itinerary? _selected;
 
   @override
   void initState() {
     super.initState();
-    _applyPreset();
-    if (widget.settings.ready) _loadFavorites();
     final locate = widget.locateOnOpen;
-    if (locate != null && widget.settings.ready && _origin == null) {
-      _locateAutomatically(locate);
+    if (_draft.origin == null && locate != null) {
+      _fillOrigin(locate, quiet: true);
+    } else {
+      _search();
     }
   }
 
-  /// 출발지가 비어 있으면 현재 위치로 채운다. 실패하면 조용히 비워 두고, 받는 동안 사용자가 출발지를 골랐거나 경로를
-  /// 찾는 중이면 늦게 온 위치로 덮지 않는다.
-  Future<void> _locateAutomatically(
-    Future<Place> Function(ApiClient api) locate,
-  ) async {
-    _locatingAutomatically = true;
-    try {
-      final place = await locate(widget.api);
-      if (mounted && _origin == null && !_busy) setState(() => _origin = place);
-    } catch (_) {
-      // 버튼으로 다시 받을 수 있다
-    } finally {
-      if (mounted) setState(() => _locatingAutomatically = false);
-    }
-  }
-
-  @override
-  void didUpdateWidget(PlanScreen old) {
-    super.didUpdateWidget(old);
-    if (!identical(widget.preset, old.preset)) _applyPreset();
-    if (widget.api.token != old.api.token ||
-        widget.api.baseUrl != old.api.baseUrl) {
-      if (widget.settings.ready) {
-        _loadFavorites(clear: true);
-      } else {
-        _favoritesLoadGeneration++;
-        setState(() {
-          _favorites = null;
-          _favoritesError = '';
-        });
-      }
-    }
-    final locate = widget.locateOnOpen;
-    if (locate != null &&
-        !old.settings.ready &&
-        widget.settings.ready &&
-        _origin == null &&
-        !_locatingAutomatically) {
-      _locateAutomatically(locate);
-    }
-  }
-
-  /// 최근 경로에서 고른 검색으로 입력을 채운다. 시각 조건은 지금 출발로 되돌린다(시각은 경로를 고른 뒤에 바꾼다).
-  void _applyPreset() {
-    final preset = widget.preset;
-    if (preset == null) return;
-    setState(() {
-      _origin = preset.request.origin;
-      _destination = preset.request.destination;
-      _via
-        ..clear()
-        ..addAll(preset.request.via);
-      _viaStay
-        ..clear()
-        ..addAll([
-          for (var i = 0; i < preset.request.via.length; i++)
-            preset.request.readStayMinutes(i),
-        ]);
-      _modes
-        ..clear()
-        ..addAll(
-          preset.request.segmentModes.isEmpty
-              ? List.filled(preset.request.via.length + 1, SegmentMode.any)
-              : preset.request.segmentModes,
-        );
-      _time = PlanTime.now;
-      _error = '';
-    });
-  }
-
-  /// 도착 시각은 경유지·구간 수단 고정이 없을 때만 서버가 받는다.
-  bool get _arriveAllowed =>
-      _via.isEmpty && _modes.every((minutes) => minutes == SegmentMode.any);
-
-  /// 도착 시각을 고를 수 없게 되면 같은 시각의 출발 시각으로 바꾼다. setState 안에서 부른다.
-  void _fitTime() {
-    if (_time.kind == PlanTimeKind.arrive && !_arriveAllowed) {
-      _time = PlanTime(PlanTimeKind.depart, _time.at);
-    }
-  }
-
-  /// 출발·도착을 맞바꾼다. 경유지·체류·구간 수단은 순서를 뒤집는다.
-  void _swap() => setState(() {
-    final origin = _origin;
-    _origin = _destination;
-    _destination = origin;
-    final via = _via.reversed.toList();
-    final stay = _viaStay.reversed.toList();
-    final modes = _modes.reversed.toList();
-    _via
-      ..clear()
-      ..addAll(via);
-    _viaStay
-      ..clear()
-      ..addAll(stay);
-    _modes
-      ..clear()
-      ..addAll(modes);
-  });
-
-  Future<void> _loadFavorites({bool clear = false}) async {
-    final generation = ++_favoritesLoadGeneration;
-    final api = widget.api;
-    if (clear) {
-      setState(() {
-        _favorites = null;
-        _favoritesError = '';
-      });
-    }
-    try {
-      final values = await api.fetchFavoritePlaces();
-      if (mounted && generation == _favoritesLoadGeneration) {
-        setState(() {
-          _favorites = values;
-          _favoritesError = '';
-        });
-      }
-    } catch (e) {
-      if (mounted && generation == _favoritesLoadGeneration) {
-        setState(
-          () => _favoritesError = e is ApiException && e.status == 401
-              ? loginExpiredMessage
-              : '자주 가는 곳을 불러오지 못했습니다.',
-        );
-      }
-    }
-  }
-
-  Future<void> _manageFavorites() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => FavoritePlacesScreen(api: widget.api)),
-    );
-    if (mounted) await _loadFavorites();
-  }
-
-  Future<Place?> _pick(String title) => Navigator.push<Place>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => PlaceSearchScreen(api: widget.api, title: title),
-    ),
-  );
-
-  PlanRequest _request(Place origin, Place destination) => PlanRequest(
-    origin: origin,
-    destination: destination,
-    via: List.of(_via),
-    segmentModes: List.of(_modes),
-    viaStayMinutes: List.of(_viaStay),
-    bikeLimitMinutes: widget.settings.bikeLimitMinutes,
-    depart: _time.depart,
-    arrive: _time.arrive,
-  );
-
-  Future<void> _plan() async {
-    final origin = _origin;
-    final destination = _destination;
-    if (origin == null || destination == null) return;
-    final at = _time.at;
-    if (at != null && !at.isAfter(widget.now())) {
-      setState(() => _error = '지난 시각입니다 — 출발·도착 시각을 다시 고르세요');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = '';
-    });
-    final request = _request(origin, destination);
-    try {
-      final result = await widget.api.plan(request);
-      if (!mounted) return;
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) =>
-              ResultsScreen(api: widget.api, request: request, result: result),
-        ),
-      );
-    } on ApiException catch (e) {
-      setState(
-        () =>
-            _error = e.status == 401 ? loginExpiredMessage : '실패: ${e.message}',
-      );
-    } catch (e) {
-      setState(() => _error = '연결 실패: $e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _useCurrentLocation() async {
+  /// 현재 위치를 출발지로 넣고 찾는다. 받는 동안 출발지를 직접 골랐으면 늦게 온 위치로 덮지 않는다.
+  /// quiet 면 실패해도 이유를 보이지 않는다(사용자가 누른 것이 아니다).
+  Future<void> _fillOrigin(
+    Future<Place> Function(ApiClient api) locate, {
+    bool quiet = false,
+  }) async {
+    final before = _draft.origin;
     setState(() {
       _locating = true;
       _error = '';
     });
     try {
-      final place = await widget.locate(widget.api);
-      if (mounted) setState(() => _origin = place);
-    } on LocationException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      final place = await locate(widget.api);
+      if (!mounted || !identical(_draft.origin, before)) return;
+      _draft.origin = place;
+      _search();
     } catch (e) {
-      if (mounted) setState(() => _error = '현재 위치 실패: $e');
+      if (!mounted || quiet) return;
+      setState(
+        () => _error = e is LocationException ? e.message : '현재 위치 실패: $e',
+      );
     } finally {
       if (mounted) setState(() => _locating = false);
     }
   }
 
-  void _addVia(Place place) => setState(() {
-    _via.add(place);
-    _viaStay.add(0);
-    _modes.add(SegmentMode.any);
-    _fitTime();
-  });
+  Future<void> _search() async {
+    final generation = ++_generation;
+    final request = _draft.buildRequest(
+      bikeLimitMinutes: widget.settings.bikeLimitMinutes,
+    );
+    final at = _draft.time.at;
+    final isPast = at != null && !at.isAfter(widget.now());
+    setState(() {
+      _request = request;
+      _result = null;
+      _selected = null;
+      _searchedAt = widget.now();
+      _error = isPast ? '지난 시각입니다. 출발·도착 시각을 다시 고르세요.' : '';
+      _searching = request != null && !isPast;
+    });
+    if (request == null || isPast) return;
+    PlanResult? result;
+    var error = '';
+    try {
+      result = await widget.api.plan(request);
+    } on ApiException catch (e) {
+      error = e.status == 401 ? loginExpiredMessage : '실패: ${e.message}';
+    } catch (e) {
+      error = '연결 실패: $e';
+    }
+    if (!mounted || generation != _generation) return;
+    setState(() {
+      _searching = false;
+      _error = error;
+      _result = result;
+      _selected = _sorted.firstOrNull;
+    });
+  }
 
-  void _removeVia(int i) => setState(() {
-    _via.removeAt(i);
-    _viaStay.removeAt(i);
-    _modes.removeAt(i + 1);
-  });
+  List<Itinerary> get _sorted =>
+      sortItineraries(_result?.itineraries ?? const [], _sort);
+
+  /// 조건을 바꾸고 다시 찾는다.
+  void _change(void Function(PlanDraft draft) change) {
+    change(_draft);
+    _search();
+  }
+
+  Future<void> _pickPlace(
+    String title,
+    void Function(PlanDraft draft, Place place) apply,
+  ) async {
+    final place = await Navigator.push<Place>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PlaceSearchScreen(api: widget.api, title: title),
+      ),
+    );
+    if (place != null && mounted) _change((draft) => apply(draft, place));
+  }
+
+  Future<void> _pickTime() async {
+    final time = await showPlanTimeSheet(
+      context,
+      initial: _draft.time,
+      arriveEnabled: _draft.arriveAllowed,
+      now: widget.now,
+    );
+    if (time != null && mounted) _change((draft) => draft.time = time);
+  }
+
+  Future<void> _pickModes() async {
+    final modes = await showSegmentModeSheet(context, _draft);
+    if (modes != null && mounted) _change((draft) => draft.setModes(modes));
+  }
+
+  void _open(PlanRequest request, Itinerary itinerary) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          DetailScreen(api: widget.api, request: request, itinerary: itinerary),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    // 홈이 앱바·탭을 들고 있으므로 여기서는 본문만 낸다. Scaffold 는 ListTile 이 필요로 하는 Material 바탕을 준다.
+    final request = _request;
     return Scaffold(
-      body: ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
-          if (!widget.settings.ready)
-            Card(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: ListTile(
-                title: const Text('서버 주소와 토큰을 먼저 설정하세요'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: widget.onOpenSettings,
-              ),
-            ),
-          _buildOriginTile(),
-          _buildSegmentMode(0),
-          for (var i = 0; i < _via.length; i++) ..._buildVia(i),
-          if (_via.length < _maxVia) _buildAddVia(),
-          _buildDestinationTile(),
-          if (widget.settings.ready) _buildFavoriteDestinations(),
-          PlanTimePicker(
-            value: _time,
-            arriveEnabled: _arriveAllowed,
-            onChanged: _busy ? null : (time) => setState(() => _time = time),
-            now: widget.now,
-          ),
-          const SizedBox(height: 8),
-          _buildPlanButton(),
-          if (_error.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(_error),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOriginTile() {
-    return _placeTile(
-      '출발',
-      Icons.trip_origin,
-      _origin,
-      () async {
-        if (_locating || _busy) {
-          return; // 현재 위치를 받는 동안·경로 요청 중에는 출발지 검색을 열지 않는다
-        }
-        final place = await _pick('출발지');
-        if (place != null) setState(() => _origin = place);
-      },
-      extra: _locating
-          ? const Padding(
-              padding: EdgeInsets.all(12),
-              child: SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          : IconButton(
-              tooltip: '현재 위치',
-              icon: const Icon(Icons.my_location),
-              onPressed: _busy
-                  ? null
-                  : _useCurrentLocation, // 탐색 요청 중에는 출발지를 바꾸지 않는다
-            ),
-      placeholder: _locatingAutomatically ? '현재 위치 찾는 중…' : null,
-    );
-  }
-
-  /// 경유지 한 곳: 이름 줄, 체류 시간, 다음 구간의 수단.
-  List<Widget> _buildVia(int i) {
-    return [
-      ListTile(
-        leading: const Icon(Icons.flag),
-        title: Text('경유 ${i + 1}: ${_via[i].name}'),
-        subtitle: Text(_via[i].address),
-        trailing: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: _busy ? null : () => _removeVia(i),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(left: 16, right: 12),
-        child: ViaStayPicker(
-          minutes: _viaStay[i],
-          onChanged: _busy
-              ? null
-              : (minutes) => setState(() => _viaStay[i] = minutes),
-        ),
-      ),
-      _buildSegmentMode(i + 1),
-    ];
-  }
-
-  Widget _buildAddVia() {
-    return TextButton.icon(
-      onPressed: _busy
-          ? null
-          : () async {
-              final place = await _pick('경유지 ${_via.length + 1}');
-              if (place != null) _addVia(place);
-            },
-      icon: const Icon(Icons.add),
-      label: const Text('경유지 추가'),
-    );
-  }
-
-  Widget _buildDestinationTile() {
-    return _placeTile(
-      '도착',
-      Icons.place,
-      _destination,
-      () async {
-        if (_busy) return; // 경로 요청 중에는 도착지 검색을 열지 않는다
-        final place = await _pick('도착지');
-        if (place != null) setState(() => _destination = place);
-      },
-      extra: IconButton(
-        tooltip: '출발·도착 바꾸기',
-        icon: const Icon(Icons.swap_vert),
-        onPressed:
-            _busy || _locating || (_origin == null && _destination == null)
-            ? null
-            : _swap,
-      ),
-    );
-  }
-
-  Widget _buildPlanButton() {
-    final ready =
-        widget.settings.ready &&
-        _origin != null &&
-        _destination != null &&
-        !_busy &&
-        !_locating;
-    return FilledButton.icon(
-      onPressed: ready ? _plan : null,
-      icon: _busy
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : const Icon(Icons.directions),
-      label: Text(
-        _busy ? '탐색 중 (경유지가 있으면 30초 이상)' : '${_time.label(widget.now())} 경로 찾기',
-      ),
-    );
-  }
-
-  /// extra 는 검색 아이콘 앞에 붙는 버튼(출발지의 현재 위치, 도착지의 출발·도착 바꾸기). placeholder 는 비었을 때 제목.
-  Widget _placeTile(
-    String label,
-    IconData icon,
-    Place? place,
-    VoidCallback onTap, {
-    Widget? extra,
-    String? placeholder,
-  }) => ListTile(
-    leading: Icon(icon),
-    title: Text(
-      place == null ? placeholder ?? '$label지 선택' : '$label: ${place.name}',
-    ),
-    subtitle: place == null ? null : Text(place.address),
-    trailing: extra == null
-        ? const Icon(Icons.search)
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [extra, const Icon(Icons.search)],
-          ),
-    onTap: onTap,
-  );
-
-  Widget _buildFavoriteDestinations() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
           children: [
-            Text('자주 가는 곳', style: Theme.of(context).textTheme.labelLarge),
-            const Spacer(),
-            TextButton.icon(
-              onPressed: _busy ? null : _manageFavorites,
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('추가·관리'),
-            ),
+            _buildForm(),
+            if (request != null)
+              SizedBox(
+                // 경유지가 많으면 위 상자가 길어지므로 목록 자리를 남긴다.
+                height: _draft.via.length > 2 ? 140 : 206,
+                child: RouteMap(
+                  api: widget.api,
+                  request: request,
+                  itinerary: _selected,
+                  padding: const EdgeInsets.all(28),
+                ),
+              ),
+            Expanded(child: _buildResults(request)),
           ],
         ),
-        if (_favorites == null && _favoritesError.isEmpty)
-          const LinearProgressIndicator()
-        else if (_favorites != null && _favorites!.isEmpty)
-          const Text('집·회사·자주 가는 장소를 추가해 빠르게 선택하세요.')
-        else
-          _buildFavoriteChips(),
-        if (_favoritesError.isNotEmpty)
-          Text(
-            _favoritesError,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    );
+  }
+
+  Widget _buildForm() => PlanForm(
+    draft: _draft,
+    locating: _locating,
+    now: widget.now,
+    onPickOrigin: () =>
+        _pickPlace('출발지', (draft, place) => draft.origin = place),
+    onLocateOrigin: () => _fillOrigin(widget.locate),
+    onPickDestination: () =>
+        _pickPlace('도착지', (draft, place) => draft.destination = place),
+    onSwap: () => _change((draft) => draft.swap()),
+    onRemoveVia: (via) => _change((draft) => draft.removeVia(via)),
+    onStayChanged: (via, minutes) =>
+        _change((draft) => draft.viaStayMinutes[via] = minutes),
+    onPickTime: _pickTime,
+    onPickModes: _pickModes,
+    onAddVia: () => _pickPlace(
+      '경유지 ${_draft.via.length + 1}',
+      (draft, place) => draft.addVia(place),
+    ),
+  );
+
+  Widget _buildResults(PlanRequest? request) {
+    if (_error.isNotEmpty) {
+      return _Message(text: _error, onRetry: request == null ? null : _search);
+    }
+    if (request == null) {
+      return _Message(text: _locating ? '현재 위치를 찾고 있습니다' : '출발지와 도착지를 골라 주세요');
+    }
+    if (_searching) return _Searching(hasVia: request.via.isNotEmpty);
+    final itineraries = _sorted;
+    if (itineraries.isEmpty) {
+      return _Message(text: _result?.reason ?? '경로 없음', onRetry: _search);
+    }
+    return Column(
+      children: [
+        _buildSortBar(),
+        Expanded(child: _buildList(request, itineraries)),
+      ],
+    );
+  }
+
+  Widget _buildSortBar() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+    child: Row(
+      children: [
+        _buildSortMenu(),
+        const Spacer(),
+        TextButton.icon(
+          onPressed: _search,
+          style: TextButton.styleFrom(foregroundColor: AppColors.secondaryText),
+          iconAlignment: IconAlignment.end,
+          icon: const Icon(AppIcons.refresh, size: 15),
+          label: Text(
+            '${formatClock(_searchedAt!)} 기준',
+            style: AppTextStyles.small,
           ),
+        ),
       ],
     ),
   );
 
-  Widget _buildFavoriteChips() => Wrap(
-    spacing: 8,
-    runSpacing: 4,
+  Widget _buildSortMenu() => PopupMenuButton<ResultSort>(
+    tooltip: '정렬',
+    initialValue: _sort,
+    onSelected: (sort) => setState(() {
+      _sort = sort;
+      _selected = _sorted.firstOrNull;
+    }),
+    itemBuilder: (_) => [
+      for (final sort in ResultSort.values)
+        PopupMenuItem(value: sort, child: Text(sort.label)),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      child: Row(
+        children: [
+          Text(_sort.label, style: AppTextStyles.strong),
+          const Icon(AppIcons.chevronDown, size: 16),
+        ],
+      ),
+    ),
+  );
+
+  Widget _buildList(PlanRequest request, List<Itinerary> itineraries) {
+    final stayMinutes = request.totalStayMinutes;
+    final note = _result?.note ?? '';
+    return ListView(
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      children: [
+        if (stayMinutes > 0)
+          _buildNote('소요 시간에 경유지 체류 ${formatStay(stayMinutes)}이 들어 있습니다'),
+        for (final itinerary in itineraries)
+          ItineraryTile(
+            itinerary: itinerary,
+            selected: identical(itinerary, _selected),
+            onSelect: () => setState(() => _selected = itinerary),
+            onOpen: () => _open(request, itinerary),
+          ),
+        if (note.isNotEmpty) _buildNote(note),
+      ],
+    );
+  }
+
+  Widget _buildNote(String text) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+    child: Text(text, style: AppTextStyles.small),
+  );
+}
+
+class _Searching extends StatelessWidget {
+  const _Searching({required this.hasVia});
+
+  final bool hasVia;
+
+  @override
+  Widget build(BuildContext context) => Column(
     children: [
-      for (final favorite in _favorites ?? const <FavoritePlace>[])
-        ActionChip(
-          avatar: Icon(_pickFavoriteIcon(favorite.kind), size: 18),
-          label: Text(favorite.label),
-          onPressed: _busy
-              ? null
-              : () => setState(() => _destination = favorite.place),
+      const LinearProgressIndicator(minHeight: 3),
+      const SizedBox(height: 28),
+      const Text('경로를 찾고 있습니다', style: AppTextStyles.strong),
+      if (hasVia)
+        const Padding(
+          padding: EdgeInsets.only(top: 4),
+          child: Text('경유지가 있으면 30초 넘게 걸릴 수 있습니다', style: AppTextStyles.small),
         ),
     ],
   );
+}
 
-  static IconData _pickFavoriteIcon(FavoriteKind kind) => switch (kind) {
-    FavoriteKind.home => Icons.home,
-    FavoriteKind.work => Icons.business,
-    FavoriteKind.custom => Icons.star,
-  };
+class _Message extends StatelessWidget {
+  const _Message({required this.text, this.onRetry});
 
-  /// 구간 i(출발→경유1 이 0)의 수단 고정 선택.
-  Widget _buildSegmentMode(int i) => Padding(
-    padding: const EdgeInsets.only(left: 16, right: 16, bottom: 8),
-    child: Row(
+  final String text;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.all(28),
+    child: Column(
+      spacing: 14,
       children: [
-        SizedBox(
-          width: 72,
-          child: Text(
-            '구간 ${i + 1} 수단',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
-        Expanded(
-          child: SegmentedButton<SegmentMode>(
-            segments: [
-              for (final mode in SegmentMode.values)
-                ButtonSegment(value: mode, label: Text(mode.label)),
-            ],
-            selected: {_modes[i]},
-            showSelectedIcon: false,
-            style: const ButtonStyle(
-              visualDensity: VisualDensity.compact,
-              padding: WidgetStatePropertyAll(
-                EdgeInsets.symmetric(horizontal: 6),
-              ),
-            ),
-            // 경로 요청 중에는 수단을 바꾸지 않는다(null 이면 버튼이 꺼진다).
-            onSelectionChanged: _busy
-                ? null
-                : (selection) => setState(() {
-                    _modes[i] = selection.first;
-                    _fitTime();
-                  }),
-          ),
-        ),
+        Text(text, textAlign: TextAlign.center),
+        if (onRetry != null)
+          FilledButton.tonal(onPressed: onRetry, child: const Text('다시 찾기')),
       ],
     ),
   );

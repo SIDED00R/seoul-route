@@ -180,7 +180,6 @@ Future<void> _startNewGuideAndCancelDiscard(
         api: api,
         request: _request,
         itinerary: _makeItinerary(37.503),
-        index: 0,
       ),
     ),
   );

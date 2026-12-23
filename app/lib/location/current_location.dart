@@ -74,6 +74,6 @@ Future<void> _requireLocationAccess({required bool ask}) async {
   }
 }
 
-/// 권한을 묻지 않는 locateCurrentPlace. 길찾기 탭을 열 때 출발지를 채우는 데 쓴다.
+/// 권한을 묻지 않는 locateCurrentPlace. 홈을 열 때와 경로 목록의 빈 출발지를 채울 때 쓴다.
 Future<Place> locateCurrentPlaceQuietly(ApiClient api) =>
     locateCurrentPlace(api, ask: false);

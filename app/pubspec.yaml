@@ -28,3 +28,12 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    # SUIT(OFL-1.1). 굵기가 한 파일에 들어 있는 가변 글꼴이다.
+    - family: SUIT
+      fonts:
+        - asset: assets/fonts/SUIT-Variable.ttf
+    # Tabler Icons 3.61.0(MIT). 글자 코드는 lib/theme/app_icons.dart 에 있다.
+    - family: TablerIcons
+      fonts:
+        - asset: assets/fonts/tabler-icons.ttf

@@ -10,6 +10,7 @@ import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/home_screen.dart';
 import 'package:seoul_route/settings/settings_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
+import 'package:seoul_route/theme/app_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/memory_token_storage.dart';
@@ -32,7 +33,17 @@ Future<void> _getMe(MemoryTokenStorage storage, Map<String, String> headers) =>
 http.Response _makeRenewedResponse() =>
     http.Response(_responseBody, 200, headers: {'renewed-token': 'NEW'});
 
-/// 토큰 OLD 로 길찾기 탭이 열린 홈. 위치는 받지 않고 남은 안내도 없다.
+/// 최근 경로가 하나 있는 응답.
+http.Response _makeRecentRoutesResponse() => http.Response(
+  '{"routes":[{"request":{'
+  '"origin":{"latitude":37.5547,"longitude":126.9707,"name":"서울역"},'
+  '"destination":{"latitude":37.4979,"longitude":127.0276,"name":"강남역"}},'
+  '"searched_at":"2026-09-28T08:16:00Z"}]}',
+  200,
+  headers: const {'content-type': 'application/json; charset=utf-8'},
+);
+
+/// 토큰 OLD 로 열린 홈. 위치는 받지 않고 남은 안내도 없다.
 Widget _buildHome(MemoryTokenStorage storage) => MaterialApp(
   home: HomeScreen(
     settings: const Settings(baseUrl: 'http://server', token: 'OLD'),
@@ -143,19 +154,23 @@ void _registerTileHeaderTests() {
 }
 
 void _registerHomeRenewalTests() {
-  testWidgets('HomeScreen after a renewal in the plan tab loads recent routes '
-      'with the new token', (tester) async {
+  testWidgets('HomeScreen after a renewal in the plan screen loads recent '
+      'routes with the new token', (tester) async {
     final recentAuthorizations = <String?>[];
     await http.runWithClient(
       () async {
         await tester.pumpWidget(_buildHome(MemoryTokenStorage()));
         await tester.pumpAndSettle();
-        await _tap(tester, find.byIcon(Icons.history));
+        await _tap(tester, find.text('서울역 → 강남역'));
+        await _tap(tester, find.byType(BackButton));
       },
       () => MockClient((request) async {
-        if (request.url.path != '/routes/recent') return _makeRenewedResponse();
+        if (request.url.path == '/routes/plan') return _makeRenewedResponse();
+        if (request.url.path != '/routes/recent') {
+          return http.Response(_responseBody, 200);
+        }
         recentAuthorizations.add(request.headers['authorization']);
-        return http.Response(_responseBody, 200);
+        return _makeRecentRoutesResponse();
       }),
     );
 
@@ -169,7 +184,7 @@ void _registerHomeRenewalTests() {
     await http.runWithClient(() async {
       await tester.pumpWidget(_buildHome(MemoryTokenStorage()));
       await tester.pumpAndSettle();
-      await _tap(tester, find.byIcon(Icons.settings));
+      await _tap(tester, find.byIcon(AppIcons.settings));
     }, () => MockClient((_) async => _makeRenewedResponse()));
 
     expect(find.text('NEW'), findsOneWidget);
@@ -184,7 +199,7 @@ void _registerConnectionCheckSaveTests() {
       () async {
         await tester.pumpWidget(_buildHome(storage));
         await tester.pumpAndSettle();
-        await _tap(tester, find.byIcon(Icons.settings));
+        await _tap(tester, find.byIcon(AppIcons.settings));
         await _tapSettingsButton(tester, '연결 확인');
         await _tapSettingsButton(tester, '저장');
       },
@@ -290,10 +305,9 @@ void _registerHomeTokenChangeTests() {
           _buildHome(MemoryTokenStorage()..token = 'OLD'),
         );
         await tester.pumpAndSettle();
-        await _tap(tester, find.byIcon(Icons.settings));
+        await _tap(tester, find.byIcon(AppIcons.settings));
         await tester.enterText(find.text('OLD'), 'OTHER');
         await _tapSettingsButton(tester, '저장');
-        await _tap(tester, find.byIcon(Icons.history));
       },
       () => MockClient((request) async {
         if (request.url.path == '/routes/recent') {
