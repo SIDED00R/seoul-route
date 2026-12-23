@@ -9,9 +9,9 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// viaBoth 는 OTP 의 지하철 via 탐색과 구간별 탐색을 함께 실행한다. 구간별 탐색은 경유지마다 내렸다 다시 타므로, 타고
-// 있는 열차가 경유지를 지나가는 여정은 via 탐색에서만 나온다. 전 수단·버스 via 탐색은 몇 배 느린데 더 빠른 여정을 내지 않아
-// 쓰지 않는다.
+// viaBoth 는 OTP 의 지하철 via 탐색과 구간별 탐색을 함께 실행한다. 구간별 탐색은 경유지마다 내렸다 다시 타므로, 2호선 성수와
+// 6호선 응암에서 같은 열차를 이어 타고 지나는 여정은 via 탐색에서만 나온다(실측). 늦게 떠나 짧게 걸리는 지하철 여정도 via
+// 탐색이 더한다(실측).
 func (p *Planner) viaBoth(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
 	type result struct {
 		itineraries []otp.Itinerary

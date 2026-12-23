@@ -96,11 +96,14 @@ func TestViaBoth(t *testing.T) {
 
 func checkViaBothViaAndSegmentedResultsMerged(t *testing.T, segmentWalk func(otp.Request) []otp.Itinerary) {
 	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
-		if len(request.Via) > 0 {
-			return []otp.Itinerary{itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:41:00+09:00",
-				otp.Leg{Mode: "BUS", Route: "152", FromName: "A", ToName: "B"})}, nil
+		if len(request.Via) == 0 {
+			return segmentWalk(request), nil
 		}
-		return segmentWalk(request), nil
+		if !request.Modes.TransitOnly || request.Modes.Transit.Modes[0].Mode != "SUBWAY" {
+			return nil, otp.ErrNoRoute
+		}
+		return []otp.Itinerary{itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:41:00+09:00",
+			otp.Leg{Mode: "SUBWAY", Route: "2호선", FromName: "A", ToName: "B"})}, nil
 	}}
 	itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(),
 		PlanRequest{Origin: seoul, Destination: gangnam, Via: []Point{yeouido}})
@@ -108,8 +111,8 @@ func checkViaBothViaAndSegmentedResultsMerged(t *testing.T, segmentWalk func(otp
 		t.Fatal(err)
 	}
 	if len(itineraries) != 2 || itineraries[0].Legs[0].Mode != "WALK" || itineraries[0].DurationSeconds != 1800 ||
-		itineraries[1].Legs[0].Route != "152" {
-		t.Errorf("itineraries = %+v, want walk 1800s then bus 152", itineraries)
+		itineraries[1].Legs[0].Route != "2호선" {
+		t.Errorf("itineraries = %+v, want walk 1800s then subway 2호선", itineraries)
 	}
 }
 

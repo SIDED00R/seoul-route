@@ -11,7 +11,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// beamWidth 는 구간마다 다음 구간으로 넘기는 후보 수다. 경유지가 있을 때 결과 목록의 후보 수도 거의 이 값이 정한다.
+// beamWidth 는 구간마다 다음 구간으로 넘기는 후보 수다. 구간별 탐색 결과의 후보 수도 이 값을 넘지 않는다.
 const beamWidth = 8
 
 func lastVehicle(legs []otp.Leg) string {

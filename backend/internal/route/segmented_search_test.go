@@ -2,7 +2,7 @@ package route
 
 import (
 	"context"
-	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -225,23 +225,30 @@ func checkPruneLaterCandidateWithFewerTransfersKept(t *testing.T, walkLocked Pla
 		return itinerary
 	}
 	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
-		var found []otp.Itinerary
-		for i := range beamWidth + 1 {
-			found = append(found, withTransfers(fmt.Sprintf("r%d", i), fmt.Sprintf("2026-09-14T14:%d:00+09:00", 30+i), 2))
-		}
-		return append(found, withTransfers("few", "2026-09-14T14:55:00+09:00", 0)), nil
+		return []otp.Itinerary{
+			withTransfers("r0", "2026-09-14T14:30:00+09:00", 2),
+			withTransfers("r1", "2026-09-14T14:31:00+09:00", 2),
+			withTransfers("r2", "2026-09-14T14:32:00+09:00", 2),
+			withTransfers("r3", "2026-09-14T14:33:00+09:00", 2),
+			withTransfers("r4", "2026-09-14T14:34:00+09:00", 2),
+			withTransfers("r5", "2026-09-14T14:35:00+09:00", 2),
+			withTransfers("r6", "2026-09-14T14:36:00+09:00", 2),
+			withTransfers("r7", "2026-09-14T14:37:00+09:00", 2),
+			withTransfers("r8", "2026-09-14T14:38:00+09:00", 2),
+			withTransfers("few", "2026-09-14T14:55:00+09:00", 0),
+		}, nil
 	}}
 	itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(), walkLocked)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 가장 늦게 도착해도 환승이 적은 few 가 한 자리를 차지하고, 남은 자리는 빠른 순서로 채워 느린 둘이 빠진다.
-	routes := map[string]bool{}
+	// 가장 늦게 도착해도 환승이 적은 few 가 한 자리를 차지하고, 남은 자리는 빠른 순서로 채워 r7 과 r8 이 빠진다.
+	var routes []string
 	for _, itinerary := range itineraries {
-		routes[itinerary.Legs[0].Route] = true
+		routes = append(routes, itinerary.Legs[0].Route)
 	}
-	slowest := fmt.Sprintf("r%d", beamWidth-1)
-	if len(itineraries) != beamWidth || !routes["r0"] || !routes["few"] || routes[slowest] {
-		t.Errorf("routes = %v, want %d routes with r0 and few, without %s", routes, beamWidth, slowest)
+	want := []string{"r0", "r1", "r2", "r3", "r4", "r5", "r6", "few"}
+	if !slices.Equal(routes, want) {
+		t.Errorf("routes = %v, want %v", routes, want)
 	}
 }
