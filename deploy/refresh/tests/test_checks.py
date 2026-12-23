@@ -39,13 +39,13 @@ class BuildCountsTest(unittest.TestCase):
 
 
 class AccuracyTest(unittest.TestCase):
-    def test_check_accuracy_two_mismatches_passes(self):
-        summary = "OD 20쌍, 유효 20. 우리 쪽은 …\n- ODsay 1순위 수단열이 우리 상위 3개 안: 18/20 (90%)\n"
-        self.assertEqual(checks.check_accuracy(summary), "OD 20 유효 20, 상위 3개 일치 18/20")
+    def test_check_accuracy_three_mismatches_passes(self):
+        summary = "OD 20쌍, 유효 20. 우리 쪽은 …\n- ODsay 1순위 수단열이 우리 상위 3개 안: 17/20 (85%)\n"
+        self.assertEqual(checks.check_accuracy(summary), "OD 20 유효 20, 상위 3개 일치 17/20")
 
-    def test_check_accuracy_three_mismatches_raises(self):
+    def test_check_accuracy_four_mismatches_raises(self):
         with self.assertRaises(RefreshError):
-            checks.check_accuracy("OD 20쌍, 유효 20. 상위 3개 안: 17/20")
+            checks.check_accuracy("OD 20쌍, 유효 20. 상위 3개 안: 16/20")
 
     def test_check_accuracy_pair_without_route_raises(self):
         with self.assertRaises(RefreshError):

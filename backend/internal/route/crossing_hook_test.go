@@ -320,6 +320,79 @@ func TestApplyCrossings(t *testing.T) {
 	t.Run("replans_opposite_directions_both_kept", checkApplyCrossingsOppositeDirectionsBothKept)
 
 	t.Run("replan_same_transit_as_missed_unreplanned_kept", checkApplyCrossingsSameTransitAsMissedUnreplannedKept)
+
+	t.Run("missed_first_boarding_departs_earlier", checkApplyCrossingsMissedFirstBoardingDepartsEarlier)
+
+	t.Run("departing_earlier_before_request_time_replans", checkApplyCrossingsBeforeRequestTimeReplans)
+
+	t.Run("missed_transfer_replans_without_departing_earlier", checkApplyCrossingsMissedTransferReplans)
+}
+
+// planMissedBus 는 08:41 에 나서 6분 걷고 30초 뒤 470 을 타는 후보를, 걷는 동안 횡단보도 대기가 114초(3곳) 있을 때 depart
+// 출발로 찾는다. 정류장에서 다시 찾으면 750 이 나온다.
+func planMissedBus(t *testing.T, depart string) otp.Itinerary {
+	t.Helper()
+	index, polylineByName := crossingIndex(map[string]int{"a": 3})
+	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
+		if request.OriginStop == "seoul:BS_1" {
+			return []otp.Itinerary{itineraryBetween("2026-10-05T08:50:00+09:00", "2026-10-05T09:20:00+09:00",
+				ride("750", "2026-10-05T08:50:00+09:00", "2026-10-05T09:20:00+09:00"))}, nil
+		}
+		bus := ride("470", "2026-10-05T08:47:30+09:00", "2026-10-05T09:10:00+09:00")
+		bus.FromStopID = "seoul:BS_1"
+		return []otp.Itinerary{itineraryBetween("2026-10-05T08:41:00+09:00", "2026-10-05T09:10:00+09:00",
+			walkLeg(polylineByName["a"], "2026-10-05T08:41:00+09:00", "2026-10-05T08:47:00+09:00", 37.55, 126.97), bus)}, nil
+	}}
+	departAt, err := time.Parse(time.RFC3339, depart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
+	itineraries, err := planner.Plan(context.Background(),
+		PlanRequest{Origin: seoul, Destination: gangnam, Depart: &departAt})
+	if err != nil || len(itineraries) != 1 {
+		t.Fatalf("itineraries = %+v, err = %v, want one", itineraries, err)
+	}
+	return itineraries[0]
+}
+
+func checkApplyCrossingsMissedFirstBoardingDepartsEarlier(t *testing.T) {
+	got := planMissedBus(t, "2026-10-05T08:39:36+09:00")
+	if got.Replanned || got.Start != "2026-10-05T08:39:36+09:00" || got.Legs[0].Start != got.Start ||
+		got.Legs[0].End != "2026-10-05T08:45:36+09:00" || got.Legs[1].Start != "2026-10-05T08:47:30+09:00" {
+		t.Errorf("itinerary = %+v, want 470 with walk 08:39:36~08:45:36", got)
+	}
+}
+
+func checkApplyCrossingsBeforeRequestTimeReplans(t *testing.T) {
+	got := planMissedBus(t, "2026-10-05T08:39:37+09:00")
+	if !got.Replanned || got.Start != "2026-10-05T08:41:00+09:00" || got.Legs[1].Route != "750" {
+		t.Errorf("itinerary = %+v, want replanned 750 starting 08:41", got)
+	}
+}
+
+func checkApplyCrossingsMissedTransferReplans(t *testing.T) {
+	index, polylineByName := crossingIndex(map[string]int{"a": 3})
+	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
+		if request.OriginStop == "seoul:BS_2" {
+			return []otp.Itinerary{itineraryBetween("2026-10-05T09:05:00+09:00", "2026-10-05T09:30:00+09:00",
+				ride("750", "2026-10-05T09:05:00+09:00", "2026-10-05T09:30:00+09:00"))}, nil
+		}
+		transfer := ride("470", "2026-10-05T09:00:00+09:00", "2026-10-05T09:20:00+09:00")
+		transfer.FromStopID = "seoul:BS_2"
+		return []otp.Itinerary{itineraryBetween("2026-10-05T08:41:00+09:00", "2026-10-05T09:20:00+09:00",
+			ride("402", "2026-10-05T08:41:00+09:00", "2026-10-05T08:54:00+09:00"),
+			walkLeg(polylineByName["a"], "2026-10-05T08:54:00+09:00", "2026-10-05T09:00:00+09:00", 37.55, 126.97),
+			transfer)}, nil
+	}}
+	depart := time.Date(2026, 10, 5, 8, 30, 0, 0, time.FixedZone("KST", 9*3600))
+	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
+	itineraries, err := planner.Plan(context.Background(),
+		PlanRequest{Origin: seoul, Destination: gangnam, Depart: &depart})
+	if err != nil || len(itineraries) != 1 || !itineraries[0].Replanned ||
+		itineraries[0].Start != "2026-10-05T08:41:00+09:00" || itineraries[0].Legs[2].Route != "750" {
+		t.Errorf("itineraries = %+v, err = %v, want replanned 750 transfer starting 08:41", itineraries, err)
+	}
 }
 
 func checkApplyCrossingsReplanSameTransitAsKeptDropped(t *testing.T) {
