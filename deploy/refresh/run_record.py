@@ -118,6 +118,12 @@ def find_unfinished_run() -> Path | None:
     return None
 
 
+def find_latest_log() -> Path:
+    """가장 최근 실행의 refresh.log. 실행 기록이 하나도 없으면 error.log 다."""
+    logs = [log_path for run_directory in _list_runs() if (log_path := run_directory / "refresh.log").exists()]
+    return logs[-1] if logs else REFRESH_DIRECTORY / "error.log"
+
+
 def remove_old_runs(keep_count: int) -> None:
     """최근 keep_count 개만 남긴다. 끝나지 못한 실행의 백업은 하나뿐인 정상 데이터라 복구가 끝 표시를 남길 때까지 둔다."""
     for run_directory in _list_runs()[::-1][keep_count:]:

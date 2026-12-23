@@ -40,15 +40,16 @@ type StopTime struct {
 type Train struct {
 	Line     string // 파일럿 노선 코드
 	Day      string // 8 평일 / 7 토 / 9 휴일
-	No       string
-	Terminal string // 종점 역 코드
+	No       string // 열차번호. 같은 번호의 두 번째 운행부터 "-2", "-3" 이 붙는다
+	Terminal string // 마지막 정차역 코드. 원본의 종점(tmn)은 기점과 뒤바뀐 노선(우이신설선 토요일)이 있어 쓰지 않는다
 	Stops    []StopTime
 }
 
 type Timetable struct {
 	Lines          map[string]*Line // 파일럿 노선 코드 → 노선
 	Trains         []Train          // (Line, Day, No) 순
-	DuplicateCount int              // 같은 열차가 같은 역에 두 번 있는 행(뒤 것을 버림)
+	DuplicateCount int              // 같은 운행이 같은 역에 두 번 있는 행(뒤 것을 버림)
+	PassingCount   int              // 급행 통과역 행으로 뺀 정차
 }
 
 // Load 는 두 CSV 를 읽는다. 역 파일이 있어야 노선이 생기고, 그 노선의 시각표 행만 받는다.
@@ -88,14 +89,14 @@ func (tt *Timetable) loadStations(path string) error {
 	return nil
 }
 
-// loadTrains 는 시각표 CSV 를 열차(노선·요일·열차번호)별로 묶어 (Line, Day, No) 순으로 담는다. 정차는 시각순이다.
+// loadTrains 는 시각표 CSV 를 노선·요일·열차번호로 묶어 그 순서로 담는다. 신분당선은 한 번호로 하루에 여러 번 운행하므로
+// 운행마다 열차로 나누고, 두 번째 운행부터 No 에 "-2", "-3" 을 붙인다. 정차는 시각순이다.
 func (tt *Timetable) loadTrains(path string) error {
 	timetableRows, err := readCSV(path, []string{"line", "day", "trn_no", "stin_cd", "arv", "dep", "org", "tmn"})
 	if err != nil {
 		return err
 	}
-	trains := map[trainKey]*Train{}
-	seen := map[trainKey]map[string]bool{}
+	stops := map[trainKey][]StopTime{}
 	var order []trainKey
 	for _, row := range timetableRows {
 		line := tt.Lines[row["line"]]
@@ -106,31 +107,61 @@ func (tt *Timetable) loadTrains(path string) error {
 			line.HasSaturday = true
 		}
 		key := trainKey{row["line"], row["day"], row["trn_no"]}
-		train := trains[key]
-		if train == nil {
-			train = &Train{Line: key.line, Day: key.day, No: key.no, Terminal: row["tmn"]}
-			trains[key] = train
-			seen[key] = map[string]bool{}
+		if _, ok := stops[key]; !ok {
 			order = append(order, key)
 		}
-		if seen[key][row["stin_cd"]] {
-			tt.DuplicateCount++
-			continue
-		}
-		seen[key][row["stin_cd"]] = true
 		stopTime := StopTime{Code: row["stin_cd"], Arrival: formatGTFSTime(row["arv"]), Departure: formatGTFSTime(row["dep"])}
-		train.Stops = append(train.Stops, stopTime)
+		stops[key] = append(stops[key], stopTime)
 	}
 	sortTrainKeys(order)
 	for _, key := range order {
-		train := trains[key]
-		sort.SliceStable(train.Stops, func(i, j int) bool { return timeKey(train.Stops[i]) < timeKey(train.Stops[j]) })
-		tt.Trains = append(tt.Trains, *train)
+		runs, duplicateCount, passingCount := splitRuns(stops[key])
+		tt.DuplicateCount += duplicateCount
+		tt.PassingCount += passingCount
+		for i, run := range runs {
+			no := key.no
+			if i > 0 {
+				no += "-" + strconv.Itoa(i+1)
+			}
+			tt.Trains = append(tt.Trains,
+				Train{Line: key.line, Day: key.day, No: no, Terminal: run[len(run)-1].Code, Stops: run})
+		}
 	}
 	return nil
 }
 
-// trainKey 는 열차 하나를 가리키는 노선·요일·열차번호다.
+// splitRuns 는 한 열차번호의 정차를 시각순으로 놓고 종점(출발 시각 없음) 뒤에서 나눈다. 같은 운행이 같은 역에 두 번 있으면 뒤
+// 것을 버리고, 급행이 지나치는 역도 뺀다. 종점 행이 똑같이 두 번 적힌 열차도 있어 앞 행과 같은 행에서는 나누지 않는다.
+func splitRuns(stops []StopTime) (runs [][]StopTime, duplicateCount, passingCount int) {
+	sort.SliceStable(stops, func(i, j int) bool { return timeKey(stops[i]) < timeKey(stops[j]) })
+	var run []StopTime
+	seen := map[string]bool{}
+	for i, stop := range stops {
+		if i > 0 && stop != stops[i-1] && stops[i-1].Departure == "" {
+			runs = append(runs, run)
+			run, seen = nil, map[string]bool{}
+		}
+		if seen[stop.Code] {
+			duplicateCount++
+			continue
+		}
+		seen[stop.Code] = true
+		if len(run) > 0 && isPassing(stop) {
+			passingCount++
+			continue
+		}
+		run = append(run, stop)
+	}
+	return append(runs, run), duplicateCount, passingCount
+}
+
+// isPassing 은 기점이 아닌 정차가 통과역인지다. 레일포털은 통과역의 도착을 비워 둔다. 자정 정각에 서는 역도 도착이 비어 있는
+// 노선(인천1호선)이 있어 그 시각은 정차로 본다.
+func isPassing(stop StopTime) bool {
+	return stop.Arrival == "" && stop.Departure != "24:00:00"
+}
+
+// trainKey 는 노선·요일·열차번호다. 한 번호가 하루에 여러 번 운행할 수 있다.
 type trainKey struct{ line, day, no string }
 
 func sortTrainKeys(order []trainKey) {

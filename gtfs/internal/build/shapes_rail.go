@@ -21,6 +21,7 @@ var railReferencesByRoute = map[string][]string{
 	"K_KP": {"김포 골드라인"},
 	"K_SB": {"신분당"},
 	"K_SD": {"수인·분당", "경의·중앙"}, // 왕십리–청량리는 경의중앙선 선로를 같이 쓴다
+	"K_SH": {"서해"},
 	"K_SL": {"Silim"},
 	"K_UI": {"U"},
 	"K_WS": {"W"},

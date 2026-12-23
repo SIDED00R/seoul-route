@@ -30,25 +30,8 @@ type pilotStop struct {
 // addKRICTimetable 은 레일포털(KRIC) 시각표 trip 으로 코레일·민자 노선의 파일럿 trip 을 대체한다. 대상은 kric-stations.csv 에
 // 있는 노선(otp/fetch_kric_timetable.py 산출)이고, 역·부모역·통로는 파일럿 것을 계속 쓴다. 열차가 하나도 없는 노선이
 // 있으면 오류다.
-func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string, lineStopIDs map[string]map[string]bool,
+func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string, pilotStops map[string][]pilotStop,
 	report *Report) error {
-	stopRow := map[string]ktdb.Row{}
-	for _, stop := range sources.subway.Stops {
-		stopRow[stop["stop_id"]] = stop
-	}
-	pilotStops := map[string][]pilotStop{}
-	for code, ids := range lineStopIDs {
-		sorted := make([]string, 0, len(ids))
-		for id := range ids {
-			sorted = append(sorted, id)
-		}
-		sort.Strings(sorted) // 맵 순회 순서를 고정해 동점 후보 선택이 빌드마다 같게
-		for _, id := range sorted {
-			stop := stopRow[id]
-			pilotStops[code] = append(pilotStops[code], pilotStop{ID: id, Name: stop["stop_name"],
-				Latitude: parseFloat(stop["stop_lat"]), Longitude: parseFloat(stop["stop_lon"])})
-		}
-	}
 	kricRoutes, kricTrains, kricStopTimes, statistics := kricRows(sources.kricTimetable, pilotStops, pilotNames)
 	made := tripRoutes(kricTrains)
 	for _, code := range sortedLineCodes(sources.kricTimetable) {
@@ -64,7 +47,30 @@ func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string,
 	report.KRICSkippedStopCount, report.KRICSkippedTripCount = statistics.SkippedStops, statistics.SkippedTrips
 	report.KRICNearestMatchedCount, report.KRICNonMonotonicCount = statistics.NearestMatched, statistics.NonMonotonic
 	report.KRICDuplicateRowCount = sources.kricTimetable.DuplicateCount
+	report.KRICPassingCount = sources.kricTimetable.PassingCount
 	return nil
+}
+
+// linePilotStops 는 노선 코드 → 정차역 집합 lineStopIDs 를 노선 코드 → 이름·좌표가 있는 파일럿 stop 목록으로 바꾼다.
+func linePilotStops(stops []ktdb.Row, lineStopIDs map[string]map[string]bool) map[string][]pilotStop {
+	stopRow := map[string]ktdb.Row{}
+	for _, stop := range stops {
+		stopRow[stop["stop_id"]] = stop
+	}
+	pilotStops := map[string][]pilotStop{}
+	for code, ids := range lineStopIDs {
+		sorted := make([]string, 0, len(ids))
+		for id := range ids {
+			sorted = append(sorted, id)
+		}
+		sort.Strings(sorted) // 맵 순회 순서를 고정해 동점 후보 선택이 빌드마다 같게
+		for _, id := range sorted {
+			stop := stopRow[id]
+			pilotStops[code] = append(pilotStops[code], pilotStop{ID: id, Name: stop["stop_name"],
+				Latitude: parseFloat(stop["stop_lat"]), Longitude: parseFloat(stop["stop_lon"])})
+		}
+	}
+	return pilotStops
 }
 
 // kricLineOf 는 파일럿 route_id "RR_ACC1_S-1-KJ-1D" 에서 노선 코드 "KJ" 를 꺼낸다. 형식이 다르면 "".
@@ -127,7 +133,7 @@ func kricRows(timetable *kric.Timetable, pilotStops map[string][]pilotStop, pilo
 		stopOf[code], stationOf[code] = map[string]string{}, map[string]kric.Station{}
 		for _, station := range line.Stations {
 			stationOf[code][station.Code] = station
-			if id, nearest, ok := matchPilotStop(station, pilotStops[code]); ok {
+			if id, nearest, ok := matchPilotStop(station, line, pilotStops[code]); ok {
 				stopOf[code][station.Code] = id
 				if nearest {
 					statistics.NearestMatched++
@@ -170,9 +176,6 @@ func makeKRICTripRows(timetable *kric.Timetable, stopOf map[string]map[string]st
 			directionID = "1"
 		}
 		headsign := stationOf[train.Line][train.Terminal].Name
-		if headsign == "" {
-			headsign = stationOf[train.Line][train.Stops[len(train.Stops)-1].Code].Name
-		}
 		tripID := "K_" + train.Line + "_" + service + "_" + train.No
 		trips = append(trips, []string{"K_" + train.Line, service, tripID, headsign, directionID})
 		for i, row := range rows {
@@ -232,8 +235,9 @@ func kricService(day string, hasSaturday bool) string {
 }
 
 // matchPilotStop 은 레일포털 역을 파일럿 stop 에 붙인다. 레일포털 역 코드가 파일럿 stop_id 와 무관해 이름(괄호 앞)이 같은 것 중
-// 최근접을 고르고, 없으면 kricNearestMeters 안 최근접을 고른다(nearest 가 true).
-func matchPilotStop(station kric.Station, candidates []pilotStop) (id string, nearest, ok bool) {
+// 최근접을 고르고, 없으면 kricNearestMeters 안 최근접을 고른다(nearest 가 true). 레일포털 좌표가 틀릴 수 있어, line 의 다른
+// 역과 이름이 같은 stop 은 좌표로 고르지 않는다.
+func matchPilotStop(station kric.Station, line *kric.Line, candidates []pilotStop) (id string, nearest, ok bool) {
 	base := baseName(station.Name)
 	bestMeters := -1.0
 	for _, candidate := range candidates {
@@ -254,9 +258,19 @@ func matchPilotStop(station kric.Station, candidates []pilotStop) (id string, ne
 	bestMeters = kricNearestMeters
 	for _, candidate := range candidates {
 		meters := haversineMeters(station.Latitude, station.Longitude, candidate.Latitude, candidate.Longitude)
-		if meters < bestMeters {
+		if meters < bestMeters && !isOtherStation(station, line, candidate) {
 			bestMeters, id = meters, candidate.ID
 		}
 	}
 	return id, id != "", id != ""
+}
+
+// isOtherStation 은 candidate 가 line 에서 station 이 아닌 다른 역의 이름을 쓰는지다.
+func isOtherStation(station kric.Station, line *kric.Line, candidate pilotStop) bool {
+	for _, other := range line.Stations {
+		if other.Code != station.Code && pilotStationName(other.Name) == baseName(candidate.Name) {
+			return true
+		}
+	}
+	return false
 }

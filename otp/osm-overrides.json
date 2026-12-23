@@ -316,5 +316,427 @@
     "tags": { "railway": "subway_entrance", "ref": "7" },
     "reason": "길음역 새 7번 출구(성북구 길음동 1290). OSM 에 없다. 좌표는 카카오 장소 '길음역 4호선 7번출구'. 이슈 #185.",
     "checked": "2026-11-28"
+  },
+  {
+    "node": 3404987947,
+    "tags": { "ref": "1" },
+    "reason": "곡산역 1번 출구. OSM 에 번호가 없다. 카카오 1번이 9m 안, TMap 도 같은 자리. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 3401129411,
+    "tags": { "ref": "7", "description": "굴포천역 7번 출구" },
+    "reason": "굴포천역 7번 출구. OSM 은 공사 중으로 남아 있다. 카카오 7번이 5m 안, TMap 도 같은 자리. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 8239337888,
+    "tags": { "ref": "4" },
+    "reason": "시흥대야역 4번 출구. OSM 번호 칸이 '현재 공사중' 이다. 카카오와 TMap 4번이 24m 안이고 위성사진에 출구 지붕이 있다. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 3401297226,
+    "tags": { "ref": "2" },
+    "reason": "한강진역 2번 출구. OSM 번호 칸이 '한강진역 2번출구' 라 번호로 읽히지 않는다. 카카오 2번이 2m 안. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 3404991286,
+    "tags": { "ref": "7" },
+    "reason": "대방역 7번 출구. OSM 번호는 6, 설명은 7번이다. 카카오 7번이 4m 안, 6번은 따로 있다. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 3404991200,
+    "tags": { "ref": "5" },
+    "reason": "망월사역 5번 출구. OSM 은 옛 번호 3 이다. 카카오와 TMap 5번이 8m 안. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 3401474874,
+    "tags": { "ref": "2" },
+    "reason": "상계역 출구 번호 밀림(1~4번이 2~5번 중 하나로). OSM 옛 번호 1, 카카오와 TMap 2번이 11m 안. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 3401474875,
+    "tags": { "ref": "3" },
+    "reason": "상계역 출구 번호 밀림(위 2번 참고). OSM 옛 번호 4, 카카오 3번이 18m 안. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 3401474876,
+    "tags": { "ref": "4" },
+    "reason": "상계역 출구 번호 밀림(위 2번 참고). OSM 옛 번호 2, 카카오와 TMap 4번이 12m 안. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 3401474873,
+    "tags": { "ref": "5" },
+    "reason": "상계역 출구 번호 밀림(위 2번 참고). OSM 옛 번호 3, 카카오와 TMap 5번이 13m 안. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 3408229357,
+    "tags": { "ref": "5" },
+    "reason": "서울숲역 5번 출구. OSM 은 옛 번호 4 다. 카카오와 TMap 5번이 11m 안. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 13409816613,
+    "tags": { "ref": "3" },
+    "reason": "외대앞역 3번 출구. OSM 은 번호를 이름 칸에 적었다. 카카오와 TMap 3번이 3m 안. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 3401335737,
+    "tags": { "ref": "3" },
+    "reason": "중곡역 출구 번호 밀림. OSM 옛 번호 2, 카카오와 TMap 3번이 8m 안. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 3401335739,
+    "tags": { "ref": "4" },
+    "reason": "중곡역 출구 번호 밀림(위 3번 참고). OSM 옛 번호 3, 카카오와 TMap 4번이 6m 안. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 9787649495,
+    "tags": { "railway": "no" },
+    "reason": "보라매공원역 1번 출구 자리가 55m 어긋났다. 위성사진의 출구 지붕은 카카오와 TMap 자리에 있다. 아래 add_node 로 옮긴다. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 9787649494,
+    "tags": { "railway": "no" },
+    "reason": "보라매공원역 2번 출구 자리가 55m 어긋났다(위 1번과 같음). 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 8236631651,
+    "tags": { "railway": "no" },
+    "reason": "사우역 2번 출구 자리가 59m 어긋났다. 위성사진의 출구 지붕은 카카오와 TMap 자리에 있다. 아래 add_node 로 옮긴다. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 11015720681,
+    "tags": { "railway": "no" },
+    "reason": "원종역 출구 네 곳이 모두 남쪽으로 30~48m 어긋났다. 위성사진의 출구 지붕은 카카오와 TMap 자리에 있다. 아래 add_node 로 옮긴다. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 11015720685,
+    "tags": { "railway": "no" },
+    "reason": "원종역 2번 출구 자리 어긋남(위 1번과 같음). 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 11015720684,
+    "tags": { "railway": "no" },
+    "reason": "원종역 3번 출구 자리 어긋남(위 1번과 같음). 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "node": 11015720683,
+    "tags": { "railway": "no" },
+    "reason": "원종역 4번 출구 자리 어긋남(위 1번과 같음). 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000002,
+    "lat": 37.49597,
+    "lon": 126.91815,
+    "tags": { "railway": "subway_entrance", "ref": "1" },
+    "reason": "보라매공원역 1번 출구의 바른 자리. 카카오 좌표이고 TMap 과 10m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000003,
+    "lat": 37.495826,
+    "lon": 126.917822,
+    "tags": { "railway": "subway_entrance", "ref": "2" },
+    "reason": "보라매공원역 2번 출구의 바른 자리. 카카오 좌표이고 TMap 과 7m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000004,
+    "lat": 37.620752,
+    "lon": 126.720297,
+    "tags": { "railway": "subway_entrance", "ref": "2" },
+    "reason": "사우역 2번 출구의 바른 자리. 카카오 좌표이고 TMap 과 3m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000005,
+    "lat": 37.524697,
+    "lon": 126.805003,
+    "tags": { "railway": "subway_entrance", "ref": "1" },
+    "reason": "원종역 1번 출구의 바른 자리. 카카오 좌표이고 TMap 과 3m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000006,
+    "lat": 37.52366,
+    "lon": 126.805006,
+    "tags": { "railway": "subway_entrance", "ref": "2" },
+    "reason": "원종역 2번 출구의 바른 자리. 카카오 좌표이고 TMap 과 8m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000007,
+    "lat": 37.52348,
+    "lon": 126.804667,
+    "tags": { "railway": "subway_entrance", "ref": "3" },
+    "reason": "원종역 3번 출구의 바른 자리. 카카오 좌표이고 TMap 과 7m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000008,
+    "lat": 37.524606,
+    "lon": 126.804653,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "원종역 4번 출구의 바른 자리. 카카오 좌표이고 TMap 과 3m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000009,
+    "lat": 37.501151,
+    "lon": 126.986904,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "구반포역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 5m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000010,
+    "lat": 37.5008,
+    "lon": 126.986406,
+    "tags": { "railway": "subway_entrance", "ref": "5" },
+    "reason": "구반포역 5번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 3m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000011,
+    "lat": 37.463651,
+    "lon": 127.139135,
+    "tags": { "railway": "subway_entrance", "ref": "2" },
+    "reason": "남위례역 2번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 12m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000012,
+    "lat": 37.464146,
+    "lon": 127.139802,
+    "tags": { "railway": "subway_entrance", "ref": "3" },
+    "reason": "남위례역 3번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 10m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000013,
+    "lat": 37.463921,
+    "lon": 127.139972,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "남위례역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 17m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000014,
+    "lat": 37.710947,
+    "lon": 127.047133,
+    "tags": { "railway": "subway_entrance", "ref": "3" },
+    "reason": "망월사역 3번 출구. OSM 의 3번은 지금 5번 자리다(위 참고). 카카오 좌표이고 TMap 과 5m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000015,
+    "lat": 37.710154,
+    "lon": 127.047291,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "망월사역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 3m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000016,
+    "lat": 37.505681,
+    "lon": 126.79691,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "부천종합운동장역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 3m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000017,
+    "lat": 37.489811,
+    "lon": 126.724167,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "부평역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 32m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000018,
+    "lat": 37.660722,
+    "lon": 127.073553,
+    "tags": { "railway": "subway_entrance", "ref": "1" },
+    "reason": "상계역 1번 출구. OSM 의 1번은 지금 2번 자리다(위 참고). 카카오 좌표이고 TMap 과 3m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000019,
+    "lat": 37.564047,
+    "lon": 127.029938,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "상왕십리역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 11m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000020,
+    "lat": 37.543779,
+    "lon": 127.044391,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "서울숲역 4번 출구. OSM 의 4번은 지금 5번 자리다(위 참고). 카카오 좌표이고 TMap 과 21m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000021,
+    "lat": 37.595254,
+    "lon": 127.062788,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "외대앞역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 4m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000022,
+    "lat": 37.567394,
+    "lon": 126.992371,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "을지로3가역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 4m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000023,
+    "lat": 37.442197,
+    "lon": 126.699922,
+    "tags": { "railway": "subway_entrance", "ref": "1" },
+    "reason": "인천터미널역 1번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 5m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000024,
+    "lat": 37.441602,
+    "lon": 126.699845,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "인천터미널역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 4m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000025,
+    "lat": 37.441673,
+    "lon": 126.699483,
+    "tags": { "railway": "subway_entrance", "ref": "5" },
+    "reason": "인천터미널역 5번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 4m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000026,
+    "lat": 37.565237,
+    "lon": 127.084144,
+    "tags": { "railway": "subway_entrance", "ref": "2" },
+    "reason": "중곡역 2번 출구. OSM 의 2번은 지금 3번 자리다(위 참고). 카카오 좌표이고 TMap 과 6m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000027,
+    "lat": 37.652735,
+    "lon": 127.047391,
+    "tags": { "railway": "subway_entrance", "ref": "3" },
+    "reason": "창동역 3번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 11m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000028,
+    "lat": 37.653528,
+    "lon": 127.047165,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "창동역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 11m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000029,
+    "lat": 37.579927,
+    "lon": 127.045397,
+    "tags": { "railway": "subway_entrance", "ref": "5" },
+    "reason": "청량리역 5번 출구. OSM 노드는 공사 표식이 남아 추출에서 빠진다. 카카오 좌표이고 TMap 과 19m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000030,
+    "lat": 37.540018,
+    "lon": 127.223019,
+    "tags": { "railway": "subway_entrance", "ref": "1" },
+    "reason": "하남검단산역 1번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 3m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000031,
+    "lat": 37.539827,
+    "lon": 127.224002,
+    "tags": { "railway": "subway_entrance", "ref": "2" },
+    "reason": "하남검단산역 2번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 3m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000032,
+    "lat": 37.539676,
+    "lon": 127.223085,
+    "tags": { "railway": "subway_entrance", "ref": "4" },
+    "reason": "하남검단산역 4번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 1m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000033,
+    "lat": 37.710974,
+    "lon": 127.047382,
+    "tags": { "railway": "subway_entrance", "ref": "6" },
+    "reason": "망월사역 6번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 8m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000034,
+    "lat": 37.442133,
+    "lon": 126.699549,
+    "tags": { "railway": "subway_entrance", "ref": "6" },
+    "reason": "인천터미널역 6번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 3m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000035,
+    "lat": 37.653843,
+    "lon": 127.047992,
+    "tags": { "railway": "subway_entrance", "ref": "5" },
+    "reason": "창동역 5번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 1m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000036,
+    "lat": 37.653068,
+    "lon": 127.048264,
+    "tags": { "railway": "subway_entrance", "ref": "6" },
+    "reason": "창동역 6번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 21m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000037,
+    "lat": 37.595317,
+    "lon": 127.062845,
+    "tags": { "railway": "subway_entrance", "ref": "5" },
+    "reason": "외대앞역 5번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 4m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
+  },
+  {
+    "add_node": 900000000038,
+    "lat": 37.67098,
+    "lon": 127.07982,
+    "tags": { "railway": "subway_entrance", "ref": "6" },
+    "reason": "불암산역 6번 출구. OSM 에 없다. 카카오 좌표이고 TMap 과 4m 차이. 이슈 #228.",
+    "checked": "2026-12-24"
   }
 ]

@@ -30,6 +30,8 @@ _TARGETS = [
     ("KP", "GM", "G1"),  # 김포골드라인
     ("I1", "IC", "I1"),  # 인천1호선
     ("I2", "IC", "I2"),  # 인천2호선
+    ("SH", "KR", "WS"),  # 서해선 일산~부천종합운동장
+    ("SH", "SW", "WS"),  # 서해선 소사~원시
 ]
 _DAYS = ("8", "7", "9")
 
@@ -148,6 +150,10 @@ def main() -> int:
     timetables_rows = []
     for pilot, operator_code, line_code in _TARGETS:
         station_rows, timetable_rows = _fetch_line(key, pilot, operator_code, line_code)
+        # 행이 적은 노선은 통째로 비어도 전체가 조금만 줄어 갱신의 급감 검사에 걸리지 않는다.
+        if not station_rows or not timetable_rows:
+            print(f"{pilot}({operator_code} {line_code}) 응답이 비어 이전 파일을 그대로 둔다", file=sys.stderr)
+            return 1
         stations_rows += station_rows
         timetables_rows += timetable_rows
     with open(_OUT_STATIONS, "w", encoding="utf-8", newline="") as f:

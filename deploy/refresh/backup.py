@@ -21,6 +21,9 @@ _DATA_FILE_NAMES = (
     "seoul-metro-timetable.csv",
     "kric-stations.csv",
     "kric-timetable.csv",
+    "fast-exit.json",
+    "escalator.json",
+    "shop-places-seoul.csv",
     "seoul-gtfs.zip",
 )
 LIVE_PATHS = {

@@ -2,6 +2,8 @@ package build
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulmetro"
@@ -10,14 +12,16 @@ import (
 const (
 	metroAgencyID    = "A_SEOULMETRO"
 	metroPilotPrefix = "RR_ACC1_S-1-0" // 파일럿 1~9호선 route_id 접두("RR_ACC1_S-1-01-1D" …)
+	metroStopPrefix  = "RS_ACC1_S-1-"  // 파일럿 stop_id 에서 서울교통공사 역 코드 앞부분
 )
 
 type metroStatistics struct {
-	Trips        int
-	SkippedStops int // 파일럿에 없는 역 코드·이름이라 뺀 정차
-	SkippedTrips int // 정차 2개 미만이라 뺀 열차
-	NameMatched  int // 역 코드 대신 이름으로 찾은 정차
-	NonMonotonic int // 시각이 역행해 뺀 열차
+	Trips           int
+	SkippedStops    int             // 파일럿에 없는 역 코드·이름이라 뺀 정차
+	SkippedStations map[string]bool // 그 정차의 역 "역이름(8호선)"
+	SkippedTrips    int             // 정차 2개 미만이라 뺀 열차
+	NameMatched     int             // 역 코드 대신 이름으로 찾은 정차
+	NonMonotonic    int             // 시각이 역행해 뺀 열차
 }
 
 // addMetroTimetable 은 서울교통공사 열차운행시각표(공공데이터포털 15098251) trip 으로 1~9호선의 파일럿 trip 을 모두 대체한다.
@@ -51,6 +55,7 @@ func addMetroTimetable(feed *feed, sources sources, report *Report) error {
 	report.LoopUnpairedCount = statistics.Unpaired
 	report.MetroTripCount = metroStatistics.Trips
 	report.MetroSkippedStopCount, report.MetroSkippedTripCount = metroStatistics.SkippedStops, metroStatistics.SkippedTrips
+	report.UnplacedStations = append(report.UnplacedStations, slices.Sorted(maps.Keys(metroStatistics.SkippedStations))...)
 	report.MetroNameMatchedCount, report.MetroNonMonotonicCount = metroStatistics.NameMatched, metroStatistics.NonMonotonic
 	report.MetroPassingCount, report.MetroNoTimeCount = sources.metro.PassingCount, sources.metro.NoTimeCount
 	return nil
@@ -69,6 +74,7 @@ func metroReplacesRoute(routeID string) bool {
 // 열차는 입력 순(호선·요일·코드)이라 결정적이다.
 func metroRows(timetable *seoulmetro.Timetable, stopIDs map[string]bool, stopByName map[string]string) (
 	routes, trips, stopTimes [][]string, statistics metroStatistics) {
+	statistics.SkippedStations = map[string]bool{}
 	seenRoute := map[string]bool{}
 	for _, train := range timetable.Trains {
 		routeID := "M_" + train.Line
@@ -113,11 +119,13 @@ func makeMetroStopRows(train seoulmetro.Train, stopIDs map[string]bool, stopByNa
 	statistics *metroStatistics) (rows [][]string, monotonic bool) {
 	previousDeparture := ""
 	for _, stopTime := range train.Stops {
-		id := "RS_ACC1_S-1-" + stopTime.Code
+		id := metroStopPrefix + stopTime.Code
 		if !stopIDs[id] {
-			byName, ok := stopByName[stopTime.Name+"("+train.Line+"호선)"]
+			platformName := stopTime.Name + "(" + train.Line + "호선)"
+			byName, ok := stopByName[platformName]
 			if !ok {
 				statistics.SkippedStops++
+				statistics.SkippedStations[platformName] = true
 				continue
 			}
 			id = byName

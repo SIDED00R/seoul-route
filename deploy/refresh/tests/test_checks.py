@@ -1,7 +1,9 @@
 """checks 검증. 실행: cd deploy/refresh && python -m unittest discover tests"""
 
+import tempfile
 import unittest
 from datetime import date
+from pathlib import Path
 
 import checks
 from run_record import RefreshError
@@ -38,22 +40,60 @@ class BuildCountsTest(unittest.TestCase):
             checks.check_count_drop(checks.BuildCounts(900, 950, 949), _LAST_SUCCESS)
 
 
+class CountEntriesTest(unittest.TestCase):
+    def count(self, name: str, content: str) -> int:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / name
+            path.write_text(content, encoding="utf-8")
+            return checks.count_entries(path)
+
+    def test_count_entries_csv_counts_lines(self):
+        self.assertEqual(self.count("a.csv", "머리\n가\n나\n"), 3)
+
+    def test_count_entries_single_line_json_counts_items(self):
+        self.assertEqual(self.count("a.json", '[{"a": 1}, {"a": 2}]'), 2)
+
+    def test_count_entries_broken_json_is_zero(self):
+        self.assertEqual(self.count("a.json", '[{"a": 1}, {"a"'), 0)
+
+
 class AccuracyTest(unittest.TestCase):
-    def test_check_accuracy_three_mismatches_passes(self):
+    def test_parse_accuracy_real_summary_reads_numbers(self):
         summary = "OD 20쌍, 유효 20. 우리 쪽은 …\n- ODsay 1순위 수단열이 우리 상위 3개 안: 17/20 (85%)\n"
-        self.assertEqual(checks.check_accuracy(summary), "OD 20 유효 20, 상위 3개 일치 17/20")
+        self.assertEqual(checks.parse_accuracy(summary), checks.Accuracy(total=20, valid=20, matched=17))
 
-    def test_check_accuracy_four_mismatches_raises(self):
+    def test_check_routes_found_pair_without_route_raises(self):
         with self.assertRaises(RefreshError):
-            checks.check_accuracy("OD 20쌍, 유효 20. 상위 3개 안: 16/20")
+            checks.check_routes_found(checks.parse_accuracy("OD 20쌍, 유효 19. 상위 3개 안: 19/19"))
 
-    def test_check_accuracy_pair_without_route_raises(self):
+    def test_parse_accuracy_missing_match_line_raises(self):
         with self.assertRaises(RefreshError):
-            checks.check_accuracy("OD 20쌍, 유효 19. 상위 3개 안: 19/19")
+            checks.parse_accuracy("OD 20쌍, 유효 20.")
 
-    def test_check_accuracy_missing_match_line_raises(self):
+    def test_has_odsay_errors_only_for_odsay_failures(self):
+        self.assertTrue(checks.has_odsay_errors("| 가→나 | 오류:  odsay: HTTP 429 | | | | |\n"))
+        self.assertFalse(
+            checks.has_odsay_errors("| 가→나 | 오류: ours: 시간 초과 | | | | |\nODsay 값은 a.json 재사용\n")
+        )
+
+    def test_check_accuracy_loss_stops_only_beyond_limit(self):
+        previous = checks.Accuracy(20, 20, 15)
+        checks.check_accuracy_loss(checks.Accuracy(20, 20, 13), previous)
         with self.assertRaises(RefreshError):
-            checks.check_accuracy("OD 20쌍, 유효 20.")
+            checks.check_accuracy_loss(checks.Accuracy(20, 20, 12), previous)
+
+
+class FindNewMismatchesTest(unittest.TestCase):
+    def test_find_new_mismatches_ignores_known_ones_with_other_measurements(self):
+        previous = "# 대조\n\n- 가나: 2번 위치가 67m 다름 / 카카오 5번(37.505000,127.000000)이 우리에 없음\n"
+        current = (
+            "# 대조\n\n- 가나: 2번 위치가 71m 다름 / 카카오 5번(37.505100,127.000000)이 우리에 없음 / "
+            "카카오 6번(37.506000,127.000000)이 우리에 없음\n- 다라: 카카오 4번 자리가 우리 3번\n"
+        )
+        self.assertEqual(
+            checks.find_new_mismatches(previous, current),
+            ["가나: 카카오 6번(37.506000,127.000000)이 우리에 없음", "다라: 카카오 4번 자리가 우리 3번"],
+        )
 
 
 class LogLineTest(unittest.TestCase):

@@ -34,6 +34,8 @@ class RefreshTest(unittest.TestCase):
         self.patch(backup, "GRAPH_PATH", self.live_paths["graph.obj"])
         self.patch(refresh_data, "is_docker_running", lambda: True)
         self.patch(refresh_data, "restart_with_restored_data", self.restart)
+        self.show_notification = mock.Mock(return_value=True)
+        self.patch(refresh_data.notification, "show", self.show_notification)
 
     def patch(self, target: object, name: str, value: object) -> None:
         patcher = mock.patch.object(target, name, value)
@@ -67,6 +69,7 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual(self.run_main(), 1)
         self.assertEqual(self.read_live_files(), ["이전", "이전"])
         self.restart.assert_called_once_with(mock.ANY, [])
+        self.show_notification.assert_called_once_with("경로 데이터 갱신 실패", ["실패: 급감"], mock.ANY)
 
     def test_main_production_fails_restores_and_restarts_both_stacks(self):
         self.patch(refresh_data, "steps", mock.Mock(download_osm=self.overwrite_live_files))
@@ -87,10 +90,17 @@ class RefreshTest(unittest.TestCase):
     def test_main_recover_unfinished_run_restores_its_backup(self):
         run_directory = self.make_run("20260101-000000", "backup.ok")
         self.overwrite_live_files()
-        self.assertEqual(self.run_main("--recover"), 0)
+        self.assertEqual(self.run_main("--recover"), 3)
         self.assertEqual(self.read_live_files(), ["이전", "이전"])
         self.assertEqual((run_directory / "done").read_text(), "recovered")
         self.restart.assert_called_once_with(mock.ANY, [DEVELOPMENT, PRODUCTION])
+
+    def test_main_recover_copy_fails_returns_failure(self):
+        self.make_run("20260101-000000", "backup.ok")
+        self.patch(backup.shutil, "copy2", mock.Mock(side_effect=PermissionError))
+        self.assertEqual(self.run_main("--recover"), 1)
+        self.restart.assert_called_once_with(mock.ANY, [DEVELOPMENT, PRODUCTION])
+        self.assertIn("실패: 되돌리지 못한 파일", self.show_notification.call_args.args[1][0])
 
     def test_main_recover_interrupted_keeps_unfinished_backup(self):
         run_directory = self.make_run("20260101-000000", "backup.ok")

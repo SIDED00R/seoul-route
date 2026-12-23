@@ -79,7 +79,7 @@ def restart_with_restored_data(record: RunRecord, stacks: list[Stack]) -> bool:
         ]
         if failures := [result for result in results if result]:
             reason = " / ".join(failures)
-            record.log(f"{stack.label} OTP·api 를 다시 띄우지 못했다({reason}) — docker compose 로 손으로 띄운다")
+            record.log(f"실패: {stack.label} OTP·api 를 다시 띄우지 못했다({reason}) — docker compose 로 손으로 띄운다")
             succeeded = False
         else:
             record.log(f"{stack.label} OTP·api 를 이전 데이터로 다시 띄움")

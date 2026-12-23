@@ -47,7 +47,8 @@ type Report struct {
 	KRICSkippedTripCount         int // 정차 2개 미만이라 뺀 열차
 	KRICNearestMatchedCount      int // 이름이 달라 좌표(kricNearestMeters 안)로 붙인 역
 	KRICNonMonotonicCount        int // 시각이 역행해 뺀 열차
-	KRICDuplicateRowCount        int // 같은 열차·같은 역 중복 행(뒤 것을 버림)
+	KRICDuplicateRowCount        int // 같은 운행·같은 역 중복 행(뒤 것을 버림)
+	KRICPassingCount             int // 급행 통과역 행으로 뺀 정차
 	BusShapeCount                int // 버스 shape 수(방향당 하나)
 	BusNoShapeDirectionCount     int // shape 없이 둔 버스 방향 수
 	BusNoBoardingStopCount       int // 가상·미정차라 승하차 불가로 둔 버스 정차(방향마다 셈)
@@ -62,6 +63,11 @@ type Report struct {
 	// 구간속도가 0 초과 minSectionSpeedKilometersPerHour 미만이라(결측 0 제외) fallbackSpeedKilometersPerHour 로 계산한 버스 구간
 	BusSlowSectionCount   int
 	BusCappedSectionCount int // 구간속도가 노선 종류별 상한을 넘어 상한으로 계산한 버스 구간(bus_speed.go)
+
+	NewStations      []string // 파일럿에 없어 시각표에서 새로 넣은 역 "아라(인천1호선)"
+	UnplacedStations []string // 시각표에 있지만 위치를 몰라 넣지 못한 역. 그 정차는 빠진다
+	RenamedStations  []string // 시각표 이름으로 고친 역 "당고개→불암산"
+	KeptStationNames []string // 환승역의 일부 승강장만 이름이 바뀌어 그대로 둔 역 "총신대입구→이수"
 
 	EntranceStraightMeanMeters float64 // 출입구↔승강장 쌍 평균 직선거리(승강장 좌표까지, m)
 	EntranceWalkMeanMeters     float64 // 같은 쌍 평균 통로 거리(m). 직선 평균과 어긋나면 평균 걷기 상수를 다시 맞춘다
