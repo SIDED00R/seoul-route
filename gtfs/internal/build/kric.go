@@ -176,9 +176,6 @@ func makeKRICTripRows(timetable *kric.Timetable, stopOf map[string]map[string]st
 			directionID = "1"
 		}
 		headsign := stationOf[train.Line][train.Terminal].Name
-		if headsign == "" {
-			headsign = stationOf[train.Line][train.Stops[len(train.Stops)-1].Code].Name
-		}
 		tripID := "K_" + train.Line + "_" + service + "_" + train.No
 		trips = append(trips, []string{"K_" + train.Line, service, tripID, headsign, directionID})
 		for i, row := range rows {

@@ -80,8 +80,8 @@ func newKRICRowsTimetable() *kric.Timetable {
 			{Line: "KJ", Day: "8", No: "K5003", Terminal: "K334", Stops: []kric.StopTime{
 				{Code: "K110", Departure: "05:01:00"}, {Code: "K111", Arrival: "05:04:00", Departure: "05:04:30"},
 				{Code: "K999", Arrival: "05:06:00", Departure: "05:06:30"}, {Code: "K334", Arrival: "05:40:00"}}},
-			// 하행 휴일 → 토요일 시각표가 없는 노선이라 SATSUN. 종점 코드가 역 목록에 없으면 마지막 정차 이름
-			{Line: "KJ", Day: "9", No: "K5166", Terminal: "K000", Stops: []kric.StopTime{
+			// 하행 휴일 → 토요일 시각표가 없는 노선이라 SATSUN
+			{Line: "KJ", Day: "9", No: "K5166", Terminal: "K110", Stops: []kric.StopTime{
 				{Code: "K114", Arrival: "24:05:00", Departure: "24:05:30"}, {Code: "K110", Arrival: "24:11:00"}}},
 			// 정차 2개 미만(없는역 + 1개) → 뺀다
 			{Line: "KJ", Day: "8", No: "K1", Terminal: "K111", Stops: []kric.StopTime{

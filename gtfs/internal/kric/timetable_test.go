@@ -35,7 +35,8 @@ func TestLoad(t *testing.T) {
 		"KJ,9,K5701,K111,,235900,K110,K112\n"+ // 급행 통과역
 		"KJ,9,K5701,K113,,000000,K110,K112\n"+ // 자정 정각에 서는 역
 		"KJ,9,K5701,K112,000300,,K110,K112\n"+
-		"WS,7,1508,S110,,060000,S110,S122\n"+
+		"WS,7,1508,S122,,060000,S110,S122\n"+ // 기점과 종점이 뒤바뀌어 적혔다
+		"WS,7,1508,S110,062000,,S110,S122\n"+
 		"SB,8,SSA05,D2,060000,060030,D1,D3\n"+ // 노선 중간에서 시작한 첫 운행
 		"SB,8,SSA05,D3,060300,,D1,D3\n"+
 		"SB,8,SSA05,D3,060300,,D1,D3\n"+ // 똑같이 적힌 종점 행
@@ -75,7 +76,7 @@ func checkLoadStationsSortedByOrder(t *testing.T, got *Timetable) {
 
 func checkLoadRowsGroupedIntoTrains(t *testing.T, got *Timetable) {
 	want := []Train{
-		{Line: "KJ", Day: "8", No: "K5003", Terminal: "K137", Stops: []StopTime{
+		{Line: "KJ", Day: "8", No: "K5003", Terminal: "K112", Stops: []StopTime{
 			{Code: "K110", Departure: "05:01:00"}, {Code: "K111", Arrival: "05:04:00", Departure: "05:04:30"},
 			{Code: "K112", Arrival: "05:08:30", Departure: "05:09:00"}}},
 		{Line: "KJ", Day: "9", No: "K5166", Terminal: "K110", Stops: []StopTime{
@@ -87,7 +88,8 @@ func checkLoadRowsGroupedIntoTrains(t *testing.T, got *Timetable) {
 		{Line: "SB", Day: "8", No: "SSA05-2", Terminal: "D3", Stops: []StopTime{
 			{Code: "D1", Departure: "07:00:00"}, {Code: "D2", Arrival: "07:03:00", Departure: "07:03:30"},
 			{Code: "D3", Arrival: "07:06:00"}}},
-		{Line: "WS", Day: "7", No: "1508", Terminal: "S122", Stops: []StopTime{{Code: "S110", Departure: "06:00:00"}}},
+		{Line: "WS", Day: "7", No: "1508", Terminal: "S110", Stops: []StopTime{
+			{Code: "S122", Departure: "06:00:00"}, {Code: "S110", Arrival: "06:20:00"}}},
 	}
 	if !reflect.DeepEqual(got.Trains, want) || got.DuplicateCount != 2 || got.PassingCount != 1 {
 		t.Errorf("Trains = %+v, 중복 %d, 통과 %d, want %+v, 2, 1", got.Trains, got.DuplicateCount, got.PassingCount, want)

@@ -41,7 +41,7 @@ type Train struct {
 	Line     string // 파일럿 노선 코드
 	Day      string // 8 평일 / 7 토 / 9 휴일
 	No       string // 열차번호. 같은 번호의 두 번째 운행부터 "-2", "-3" 이 붙는다
-	Terminal string // 종점 역 코드
+	Terminal string // 마지막 정차역 코드. 원본의 종점(tmn)은 기점과 뒤바뀐 노선(우이신설선 토요일)이 있어 쓰지 않는다
 	Stops    []StopTime
 }
 
@@ -97,7 +97,6 @@ func (tt *Timetable) loadTrains(path string) error {
 		return err
 	}
 	stops := map[trainKey][]StopTime{}
-	terminals := map[trainKey]string{}
 	var order []trainKey
 	for _, row := range timetableRows {
 		line := tt.Lines[row["line"]]
@@ -109,7 +108,6 @@ func (tt *Timetable) loadTrains(path string) error {
 		}
 		key := trainKey{row["line"], row["day"], row["trn_no"]}
 		if _, ok := stops[key]; !ok {
-			terminals[key] = row["tmn"]
 			order = append(order, key)
 		}
 		stopTime := StopTime{Code: row["stin_cd"], Arrival: formatGTFSTime(row["arv"]), Departure: formatGTFSTime(row["dep"])}
@@ -125,7 +123,8 @@ func (tt *Timetable) loadTrains(path string) error {
 			if i > 0 {
 				no += "-" + strconv.Itoa(i+1)
 			}
-			tt.Trains = append(tt.Trains, Train{Line: key.line, Day: key.day, No: no, Terminal: terminals[key], Stops: run})
+			tt.Trains = append(tt.Trains,
+				Train{Line: key.line, Day: key.day, No: no, Terminal: run[len(run)-1].Code, Stops: run})
 		}
 	}
 	return nil
