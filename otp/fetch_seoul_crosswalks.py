@@ -32,7 +32,10 @@ def _read_api_key() -> str:
 
 
 def _fetch_page(key: str, first: int) -> dict:
-    """first 번째 행부터 한 쪽을 받는다. 3번까지 시도하고, 주소에 키가 있어 오류에는 주소를 넣지 않는다."""
+    """first 번째 행부터 한 쪽을 받는다. 통신 오류와 서버 오류 응답은 3번까지 시도한다.
+
+    주소에 키가 들어 있어 오류 문구에는 주소를 넣지 않는다.
+    """
     url = f"http://openapi.seoul.go.kr:8088/{key}/json/{_SERVICE}/{first}/{first + _PAGE_SIZE - 1}/"
     for attempt in range(3):
         try:
@@ -41,9 +44,12 @@ def _fetch_page(key: str, first: int) -> dict:
             if _SERVICE in payload:
                 return payload[_SERVICE]
             reason = str(payload.get("RESULT", payload))
-        except (OSError, ValueError) as e:
+        except ValueError as e:  # 잘못된 키는 JSON 요청에도 XML 로 온다
+            raise SystemExit(f"{first}번째 행부터 JSON 이 아닌 응답이 왔다. SEOUL_OPENAPI_KEY 를 확인한다") from e
+        except OSError as e:
             reason = f"{type(e).__name__}: {e}".replace(key, "***")
-        time.sleep(2**attempt)
+        if attempt < 2:
+            time.sleep(2**attempt)
     raise SystemExit(f"{first}번째 행부터 받지 못했다: {reason}")
 
 

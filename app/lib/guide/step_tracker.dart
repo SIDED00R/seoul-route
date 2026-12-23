@@ -19,6 +19,8 @@ class StepTracker {
 
   // 모퉁이에 닿거나 다음 선분으로 이동하면 안내 단계를 넘긴다.
   static const _cornerMeters = 15.0;
+  // 횡단보도 단계의 지점은 경로선 위라 실제로 건너는 곳과 옆으로 떨어져 있다. 이 안에서 지나치면 닿은 것으로 본다.
+  static const _crosswalkMeters = 30.0;
   static const _onSegmentMeters = 20.0;
   static const _offSegmentMeters = 40.0;
   static const _maxAccuracyMeters = 50.0;
@@ -33,13 +35,7 @@ class StepTracker {
     while (moved) {
       moved = false;
       while (index + 1 < steps.length &&
-          measureDistanceMeters(
-                latitude,
-                longitude,
-                steps[index + 1].latitude,
-                steps[index + 1].longitude,
-              ) <=
-              _cornerMeters) {
+          _hasReached(latitude, longitude, index + 1)) {
         index++;
         moved = true;
       }
@@ -60,6 +56,22 @@ class StepTracker {
     return index != before;
   }
 
+  /// 단계 i 의 시작점에 닿았는지. 횡단보도는 옆으로 떨어져 지나쳐 앞 선분보다 그 뒤 선분에 가까워져도 닿은 것이다.
+  bool _hasReached(double latitude, double longitude, int i) {
+    final step = steps[i];
+    final meters = measureDistanceMeters(
+      latitude,
+      longitude,
+      step.latitude,
+      step.longitude,
+    );
+    if (meters <= _cornerMeters) return true;
+    return step.crosswalk &&
+        meters <= _crosswalkMeters &&
+        _measureSegmentDistance(latitude, longitude, i) <
+            _measureSegmentDistance(latitude, longitude, i - 1);
+  }
+
   /// 현재 단계가 끝나는 지점(다음 모퉁이, 마지막이면 구간 끝)까지 남은 거리. 단계 길이를 넘지 않게 자른다.
   double measureRemainingMeters(double latitude, double longitude) {
     if (steps.isEmpty) return 0;
@@ -73,6 +85,15 @@ class StepTracker {
     final length = steps[index].distanceMeters;
     return length > 0 && meters > length ? length : meters;
   }
+
+  /// 현재 단계의 시작점에서 떨어진 직선거리.
+  double measurePassedMeters(double latitude, double longitude) =>
+      measureDistanceMeters(
+        latitude,
+        longitude,
+        steps[index].latitude,
+        steps[index].longitude,
+      );
 
   LatLng _findSegmentEnd(int i) => i + 1 < steps.length
       ? LatLng(steps[i + 1].latitude, steps[i + 1].longitude)

@@ -74,6 +74,18 @@ func TestIndexFindAlong(t *testing.T) {
 	})
 }
 
+func TestIndexFind(t *testing.T) {
+	t.Run("walked_below_road_not_found", func(t *testing.T) {
+		crosswalk := crosswalkBetween(37.5, 127.0304, 37.5, 127.0306, true)
+		polyline := geo.EncodePolyline(eastPath)
+		// 도로 아래 보행로는 걷는 방향과 반대로 적혀 있어도 같은 길이다.
+		index := New([]Crosswalk{crosswalk}, Segment{eastPath[1], eastPath[0]})
+		if found := index.Find(polyline); len(found) != 0 {
+			t.Errorf("found = %+v, want none on the path below the road", found)
+		}
+	})
+}
+
 func TestLoad(t *testing.T) {
 	writeCSV := func(t *testing.T, content string) string {
 		csvPath := filepath.Join(t.TempDir(), "crossings.csv")
@@ -84,14 +96,27 @@ func TestLoad(t *testing.T) {
 	}
 
 	t.Run("columns_found_by_header_name", func(t *testing.T) {
-		index, err := Load(writeCSV(t, "source,signal,end_lon,end_lat,start_lon,start_lat\n"+
-			"seoul,1,127.0306,37.5001,127.0304,37.5001\nosm,0,127.0322,37.5001,127.0320,37.5001\n"))
+		index, err := Load(writeCSV(t, "kind,source,signal,end_lon,end_lat,start_lon,start_lat\n"+
+			"crosswalk,seoul,1,127.0306,37.5001,127.0304,37.5001\n"+
+			"crosswalk,osm,0,127.0322,37.5001,127.0320,37.5001\n"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		found := index.FindAlong(eastPath)
 		if len(found) != 2 || !found[0].Signalized || found[1].Signalized {
 			t.Errorf("found = %+v, want a signalized then an unsignalized crossing", found)
+		}
+	})
+
+	t.Run("underpass_row_hides_crosswalk_above", func(t *testing.T) {
+		index, err := Load(writeCSV(t, "start_lat,start_lon,end_lat,end_lon,signal,source,kind\n"+
+			"37.5001,127.0304,37.5001,127.0306,1,seoul,crosswalk\n"+
+			"37.50000,127.03000,37.50000,127.03340,0,osm,underpass\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found := index.FindAlong(eastPath); index.Len() != 1 || len(found) != 0 {
+			t.Errorf("Len, found = %d, %+v, want 1 crosswalk and no crossing", index.Len(), found)
 		}
 	})
 

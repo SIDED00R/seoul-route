@@ -22,6 +22,8 @@ _ALLEY_NODES = {
     12: (127.011, {"highway": "crossing"}),
     13: (127.012, {"highway": "crossing", "crossing": "zebra"}),
 }
+# 노드 번호마다 (경도, 위도). 22 의 경도만 0.000001도로 반올림하면 0.00001도 자리가 바뀐다.
+_UNDERPASS_NODES = {21: (127.0200050, 37.5000050), 22: (127.0210098, 37.5010050), 23: (127.0220050, 37.5000050)}
 
 
 def _make_line_across_road(longitude: float) -> str:
@@ -34,14 +36,19 @@ def _make_line_along_road(longitude: float) -> str:
 
 @pytest.fixture
 def run_extract(tmp_path, monkeypatch):
-    """OSM 과 서울시 CSV 를 만들고 main 을 돌려 crossings.csv 의 행을 돌려준다."""
+    """OSM 과 서울시 CSV 를 만들고 main 을 돌려 crossings.csv 에서 kind 인 행을 돌려준다."""
 
-    def run(seoul_lines: list[str]) -> list[dict[str, str]]:
+    def run(seoul_lines: list[str], kind: str = "crosswalk") -> list[dict[str, str]]:
         with osmium.SimpleWriter(str(tmp_path / "seoul.osm.pbf")) as writer:
             for node_id, (longitude, tags) in {**_MAJOR_NODES, **_ALLEY_NODES}.items():
                 writer.add(osmium.osm.mutable.Node(id=node_id, location=(longitude, _LATITUDE), tags=tags))
             writer.add(osmium.osm.mutable.Way(id=1, nodes=list(_MAJOR_NODES), tags={"highway": "primary"}))
             writer.add(osmium.osm.mutable.Way(id=2, nodes=list(_ALLEY_NODES), tags={"highway": "residential"}))
+            for node_id, location in _UNDERPASS_NODES.items():
+                writer.add(osmium.osm.mutable.Node(id=node_id, location=location))
+            writer.add(osmium.osm.mutable.Way(id=3, nodes=[21, 22], tags={"highway": "footway", "layer": "-1"}))
+            writer.add(osmium.osm.mutable.Way(id=4, nodes=[21, 23], tags={"highway": "footway", "tunnel": "yes"}))
+            writer.add(osmium.osm.mutable.Way(id=5, nodes=[22, 23], tags={"highway": "footway"}))
         with open(tmp_path / "seoul-crosswalks.csv", "w", newline="", encoding="utf-8") as f:
             f.write("start_lat,start_lon,end_lat,end_lon\n")
             f.writelines(seoul_lines)
@@ -51,7 +58,7 @@ def run_extract(tmp_path, monkeypatch):
         monkeypatch.setattr(sys, "argv", ["extract_crossings.py"])
         assert extract_crossings.main() == 0
         with open(tmp_path / "crossings.csv", newline="", encoding="utf-8") as f:
-            return list(csv.DictReader(f))
+            return [row for row in csv.DictReader(f) if row["kind"] == kind]
 
     return run
 
@@ -81,6 +88,17 @@ def test_main_seoul_crosswalk_takes_signal_from_osm_tag_or_road_class(run_extrac
     seoul_rows = [(row["start_lon"], row["signal"]) for row in rows if row["source"] == "seoul"]
     assert seoul_rows == [("127.000500", "1"), ("127.002000", "0"), ("127.011500", "0")]
     assert "127.002000" not in [row["start_lon"] for row in rows if row["source"] == "osm"]
+
+
+def test_main_footway_below_road_written_with_every_polyline_coordinate(run_extract):
+    rows = run_extract([], kind="underpass")
+
+    ends = [(row["start_lat"], row["start_lon"], row["end_lat"], row["end_lon"]) for row in rows]
+    assert ends == [
+        ("37.50000", "127.02000", "37.50000", "127.02200"),
+        ("37.50000", "127.02000", "37.50100", "127.02100"),
+        ("37.50000", "127.02000", "37.50100", "127.02101"),
+    ]
 
 
 def test_main_seoul_crosswalk_at_right_angle_keeps_osm_crossing(run_extract):

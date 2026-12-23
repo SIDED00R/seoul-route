@@ -41,6 +41,8 @@ func TestLegAddCrosswalkSteps(t *testing.T) {
 		}
 	})
 
+	t.Run("crosswalk_right_after_turn_on_long_north_walk_placed_after_turn", checkAddCrosswalkStepsRightAfterTurn)
+
 	t.Run("bicycle_leg_steps_unchanged", func(t *testing.T) {
 		leg := northWalk("DEPART")
 		leg.Mode = "BICYCLE"
@@ -49,6 +51,20 @@ func TestLegAddCrosswalkSteps(t *testing.T) {
 			t.Errorf("steps = %+v, want the single original step", leg.Steps)
 		}
 	})
+}
+
+func checkAddCrosswalkStepsRightAfterTurn(t *testing.T) {
+	start, corner := geo.Point{Latitude: 37.5, Longitude: 127.0}, geo.Point{Latitude: 37.5045, Longitude: 127.0}
+	end := geo.Point{Latitude: 37.5045, Longitude: 127.0008}
+	leg := Leg{Mode: "WALK", Polyline: geo.EncodePolyline([]geo.Point{start, corner, end}), Steps: []Step{
+		{Direction: "DEPART", DistanceMeters: 500, Latitude: start.Latitude, Longitude: start.Longitude},
+		{Direction: "RIGHT", DistanceMeters: 70, Latitude: corner.Latitude, Longitude: corner.Longitude}}}
+	index := crossing.New([]crossing.Crosswalk{
+		{Start: corner, End: geo.Point{Latitude: 37.5045, Longitude: 127.0001}, Signalized: true}})
+	leg.AddCrosswalkSteps(index.Find(leg.Polyline))
+	if len(leg.Steps) != 3 || leg.Steps[1].Direction != "RIGHT" || !leg.Steps[2].Crosswalk {
+		t.Errorf("steps = %+v, want DEPART, RIGHT, crosswalk", leg.Steps)
+	}
 }
 
 func TestLegAboveGround(t *testing.T) {

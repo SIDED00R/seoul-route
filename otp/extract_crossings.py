@@ -1,7 +1,8 @@
 """서울시 횡단보도와 OSM 횡단보도를 합쳐 crossings.csv(양 끝 좌표와 신호 유무)를 만든다.
 
 먼저 fetch_seoul_crosswalks.py 로 서울시 자료를 받아 둔다. 신호 유무는 OSM 태그를 따르고, 태그가 없으면 간선도로를
-가로지르는 횡단보도에 신호가 있다고 본다. 자세한 기준은 docs/crossing-wait.md 에 있다.
+가로지르는 횡단보도에 신호가 있다고 본다. 도로 아래 보행로의 선분도 같은 파일에 넣어, 백엔드가 그 위 도로의 횡단보도를
+건넌 것으로 세지 않게 한다. 자세한 기준은 docs/crossing-wait.md 에 있다.
 """
 
 import argparse
@@ -70,15 +71,20 @@ class _Grid:
 
 
 class _RoadHandler(osmium.SimpleHandler):
-    """간선도로 선분을 모으고, 횡단보도 노드에 그 노드를 지나는 가장 넓은 차도를 붙인다."""
+    """간선도로 선분과 도로 아래 보행로를 모으고, 횡단보도 노드에 그 노드를 지나는 가장 넓은 차도를 붙인다."""
 
     def __init__(self, nodes: dict[int, _OsmNode]):
         super().__init__()
         self.nodes = nodes
         self.major_segments = _Grid()
+        self.underpasses: set[tuple[int, int, int, int]] = set()  # 양 끝 위도·경도(0.00001도 단위)
 
     def way(self, way: osmium.osm.Way) -> None:
         kind = way.tags.get("highway", "")
+        if kind in _FOOTPATHS and _is_underpass(way.tags):
+            points = [_list_polyline_points(node.lat, node.lon) for node in way.nodes]
+            for starts, ends in zip(points, points[1:], strict=False):
+                self.underpasses.update((*start, *end) for start in starts for end in ends)
         if not kind or kind in _FOOTPATHS:
             return
         is_major = kind in _MAJOR
@@ -95,6 +101,22 @@ class _RoadHandler(osmium.SimpleHandler):
                 length = math.hypot(x2 - x1, y2 - y1) or 1.0
                 node.location = points[i]
                 node.road = (width, ((x2 - x1) / length, (y2 - y1) / length), is_major)
+
+
+def _is_underpass(tags: osmium.osm.TagList) -> bool:
+    """지하상가, 지하보도, 다리 밑 물가 길, 건물 통로처럼 옆에 횡단보도가 있어도 건널 수 없는 길인지."""
+    return tags.get("layer", "").startswith("-") or tags.get("tunnel", "no") != "no"
+
+
+def _list_polyline_points(latitude: float, longitude: float) -> list[tuple[int, int]]:
+    """OTP 경로선에 나올 수 있는 노드의 위도·경도(0.00001도 단위).
+
+    OTP 는 좌표를 0.00001도로 내림하는데, 길 중간의 점은 그 전에 0.000001도로 반올림한다. 어느 쪽인지 여기서는 모른다.
+    """
+    latitudes, longitudes = (
+        {math.floor(degrees * 1e5), math.floor(round(degrees * 1e6) / 1e6 * 1e5)} for degrees in (latitude, longitude)
+    )
+    return [(y, x) for y in latitudes for x in longitudes]
 
 
 def _to_plane(latitude: float, longitude: float) -> _Point:
@@ -114,15 +136,16 @@ def _measure_distance(point: _Point, segment: _Segment) -> float:
     return math.hypot(point[0] - x1 - fraction * delta_x, point[1] - y1 - fraction * delta_y)
 
 
+def _measure_turn(start: _Point, end: _Point, point: _Point) -> float:
+    """start 에서 end 로 갈 때 point 가 왼쪽이면 양수, 오른쪽이면 음수, 같은 직선 위면 0."""
+    return (end[0] - start[0]) * (point[1] - start[1]) - (end[1] - start[1]) * (point[0] - start[0])
+
+
 def _intersects(first: _Segment, second: _Segment) -> bool:
     """두 선분이 만나는지. 끝점이 닿은 것도 만난 것으로 본다(횡단보도가 도로의 꼭짓점을 지날 수 있다)."""
-
-    def turn(a: _Point, b: _Point, c: _Point) -> float:
-        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-
     return (
-        turn(*first, second[0]) * turn(*first, second[1]) <= 0
-        and turn(*second, first[0]) * turn(*second, first[1]) <= 0
+        _measure_turn(*first, second[0]) * _measure_turn(*first, second[1]) <= 0
+        and _measure_turn(*second, first[0]) * _measure_turn(*second, first[1]) <= 0
     )
 
 
@@ -198,7 +221,7 @@ def _merge_osm(crosswalks: list[_Crosswalk], nodes: list[_OsmNode]) -> None:
             crosswalks.append(_Crosswalk(line, has_signal, "osm"))
 
 
-def _write(crosswalks: list[_Crosswalk]) -> None:
+def _write(crosswalks: list[_Crosswalk], underpasses: set[tuple[int, int, int, int]]) -> None:
     rows = sorted(
         [
             *(
@@ -208,12 +231,14 @@ def _write(crosswalks: list[_Crosswalk]) -> None:
             ),
             int(crosswalk.has_signal),
             crosswalk.source,
+            "crosswalk",
         ]
         for crosswalk in crosswalks
     )
+    rows += [[*(f"{value / 1e5:.5f}" for value in ends), 0, "osm", "underpass"] for ends in sorted(underpasses)]
     with open(_OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["start_lat", "start_lon", "end_lat", "end_lon", "signal", "source"])
+        writer.writerow(["start_lat", "start_lon", "end_lat", "end_lon", "signal", "source", "kind"])
         writer.writerows(rows)
 
 
@@ -230,10 +255,11 @@ def main() -> int:
     crosswalks = _read_seoul_crosswalks(roads.major_segments)
     seoul_count = len(crosswalks)
     _merge_osm(crosswalks, [node for node in nodes.values() if node.road])
-    _write(crosswalks)
+    _write(crosswalks, roads.underpasses)
     print(
         f"횡단보도 {len(crosswalks)}곳(서울시 {seoul_count}, OSM 추가 {len(crosswalks) - seoul_count}), "
-        f"신호 있음 {sum(crosswalk.has_signal for crosswalk in crosswalks)}곳 → {_OUTPUT_PATH}"
+        f"신호 있음 {sum(crosswalk.has_signal for crosswalk in crosswalks)}곳, "
+        f"도로 아래 보행로 {len(roads.underpasses)}행 → {_OUTPUT_PATH}"
     )
     return 0
 

@@ -1,5 +1,5 @@
 // Package crossing 은 도보·따릉이 구간이 건너는 횡단보도를 찾고 신호 대기 기댓값을 준다.
-// 입력은 otp/extract_crossings.py 가 만든 crossings.csv(횡단보도 양 끝 좌표와 신호 유무)다.
+// 입력은 otp/extract_crossings.py 가 만든 crossings.csv(횡단보도 양 끝 좌표와 신호 유무, 도로 아래 보행로 선분)다.
 package crossing
 
 import (
@@ -64,19 +64,36 @@ func CountSignalized(crossings []Crossing) int {
 	return count
 }
 
+// Segment 는 경로선에서 이어진 두 점이다.
+type Segment [2]geo.Point
+
 // Index 는 횡단보도를 가운데 점 기준 격자로 담는다. 격자 한 칸은 위경도 0.001도(약 111m×89m).
 type Index struct {
-	crosswalks []Crosswalk
-	cells      map[[2]int][]int // 칸 → 횡단보도 번호
+	crosswalks  []Crosswalk
+	cells       map[[2]int][]int // 칸 → 횡단보도 번호
+	underpasses map[[4]int]bool  // 도로 아래 보행로 선분(segmentKey)
 }
 
 func cellOf(point geo.Point) [2]int {
 	return [2]int{int(math.Floor(point.Latitude / cellDegrees)), int(math.Floor(point.Longitude / cellDegrees))}
 }
 
-// New 는 횡단보도 목록으로 색인을 만든다.
-func New(crosswalks []Crosswalk) *Index {
-	index := &Index{crosswalks: crosswalks, cells: map[[2]int][]int{}}
+// segmentKey 는 선분 양 끝의 위도·경도를 경로선 좌표 단위(0.00001도) 정수로 바꾼 값이다.
+func segmentKey(start, end geo.Point) [4]int {
+	var key [4]int
+	for i, degrees := range []float64{start.Latitude, start.Longitude, end.Latitude, end.Longitude} {
+		key[i] = int(math.Round(degrees * 1e5))
+	}
+	return key
+}
+
+// New 는 횡단보도 목록으로 색인을 만든다. underpasses 는 도로 아래를 지나 횡단보도를 건너지 않는 보행로 선분이다.
+func New(crosswalks []Crosswalk, underpasses ...Segment) *Index {
+	index := &Index{crosswalks: crosswalks, cells: map[[2]int][]int{}, underpasses: map[[4]int]bool{}}
+	for _, segment := range underpasses {
+		index.underpasses[segmentKey(segment[0], segment[1])] = true
+		index.underpasses[segmentKey(segment[1], segment[0])] = true
+	}
 	for number, crosswalk := range crosswalks {
 		cell := cellOf(geo.Point{Latitude: (crosswalk.Start.Latitude + crosswalk.End.Latitude) / 2,
 			Longitude: (crosswalk.Start.Longitude + crosswalk.End.Longitude) / 2})
@@ -88,7 +105,10 @@ func New(crosswalks []Crosswalk) *Index {
 // Len 은 담긴 횡단보도 수.
 func (ix *Index) Len() int { return len(ix.crosswalks) }
 
-// Load 는 crossings.csv(start_lat, start_lon, end_lat, end_lon, signal, …)를 읽는다.
+// csvColumns 는 crossings.csv 에서 읽는 열이다. parseCrosswalk 와 Load 가 이 순서로 쓴다.
+var csvColumns = [6]string{"start_lat", "start_lon", "end_lat", "end_lon", "signal", "kind"}
+
+// Load 는 crossings.csv 를 읽는다. kind 가 underpass 인 행은 횡단보도가 아니라 도로 아래 보행로 선분이다.
 func Load(path string) (*Index, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -106,27 +126,32 @@ func Load(path string) (*Index, error) {
 	for i, name := range records[0] {
 		columnByName[name] = i
 	}
-	var columns [5]int
-	for i, name := range []string{"start_lat", "start_lon", "end_lat", "end_lon", "signal"} {
+	var columns [6]int
+	for i, name := range csvColumns {
 		column, ok := columnByName[name]
 		if !ok {
 			return nil, fmt.Errorf("%s: %s 열 없음(otp/extract_crossings.py 를 다시 돌린다)", path, name)
 		}
 		columns[i] = column
 	}
-	crosswalks := make([]Crosswalk, 0, len(records)-1)
+	var crosswalks []Crosswalk
+	var underpasses []Segment
 	for _, record := range records[1:] {
 		crosswalk, err := parseCrosswalk(record, columns)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %v: %w", path, record, err)
 		}
-		crosswalks = append(crosswalks, crosswalk)
+		if record[columns[5]] == "underpass" {
+			underpasses = append(underpasses, Segment{crosswalk.Start, crosswalk.End})
+		} else {
+			crosswalks = append(crosswalks, crosswalk)
+		}
 	}
-	return New(crosswalks), nil
+	return New(crosswalks, underpasses...), nil
 }
 
-// parseCrosswalk 의 columns 는 시작 위도·경도, 끝 위도·경도, 신호 열 번호다.
-func parseCrosswalk(record []string, columns [5]int) (Crosswalk, error) {
+// parseCrosswalk 의 columns 는 csvColumns 의 열 번호다.
+func parseCrosswalk(record []string, columns [6]int) (Crosswalk, error) {
 	var degrees [4]float64
 	for i := range degrees {
 		value, err := strconv.ParseFloat(record[columns[i]], 64)
@@ -164,7 +189,10 @@ func (ix *Index) FindAlong(path []geo.Point) []Crossing {
 	}
 	var found []directedCrossing
 	passages := map[int]passage{}
-	for i, at := range samplesAlong(path) {
+	for i, at := range ix.samplesAlong(path) {
+		if at.belowRoad {
+			continue
+		}
 		for _, number := range ix.near(at.point) {
 			end, beside := ix.crosswalks[number].endAt(at.point)
 			if !beside {
@@ -247,7 +275,7 @@ func (c Crosswalk) parallel(other Crosswalk) bool {
 		parallelCosine*math.Hypot(firstX, firstY)*math.Hypot(secondX, secondY)
 }
 
-// planeMeters 는 from 에서 to 까지의 동쪽·북쪽 거리(m). 서울 위도의 등장방형 근사(오차 0.1% 미만).
+// planeMeters 는 from 에서 to 까지의 동쪽·북쪽 거리(m). 서울 위도의 등장방형 근사(오차 0.5% 미만).
 func planeMeters(from, to geo.Point) (float64, float64) {
 	return (to.Longitude - from.Longitude) * 111320.0 * math.Cos(from.Latitude*math.Pi/180),
 		(to.Latitude - from.Latitude) * 110574.0
@@ -255,12 +283,14 @@ func planeMeters(from, to geo.Point) (float64, float64) {
 
 // sample 은 경로 위의 한 점과 경로 시작부터의 거리다.
 type sample struct {
-	point  geo.Point
-	meters float64
+	point     geo.Point
+	meters    float64
+	belowRoad bool // 도로 아래 보행로 위의 점
 }
 
-// samplesAlong 은 경로를 sampleMeters 이하 간격의 점으로 나눈다.
-func samplesAlong(path []geo.Point) []sample {
+// samplesAlong 은 경로를 sampleMeters 이하 간격의 점으로 나눈다. 거리는 안내 단계의 위치를 재는 stepStarts
+// (otp/crosswalk_steps.go)와 같은 함수로 재야 회전과 횡단의 순서가 맞는다.
+func (ix *Index) samplesAlong(path []geo.Point) []sample {
 	if len(path) == 0 {
 		return nil
 	}
@@ -268,14 +298,15 @@ func samplesAlong(path []geo.Point) []sample {
 	walked := 0.0
 	for i := 1; i < len(path); i++ {
 		first, second := path[i-1], path[i]
-		length := math.Hypot(planeMeters(first, second))
+		length := geo.DistanceMeters(first.Latitude, first.Longitude, second.Latitude, second.Longitude)
+		belowRoad := ix.underpasses[segmentKey(first, second)]
 		count := int(math.Ceil(length / sampleMeters))
 		for step := 1; step <= count; step++ {
 			fraction := float64(step) / float64(count)
 			samples = append(samples, sample{point: geo.Point{
 				Latitude:  first.Latitude + (second.Latitude-first.Latitude)*fraction,
 				Longitude: first.Longitude + (second.Longitude-first.Longitude)*fraction,
-			}, meters: walked + length*fraction})
+			}, meters: walked + length*fraction, belowRoad: belowRoad})
 		}
 		walked += length
 	}
