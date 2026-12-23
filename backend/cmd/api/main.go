@@ -135,7 +135,7 @@ func setGoogleLogin(apiServer *httpapi.Server, settings config.Config, log *slog
 // newPlanner 는 경로 계산기를 만들고 있는 데이터 파일만 붙인다. 파일이 없으면 그 표시·보정만 빠진다.
 func newPlanner(settings config.Config, otpClient *otp.Client, log *slog.Logger) *route.Planner {
 	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
-	// 신호 횡단보도 대기(otp/extract_crossings.py 산출). 없으면 도보 시간에 대기가 빠진 채 계산된다.
+	// 횡단보도(otp/extract_crossings.py 산출). 없으면 도보 시간에 신호 대기가, 안내에 횡단보도가 빠진다.
 	if index, err := crossing.Load(settings.CrossingsCSV); err != nil {
 		log.Warn("crossing wait disabled", "path", settings.CrossingsCSV, "err", err)
 	} else {

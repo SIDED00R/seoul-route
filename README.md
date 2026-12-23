@@ -32,7 +32,7 @@ docs/      모델 근거, 운영 절차, 정확도 평가
 - 결과 목록은 최소시간순이고, 전환하면 출발 대기와 환승, 대여 비용을 포함한 추천순
 - 서울 버스와 지하철 첫 탑승의 실시간 도착 보정
 - 버스 배차, 지하철 앞뒤 열차, 따릉이 잔여 대수 표시
-- 신호 횡단보도 기대 대기와 탑승 실패 시 재탐색
+- 도보 안내의 횡단보도 표시, 신호 횡단보도 기대 대기와 탑승 실패 시 재탐색
 - 위치와 활동 샘플로 배우는 개인 걷기 속도와 자전거 속도
 - 화면을 벗어나도 유지되는 안내 세션과 Android 위치 포그라운드 서비스
 - 안내 중 도보 경로를 벗어나면 재탐색. 지하철에서 다른 역에 내려 걷거나 다른 열차를 타면 그 상태에 맞춰 남은 여정을 재탐색
@@ -61,7 +61,7 @@ Copy-Item .env.example .env
 
 | 변수 | 기능 |
 |---|---|
-| `SEOUL_OPENAPI_KEY` | 따릉이 GBFS, 에스컬레이터 방향 수집 |
+| `SEOUL_OPENAPI_KEY` | 따릉이 GBFS, 에스컬레이터 방향 수집, 횡단보도 위치 수집 |
 | `DATA_GO_KR_KEY` | 서울 버스 데이터와 실시간 도착, 빠른하차 정보 수집 |
 | `SEOUL_SUBWAY_REALTIME_KEY` | 지하철 실시간 도착 |
 | `KRIC_API_KEY` | 코레일과 민자 노선 시간표 |
@@ -83,6 +83,7 @@ python otp/extract_seoul.py
 python otp/patch_osm.py           # otp/osm-overrides.json 적용(낡은 OSM 태그, 끊긴 길, 출입구 번호 보정). 추출 뒤 매번
 python otp/extract_entrances.py
 python otp/extract_stations.py    # 출입구 통로 거리를 잴 승강장 중심(OSM 역 노드)
+python otp/fetch_seoul_crosswalks.py   # 서울시 횡단보도. 아래 스크립트가 OSM 과 합친다
 python otp/extract_crossings.py
 python otp/extract_rail.py
 python otp/fetch_metro_timetable.py

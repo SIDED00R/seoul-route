@@ -24,7 +24,7 @@ type Config struct {
 	BusArrivalKey       string // 공공데이터포털 키(DATA_GO_KR_KEY). 비면 버스 첫 탑승 실시간 보정 없음
 	SubwayRealtimeKey   string // 열린데이터광장 지하철 실시간 키. 비면 지하철 첫 탑승 실시간 보정 없음
 	GTFSZip             string // 생성 GTFS zip(배차간격 표시용). 기본 <레포>/otp/data/seoul-gtfs.zip, 없으면 배차 표시 없음
-	CrossingsCSV        string // 신호 횡단보도 좌표(otp/extract_crossings.py). 기본 <레포>/otp/data/crossings.csv, 없으면 대기 미반영
+	CrossingsCSV        string // 횡단보도 좌표(otp/extract_crossings.py). 기본 <레포>/otp/data/crossings.csv, 없으면 안내·대기 미반영
 	FastExitJSON        string // 빠른하차 자료(cmd/fastexit). 기본 <레포>/otp/data/fast-exit.json, 없으면 하차 칸 표시 없음
 	EscalatorJSON       string // 에스컬레이터 운행방향(cmd/fastexit). 기본 <레포>/otp/data/escalator.json, 없으면 계단만
 	ShopsCSV            string // 서울 상가(otp/fetch_shop_places.py). 기본 <레포>/otp/data/shop-places-seoul.csv, 없으면 부분 일치 없음

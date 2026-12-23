@@ -62,6 +62,7 @@ class RefreshTest(unittest.TestCase):
 
     def test_main_step_fails_after_overwrite_restores_files(self):
         self.patch(refresh_data.steps, "download_osm", self.overwrite_live_files)
+        self.patch(refresh_data.steps, "fetch_crosswalks", mock.Mock())
         self.patch(refresh_data.steps, "extract_osm", mock.Mock(side_effect=RefreshError("급감")))
         self.assertEqual(self.run_main(), 1)
         self.assertEqual(self.read_live_files(), ["이전", "이전"])

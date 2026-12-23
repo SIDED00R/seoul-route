@@ -1,6 +1,7 @@
 package crossing
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,39 +9,95 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// 테헤란로 방향(동서) 300m 도보 경로. 위도 1e-5 도 ≈ 1.1m, 경도 1e-5 도 ≈ 0.89m(서울).
-func TestIndexCountAlong(t *testing.T) {
-	path := []geo.Point{{Latitude: 37.5000, Longitude: 127.0300}, {Latitude: 37.5000, Longitude: 127.0310},
-		{Latitude: 37.5000, Longitude: 127.0320}, {Latitude: 37.5000, Longitude: 127.0334}}
+// 동쪽으로 곧게 약 300m 가는 경로. 위도 1e-5도는 약 1.1m, 경도 1e-5도는 약 0.88m다.
+var eastPath = []geo.Point{{Latitude: 37.5, Longitude: 127.0300}, {Latitude: 37.5, Longitude: 127.0334}}
 
-	t.Run("crossings_within_radius_counted_and_near_pairs_merged", func(t *testing.T) {
-		index := New([]geo.Point{
-			{Latitude: 37.50003, Longitude: 127.0305},  // 경로에서 3.3m → 셈
-			{Latitude: 37.50010, Longitude: 127.0315},  // 11m → 안 셈
-			{Latitude: 37.50002, Longitude: 127.0325},  // 2.2m → 셈
-			{Latitude: 37.49998, Longitude: 127.03258}, // 위 노드에서 약 8m(중앙분리대 반대편) → 병합
-			{Latitude: 37.50000, Longitude: 127.0400},  // 경로 밖(멀리) → 안 셈
-			{Latitude: 37.5000, Longitude: 127.0334},   // 경로 끝점 위 → 셈
+func crosswalkBetween(startLatitude, startLongitude, endLatitude, endLongitude float64, signalized bool) Crosswalk {
+	return Crosswalk{Start: geo.Point{Latitude: startLatitude, Longitude: startLongitude},
+		End: geo.Point{Latitude: endLatitude, Longitude: endLongitude}, Signalized: signalized}
+}
+
+var findAlongCases = []struct {
+	name       string
+	crosswalks []Crosswalk
+	path       []geo.Point
+	signals    []bool // 찾은 횡단마다 신호 유무
+}{
+	{"walked_end_to_end_11m_aside_found",
+		[]Crosswalk{crosswalkBetween(37.5001, 127.0304, 37.5001, 127.0306, true)}, eastPath, []bool{true}},
+	{"walked_in_reverse_direction_found",
+		[]Crosswalk{crosswalkBetween(37.5001, 127.0306, 37.5001, 127.0304, false)}, eastPath, []bool{false}},
+	{"walked_33m_aside_not_found",
+		[]Crosswalk{crosswalkBetween(37.5003, 127.0304, 37.5003, 127.0306, true)}, eastPath, nil},
+	{"passed_across_not_found",
+		[]Crosswalk{crosswalkBetween(37.49992, 127.0315, 37.50008, 127.0315, true)}, eastPath, nil},
+	{"turned_back_midway_not_found",
+		[]Crosswalk{crosswalkBetween(37.5, 127.0304, 37.5, 127.0306, true)},
+		[]geo.Point{{Latitude: 37.5, Longitude: 127.0300}, {Latitude: 37.5, Longitude: 127.0305},
+			{Latitude: 37.5, Longitude: 127.0300}}, nil},
+	{"other_end_reached_by_detour_around_block_not_found",
+		[]Crosswalk{crosswalkBetween(37.5, 127.0304, 37.5, 127.0306, true)},
+		[]geo.Point{{Latitude: 37.5, Longitude: 127.0303}, {Latitude: 37.5, Longitude: 127.0270},
+			{Latitude: 37.505, Longitude: 127.0270}, {Latitude: 37.505, Longitude: 127.0340},
+			{Latitude: 37.5, Longitude: 127.0340}, {Latitude: 37.5, Longitude: 127.0307}}, nil},
+	{"split_by_traffic_island_merged_with_any_signal",
+		[]Crosswalk{crosswalkBetween(37.5, 127.0325, 37.5, 127.0326, false),
+			crosswalkBetween(37.5, 127.03264, 37.5, 127.03274, true)}, eastPath, []bool{true}},
+	{"two_roads_apart_found_separately",
+		[]Crosswalk{crosswalkBetween(37.5, 127.0304, 37.5, 127.0306, true),
+			crosswalkBetween(37.5, 127.0320, 37.5, 127.0322, false)}, eastPath, []bool{true, false}},
+}
+
+func TestIndexFindAlong(t *testing.T) {
+	for _, testCase := range findAlongCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			found := New(testCase.crosswalks).FindAlong(testCase.path)
+			if len(found) != len(testCase.signals) {
+				t.Fatalf("found = %+v, want %d crossings", found, len(testCase.signals))
+			}
+			for i, signalized := range testCase.signals {
+				if found[i].Signalized != signalized {
+					t.Errorf("found[%d].Signalized = %v, want %v", i, found[i].Signalized, signalized)
+				}
+			}
 		})
-		if got := index.CountAlong(path); got != 3 {
-			t.Fatalf("count=%d, want 3", got)
+	}
+
+	t.Run("distances_measured_from_path_start", func(t *testing.T) {
+		index := New([]Crosswalk{crosswalkBetween(37.5, 127.0310, 37.5, 127.0312, true)})
+		found := index.FindAlong(eastPath)
+		// 횡단보도는 경로 시작에서 88.3~106.0m 이고, 30%와 70% 지점은 93.6m 와 100.7m 다. 표본 간격만큼 어긋난다.
+		if len(found) != 1 || math.Abs(found[0].StartMeters-93.6) > sampleMeters ||
+			math.Abs(found[0].EndMeters-100.7) > sampleMeters {
+			t.Errorf("found = %+v, want one crossing from 93.6 m to 100.7 m", found)
 		}
 	})
 }
 
 func TestLoad(t *testing.T) {
-	t.Run("columns_found_by_header_name", func(t *testing.T) {
-		csvPath := filepath.Join(t.TempDir(), "c.csv")
-		if err := os.WriteFile(csvPath, []byte("osm_id,lon,lat\n1,127.0305,37.50003\n"), 0o644); err != nil {
+	writeCSV := func(t *testing.T, content string) string {
+		csvPath := filepath.Join(t.TempDir(), "crossings.csv")
+		if err := os.WriteFile(csvPath, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		index, err := Load(csvPath)
+		return csvPath
+	}
+
+	t.Run("columns_found_by_header_name", func(t *testing.T) {
+		index, err := Load(writeCSV(t, "source,signal,end_lon,end_lat,start_lon,start_lat\n"+
+			"seoul,1,127.0306,37.5001,127.0304,37.5001\nosm,0,127.0322,37.5001,127.0320,37.5001\n"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		path := []geo.Point{{Latitude: 37.5000, Longitude: 127.0300}, {Latitude: 37.5000, Longitude: 127.0310}}
-		if got := index.CountAlong(path); got != 1 {
-			t.Fatalf("count=%d, want 1", got)
+		found := index.FindAlong(eastPath)
+		if len(found) != 2 || !found[0].Signalized || found[1].Signalized {
+			t.Errorf("found = %+v, want a signalized then an unsignalized crossing", found)
+		}
+	})
+
+	t.Run("old_point_format_rejected", func(t *testing.T) {
+		if index, err := Load(writeCSV(t, "osm_id,lat,lon,kind\n1,37.5,127.0,signals\n")); err == nil {
+			t.Errorf("index = %+v, want an error for the missing columns", index)
 		}
 	})
 }

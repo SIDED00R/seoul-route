@@ -26,8 +26,8 @@ class GuideOverlaySnapshot {
     required this.color,
   });
 
-  /// 지금 구간의 내용. turn 은 도보·자전거면 다음 회전점이고, 회전점이 없거나 대중교통이면 구간 끝이다. 구간 끝이면
-  /// turnDirection 은 빈 문자열이다.
+  /// 지금 구간의 내용. turn 은 도보·자전거면 다음 회전점이나 횡단보도이고, 둘 다 없거나 대중교통이면 구간 끝이다.
+  /// turnDirection 은 횡단보도면 CROSSWALK, 구간 끝이면 빈 문자열이다.
   factory GuideOverlaySnapshot.fromLeg(
     Leg leg, {
     required String baseUrl,
@@ -52,7 +52,9 @@ class GuideOverlaySnapshot {
       turn: turnStep == null
           ? LatLng(leg.toLatitude, leg.toLongitude)
           : LatLng(turnStep.latitude, turnStep.longitude),
-      turnDirection: turnStep?.direction ?? '',
+      turnDirection: turnStep != null && turnStep.crosswalk
+          ? 'CROSSWALK'
+          : turnStep?.direction ?? '',
       now: instruction.now,
       next: instruction.next,
       remainMinutes: remainMinutes,
@@ -346,8 +348,9 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
     ];
   }
 
-  /// 회전 방향(OTP relativeDirection)의 아이콘. 빈 문자열(구간 끝)과 아래에 없는 값은 깃발이다.
+  /// 회전 방향(OTP relativeDirection)이나 횡단보도의 아이콘. 빈 문자열(구간 끝)과 아래에 없는 값은 깃발이다.
   IconData _selectTurnIcon(String direction) => switch (direction) {
+    'CROSSWALK' => Icons.directions_walk,
     'SLIGHTLY_LEFT' => Icons.turn_slight_left,
     'SLIGHTLY_RIGHT' => Icons.turn_slight_right,
     // turn_sharp_* 는 화살촉이 앞을 향해 뒤로 꺾는 회전으로 보이지 않는다.

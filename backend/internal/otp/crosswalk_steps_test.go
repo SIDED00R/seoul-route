@@ -1,0 +1,62 @@
+package otp
+
+import (
+	"testing"
+
+	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
+)
+
+// 북쪽으로 0.001도(약 111m)씩 세 번 가는 도보. 단계는 꼭짓점마다 하나이고 OTP 거리는 100m 다.
+func northWalk(directions ...string) Leg {
+	leg := Leg{Mode: "WALK"}
+	points := []geo.Point{{Latitude: 37.5, Longitude: 127.0}}
+	for i, direction := range directions {
+		leg.Steps = append(leg.Steps, Step{Direction: direction, DistanceMeters: 100,
+			Latitude: points[i].Latitude, Longitude: 127.0})
+		points = append(points, geo.Point{Latitude: points[i].Latitude + 0.001, Longitude: 127.0})
+	}
+	leg.Polyline = geo.EncodePolyline(points)
+	return leg
+}
+
+func TestLegAddCrosswalkSteps(t *testing.T) {
+	t.Run("step_split_at_crossing_keeps_total_distance", func(t *testing.T) {
+		leg := northWalk("DEPART", "LEFT", "RIGHT")
+		start := geo.Point{Latitude: 37.5015, Longitude: 127.0}
+		leg.AddCrosswalkSteps([]crossing.Crossing{{Start: start, StartMeters: 166.8, EndMeters: 180}})
+		if len(leg.Steps) != 4 {
+			t.Fatalf("steps = %+v, want the second step split in two", leg.Steps)
+		}
+		turn, crosswalk := leg.Steps[1], leg.Steps[2]
+		if turn.Direction != "LEFT" || turn.Crosswalk || turn.DistanceMeters < 49 || turn.DistanceMeters > 51 {
+			t.Errorf("turn = %+v, want LEFT for about 50 m", turn)
+		}
+		if crosswalk.Direction != "CONTINUE" || !crosswalk.Crosswalk || crosswalk.Latitude != start.Latitude ||
+			turn.DistanceMeters+crosswalk.DistanceMeters != 100 {
+			t.Errorf("crosswalk = %+v, want CONTINUE at %v for the rest of 100 m", crosswalk, start)
+		}
+		if leg.Steps[3].Direction != "RIGHT" || leg.Steps[3].DistanceMeters != 100 {
+			t.Errorf("last step = %+v, want RIGHT for 100 m", leg.Steps[3])
+		}
+	})
+
+	t.Run("bicycle_leg_steps_unchanged", func(t *testing.T) {
+		leg := northWalk("DEPART")
+		leg.Mode = "BICYCLE"
+		leg.AddCrosswalkSteps([]crossing.Crossing{{StartMeters: 50, EndMeters: 60}})
+		if len(leg.Steps) != 1 {
+			t.Errorf("steps = %+v, want the single original step", leg.Steps)
+		}
+	})
+}
+
+func TestLegAboveGround(t *testing.T) {
+	t.Run("crossing_between_station_entry_and_exit_dropped", func(t *testing.T) {
+		leg := northWalk("DEPART", "ENTER_STATION", "EXIT_STATION")
+		kept := leg.AboveGround([]crossing.Crossing{{StartMeters: 50}, {StartMeters: 160}, {StartMeters: 280}})
+		if len(kept) != 2 || kept[0].StartMeters != 50 || kept[1].StartMeters != 280 {
+			t.Errorf("kept = %+v, want the crossings at 50 m and 280 m", kept)
+		}
+	})
+}

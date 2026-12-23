@@ -13,18 +13,24 @@ import (
 // crossingIndex 는 이름마다 다른 위도에서 동쪽으로 약 900m 곧게 가는 경로선을 만들고, 그 선 위에 이름별 수만큼 신호
 // 횡단보도를 약 88m 간격으로 둔 색인과 이름별 경로선을 돌려준다. 경로선끼리 약 110m 떨어져 서로의 횡단보도를 세지 않는다.
 func crossingIndex(countByName map[string]int) (*crossing.Index, map[string]string) {
-	var points []geo.Point
+	var crosswalks []crossing.Crosswalk
 	polylineByName := map[string]string{}
 	latitude := 37.51
 	for name, count := range countByName {
 		polylineByName[name] = geo.EncodePolyline([]geo.Point{
 			{Latitude: latitude, Longitude: 127.0}, {Latitude: latitude, Longitude: 127.01}})
 		for i := 1; i <= count; i++ {
-			points = append(points, geo.Point{Latitude: latitude, Longitude: 127.0 + 0.001*float64(i)})
+			crosswalks = append(crosswalks, crosswalkAt(latitude, 127.0+0.001*float64(i)))
 		}
 		latitude += 0.001
 	}
-	return crossing.New(points), polylineByName
+	return crossing.New(crosswalks), polylineByName
+}
+
+// crosswalkAt 은 동서로 놓인 약 18m 길이의 신호 횡단보도다. 위도와 경도는 그 가운데 점이다.
+func crosswalkAt(latitude, longitude float64) crossing.Crosswalk {
+	return crossing.Crosswalk{Start: geo.Point{Latitude: latitude, Longitude: longitude - 0.0001},
+		End: geo.Point{Latitude: latitude, Longitude: longitude + 0.0001}, Signalized: true}
 }
 
 func walkLeg(polyline, start, end string, toLatitude, toLongitude float64) otp.Leg {
@@ -47,6 +53,24 @@ func TestAddCrossingWaits(t *testing.T) {
 	t.Run("walk_bike_walk_waits_accumulate_before_boarding", checkAddCrossingWaitsWalkBikeWalkAccumulate)
 
 	t.Run("bike_wait_alone_accumulates_before_boarding", checkAddCrossingWaitsBikeWaitAloneAccumulates)
+
+	t.Run("crosswalk_without_signal_counted_without_wait", checkAddCrossingWaitsWithoutSignalNoWait)
+}
+
+func checkAddCrossingWaitsWithoutSignalNoWait(t *testing.T) {
+	withoutSignal := crosswalkAt(37.5, 127.002)
+	withoutSignal.Signalized = false
+	polyline := geo.EncodePolyline([]geo.Point{{Latitude: 37.5, Longitude: 127.0}, {Latitude: 37.5, Longitude: 127.01}})
+	leg := walkLeg(polyline, "2026-09-14T14:00:00+09:00", "2026-09-14T14:05:00+09:00", 37.5, 127.01)
+	leg.Steps = []otp.Step{{Direction: "DEPART", DistanceMeters: 880, Latitude: 37.5, Longitude: 127.0}}
+	itinerary := itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:05:00+09:00", leg)
+	index := crossing.New([]crossing.Crosswalk{withoutSignal, crosswalkAt(37.5, 127.005)})
+	addCrossingWaits(&itinerary, index, 38)
+	got := itinerary.Legs[0]
+	if got.Crossings != 2 || got.CrossingWaitSeconds != 38 || itinerary.DurationSeconds != 338 || len(got.Steps) != 3 {
+		t.Errorf("Crossings, CrossingWaitSeconds, itinerary duration, steps = %d, %v, %v, %+v, want 2, 38, 338, 3 steps",
+			got.Crossings, got.CrossingWaitSeconds, itinerary.DurationSeconds, got.Steps)
+	}
 }
 
 func checkAddCrossingWaitsSlackCoversWaitWithoutReplan(t *testing.T) {

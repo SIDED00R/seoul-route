@@ -70,10 +70,10 @@ String _go(double distanceMeters, {required bool bike}) {
   return '${_formatDistanceText(distanceMeters)} $verb';
 }
 
-/// 현재 단계부터 이어지는 CONTINUE 를 건너뛴 다음 실제 행동 단계. 없으면 -1이다.
+/// 현재 단계부터 이어지는 직진을 건너뛴 다음 실제 행동 단계(회전·횡단보도·출입구). 없으면 -1이다.
 int findNextTurnStepIndex(List<WalkStep> steps, int stepIndex) {
   var j = stepIndex.clamp(0, steps.isEmpty ? 0 : steps.length - 1) + 1;
-  while (j < steps.length && steps[j].direction == 'CONTINUE') {
+  while (j < steps.length && steps[j].isPlainStraight) {
     j++;
   }
   return j < steps.length ? j : -1;
@@ -212,10 +212,10 @@ Instruction _buildStepInstruction({
   final i = stepIndex.clamp(0, leg.steps.length - 1);
   final step = leg.steps[i];
   final bike = leg.mode == 'BICYCLE';
-  // 다음 "실제 회전"까지 이어지는 직진 단계들은 한 안내로 합친다(OTP 는 길 이름·종류가 바뀔 때마다 CONTINUE 를 낸다).
+  // 다음 회전이나 횡단보도까지 이어지는 직진 단계들은 한 안내로 합친다(OTP 는 길 이름·종류가 바뀔 때마다 CONTINUE 를 낸다).
   var j = i + 1;
   var ahead = 0.0; // 현재 단계 뒤, 회전 전까지의 직진 단계 거리 합
-  while (j < leg.steps.length && leg.steps[j].direction == 'CONTINUE') {
+  while (j < leg.steps.length && leg.steps[j].isPlainStraight) {
     final straight = leg.steps[j];
     ahead += straight.distanceMeters;
     j++;
@@ -232,11 +232,13 @@ Instruction _buildStepInstruction({
     );
   }
   final after = leg.steps[j];
-  final turn = _formatTurnPhrase(
-    after.direction,
-    entrance: after.entrance,
-    exit: after.exit,
-  );
+  final turn = after.crosswalk
+      ? '횡단보도 건너기'
+      : _formatTurnPhrase(
+          after.direction,
+          entrance: after.entrance,
+          exit: after.exit,
+        );
   final cue = landmark.isEmpty ? turn : '$landmark 근처에서 $turn';
   return Instruction(
     now: '$lead${_go(live, bike: bike)} 후 $cue',
@@ -246,8 +248,9 @@ Instruction _buildStepInstruction({
   );
 }
 
-/// 현재 단계가 그 자리에서 하는 동작(출입구·엘리베이터)이면 문장 앞에 붙일 말.
+/// 현재 단계가 그 자리에서 하는 동작(횡단보도·출입구·엘리베이터)이면 문장 앞에 붙일 말.
 String _formatActionLead(WalkStep step) {
+  if (step.crosswalk) return '횡단보도를 건너 ';
   switch (step.direction) {
     case 'EXIT_STATION':
       return step.entrance.isEmpty ? '역에서 나가서 ' : '${step.entrance}로 나가서 ';

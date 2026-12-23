@@ -4,18 +4,33 @@ import (
 	"context"
 	"time"
 
+	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
 // replanMax 는 신호 횡단보도 대기로 탑승을 놓치는 후보 중 다시 찾는 수의 상한이다(점수순).
 const replanMax = 3
 
-// Crossings 는 폴리라인이 지나는 신호 횡단보도 수를 센다(crossing.Index).
+// Crossings 는 폴리라인이 건너는 횡단보도를 지나는 순서로 찾는다(crossing.Index).
 type Crossings interface {
-	Count(polyline string) int
+	Find(polyline string) []crossing.Crossing
 }
 
 func walksOrBikes(leg otp.Leg) bool { return leg.Mode == "WALK" || leg.Mode == "BICYCLE" }
+
+// addLegCrossings 는 leg 에 건너는 횡단보도 수·신호 대기·안내 단계를 넣고 더한 대기(초)를 돌려준다. 이미 넣은 leg 와 역 안
+// 환승 통로(InStation, 경로선이 지상 횡단보도 위를 지나도 건너지 않는다)는 그대로 둔다.
+func addLegCrossings(leg *otp.Leg, crossings Crossings, waitSecondsPerCrossing float64) float64 {
+	if leg.Crossings > 0 || leg.InStation {
+		return 0
+	}
+	found := leg.AboveGround(crossings.Find(leg.Polyline))
+	wait := float64(crossing.CountSignalized(found)) * waitSecondsPerCrossing
+	leg.Crossings, leg.CrossingWaitSeconds = len(found), wait
+	leg.DurationSeconds += wait
+	leg.AddCrosswalkSteps(found)
+	return wait
+}
 
 // addCrossingWaits 는 도보·자전거 leg 마다 신호 횡단보도 기대 대기를 leg 와 여정의 소요에 더하고, 대기 때문에 놓치는 첫
 // 탑승의 직전 leg 인덱스(없으면 −1)와 그 탑승 앞에 이어진 도보·자전거 leg 의 대기 합을 돌려준다. leg 의 Start·End 는
@@ -34,19 +49,12 @@ func addCrossingWaits(itinerary *otp.Itinerary, crossings Crossings, waitSeconds
 			waitSeconds = 0
 			continue
 		}
-		// 역 안 환승 통로(InStation)는 경로선이 지상 횡단보도 위를 지나도 건너지 않는다.
-		if leg.Crossings == 0 && !leg.InStation {
-			if count := crossings.Count(leg.Polyline); count > 0 {
-				wait := float64(count) * waitSecondsPerCrossing
-				leg.Crossings, leg.CrossingWaitSeconds = count, wait
-				leg.DurationSeconds += wait
-				itinerary.DurationSeconds += wait
-				itinerary.CrossingWaitSeconds += wait
-				if i > lastTransit {
-					if end, err := time.Parse(time.RFC3339, itinerary.End); err == nil {
-						itinerary.End = end.Add(time.Duration(wait * float64(time.Second))).Format(time.RFC3339)
-					}
-				}
+		wait := addLegCrossings(leg, crossings, waitSecondsPerCrossing)
+		itinerary.DurationSeconds += wait
+		itinerary.CrossingWaitSeconds += wait
+		if i > lastTransit && wait > 0 {
+			if end, err := time.Parse(time.RFC3339, itinerary.End); err == nil {
+				itinerary.End = end.Add(time.Duration(wait * float64(time.Second))).Format(time.RFC3339)
 			}
 		}
 		waitSeconds += leg.CrossingWaitSeconds
