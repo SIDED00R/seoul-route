@@ -190,9 +190,9 @@ class GuidePanel extends StatelessWidget {
             '구간을 넘기거나 안내를 종료하세요. 이 동안의 샘플은 속도 학습에서 뺍니다.',
             style: AppTextStyles.smallAlert,
           ),
+        Text(session.status, style: AppTextStyles.small.copyWith(fontSize: 12)),
         Text(
           [
-            session.status,
             '샘플 ${session.samples}',
             if (session.activityOn)
               '활동 ${ActivityClassifier.label(session.activity)}',

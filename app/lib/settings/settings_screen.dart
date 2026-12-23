@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api_client.dart';
 import '../auth/google_login.dart';
 import '../build_environment.dart';
+import '../failure_message.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_overlay.dart';
 import '../theme/app_icons.dart';
@@ -134,14 +135,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(
         () => _status = switch (e.status) {
           401 => '서버는 닿았지만 토큰이 없거나 만료됨 — Google 로그인(개발은 devtoken)으로 다시 받으세요',
-          _ => '실패: $e',
+          _ => describeFailure(e),
         },
       );
     } catch (e) {
       if (!mounted) return;
       setState(
         () => _status =
-            '서버에 닿지 않음: ${settings.baseUrl} — 주소·PC 서버·Tailscale 상태를 확인하세요 ($e)',
+            '${describeFailure(e)}\n서버 주소가 맞는지 확인하세요: ${settings.baseUrl}',
       );
     } finally {
       if (mounted) {
@@ -177,13 +178,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       // 403 = 서버 허용목록(AUTH_ALLOWED_EMAILS) 밖 계정. 토큰이 발급되지 않으므로 여기서만 알려 줄 수 있다.
       setState(
-        () => _status = e.status == 403
-            ? '로그인 실패: 이 계정은 이 서버의 허용목록에 없습니다(서버 AUTH_ALLOWED_EMAILS 확인)'
-            : '로그인 실패: $e',
+        () => _status = switch (e.status) {
+          403 => '로그인 실패: 이 계정은 이 서버의 허용목록에 없습니다(서버 AUTH_ALLOWED_EMAILS 확인)',
+          401 => '로그인 실패: ${e.message}', // 토큰 없이 부르므로 만료가 아니라 서버가 거절한 이유다
+          _ => '로그인 실패: ${describeFailure(e)}',
+        },
       );
+    } on GoogleLoginException catch (e) {
+      if (!mounted) return;
+      setState(() => _status = '로그인 실패: ${e.message}');
     } catch (e) {
       if (!mounted) return;
-      setState(() => _status = '로그인 실패: $e');
+      setState(() => _status = '로그인 실패: ${describeFailure(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

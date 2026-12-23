@@ -102,11 +102,16 @@ class GuideOverlayController(private val applicationContext: Context) {
             return
         }
         if (!prepareEngine()) return
-        val flutterView = view ?: return
+        val flutterEngine = engine ?: return
         val manager =
             applicationContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        // 창 한 겹만 가리게(클래스 주석)
+        val flutterView = FlutterView(applicationContext, FlutterTextureView(applicationContext))
         try {
             manager.addView(flutterView, buildLayoutParameters())
+            flutterView.attachToFlutterEngine(flutterEngine)
+            flutterEngine.lifecycleChannel.appIsResumed()
+            view = flutterView
             windowManager = manager
             showing = true
             sendLatest()
@@ -145,6 +150,7 @@ class GuideOverlayController(private val applicationContext: Context) {
         alpha = computeTouchSafeAlpha()
     }
 
+    /** 창과 뷰만 없앤다. 엔진은 만드는 데 수백 ms 가 걸려 앱 복귀를 멈추므로 안내가 끝날 때까지 둔다. */
     private fun hide() {
         if (!showing) return
         controls?.hide()
@@ -165,7 +171,6 @@ class GuideOverlayController(private val applicationContext: Context) {
             // 창 밖에서 계속 도는 FlutterView 는 접근성 이벤트를 부모 없는 뷰로 보내므로 함께 폐기한다.
             view = null
         }
-        destroyEngine()
     }
 
     fun stop() {
@@ -176,8 +181,7 @@ class GuideOverlayController(private val applicationContext: Context) {
     }
 
     private fun prepareEngine(): Boolean {
-        if (engine != null && view != null) return true
-        destroyEngine()
+        if (engine != null) return true
         var candidateEngine: FlutterEngine? = null
         return try {
             val loader = FlutterInjector.instance().flutterLoader()
@@ -196,13 +200,8 @@ class GuideOverlayController(private val applicationContext: Context) {
             }
             val entrypoint = DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "overlayMain")
             newEngine.dartExecutor.executeDartEntrypoint(entrypoint)
-            newEngine.lifecycleChannel.appIsResumed()
-            // 창 한 겹만 가리게(클래스 주석)
-            val newView = FlutterView(applicationContext, FlutterTextureView(applicationContext))
-            newView.attachToFlutterEngine(newEngine)
             engine = newEngine
             channel = dataChannel
-            view = newView
             candidateEngine = null
             true
         } catch (e: RuntimeException) {
@@ -218,12 +217,8 @@ class GuideOverlayController(private val applicationContext: Context) {
     }
 
     private fun destroyEngine() {
-        val flutterView = view
-        val flutterEngine = engine
-        if (flutterView != null && flutterEngine != null) flutterView.detachFromFlutterEngine()
         channel?.setMethodCallHandler(null)
-        flutterEngine?.destroy()
-        view = null
+        engine?.destroy()
         channel = null
         engine = null
     }

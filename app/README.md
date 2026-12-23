@@ -73,6 +73,7 @@ lib/home_screen.dart        홈(지도 위의 검색창, 자주 가는 곳, 안�
 lib/api_client.dart         서버 HTTP 호출
 lib/application_task.dart   안내 중 뒤로가기 때 앱을 뒤로 보내는 Android 채널
 lib/build_environment.dart  빌드 때 정해지는 flavor 와 서버 주소
+lib/failure_message.dart    서버 호출이 실패한 이유를 화면에 보일 문장으로 바꾸기
 lib/auth/       Google 로그인
 lib/guide/      안내 세션, 위치 추적, 구간 추적, 정차 추적, 음성, 궤적 업로드, 안내 화면, 홈의 안내 카드
 lib/location/   현재 위치 선택

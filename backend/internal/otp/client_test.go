@@ -148,3 +148,24 @@ func checkPlanViaStopIDsReplaceCoordinatesPerEntry(t *testing.T, stops map[strin
 		t.Fatalf("via = %v, want %v", stops["via"], want)
 	}
 }
+
+// OTP 는 좌표가 똑같은 경유지가 둘이면 요청 전체를 거절한다.
+func TestPlanVia(t *testing.T) {
+	t.Run("repeated_coordinate_moved_apart", func(t *testing.T) {
+		mall, station := Coordinate{37.5118, 127.0592}, Coordinate{37.4979, 127.0276}
+		variables := planVariables(t, Request{Via: []Coordinate{mall, station, mall, mall}})
+		want := []any{
+			map[string]any{"visit": map[string]any{"minimumWaitTime": "PT0S",
+				"coordinate": map[string]any{"latitude": 37.5118, "longitude": 127.0592}}},
+			map[string]any{"visit": map[string]any{"minimumWaitTime": "PT0S",
+				"coordinate": map[string]any{"latitude": 37.4979, "longitude": 127.0276}}},
+			map[string]any{"visit": map[string]any{"minimumWaitTime": "PT0S",
+				"coordinate": map[string]any{"latitude": 37.511801, "longitude": 127.0592}}},
+			map[string]any{"visit": map[string]any{"minimumWaitTime": "PT0S",
+				"coordinate": map[string]any{"latitude": 37.511802, "longitude": 127.0592}}},
+		}
+		if !reflect.DeepEqual(variables["via"], want) {
+			t.Fatalf("via = %v, want %v", variables["via"], want)
+		}
+	})
+}

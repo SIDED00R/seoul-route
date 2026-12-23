@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api_client.dart';
+import '../failure_message.dart';
 import '../route/clock.dart';
 import '../route/itinerary.dart';
 import '../route/plan_request.dart';
@@ -221,7 +222,10 @@ class GuideSession extends ChangeNotifier {
           locationSettings: buildGuideLocationSettings(_sampleInterval),
         ).listen(
           _onPosition,
-          onError: (error) => _set(() => _status = '위치 오류: $error'),
+          onError: (error) {
+            if (kDebugMode) debugPrint('position stream failed: $error');
+            _set(() => _status = '위치를 받지 못하고 있습니다. 기기의 위치 설정을 확인하세요.');
+          },
         );
     if (!await _openTrip()) return;
     _persist();
@@ -284,7 +288,7 @@ class GuideSession extends ChangeNotifier {
     } catch (e) {
       await _positions?.cancel();
       _positions = null;
-      _startFailed('trip 발급 실패: $e');
+      _startFailed('안내를 시작하지 못했습니다. ${describeFailure(e)}');
       return false;
     }
   }
@@ -556,7 +560,7 @@ class GuideSession extends ChangeNotifier {
       if (_ending || _arrivedAt != null) {
         return; // 종료 중이거나 도착했으면 그 상태 문구를 덮지 않는다
       }
-      _set(() => _status = '재탐색 실패: $e. 원래 경로로 안내합니다');
+      _set(() => _status = '경로를 다시 찾지 못해 원래 경로로 안내합니다. ${describeFailure(e)}');
     } finally {
       _set(() => _rerouting = false);
     }
@@ -786,7 +790,7 @@ class GuideSession extends ChangeNotifier {
       _set(() {
         _ending = false;
         _status =
-            '샘플 ${uploader.pending}개 전송 실패(${uploader.lastError}). 다시 종료를 누르면 재전송합니다.';
+            '이동 기록 ${uploader.pending}개를 보내지 못했습니다. 종료를 다시 누르세요. ${uploader.lastError}';
       });
       return null;
     }
@@ -828,7 +832,7 @@ class GuideSession extends ChangeNotifier {
 
   void _endFailed(Object error) => _set(() {
     _ending = false;
-    _status = '종료 실패: $error. 다시 종료를 누르세요.';
+    _status = '안내를 끝내지 못했습니다. 종료를 다시 누르세요. ${describeFailure(error)}';
   });
 
   void _set(void Function() change) {

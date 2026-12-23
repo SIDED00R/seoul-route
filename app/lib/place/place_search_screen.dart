@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
-import '../auth/login_expired_message.dart';
+import '../failure_message.dart';
 import '../location/last_known_location.dart';
 import '../route/distance.dart';
 import '../theme/app_colors.dart';
@@ -64,11 +64,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
       setState(() => _results = places);
     } catch (e) {
       if (!mounted || generation != _generation) return;
-      setState(
-        () => _error = e is ApiException && e.status == 401
-            ? loginExpiredMessage
-            : '검색 실패: $e',
-      );
+      setState(() => _error = describeFailure(e));
     } finally {
       if (mounted && generation == _generation) setState(() => _busy = false);
     }

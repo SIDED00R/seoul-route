@@ -139,9 +139,8 @@ class _HomeScreenState extends State<HomeScreen> {
       _showHere(place);
     } catch (e) {
       if (!mounted) return;
-      final message = e is LocationException ? e.message : '현재 위치 실패: $e';
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+          .showSnackBar(SnackBar(content: Text(describeLocationFailure(e))));
     } finally {
       if (mounted) setState(() => _locating = false);
     }
