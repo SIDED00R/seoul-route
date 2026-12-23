@@ -16,7 +16,7 @@ import (
 // 건넘 판정 기준. TMap 보행자 경로의 횡단보도와 대조해 정했고, 다시 정하는 방법은 docs/crossing-wait.md 에 있다.
 const (
 	// sideMeters: 경로가 횡단보도에서 옆으로 이만큼 떨어져 있어도 그 횡단보도로 건넌다고 본다. OTP 경로는 도로
-	// 중심선을 따라가 실제 횡단보도와 어긋난다.
+	// 가운데선이나 그래프용 보행선(otp/split_sidewalks.py)을 따라가 실제 횡단보도와 어긋난다.
 	sideMeters = 25.0
 	// endRatio: 횡단보도 길이의 이 비율까지를 끝으로 본다. 한쪽 끝에서 반대쪽 끝으로 넘어가야 건넌 것이다.
 	endRatio = 0.3

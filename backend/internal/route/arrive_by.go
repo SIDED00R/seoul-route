@@ -55,15 +55,7 @@ func arriveCrossings(itinerary *otp.Itinerary, k int, waitSeconds float64, endBe
 	if k < 0 {
 		return true
 	}
-	for _, leg := range itinerary.Legs[:k] {
-		if leg.TransitLeg {
-			return false
-		}
-	}
-	if slack, ok := slackSeconds(itinerary.Legs[k].End, itinerary.Legs[k+1].Start); ok {
-		itinerary.Start = shiftRFC3339(itinerary.Start, -(waitSeconds - slack))
-	}
-	return true
+	return departEarlier(itinerary, k, waitSeconds, time.Time{})
 }
 
 // byArrival 은 도착(End)이 arrive 보다 늦지 않은 여정만 남긴다.

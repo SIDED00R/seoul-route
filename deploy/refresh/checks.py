@@ -13,8 +13,8 @@ from run_record import RefreshError
 _MINIMUM_BUS_ROUTE_RATIO = 0.9
 _MINIMUM_ENTRANCE_RATIO = 0.95
 _MINIMUM_STOP_RATIO = 0.95
-# 상위 3개 일치가 이만큼까지 빠지는 것은 받아들인다.
-_ALLOWED_MISMATCHES = 2
+# 상위 3개 일치가 이만큼까지 빠지는 것은 받아들인다. ODsay 1순위와 같은 길을 가는 더 빠른 노선이 올라와도 빠진 것으로 센다.
+_ALLOWED_MISMATCHES = 3
 _WEDNESDAY = 2
 
 

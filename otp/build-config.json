@@ -1,6 +1,6 @@
 {
   "osm": [
-    { "source": "data/seoul.osm.pbf", "osmTagMapping": "default" }
+    { "source": "data/seoul-walk.osm.pbf", "osmTagMapping": "default" }
   ],
   "transitFeeds": [
     { "type": "gtfs", "feedId": "seoul", "source": "data/seoul-gtfs.zip" }

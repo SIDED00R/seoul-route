@@ -6,7 +6,9 @@
   "routingDefaults": {
     // 1.23 m/s: 학습 사전값(이동 중 평균 1.2)을 route.WalkOTPSpeed 로 바꾼 값. 이 speed 는 평지 최대속도라
     // 평균을 그대로 넣으면 예상이 길어진다. speed_profiles 값이 있으면 백엔드가 요청마다 덮어쓴다.
-    "walk": { "speed": 1.23 },
+    // safetyFactor 0.7: OTP 기본값에서는 횡단보도 없는 좁은 길 하나를 피하려고 큰길로 100m 넘게 돌아간다. 더 낮추면
+    // 횡단보도 없이 큰길을 건너는 경로가 늘어난다(docs/crossing-wait.md).
+    "walk": { "speed": 1.23, "safetyFactor": 0.7 },
     "bicycle": {
       // 5.0 m/s: OTP 기본값. 이 값은 평지 최대속도이고 학습값은 GPS 평균이라, 백엔드가 요청마다
       // route.BikeOTPSpeed 로 바꿔 덮어쓴다. 최적화 기준·끌기 비용도 백엔드가 요청에 담는다(internal/otp/plan_request.go).

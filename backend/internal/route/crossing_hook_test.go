@@ -320,6 +320,188 @@ func TestApplyCrossings(t *testing.T) {
 	t.Run("replans_opposite_directions_both_kept", checkApplyCrossingsOppositeDirectionsBothKept)
 
 	t.Run("replan_same_transit_as_missed_unreplanned_kept", checkApplyCrossingsSameTransitAsMissedUnreplannedKept)
+
+	t.Run("missed_first_boarding_departs_earlier", checkApplyCrossingsMissedFirstBoardingDepartsEarlier)
+
+	t.Run("departing_earlier_before_request_time_replans", checkApplyCrossingsBeforeRequestTimeReplans)
+
+	t.Run("missed_transfer_replans_without_departing_earlier", checkApplyCrossingsMissedTransferReplans)
+
+	t.Run("missed_transfer_after_departing_earlier_replans", checkApplyCrossingsTransferAfterDepartingEarlier)
+
+	t.Run("replan_earlier_train_than_kept_candidate_kept", checkApplyCrossingsEarlierTrainThanKeptKept)
+
+	t.Run("replan_same_train_as_kept_candidate_dropped", checkApplyCrossingsSameTrainAsKeptDropped)
+
+	t.Run("replan_later_train_with_other_next_stop_dropped", checkApplyCrossingsLaterTrainOtherNextStopDropped)
+
+	t.Run("depart_now_departing_earlier_shortens_depart_in", checkApplyCrossingsDepartNowShortensDepartIn)
+}
+
+// planMissedBus 는 08:41 에 나서 6분 걷고 30초 뒤 470 을 타는 후보를, 걷는 동안 횡단보도 대기가 114초(3곳) 있을 때 depart
+// 출발로 찾는다. 정류장에서 다시 찾으면 750 이 나온다. departNow 면 depart 를 현재 시각으로 두고 "지금 출발"로 찾는다.
+func planMissedBus(t *testing.T, depart string, departNow bool) otp.Itinerary {
+	t.Helper()
+	index, polylineByName := crossingIndex(map[string]int{"a": 3})
+	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
+		if request.OriginStop == "seoul:BS_1" {
+			return []otp.Itinerary{itineraryBetween("2026-10-05T08:50:00+09:00", "2026-10-05T09:20:00+09:00",
+				ride("750", "2026-10-05T08:50:00+09:00", "2026-10-05T09:20:00+09:00"))}, nil
+		}
+		bus := ride("470", "2026-10-05T08:47:30+09:00", "2026-10-05T09:10:00+09:00")
+		bus.FromStopID = "seoul:BS_1"
+		return []otp.Itinerary{itineraryBetween("2026-10-05T08:41:00+09:00", "2026-10-05T09:10:00+09:00",
+			walkLeg(polylineByName["a"], "2026-10-05T08:41:00+09:00", "2026-10-05T08:47:00+09:00", 37.55, 126.97), bus)}, nil
+	}}
+	departAt, err := time.Parse(time.RFC3339, depart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38, Now: func() time.Time { return departAt }}
+	request := PlanRequest{Origin: seoul, Destination: gangnam}
+	if !departNow {
+		request.Depart = &departAt
+	}
+	itineraries, err := planner.Plan(context.Background(), request)
+	if err != nil || len(itineraries) != 1 {
+		t.Fatalf("itineraries = %+v, err = %v, want one", itineraries, err)
+	}
+	return itineraries[0]
+}
+
+func checkApplyCrossingsMissedFirstBoardingDepartsEarlier(t *testing.T) {
+	got := planMissedBus(t, "2026-10-05T08:39:36+09:00", false)
+	if got.Replanned || got.Start != "2026-10-05T08:39:36+09:00" || got.Legs[0].Start != got.Start ||
+		got.Legs[0].End != "2026-10-05T08:45:36+09:00" || got.Legs[1].Start != "2026-10-05T08:47:30+09:00" {
+		t.Errorf("itinerary = %+v, want 470 with walk 08:39:36~08:45:36", got)
+	}
+}
+
+func checkApplyCrossingsBeforeRequestTimeReplans(t *testing.T) {
+	got := planMissedBus(t, "2026-10-05T08:39:37+09:00", false)
+	if !got.Replanned || got.Start != "2026-10-05T08:41:00+09:00" || got.Legs[1].Route != "750" {
+		t.Errorf("itinerary = %+v, want replanned 750 starting 08:41", got)
+	}
+}
+
+func checkApplyCrossingsDepartNowShortensDepartIn(t *testing.T) {
+	// 08:41 출발이 84초 당겨져 08:39:36 이 된다. 08:30 부터 576초.
+	got := planMissedBus(t, "2026-10-05T08:30:00+09:00", true)
+	if got.Start != "2026-10-05T08:39:36+09:00" || got.DepartInSeconds != 576 {
+		t.Errorf("Start, DepartInSeconds = %s, %v, want 2026-10-05T08:39:36+09:00, 576", got.Start, got.DepartInSeconds)
+	}
+}
+
+func checkApplyCrossingsTransferAfterDepartingEarlier(t *testing.T) {
+	// 첫 탑승은 38초 일찍 나서면 타지만, 환승 도보 대기 152초(4곳)가 환승 여유 120초를 넘는다.
+	index, polylineByName := crossingIndex(map[string]int{"access": 1, "transfer": 4})
+	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
+		if request.OriginStop == "seoul:BS_2" {
+			return []otp.Itinerary{itineraryBetween("2026-10-05T09:02:32+09:00", "2026-10-05T09:32:00+09:00",
+				ride("750", "2026-10-05T09:12:00+09:00", "2026-10-05T09:32:00+09:00"))}, nil
+		}
+		transfer := ride("740", "2026-10-05T09:02:00+09:00", "2026-10-05T09:22:00+09:00")
+		transfer.FromStopID = "seoul:BS_2"
+		return []otp.Itinerary{itineraryBetween("2026-10-05T08:40:00+09:00", "2026-10-05T09:22:00+09:00",
+			walkLeg(polylineByName["access"], "2026-10-05T08:40:00+09:00", "2026-10-05T08:45:00+09:00", 37.55, 126.97),
+			ride("402", "2026-10-05T08:45:00+09:00", "2026-10-05T08:55:00+09:00"),
+			walkLeg(polylineByName["transfer"], "2026-10-05T08:55:00+09:00", "2026-10-05T09:00:00+09:00", 37.55, 126.97),
+			transfer)}, nil
+	}}
+	depart := time.Date(2026, 10, 5, 8, 30, 0, 0, kst)
+	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
+	itineraries, err := planner.Plan(context.Background(),
+		PlanRequest{Origin: seoul, Destination: gangnam, Depart: &depart})
+	if err != nil || len(itineraries) != 1 {
+		t.Fatalf("itineraries = %+v, err = %v, want one", itineraries, err)
+	}
+	if got := itineraries[0]; !got.Replanned || got.Start != "2026-10-05T08:39:22+09:00" || got.Legs[3].Route != "750" ||
+		got.CrossingWaitSeconds != 190 {
+		t.Errorf("itinerary = %+v, want replanned 750 transfer starting 08:39:22 with 190s of waits", got)
+	}
+}
+
+// planTwoWaysToLine2 는 08:30 출발로 찾는다. 걷는 후보는 38초 일찍 나서 09:02 2호선을 타고 09:30:55 에 도착하고,
+// 걷다가 자전거를 타는 후보는 09:12 2호선으로 09:40:55 에 도착한다. 자전거만 타는 후보는 일찍 나설 수 없어 다시 찾은 2호선(다음
+// 정차 nextStop, start~end)을 탄다.
+func planTwoWaysToLine2(t *testing.T, nextStop, start, end string) []otp.Itinerary {
+	t.Helper()
+	index, polylineByName := crossingIndex(map[string]int{"walk": 1, "bike": 1})
+	line2 := func(nextStop, start, end string) otp.Leg {
+		return otp.Leg{Mode: "SUBWAY", Route: "2호선", FromStopID: "seoul:ST_A", NextStop: nextStop, TransitLeg: true,
+			Start: start, End: end}
+	}
+	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
+		if request.OriginStop == "seoul:ST_A" {
+			return []otp.Itinerary{itineraryBetween("2026-10-05T08:46:38+09:00", end, line2(nextStop, start, end))}, nil
+		}
+		return []otp.Itinerary{
+			itineraryBetween("2026-10-05T08:31:00+09:00", "2026-10-05T09:30:55+09:00",
+				walkLeg(polylineByName["walk"], "2026-10-05T08:31:00+09:00", "2026-10-05T09:02:00+09:00", 37.55, 126.97),
+				line2("을지로입구(2호선)", "2026-10-05T09:02:00+09:00", "2026-10-05T09:30:55+09:00")),
+			itineraryBetween("2026-10-05T08:41:00+09:00", "2026-10-05T09:40:55+09:00",
+				walkLeg("", "2026-10-05T08:41:00+09:00", "2026-10-05T08:52:00+09:00", 37.551, 126.971),
+				bikeLeg("", "2026-10-05T08:52:00+09:00", "2026-10-05T09:12:00+09:00"),
+				line2("을지로입구(2호선)", "2026-10-05T09:12:00+09:00", "2026-10-05T09:40:55+09:00")),
+			itineraryBetween("2026-10-05T08:30:10+09:00", "2026-10-05T09:15:00+09:00",
+				bikeLeg(polylineByName["bike"], "2026-10-05T08:30:10+09:00", "2026-10-05T08:46:00+09:00"),
+				line2("을지로입구(2호선)", "2026-10-05T08:46:00+09:00", "2026-10-05T09:15:00+09:00")),
+		}, nil
+	}}
+	depart := time.Date(2026, 10, 5, 8, 30, 0, 0, kst)
+	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
+	itineraries, err := planner.Plan(context.Background(),
+		PlanRequest{Origin: seoul, Destination: gangnam, Depart: &depart})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return itineraries
+}
+
+func checkApplyCrossingsEarlierTrainThanKeptKept(t *testing.T) {
+	got := planTwoWaysToLine2(t, "을지로입구(2호선)", "2026-10-05T08:50:30+09:00", "2026-10-05T09:19:25+09:00")
+	if len(got) != 3 || !got[0].Replanned || got[0].End != "2026-10-05T09:19:25+09:00" {
+		t.Errorf("itineraries = %+v, want the replan arriving 09:19:25 first and the two kept candidates", got)
+	}
+}
+
+func checkApplyCrossingsSameTrainAsKeptDropped(t *testing.T) {
+	got := planTwoWaysToLine2(t, "을지로입구(2호선)", "2026-10-05T09:02:00+09:00", "2026-10-05T09:30:55+09:00")
+	if len(got) != 2 || got[0].Replanned || got[1].Replanned {
+		t.Errorf("itineraries = %+v, want only the two kept candidates", got)
+	}
+}
+
+func checkApplyCrossingsLaterTrainOtherNextStopDropped(t *testing.T) {
+	// 급행처럼 다음 정차역만 다르고 더 늦게 도착하는 재탐색 후보도 열등 복제다.
+	got := planTwoWaysToLine2(t, "시청(2호선)", "2026-10-05T09:04:40+09:00", "2026-10-05T09:32:25+09:00")
+	if len(got) != 2 || got[0].Replanned || got[1].Replanned {
+		t.Errorf("itineraries = %+v, want only the two kept candidates", got)
+	}
+}
+
+func checkApplyCrossingsMissedTransferReplans(t *testing.T) {
+	index, polylineByName := crossingIndex(map[string]int{"a": 3})
+	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
+		if request.OriginStop == "seoul:BS_2" {
+			return []otp.Itinerary{itineraryBetween("2026-10-05T09:05:00+09:00", "2026-10-05T09:30:00+09:00",
+				ride("750", "2026-10-05T09:05:00+09:00", "2026-10-05T09:30:00+09:00"))}, nil
+		}
+		transfer := ride("470", "2026-10-05T09:00:00+09:00", "2026-10-05T09:20:00+09:00")
+		transfer.FromStopID = "seoul:BS_2"
+		return []otp.Itinerary{itineraryBetween("2026-10-05T08:41:00+09:00", "2026-10-05T09:20:00+09:00",
+			ride("402", "2026-10-05T08:41:00+09:00", "2026-10-05T08:54:00+09:00"),
+			walkLeg(polylineByName["a"], "2026-10-05T08:54:00+09:00", "2026-10-05T09:00:00+09:00", 37.55, 126.97),
+			transfer)}, nil
+	}}
+	depart := time.Date(2026, 10, 5, 8, 30, 0, 0, time.FixedZone("KST", 9*3600))
+	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
+	itineraries, err := planner.Plan(context.Background(),
+		PlanRequest{Origin: seoul, Destination: gangnam, Depart: &depart})
+	if err != nil || len(itineraries) != 1 || !itineraries[0].Replanned ||
+		itineraries[0].Start != "2026-10-05T08:41:00+09:00" || itineraries[0].Legs[2].Route != "750" {
+		t.Errorf("itineraries = %+v, err = %v, want replanned 750 transfer starting 08:41", itineraries, err)
+	}
 }
 
 func checkApplyCrossingsReplanSameTransitAsKeptDropped(t *testing.T) {
@@ -426,7 +608,8 @@ func checkApplyCrossingsOppositeDirectionsBothKept(t *testing.T) {
 }
 
 func checkApplyCrossingsSameTransitAsMissedUnreplannedKept(t *testing.T) {
-	// 놓친 후보 넷 중 점수순 셋만 다시 찾는다. 넷째(472, 다음 정차 Y)는 놓친 채 남아 같은 472 재탐색을 지우지 않는다.
+	// 놓친 후보 넷 중 점수순 셋만 다시 찾는다. 넷째(472, 다음 정차 Y)는 놓친 채 남고, 도착이 더 일러도 탈 수 없는 차라 같은
+	// 472 재탐색을 지우지 않는다.
 	index, polylineByName := crossingIndex(map[string]int{"a": 3})
 	first := func(route, stop, next, end string) otp.Itinerary {
 		return itineraryBetween("2026-09-14T14:00:00+09:00", end,
@@ -446,7 +629,7 @@ func checkApplyCrossingsSameTransitAsMissedUnreplannedKept(t *testing.T) {
 			first("472", "seoul:BS_1", "X", "2026-09-14T14:30:00+09:00"),
 			first("100", "seoul:BS_2", "X", "2026-09-14T14:32:00+09:00"),
 			first("200", "seoul:BS_3", "X", "2026-09-14T14:34:00+09:00"),
-			first("472", "seoul:BS_1", "Y", "2026-09-14T14:50:00+09:00"),
+			first("472", "seoul:BS_1", "Y", "2026-09-14T14:36:00+09:00"),
 		}, nil
 	}}
 	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
@@ -454,8 +637,8 @@ func checkApplyCrossingsSameTransitAsMissedUnreplannedKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(itineraries) != 4 || !itineraries[0].Replanned || itineraries[0].Legs[1].Route != "472" ||
-		itineraries[3].Replanned || itineraries[3].Legs[1].Route != "472" {
-		t.Errorf("itineraries = %+v, want replanned 472 first and the missed 472 last", itineraries)
+	if len(itineraries) != 4 || itineraries[0].Replanned || itineraries[0].Legs[1].Route != "472" ||
+		!itineraries[1].Replanned || itineraries[1].Legs[1].Route != "472" {
+		t.Errorf("itineraries = %+v, want the missed 472 first and the replanned 472 next", itineraries)
 	}
 }

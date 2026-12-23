@@ -1,6 +1,6 @@
 # 도보 OSM 결함 점검 (이슈 #176)
 
-OTP 는 OSM 을 그대로 보행망으로 쓴다. 그래서 OSM 의 낡은 폐쇄 태그, 덜 붙인 길 끝, 보행 표시가 없는 자전거길이 그대로 도보 우회가 된다(#173 양평누리체육공원 350m → 6.7km). 지도 앱은 자체 보행망을 써서 이런 결함이 없다. 이 문서는 사용자가 겪기 전에 서울 전체에서 그런 곳을 찾아 고치는 절차와 2026-10-01 첫 실행 결과다.
+OTP 는 OSM 을 보행망으로 쓴다(큰길만 [양쪽 보행선으로 나눈다](crossing-wait.md)). 그래서 OSM 의 낡은 폐쇄 태그, 덜 붙인 길 끝, 보행 표시가 없는 자전거길이 그대로 도보 우회가 된다(#173 양평누리체육공원 350m → 6.7km). 지도 앱은 자체 보행망을 써서 이런 결함이 없다. 이 문서는 사용자가 겪기 전에 서울 전체에서 그런 곳을 찾아 고치는 절차와 2026-10-01 첫 실행 결과다.
 
 ## 절차
 
@@ -10,7 +10,7 @@ OTP 는 OSM 을 그대로 보행망으로 쓴다. 그래서 OSM 의 낡은 폐�
 python otp/walk_audit/scan_closed_ways.py   # 1. 폐쇄 표시 조사 → docs/eval/osm-closed-ways-<날짜>.md
 python otp/walk_audit/walk_detour_scan.py   # 3. 도보 우회 선별(개발 OTP 8083) → docs/eval/walk-detour-<날짜>.md, otp/data/walk-detour-flagged.json
 python otp/walk_audit/find_walk_gaps.py     # 2. 걸린 쌍의 원인 후보 순위 → docs/eval/walk-gaps-<날짜>.md, otp/data/walk-gaps.json
-# 반영: osm-overrides.json 편집 → python otp/patch_osm.py → 그래프 재빌드 → otp 컨테이너 --force-recreate → 3·2 다시
+# 반영: osm-overrides.json 편집 → python otp/patch_osm.py → python otp/split_sidewalks.py → 그래프 재빌드 → otp 컨테이너 --force-recreate → 3·2 다시
 python -m pytest                            # otp/ 에서
 ```
 
@@ -100,5 +100,5 @@ OTP 기본 태그 매핑은 `foot` 표시가 없는 `highway=cycleway` 를 걷�
 - **새 A ≤ 10m 후보 12개(2026-11-29)**: 위성사진으로 확인한 뒤 반영한다.
 - **막힌 way**: 장한로6·10길 `foot=no`(2024-12, TMap 근거 불충분), 공사중 2곳(2025-11, 2026-07), 안양천 자전거길 `foot=no`(2023). 현장 확인이 필요하다.
 - **양평 램프 연결**: 위 TMap 경로처럼 램프 옆으로 걸어 둔치로 내려갈 수 있으면 램프 노드 12438692537 과 둔치 길 795601149 를 잇는다(약 40m).
-- **model 110쌍**: OTP 의 보행 안전 가중치(`walk.safetyFactor`)가 큰길을 피해 돌게 만든다. 149쌍 중 30쌍은 safetyFactor 0 이면 25% 이상 짧아졌다. 두 회차 모두 길어진 쌍의 주원인도 이것이다. 모든 도보 경로에 영향을 주는 설정이라 따로 정한다.
+- **model 110쌍**: OTP 의 보행 안전 가중치(`walk.safetyFactor`)가 큰길을 피해 돌게 만든다. 149쌍 중 30쌍은 safetyFactor 0 이면 25% 이상 짧아졌다. 두 회차 모두 길어진 쌍의 주원인도 이것이다. 지금 값은 0.7 이고([횡단보도](crossing-wait.md)), 위 수치는 그 전에 OTP 기본값으로 잰 것이다.
 - **폐쇄 이름인데 열린 길**: "한강 자전거길 (폐쇄)" 처럼 이름은 폐쇄인데 걷는 길로 열려 있는 way 가 1단계 목록에 있다. 합정 사례(#175)와 같은 종류로, 실제로 막혀 있으면 OTP 가 그 길로 안내한다.
