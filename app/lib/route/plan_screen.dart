@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
-import '../auth/login_expired_message.dart';
+import '../failure_message.dart';
 import '../location/current_location.dart';
 import '../place/place.dart';
 import '../place/place_search_screen.dart';
@@ -106,7 +106,7 @@ class _PlanScreenState extends State<PlanScreen> {
       _search();
     } catch (e) {
       if (!mounted || quiet) return;
-      _showLocationError(e is LocationException ? e.message : '현재 위치 실패: $e');
+      _showLocationError(describeLocationFailure(e));
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -142,10 +142,8 @@ class _PlanScreenState extends State<PlanScreen> {
     var error = '';
     try {
       result = await widget.api.plan(request);
-    } on ApiException catch (e) {
-      error = e.status == 401 ? loginExpiredMessage : '실패: ${e.message}';
     } catch (e) {
-      error = '연결 실패: $e';
+      error = describeFailure(e);
     }
     if (!mounted || generation != _generation) return;
     setState(() {

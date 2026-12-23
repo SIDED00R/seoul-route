@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
-import '../auth/login_expired_message.dart';
+import '../failure_message.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -59,10 +59,8 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
     var error = '';
     try {
       routes = await widget.api.fetchRecentRoutes();
-    } on ApiException catch (e) {
-      error = e.status == 401 ? loginExpiredMessage : '실패: ${e.message}';
     } catch (e) {
-      error = '연결 실패: $e';
+      error = describeFailure(e);
     }
     if (!mounted || generation != _generation) return;
     setState(() {
@@ -98,7 +96,7 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
       _generation++;
       if (mounted) setState(() => _routes = []);
     } catch (e) {
-      if (mounted) setState(() => _error = '삭제 실패: $e');
+      if (mounted) setState(() => _error = '삭제 실패: ${describeFailure(e)}');
     }
   }
 

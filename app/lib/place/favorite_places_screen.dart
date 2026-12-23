@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
-import '../auth/login_expired_message.dart';
+import '../failure_message.dart';
 import '../theme/app_icons.dart';
 import 'favorite_icon.dart';
 import 'favorite_place.dart';
@@ -125,11 +125,8 @@ class _FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
     }
   }
 
-  /// 실패 안내 문구. 서버가 401 을 주면 loginExpiredMessage 를 쓴다.
   static String _formatFailureMessage(String action, Object error) =>
-      error is ApiException && error.status == 401
-      ? loginExpiredMessage
-      : '$action 실패: $error';
+      '$action 실패: ${describeFailure(error)}';
 
   @override
   Widget build(BuildContext context) => Scaffold(

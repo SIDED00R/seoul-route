@@ -15,6 +15,11 @@ class LocationException implements Exception {
   String toString() => message;
 }
 
+/// 현재 위치를 못 받았을 때 화면에 보일 문장.
+String describeLocationFailure(Object error) => error is LocationException
+    ? error.message
+    : '현재 위치를 받지 못했습니다. 잠시 뒤 다시 누르세요.';
+
 /// 오차가 이보다 크면 가까운 건물 이름이 엉뚱할 수 있어 이름 대신 오차를 보인다.
 const _nameableAccuracyMeters = 100;
 

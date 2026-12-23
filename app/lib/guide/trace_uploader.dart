@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../api_client.dart';
+import '../failure_message.dart';
 import 'trace_sample.dart';
 
 /// 위치 샘플을 모아 배치로 올린다. 실패한 배치는 버리지 않고 다음 배치와 합쳐 다시 보낸다(서버가 (trip, timestamp) 중복을 무시하므로
@@ -27,7 +28,7 @@ class TraceUploader {
   bool _sending = false;
   int uploaded = 0;
   int failures = 0;
-  String? lastError;
+  String? lastError; // 화면에 그대로 보여 주는 문장
 
   int get pending => _pending.length;
 
@@ -67,12 +68,12 @@ class TraceUploader {
         _pending.clear();
       } else {
         failures++;
-        lastError = e.toString();
+        lastError = describeFailure(e);
         _pending.insertAll(0, batch);
       }
     } catch (e) {
       failures++;
-      lastError = e.toString();
+      lastError = describeFailure(e);
       _pending.insertAll(0, batch);
     } finally {
       _sending = false;

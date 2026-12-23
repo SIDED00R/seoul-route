@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api_client.dart';
 import '../auth/google_login.dart';
 import '../build_environment.dart';
+import '../failure_message.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_overlay.dart';
 import '../theme/app_icons.dart';
@@ -134,14 +135,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(
         () => _status = switch (e.status) {
           401 => '서버는 닿았지만 토큰이 없거나 만료됨 — Google 로그인(개발은 devtoken)으로 다시 받으세요',
-          _ => '실패: $e',
+          _ => describeFailure(e),
         },
       );
     } catch (e) {
       if (!mounted) return;
       setState(
-        () => _status =
-            '서버에 닿지 않음: ${settings.baseUrl} — 주소·PC 서버·Tailscale 상태를 확인하세요 ($e)',
+        () => _status = '${describeFailure(e)}\n서버 주소: ${settings.baseUrl}',
       );
     } finally {
       if (mounted) {
@@ -179,11 +179,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(
         () => _status = e.status == 403
             ? '로그인 실패: 이 계정은 이 서버의 허용목록에 없습니다(서버 AUTH_ALLOWED_EMAILS 확인)'
-            : '로그인 실패: $e',
+            : '로그인 실패: ${describeFailure(e)}',
       );
+    } on GoogleLoginException catch (e) {
+      if (!mounted) return;
+      setState(() => _status = '로그인 실패: ${e.message}');
     } catch (e) {
       if (!mounted) return;
-      setState(() => _status = '로그인 실패: $e');
+      setState(() => _status = '로그인 실패: ${describeFailure(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

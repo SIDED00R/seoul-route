@@ -295,15 +295,20 @@ class ApiClient {
         // 보안 저장소 오류가 서버가 이미 처리한 응답을 실패로 만들지 않게 한다. 저장소에는 연장 전 토큰이 남는다.
       }
     }
-    final body = response.body.isEmpty
-        ? <String, dynamic>{}
-        : jsonDecode(utf8.decode(response.bodyBytes));
     if (response.statusCode >= 400) {
-      final message = body is Map && body['error'] != null
-          ? body['error'] as String
-          : response.reasonPhrase ?? '';
-      throw ApiException(response.statusCode, message);
+      throw ApiException(response.statusCode, _readErrorReason(response));
     }
-    return body as Map<String, dynamic>;
+    if (response.body.isEmpty) return {};
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  /// 서버가 본문에 쓴 실패 이유. 본문이 비었거나 JSON 이 아니면(서버 앞 프록시의 답) 빈 문자열이다.
+  static String _readErrorReason(http.Response response) {
+    try {
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      return body is Map ? body['error'] as String? ?? '' : '';
+    } on FormatException {
+      return '';
+    }
   }
 }
