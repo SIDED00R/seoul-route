@@ -24,15 +24,17 @@
   "transit": {
     // OTP 는 정류장 사이 환승 표를 걷기 속도(0.05 m/s 단위로 반올림)마다 따로 만들고, 없는 속도가 오면 그 요청이 표를 다
     // 만들 때까지 기다린다. 백엔드가 보내는 학습 속도가 들 만한 범위를 켜질 때 만들어 둔다. 범위 밖이면 첫 요청만 느리다.
-    // safetyFactor 도 표를 가르므로 위 walk 의 값과 같아야 한다.
+    // 이 목록을 적으면 routingDefaults 기준 표는 따로 만들지 않는다. 1.25 가 기본 속도(1.23)의 표다.
     "transferCacheRequests": [
-      { "modes": "WALK", "walk": { "speed": 1.25, "safetyFactor": 0.7 } },
-      { "modes": "WALK", "walk": { "speed": 1.30, "safetyFactor": 0.7 } },
-      { "modes": "WALK", "walk": { "speed": 1.35, "safetyFactor": 0.7 } },
-      { "modes": "WALK", "walk": { "speed": 1.40, "safetyFactor": 0.7 } },
-      { "modes": "WALK", "walk": { "speed": 1.45, "safetyFactor": 0.7 } },
-      { "modes": "WALK", "walk": { "speed": 1.50, "safetyFactor": 0.7 } },
-      { "modes": "WALK", "walk": { "speed": 1.55, "safetyFactor": 0.7 } }
+      { "modes": "WALK", "walk": { "speed": 1.15 } },
+      { "modes": "WALK", "walk": { "speed": 1.20 } },
+      { "modes": "WALK", "walk": { "speed": 1.25 } },
+      { "modes": "WALK", "walk": { "speed": 1.30 } },
+      { "modes": "WALK", "walk": { "speed": 1.35 } },
+      { "modes": "WALK", "walk": { "speed": 1.40 } },
+      { "modes": "WALK", "walk": { "speed": 1.45 } },
+      { "modes": "WALK", "walk": { "speed": 1.50 } },
+      { "modes": "WALK", "walk": { "speed": 1.55 } }
     ]
   },
   "updaters": [
