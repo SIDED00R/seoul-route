@@ -30,5 +30,7 @@ Future<VoiceSpeaker?> createVoiceSpeaker(String voiceId) async {
     final speaker = await AppVoiceSpeaker.create(voice);
     if (speaker != null) return speaker;
   }
+  // 앞서 앱에 담은 목소리로 읽었으면 그 모델이 메모리에 남아 있다.
+  await AppVoiceSpeaker.unload();
   return TtsSpeaker.create(voiceName: voiceId);
 }

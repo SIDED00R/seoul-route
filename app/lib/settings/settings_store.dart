@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -178,7 +179,8 @@ class SettingsStore {
     try {
       return (await SharedPreferences.getInstance()).getString(_voiceIdKey) ??
           '';
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('voice id read failed: $e');
       return '';
     }
   }

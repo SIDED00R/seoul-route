@@ -34,11 +34,17 @@ class SpeechSynthesizer(private val assets: AssetManager) : AutoCloseable {
     private val voices = mutableMapOf<String, Voice>()
     private val random = Random()
 
+    /** 목소리 파일을 읽어 둔다. 파일이 없으면 예외를 던진다. */
+    fun prepareVoice(id: String) {
+        voices.getOrPut(id) { loadVoice(id) }
+    }
+
     /** 문장을 [SAMPLE_RATE] 표본의 소리로 바꾼다. [speed] 는 1.0 이 모델의 원래 빠르기다. 읽을 글자가 없으면 빈 배열이다. */
     fun synthesize(text: String, voiceId: String, speed: Float): FloatArray {
         val ids = encode(text)
         if (ids.isEmpty()) return FloatArray(0)
-        val voice = voices.getOrPut(voiceId) { loadVoice(voiceId) }
+        prepareVoice(voiceId)
+        val voice = voices.getValue(voiceId)
         val textLength = ids.size.toLong()
         return OnnxTensor.createTensor(
             environment,

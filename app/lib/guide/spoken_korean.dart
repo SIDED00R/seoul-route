@@ -10,7 +10,9 @@ final _hyphenBetweenDigits = RegExp(r'(?<=\d)-(?=\d)');
 String spellSpokenKorean(String text) => text
     .replaceAll(' · ', ', ')
     .replaceAll(_hyphenBetweenDigits, ' 다시 ')
-    .replaceAllMapped(RegExp(r'N(?=\d)'), (_) => '엔 ') // 심야버스 N26
+    .replaceAll(RegExp(r'4[.·]19'), '사일구') // 4·19민주묘지역
+    .replaceAll(RegExp(r'N(?=\d)'), '엔 ') // 심야버스 N26
+    .replaceAll(RegExp(r'M(?=\d)'), '엠 ') // 광역버스 M4101
     .replaceAllMapped(_numberWithUnit, (match) {
       final digits = match[1]!;
       final number = int.parse(digits);

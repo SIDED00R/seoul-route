@@ -93,6 +93,8 @@ class GuideSession extends ChangeNotifier {
   /// 위치가 아예 끊기는 지하에서도 시간표로 구간을 넘기려고 이 간격으로 한 번씩 본다.
   static const tickInterval = Duration(seconds: 10);
 
+  static const _noVoiceStatus = '안내 중 · 음성 엔진 없음';
+
   /// 도착 자동 종료가 실패하면 10초 점검마다 다시 보낸다. 도착 뒤 이 시간이 지나도 실패하면 위치 스트림을 끊고
   /// 사용자가 종료를 누르게 둔다.
   static const _arrivalRetryFor = Duration(minutes: 5);
@@ -308,8 +310,8 @@ class GuideSession extends ChangeNotifier {
     _updateOverlay();
   }
 
-  /// 음성 안내 설정(켜짐·목소리)을 저장소에서 다시 읽어 이 안내에 바로 반영한다. 안내 중 설정 화면이 저장한 뒤와
-  /// 목소리 미리 듣기가 끝난 뒤에 부른다. 이미 읽은 안내는 새 목소리로 다시 읽지 않는다.
+  /// 음성 안내 설정(켜짐·목소리)을 저장소에서 다시 읽어 이 안내에 바로 반영한다. 안내 중 설정 화면이 저장한 뒤, 목소리
+  /// 미리 듣기가 끝난 뒤, 목소리를 닫은 채 종료가 실패한 뒤에 부른다. 이미 읽은 안내는 새 목소리로 다시 읽지 않는다.
   Future<void> refreshVoiceSetting() =>
       // 겹쳐 부르면 차례로 한다. 먼저 부른 쪽이 늦게 끝나 옛 목소리를 되살리지 않게 한다.
       _voiceSetup = _voiceSetup.then((_) => _restartVoice());
@@ -338,12 +340,16 @@ class GuideSession extends ChangeNotifier {
       }
       _speaker = speaker;
       if (_speaker == null) {
-        _set(() => _status = '안내 중 · 음성 엔진 없음');
+        _set(() => _status = _noVoiceStatus);
         return;
       }
+      // 음성 엔진이 없던 안내에 읽을 목소리가 생겼다.
+      if (_status == _noVoiceStatus) _set(() => _status = '안내 중');
       _voice.speak = _speaker!.speak;
       _voice.enabled = true;
     }
+    // 준비하는 동안 종료를 눌렀다. 그 종료가 실패하면 다음 위치 표본부터 읽는다.
+    if (_ending) return;
     await _voice.say(_instruction.utterance, cueKey: _instruction.cueKey);
   }
 
@@ -678,6 +684,8 @@ class GuideSession extends ChangeNotifier {
     }
     await _statusNotification.cancel();
     _set(() => _ended = true);
+    // 도착해 스스로 끝난 안내는 아무도 놓지 않는다. 도착 문장은 끝까지 읽고 음성 모델만 메모리에서 내린다.
+    unawaited(_speaker?.close(keepSpeech: true));
     unawaited(GuideOverlayPlatform.stop());
     unawaited(store.clear());
   }
@@ -848,7 +856,12 @@ class GuideSession extends ChangeNotifier {
   /// 종료가 실패해 안내가 이어질 때 end() 가 끈 음성과 주기 업로드를 다시 켠다.
   void _resumeAfterFailedEnd(bool voiceWas) {
     if (_closed) return;
-    if (voiceWas) _voice.enabled = true;
+    if (voiceWas && speak == null && _speaker == null) {
+      // 종료를 기다리는 동안 목소리 설정이 바뀌어 읽던 목소리를 닫았다. 부른 쪽이 _ending 을 내린 뒤에 다시 준비한다.
+      unawaited(refreshVoiceSetting());
+    } else if (voiceWas) {
+      _voice.enabled = true;
+    }
     _uploader?.start();
   }
 

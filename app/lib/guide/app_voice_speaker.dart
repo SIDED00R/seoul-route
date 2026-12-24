@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'audio_focus.dart';
@@ -22,9 +23,14 @@ class AppVoiceSpeaker implements VoiceSpeaker {
   /// 음성 모델을 담아 빌드한 앱인지.
   static Future<bool> isInstalled() => _invoke('isInstalled');
 
-  /// 모델을 메모리에 올리고 읽을 준비를 한다. 모델을 쓸 수 없으면 null 이다.
+  /// 모델을 메모리에 올리고 읽을 준비를 한다. 그 목소리를 쓸 수 없으면 null 이다.
   static Future<AppVoiceSpeaker?> create(GuideVoice voice) async =>
-      await _invoke('prepare') ? AppVoiceSpeaker._(voice) : null;
+      await _invoke('prepare', {'voice': voice.id})
+      ? AppVoiceSpeaker._(voice)
+      : null;
+
+  /// 모델을 메모리에서 내린다. 이미 맡긴 문장은 끝까지 읽는다.
+  static Future<void> unload() => _invoke('unload');
 
   @override
   Speak get speak => (text) async {
@@ -47,9 +53,9 @@ class AppVoiceSpeaker implements VoiceSpeaker {
   }
 
   @override
-  Future<void> close() async {
-    await _invoke('close');
-    _focus.reset();
+  Future<void> close({bool keepSpeech = false}) async {
+    if (!keepSpeech) await stop();
+    await unload();
   }
 
   static Future<bool> _invoke(
@@ -58,7 +64,8 @@ class AppVoiceSpeaker implements VoiceSpeaker {
   ]) async {
     try {
       return await _channel.invokeMethod<bool>(method, arguments) ?? false;
-    } on PlatformException {
+    } on PlatformException catch (e) {
+      if (kDebugMode) debugPrint('guide voice $method failed: $e');
       return false;
     } on MissingPluginException {
       return false; // 테스트처럼 네이티브가 없는 곳

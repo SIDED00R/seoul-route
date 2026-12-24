@@ -60,7 +60,10 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "isInstalled" -> result.success(SpeechSynthesizer.isInstalled(assets))
 
-                "prepare" -> guideVoice.prepare(result::success)
+                "prepare" -> guideVoice.prepare(
+                    voiceId = call.argument<String>("voice") ?: "",
+                    onDone = result::success
+                )
 
                 "speak" -> guideVoice.speak(
                     text = call.argument<String>("text") ?: "",
@@ -75,8 +78,8 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
 
-                "close" -> {
-                    guideVoice.close()
+                "unload" -> {
+                    guideVoice.unload()
                     result.success(null)
                 }
 

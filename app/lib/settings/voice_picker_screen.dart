@@ -26,9 +26,11 @@ class _VoicePickerScreenState extends State<VoicePickerScreen> {
   final Future<List<GuideVoice>> _voices = loadGuideVoices();
   late String _selectedId = widget.selectedId;
   bool _preparing = false;
+  int _lastRequest = 0;
   VoiceSpeaker? _speaker;
 
   Future<void> _select(GuideVoice voice) async {
+    final request = ++_lastRequest;
     widget.onSelected(voice);
     setState(() {
       _selectedId = voice.id;
@@ -37,8 +39,8 @@ class _VoicePickerScreenState extends State<VoicePickerScreen> {
     await _speaker?.stop();
     final speaker = await createVoiceSpeaker(voice.id);
     if (!mounted) return _finishPreview(speaker);
-    // 준비하는 동안 다른 목소리를 골랐으면 그쪽이 읽는다.
-    if (_selectedId != voice.id) return;
+    // 준비하는 동안 또 눌렀으면 마지막에 누른 것만 읽는다.
+    if (request != _lastRequest) return;
     _speaker = speaker;
     setState(() => _preparing = false);
     await speaker?.speak(_sample);
@@ -68,7 +70,10 @@ class _VoicePickerScreenState extends State<VoicePickerScreen> {
           return const Center(child: CircularProgressIndicator());
         }
         return RadioGroup<String>(
-          groupValue: _selectedId,
+          // 저장된 목소리가 이 폰이나 빌드에 없으면 실제로 읽게 될 폰 기본 음성을 고른 것으로 보여 준다.
+          groupValue: voices.any((voice) => voice.id == _selectedId)
+              ? _selectedId
+              : GuideVoice.phoneDefault.id,
           onChanged: (id) =>
               _select(voices.firstWhere((voice) => voice.id == id)),
           child: ListView(

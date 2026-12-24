@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'audio_focus.dart';
@@ -61,22 +62,38 @@ class TtsSpeaker implements VoiceSpeaker {
             group: GuideVoiceGroup.phone,
           ),
       ];
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('phone voices read failed: $e');
       return const []; // 플러그인·엔진 없음
     }
   }
 
-  static FlutterTts? _openedEngine;
+  static Future<FlutterTts>? _engine;
 
   // setEngine 은 부를 때마다 언어와 목소리를 잃은 새 엔진으로 바꾼다. 안내 중에 목소리 목록을 읽어도 안내의 목소리가
-  // 풀리지 않게 한 번만 연다.
+  // 풀리지 않게 연 엔진을 함께 쓴다. 그 엔진이 한국어를 읽지 못하면(엔진 앱이 업데이트되거나 죽은 뒤 등) 다시 연다.
   static Future<FlutterTts> _openEngine() async {
-    final opened = _openedEngine;
-    if (opened != null) return opened;
+    final opened = _engine;
+    if (opened != null && await _isUsable(opened)) return opened;
+    // 확인을 기다리는 동안 다른 호출이 먼저 다시 열었으면 그 엔진을 쓴다.
+    if (identical(_engine, opened)) _engine = _launchEngine();
+    return _engine!;
+  }
+
+  static Future<bool> _isUsable(Future<FlutterTts> engine) async {
+    try {
+      return await (await engine).isLanguageAvailable(_locale) == true;
+    } catch (e) {
+      if (kDebugMode) debugPrint('speech engine check failed: $e');
+      return false;
+    }
+  }
+
+  static Future<FlutterTts> _launchEngine() async {
     final tts = FlutterTts();
     final engines = (await tts.getEngines) as List<dynamic>? ?? const [];
     if (engines.contains(_googleEngine)) await tts.setEngine(_googleEngine);
-    return _openedEngine = tts;
+    return tts;
   }
 
   @override
@@ -102,5 +119,7 @@ class TtsSpeaker implements VoiceSpeaker {
   }
 
   @override
-  Future<void> close() => stop();
+  Future<void> close({bool keepSpeech = false}) async {
+    if (!keepSpeech) await stop();
+  }
 }

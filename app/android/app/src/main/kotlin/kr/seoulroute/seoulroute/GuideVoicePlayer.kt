@@ -23,10 +23,11 @@ class GuideVoicePlayer(private val assets: AssetManager) {
     // stop() 이 올린다. 그 전에 맡은 문장은 이 값이 달라진 것을 보고 그만둔다.
     @Volatile private var generation = 0
 
-    /** 모델을 미리 읽어 첫 문장이 늦지 않게 한다. 모델을 쓸 수 없으면 거짓을 알린다. */
-    fun prepare(onDone: (Boolean) -> Unit) {
+    /** 모델과 목소리를 미리 읽어 첫 문장이 늦지 않게 한다. 그 목소리를 쓸 수 없으면 거짓을 알린다. */
+    fun prepare(voiceId: String, onDone: (Boolean) -> Unit) {
         synthesis.execute {
-            val ready = SpeechSynthesizer.isInstalled(assets) && runSafely { loadSynthesizer() }
+            val ready = SpeechSynthesizer.isInstalled(assets) &&
+                runSafely { loadSynthesizer().prepareVoice(voiceId) }
             main.post { onDone(ready) }
         }
     }
@@ -62,9 +63,8 @@ class GuideVoicePlayer(private val assets: AssetManager) {
         generation++
     }
 
-    /** 멈추고 모델을 메모리에서 내린다. 다음에 읽을 때 다시 올린다. */
-    fun close() {
-        stop()
+    /** 이미 맡은 문장의 소리를 다 만든 뒤 모델을 메모리에서 내린다. 다음에 읽을 때 다시 올린다. */
+    fun unload() {
         synthesis.execute {
             synthesizer?.close()
             synthesizer = null
@@ -73,9 +73,11 @@ class GuideVoicePlayer(private val assets: AssetManager) {
 
     /** 멈추고 스레드까지 끝낸다. 그 뒤에는 쓸 수 없다. */
     fun release() {
-        close()
+        stop()
+        unload()
+        // 맡아 둔 speak 가 끝에 playback 을 쓴다. 먼저 닫으면 그 자리에서 예외가 나 앱이 꺼진다.
+        synthesis.execute { playback.shutdown() }
         synthesis.shutdown()
-        playback.shutdown()
     }
 
     private fun loadSynthesizer(): SpeechSynthesizer =
