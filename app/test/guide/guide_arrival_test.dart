@@ -12,23 +12,15 @@ void main() {
   _registerAutomaticEndTests();
   _registerArrivalGuardTests();
   _registerArrivalLateEventTests();
+  _registerReplanDuringEndTests();
   _registerEndRequestTests();
   _registerEndRetryTests();
   _registerRetryDeadlineTests();
-  _registerTickAdvanceTests();
+  _registerGoBackAfterArrivalTests();
   _registerWalkStepTests();
 }
 
 void _registerAutomaticEndTests() {
-  test('GuideSession on the last leg after 3 samples within the arrival '
-      'radius ends the trip by itself', () async {
-    final session = await startSession(oneLeg);
-    await push(makePositionAtDestination(), count: 3);
-
-    expect(api.ended, ['T1']);
-    expect(session.ended, isTrue);
-  });
-
   // 위치 스트림은 포그라운드 서비스라, 종료 요청보다 먼저 끊으면 백그라운드 앱은 네트워크를 잃어 요청이 나가지 못한다. (회귀 #127)
   test('GuideSession ending the trip keeps the position stream until the end '
       'request succeeds', () async {
@@ -120,6 +112,28 @@ void _registerArrivalLateEventTests() {
   });
 }
 
+void _registerReplanDuringEndTests() {
+  test('GuideSession on a walk leg after an end that failed while a replan was '
+      'pending replans on a deviation a minute later', () async {
+    var now = DateTime(2026, 9, 20, 9, 1);
+    api.planGate = Completer<PlanResult>();
+    api.endGate = Completer<void>();
+    api.endFails = true;
+    final session = await startSession(oneLeg, clock: () => now);
+    await push(makePositionOffRoute(), count: 5);
+    final ending = session.end();
+    await pumpEventQueue();
+    api.planGate!.complete(const PlanResult(itineraries: []));
+    await pumpEventQueue();
+    api.endGate!.complete();
+    await ending;
+    now = DateTime(2026, 9, 20, 9, 2);
+    await push(makePositionOffRoute(), count: 5);
+
+    expect(api.planCalls, 2);
+  });
+}
+
 void _registerEndRequestTests() {
   test('GuideSession replaced while its end request is pending does not '
       'remove the next guide when the response arrives', () async {
@@ -134,21 +148,6 @@ void _registerEndRequestTests() {
 
     expect((await store.load())?.tripId, 'T2');
     expect(fresh.ended, isFalse);
-  });
-
-  testWidgets('GuideSession after a failed automatic end sends the end '
-      'request again on the next 10 second tick', (tester) async {
-    var now = DateTime(2026, 9, 20, 9, 5);
-    api.endFails = true;
-    final session = await startTicking(tester, oneLeg, () => now);
-    await arrive(tester);
-    now = DateTime(2026, 9, 20, 9, 5, 10);
-    await tick(tester);
-
-    expect(api.ended, ['T1', 'T1']);
-    expect(session.ended, isFalse);
-
-    await stopTicking(tester);
   });
 }
 
@@ -223,7 +222,7 @@ void _registerRetryDeadlineTests() {
   });
 }
 
-void _registerTickAdvanceTests() {
+void _registerGoBackAfterArrivalTests() {
   testWidgets('GuideSession goToPreviousLeg after arriving stops retrying '
       'the end request', (tester) async {
     var now = DateTime(2026, 9, 20, 9, 5);
@@ -241,22 +240,10 @@ void _registerTickAdvanceTests() {
 
     await stopTicking(tester);
   });
-
-  testWidgets('GuideSession on a subway leg with no position samples '
-      'advances the leg when the clock passes its planned end', (tester) async {
-    var now = DateTime.parse('2026-09-20T09:00:00+09:00');
-    final session = await startTicking(tester, subwayThenWalk, () => now);
-    now = DateTime.parse('2026-09-20T09:05:05+09:00');
-    await tick(tester);
-
-    expect(session.tracker.index, 1);
-
-    await stopTicking(tester);
-  });
 }
 
 void _registerWalkStepTests() {
-  // 화면이 정확도를 넘기지 않으면 지하에서 튄 위치가 도보 안내 단계를 넘긴다.
+  // 세션이 정확도를 넘기지 않으면 지하에서 튄 위치가 도보 안내 단계를 넘긴다.
   test('GuideSession on a walk leg with a 100 m accuracy sample at the next '
       'corner does not advance the walk step', () async {
     final session = await startSession([

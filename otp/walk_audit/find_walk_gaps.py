@@ -144,7 +144,7 @@ def _build_extra(candidate_edges: dict[tuple, list[tuple[int, int, float]]], key
     return extra
 
 
-def explain(ctx: _Ctx, pair: dict) -> dict:
+def _explain(ctx: _Ctx, pair: dict) -> dict:
     """쌍 하나의 우회를 보행 그래프와 후보로 설명해 본다.
 
     Returns:
@@ -255,7 +255,7 @@ def is_on_tmap(ctx: _Ctx, key: tuple, line: list[tuple[float, float]]) -> bool:
     return near_meters >= min(_TMAP_MIN_OVERLAP_METERS, way.length_meters / 2)
 
 
-def describe(ctx: _Ctx, key: tuple) -> dict:
+def _describe(ctx: _Ctx, key: tuple) -> dict:
     """후보 설명. grade: R = 사람이 확인(폐쇄가 아직 유효할 수 있다), A = 짧고 큰길을 안 건너는 L, B = 그 밖의 L."""
     graph = ctx.graph
     if key[0] == "R":
@@ -297,7 +297,7 @@ def describe(ctx: _Ctx, key: tuple) -> dict:
     }
 
 
-def aggregate(ctx: _Ctx, flagged: list[dict], results: list[dict]) -> list[dict]:
+def _aggregate(ctx: _Ctx, flagged: list[dict], results: list[dict]) -> list[dict]:
     by_key: dict[tuple, dict] = {}
     for pair, result in zip(flagged, results, strict=True):
         if result["category"] != "fixable":
@@ -306,7 +306,7 @@ def aggregate(ctx: _Ctx, flagged: list[dict], results: list[dict]) -> list[dict]
         for key in result["set"]:
             candidate = by_key.setdefault(
                 key,
-                describe(ctx, key)
+                _describe(ctx, key)
                 | {"pairs": 0, "best_saving_m": 0, "solo": 0, "tmap_on": 0, "tmap_off": 0, "example": None},
             )
             candidate["pairs"] += 1
@@ -430,10 +430,10 @@ def main() -> int:
     started_at = time.time()
     results = []
     for i, pair in enumerate(flagged):
-        results.append(explain(ctx, pair))
+        results.append(_explain(ctx, pair))
         if (i + 1) % 100 == 0:
             print(f"  {i + 1}/{len(flagged)} {time.time() - started_at:.0f}초")
-    ranked_candidates = aggregate(ctx, flagged, results)
+    ranked_candidates = _aggregate(ctx, flagged, results)
     pairs_out = [
         {name: value for name, value in (pair | result).items() if name != "tmap_line"}
         | {"set": [list(key) for key in result["set"]]}

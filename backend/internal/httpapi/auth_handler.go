@@ -6,8 +6,7 @@ import (
 	"net/http"
 )
 
-// handleAuthConfig 는 앱이 Google 로그인에 쓸 웹 클라이언트 ID 를 돌려준다(무인증). 클라이언트 ID 는 비밀이 아니라
-// 공개 식별자다(앱 바이너리에 박아도 되는 값). 미설정이면 빈 문자열.
+// handleAuthConfig 는 앱이 Google 로그인에 쓸 웹 클라이언트 ID 를 돌려준다(무인증). 미설정이면 빈 문자열.
 func (s *Server) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"google_client_id": s.GoogleClientID})
 }
@@ -26,18 +25,18 @@ func (s *Server) handleAuthGoogle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "id_token 필요")
 		return
 	}
-	id, err := s.Google.Verify(r.Context(), in.IDToken)
+	identity, err := s.Google.Verify(r.Context(), in.IDToken)
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "Google 토큰 무효")
 		return
 	}
 	// 환경별 허용 계정(AUTH_ALLOWED_EMAILS) 밖이면 사용자 행을 만들지 않고 403. 이메일은 로그에도 남기지 않는다.
-	if !s.Allowed.Allows(id.Email, id.EmailVerified) {
+	if !s.Allowed.Allows(identity.Email, identity.EmailVerified) {
 		s.Log.Warn("google login denied", "reason", "허용목록 밖 계정")
 		writeError(w, http.StatusForbidden, "이 서버에서 허용되지 않은 계정")
 		return
 	}
-	userID, deleted, err := s.upsertGoogleUser(r.Context(), id.Subject)
+	userID, deleted, err := s.upsertGoogleUser(r.Context(), identity.Subject)
 	if err != nil {
 		s.Log.Error("auth upsert", "err", err)
 		writeError(w, http.StatusInternalServerError, "저장 실패")

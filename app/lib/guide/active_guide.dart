@@ -16,15 +16,14 @@ class ActiveGuide {
 
   GuideSession? get current => session.value;
 
-  /// 새 안내를 건다. 앞선 안내가 남아 있으면 놓고(서버 trip 은 닫지 않는다) 바꾼다 —
-  /// 화면이 안내를 시작하기 전에 진행 중인 안내가 있는지 먼저 보므로 정상 흐름에서는 일어나지 않는다.
+  /// 새 안내를 건다. 스스로 끝났거나 시작하지 못한 앞 안내가 남아 있으면 놓는다(서버 trip 은 닫지 않는다).
   void set(GuideSession next) {
     final old = session.value;
     session.value = next;
     old?.dispose();
   }
 
-  /// 안내를 치운다. 세션 자체는 end() 로 이미 닫혀 있어야 한다.
+  /// 안내를 치운다. 서버 trip 은 닫지 않으므로 먼저 end() 를 부른다.
   void clear() {
     final old = session.value;
     session.value = null;

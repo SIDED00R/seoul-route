@@ -41,6 +41,10 @@ android {
         }
     }
 
+    androidResources {
+        noCompress += "onnx" // 음성 모델을 APK 에서 바로 메모리로 읽는다(SpeechSynthesizer)
+    }
+
     buildTypes {
         release {
             // 로컬 release 실행용이며 배포 전 별도 서명이 필요하다.
@@ -57,4 +61,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // 1.29.0 부터는 앱이 켜질 때 Microsoft 로 사용 정보를 보내는 기능(TelemetryInitializer)이 들어 있다. 올리지 않는다.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
 }

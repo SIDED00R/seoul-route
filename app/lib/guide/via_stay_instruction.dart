@@ -18,8 +18,8 @@ Instruction buildStayInstruction({
   final known =
       i >= 0 && i < request.via.length && request.via[i].name.isNotEmpty;
   final name = known ? request.via[i].name : '경유지 $stayVia';
-  final left = until.difference(now).inSeconds;
-  final leftMinutes = left <= 0 ? 0 : (left / 60).ceil();
+  final leftSeconds = until.difference(now).inSeconds;
+  final leftMinutes = leftSeconds <= 0 ? 0 : (leftSeconds / 60).ceil();
   final at = until.toLocal();
   final spokenAt = at.minute == 0 ? '${at.hour}시' : '${at.hour}시 ${at.minute}분';
   return Instruction(

@@ -19,7 +19,6 @@ class _Handler(osmium.SimpleHandler):
     def node(self, node: osmium.osm.Node) -> None:
         if node.tags.get("railway") != "subway_entrance":
             return
-        # 공사 표식이 있는 출입구는 제외한다.
         if "construction:railway" in node.tags:
             return
         if any("공사" in node.tags.get(key, "") for key in ("ref", "name", "description", "description:ko")):

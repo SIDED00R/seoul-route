@@ -113,7 +113,7 @@ func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerar
 		replanAt[i], replanWait[i] = addCrossingWaits(&itineraries[i], p.Crossings, waitSecondsPerCrossing)
 	}
 	if request.Arrive != nil { // 재탐색 대신 일찍 출발한다(arrive_by.go)
-		return applyArriveCrossings(itineraries, replanAt, replanWait, endsBeforeWait)
+		return applyArriveCrossings(itineraries, p.Crossings, waitSecondsPerCrossing, replanAt, replanWait, endsBeforeWait)
 	}
 	if len(request.Via) > 0 { // replanFrom 은 목적지로 바로 가므로 경유지 요청에는 쓰지 못한다
 		return itineraries

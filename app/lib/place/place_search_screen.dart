@@ -50,6 +50,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
     if (query.isEmpty) {
       setState(() {
         _results = const [];
+        _error = '';
         _busy = false; // 진행 중이던 요청은 세대가 바뀌어 스피너를 끄지 못하므로 여기서 끈다
       });
       return;

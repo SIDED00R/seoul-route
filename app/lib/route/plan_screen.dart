@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
@@ -33,7 +34,6 @@ class PlanScreen extends StatefulWidget {
     required this.settings,
     required this.api,
     required this.draft,
-    this.locate = locateCurrentPlace,
     this.locateOnOpen,
     this.now = DateTime.now,
   });
@@ -46,13 +46,10 @@ class PlanScreen extends StatefulWidget {
   /// 처음 검색 조건. 출발이 비어 있으면 locateOnOpen 으로 채운 뒤 찾는다.
   final PlanDraft draft;
 
-  /// 현재 위치를 Place 로 받는다. 실패하면 LocationException. 테스트가 가짜로 바꾼다.
-  final Future<Place> Function(ApiClient api) locate;
-
   /// 화면을 열 때 빈 출발지를 채울 현재 위치. null 이면 채우지 않는다.
   final Future<Place> Function(ApiClient api)? locateOnOpen;
 
-  /// 지금 시각. 출발·도착 시각의 기본값과 지난 시각 검사에 쓴다. 테스트가 바꾼다.
+  /// 지금 시각. 출발·도착 시각의 기본값과 지난 시각 검사에 쓴다.
   final DateTime Function() now;
 
   @override
@@ -194,8 +191,9 @@ class _PlanScreenState extends State<PlanScreen> {
   /// 최근 경로는 열어 본 것만 남긴다. 조건을 바꿀 때마다 찾으므로 검색마다 남기면 중간 조합이 쌓인다.
   void _open(PlanRequest request, Itinerary itinerary) {
     unawaited(
-      widget.api.saveRecentRoute(request).catchError((_) {
+      widget.api.saveRecentRoute(request).catchError((Object e) {
         // 못 남겨도 경로를 보는 데는 지장이 없다
+        if (kDebugMode) debugPrint('recent route save failed: $e');
       }),
     );
     Navigator.push(
@@ -261,7 +259,7 @@ class _PlanScreenState extends State<PlanScreen> {
     now: widget.now,
     onPickOrigin: () =>
         _pickPlace('출발지', (draft, place) => draft.origin = place),
-    onLocateOrigin: () => _fillOrigin(widget.locate),
+    onLocateOrigin: () => _fillOrigin(locateCurrentPlace),
     onPickDestination: () =>
         _pickPlace('도착지', (draft, place) => draft.destination = place),
     onSwap: () => _change((draft) => draft.swap()),

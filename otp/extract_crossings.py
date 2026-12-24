@@ -7,6 +7,7 @@
 
 import argparse
 import csv
+import itertools
 import math
 import os
 import sys
@@ -66,8 +67,8 @@ class _Grid:
 
     def find_near(self, point: _Point) -> list[tuple[_Segment, object]]:
         column, row = int(point[0] // _CELL_METERS), int(point[1] // _CELL_METERS)
-        neighbors = [(column + i, row + j) for i in (-1, 0, 1) for j in (-1, 0, 1)]
-        return [entry for cell in neighbors for entry in self._cells.get(cell, ())]
+        neighbors = itertools.product(range(column - 1, column + 2), range(row - 1, row + 2))
+        return list(itertools.chain.from_iterable(self._cells.get(cell, ()) for cell in neighbors))
 
 
 class _RoadHandler(osmium.SimpleHandler):
@@ -84,7 +85,7 @@ class _RoadHandler(osmium.SimpleHandler):
         if kind in _FOOTPATHS and _is_underpass(way.tags):
             points = [_list_polyline_points(node.lat, node.lon) for node in way.nodes]
             for starts, ends in zip(points, points[1:], strict=False):
-                self.underpasses.update((*start, *end) for start in starts for end in ends)
+                self.underpasses.update((*start, *end) for start, end in itertools.product(starts, ends))
         if not kind or kind in _FOOTPATHS:
             return
         is_major = kind in _MAJOR
@@ -116,7 +117,7 @@ def _list_polyline_points(latitude: float, longitude: float) -> list[tuple[int, 
     latitudes, longitudes = (
         {math.floor(degrees * 1e5), math.floor(round(degrees * 1e6) / 1e6 * 1e5)} for degrees in (latitude, longitude)
     )
-    return [(y, x) for y in latitudes for x in longitudes]
+    return list(itertools.product(latitudes, longitudes))
 
 
 def _to_plane(latitude: float, longitude: float) -> _Point:
@@ -222,19 +223,13 @@ def _merge_osm(crosswalks: list[_Crosswalk], nodes: list[_OsmNode]) -> None:
 
 
 def _write(crosswalks: list[_Crosswalk], underpasses: set[tuple[int, int, int, int]]) -> None:
-    rows = sorted(
-        [
-            *(
-                f"{value:.6f}"
-                for x, y in crosswalk.ends
-                for value in (y / _METERS_PER_LATITUDE, x / _METERS_PER_LONGITUDE)
-            ),
-            int(crosswalk.has_signal),
-            crosswalk.source,
-            "crosswalk",
-        ]
-        for crosswalk in crosswalks
-    )
+    rows = []
+    for crosswalk in crosswalks:
+        ends = []
+        for x, y in crosswalk.ends:
+            ends += [f"{y / _METERS_PER_LATITUDE:.6f}", f"{x / _METERS_PER_LONGITUDE:.6f}"]
+        rows.append([*ends, int(crosswalk.has_signal), crosswalk.source, "crosswalk"])
+    rows.sort()
     rows += [[*(f"{value / 1e5:.5f}" for value in ends), 0, "osm", "underpass"] for ends in sorted(underpasses)]
     with open(_OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)

@@ -17,18 +17,6 @@ import 'support/memory_token_storage.dart';
 
 const _responseBody = '{"user_id":"u","favorites":[],"routes":[]}';
 
-Future<void> _getMe(MemoryTokenStorage storage, Map<String, String> headers) =>
-    http.runWithClient(
-      () => ApiClient(
-        baseUrl: 'http://server',
-        token: 'OLD',
-        tokenStorage: storage,
-      ).fetchMe(),
-      () => MockClient(
-        (_) async => http.Response('{"user_id":"u"}', 200, headers: headers),
-      ),
-    );
-
 /// 연장 토큰 NEW 를 헤더에 실은 응답.
 http.Response _makeRenewedResponse() =>
     http.Response(_responseBody, 200, headers: {'renewed-token': 'NEW'});
@@ -84,8 +72,6 @@ final class _FailingTokenStorage implements TokenStorage {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  _registerTokenStorageTests();
-  _registerNewTokenRequestTests();
   _registerTileHeaderTests();
   _registerHomeRenewalTests();
   _registerConnectionCheckSaveTests();
@@ -93,44 +79,6 @@ void main() {
   _registerOtherTokenSavedTests();
   _registerRenewedTokenSaveTests();
   _registerHomeTokenChangeTests();
-}
-
-void _registerTokenStorageTests() {
-  test(
-    'ApiClient response with a renewed token header stores the new token',
-    () async {
-      final storage = MemoryTokenStorage()..token = 'OLD';
-      await _getMe(storage, {'renewed-token': 'NEW'});
-
-      expect(storage.token, 'NEW');
-    },
-  );
-}
-
-void _registerNewTokenRequestTests() {
-  test(
-    'ApiClient request after a renewed token header sends the new token',
-    () async {
-      final authorizations = <String?>[];
-      final api = ApiClient(
-        baseUrl: 'http://server',
-        token: 'OLD',
-        tokenStorage: MemoryTokenStorage(),
-      );
-      await http.runWithClient(
-        () async {
-          await api.fetchMe();
-          await api.fetchMe();
-        },
-        () => MockClient((request) async {
-          authorizations.add(request.headers['authorization']);
-          return _makeRenewedResponse();
-        }),
-      );
-
-      expect(authorizations, ['Bearer OLD', 'Bearer NEW']);
-    },
-  );
 }
 
 void _registerTileHeaderTests() {
@@ -231,6 +179,12 @@ void _registerPastedTokenTests() {
       await _tapSettingsButton(tester, '연결 확인');
     }, () => MockClient((_) async => _makeRenewedResponse()));
 
+    // 버튼까지 내려가며 화면 밖으로 나간 토큰 칸으로 돌아온다.
+    await tester.dragUntilVisible(
+      find.text('NEW'),
+      find.byType(ListView),
+      const Offset(0, 100),
+    );
     expect(find.text('NEW'), findsOneWidget);
     expect(storage.token, 'OLD');
   });

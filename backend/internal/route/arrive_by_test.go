@@ -69,6 +69,8 @@ func TestArriveCrossings(t *testing.T) {
 	t.Run("missed_first_boarding_departs_earlier_by_overflow", checkArriveCrossingsMissedFirstBoarding)
 
 	t.Run("missed_transfer_drops_later_keeps_earlier", checkArriveCrossingsMissedTransferDropsLater)
+
+	t.Run("missed_transfer_after_departing_earlier_drops_later", checkArriveCrossingsMissedTransferAfterDeparting)
 }
 
 func checkArriveCrossingsWalkOnlyDepartsEarlier(t *testing.T) {
@@ -124,5 +126,30 @@ func checkArriveCrossingsMissedTransferDropsLater(t *testing.T) {
 	})
 	if err != nil || len(itineraries) != 1 || itineraries[0].Start != "2026-10-05T08:10:00+09:00" {
 		t.Errorf("itineraries = %+v, err = %v, want one starting 2026-10-05T08:10:00+09:00", itineraries, err)
+	}
+}
+
+func checkArriveCrossingsMissedTransferAfterDeparting(t *testing.T) {
+	// 늦은 여정은 첫 탑승에 맞춰 앞당겨도 환승 도보 대기 152초가 여유 120초를 넘긴다.
+	index, polylineByName := crossingIndex(map[string]int{"access": 1, "transfer": 4})
+	walk := func(name, start, end string) otp.Leg {
+		return otp.Leg{Mode: "WALK", Polyline: polylineByName[name], Start: start, End: end}
+	}
+	itineraries, err := planArriveBy(t, &Planner{Crossings: index, CrossingSeconds: 38}, func() []otp.Itinerary {
+		return []otp.Itinerary{
+			itineraryBetween("2026-10-05T08:10:00+09:00", "2026-10-05T08:52:00+09:00",
+				walk("access", "2026-10-05T08:10:00+09:00", "2026-10-05T08:15:00+09:00"),
+				ride("402", "2026-10-05T08:15:00+09:00", "2026-10-05T08:25:00+09:00"),
+				walk("transfer", "2026-10-05T08:25:00+09:00", "2026-10-05T08:30:00+09:00"),
+				ride("740", "2026-10-05T08:32:00+09:00", "2026-10-05T08:52:00+09:00")),
+			itineraryBetween("2026-10-05T08:00:00+09:00", "2026-10-05T08:52:00+09:00",
+				walk("access", "2026-10-05T08:00:00+09:00", "2026-10-05T08:05:00+09:00"),
+				ride("402", "2026-10-05T08:05:00+09:00", "2026-10-05T08:15:00+09:00"),
+				walk("transfer", "2026-10-05T08:15:00+09:00", "2026-10-05T08:20:00+09:00"),
+				ride("740", "2026-10-05T08:32:00+09:00", "2026-10-05T08:52:00+09:00")),
+		}
+	})
+	if err != nil || len(itineraries) != 1 || itineraries[0].Start != "2026-10-05T07:59:22+09:00" {
+		t.Errorf("itineraries = %+v, err = %v, want one starting 2026-10-05T07:59:22+09:00", itineraries, err)
 	}
 }

@@ -27,9 +27,9 @@ var loopTurns = map[string]loopTurn{
 }
 
 type loopStatistics struct {
-	Links    int // 이어 붙인 trip 쌍
-	Blocks   int // block_id 수
-	Unpaired int // 본선으로 회차역에 도착했지만 이어지는 출발이 없는 trip
+	Links    int
+	Blocks   int
+	Unpaired int
 }
 
 type loopEnd struct {
@@ -161,9 +161,9 @@ func parseGTFSSeconds(text string) (int, bool) {
 	}
 	hours, err1 := strconv.Atoi(parts[0])
 	minutes, err2 := strconv.Atoi(parts[1])
-	x, err3 := strconv.Atoi(parts[2])
+	seconds, err3 := strconv.Atoi(parts[2])
 	if err1 != nil || err2 != nil || err3 != nil {
 		return 0, false
 	}
-	return hours*3600 + minutes*60 + x, true
+	return hours*3600 + minutes*60 + seconds, true
 }

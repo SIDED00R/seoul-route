@@ -1,8 +1,8 @@
+// 지도 위에 얹는 조각들: 상태 표시줄 뒤 띠, 동그란 버튼, 아래 시트의 바탕과 손잡이.
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
-
-// 지도 위에 얹는 조각들: 상태 표시줄 뒤 띠, 동그란 버튼, 아래 시트의 바탕과 손잡이.
 
 const _roundShadow = [
   BoxShadow(color: AppColors.shadow, blurRadius: 8, offset: Offset(0, 2)),

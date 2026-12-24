@@ -15,7 +15,7 @@ _CELL_DEGREES = 0.002
 _Segment = tuple[float, float, float, float, str, int]  # lat1, lon1, lat2, lon2, 종류, way id
 
 
-def classify_barrier(tags: osmium.osm.TagList | dict[str, str]) -> str:
+def _classify_barrier(tags: osmium.osm.TagList | dict[str, str]) -> str:
     # 다리·터널·덮인 구간의 장벽은 땅 위 연결을 막지 않는다.
     if tags.get("bridge", "no") != "no" or tags.get("tunnel", "no") != "no" or tags.get("covered") == "yes":
         return ""
@@ -68,7 +68,7 @@ class BarrierIndex:
                     if segment[5] in skip_ways or id(segment) in seen:
                         continue
                     seen.add(id(segment))
-                    if intersects(link_start, link_end, (segment[0], segment[1]), (segment[2], segment[3])):
+                    if _intersects(link_start, link_end, (segment[0], segment[1]), (segment[2], segment[3])):
                         out.add(segment[4])
         return out
 
@@ -77,7 +77,7 @@ def _orient(first, second, third) -> float:
     return (second[0] - first[0]) * (third[1] - first[1]) - (second[1] - first[1]) * (third[0] - first[0])
 
 
-def intersects(
+def _intersects(
     link_start: tuple[float, float],
     link_end: tuple[float, float],
     barrier_start: tuple[float, float],
@@ -112,7 +112,7 @@ def load(pbf: str) -> BarrierIndex:
     for osm_object in osmium.FileProcessor(pbf).with_locations():
         if not osm_object.is_way():
             continue
-        barrier_kind = classify_barrier(osm_object.tags)
+        barrier_kind = _classify_barrier(osm_object.tags)
         if not barrier_kind:
             continue
         locations = [

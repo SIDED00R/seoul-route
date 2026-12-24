@@ -49,7 +49,7 @@ class GuideOverlayControls(
         show(expanded = false)
     }
 
-    /** 앱 쪽에서 값이 바뀌었을 때 띠의 표시만 맞춘다. */
+    /** 바뀐 진하기를 기억하고 띠의 퍼센트 글자를 맞춘다. */
     fun setOpacity(value: Float) {
         opacity = value
         label?.text = formatPercent(value)

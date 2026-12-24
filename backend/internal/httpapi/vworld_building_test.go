@@ -34,7 +34,7 @@ func reverseRouter(base *Server, kakaoURL, vworldURL string, log *slog.Logger) h
 	return server.Router()
 }
 
-// buildingsNear 는 /places/reverse 로 확인한다. 카카오 건물 이름이 없으면 가장 가까운 VWorld 건물의 이름(없으면 주소)이
+// fetchBuildingsNear 는 /places/reverse 로 확인한다. 카카오 건물 이름이 없으면 가장 가까운 VWorld 건물의 이름(없으면 주소)이
 // 응답 이름이 되므로, 그 이름으로 가까운 순서와 건물 읽기를 본다.
 func TestBuildingsNear(t *testing.T) {
 	base, pool := testServer(t)

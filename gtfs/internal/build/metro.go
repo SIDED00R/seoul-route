@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulmetro"
@@ -17,11 +18,11 @@ const (
 
 type metroStatistics struct {
 	Trips           int
-	SkippedStops    int             // 파일럿에 없는 역 코드·이름이라 뺀 정차
-	SkippedStations map[string]bool // 그 정차의 역 "역이름(8호선)"
-	SkippedTrips    int             // 정차 2개 미만이라 뺀 열차
-	NameMatched     int             // 역 코드 대신 이름으로 찾은 정차
-	NonMonotonic    int             // 시각이 역행해 뺀 열차
+	SkippedStops    int
+	SkippedStations map[string]bool // 뺀 정차의 역 "역이름(8호선)"
+	SkippedTrips    int
+	NameMatched     int
+	NonMonotonic    int
 }
 
 // addMetroTimetable 은 서울교통공사 열차운행시각표(공공데이터포털 15098251) trip 으로 1~9호선의 파일럿 trip 을 모두 대체한다.
@@ -105,7 +106,7 @@ func metroRows(timetable *seoulmetro.Timetable, stopIDs map[string]bool, stopByN
 		trips = append(trips, []string{routeID, metroService(train.Day), tripID, train.Destination, directionID})
 		for i, row := range rows {
 			row[0] = tripID
-			row[4] = formatInt(i + 1)
+			row[4] = strconv.Itoa(i + 1)
 			stopTimes = append(stopTimes, row)
 		}
 		statistics.Trips++

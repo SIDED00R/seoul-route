@@ -77,21 +77,21 @@ func newKRICRowsTimetable() *kric.Timetable {
 		},
 		Trains: []kric.Train{
 			// 상행(순서 증가), 기점 도착 없음·종점 출발 없음, 없는역은 빠진다
-			{Line: "KJ", Day: "8", No: "K5003", Terminal: "K334", Stops: []kric.StopTime{
+			{Line: "KJ", Day: "8", Number: "K5003", Terminal: "K334", Stops: []kric.StopTime{
 				{Code: "K110", Departure: "05:01:00"}, {Code: "K111", Arrival: "05:04:00", Departure: "05:04:30"},
 				{Code: "K999", Arrival: "05:06:00", Departure: "05:06:30"}, {Code: "K334", Arrival: "05:40:00"}}},
 			// 하행 휴일 → 토요일 시각표가 없는 노선이라 SATSUN
-			{Line: "KJ", Day: "9", No: "K5166", Terminal: "K110", Stops: []kric.StopTime{
+			{Line: "KJ", Day: "9", Number: "K5166", Terminal: "K110", Stops: []kric.StopTime{
 				{Code: "K114", Arrival: "24:05:00", Departure: "24:05:30"}, {Code: "K110", Arrival: "24:11:00"}}},
 			// 정차 2개 미만(없는역 + 1개) → 뺀다
-			{Line: "KJ", Day: "8", No: "K1", Terminal: "K111", Stops: []kric.StopTime{
+			{Line: "KJ", Day: "8", Number: "K1", Terminal: "K111", Stops: []kric.StopTime{
 				{Code: "K999", Departure: "06:00:00"}, {Code: "K111", Arrival: "06:03:00"}}},
 			// 시각 역행 → 뺀다
-			{Line: "KJ", Day: "8", No: "K2", Terminal: "K114", Stops: []kric.StopTime{
+			{Line: "KJ", Day: "8", Number: "K2", Terminal: "K114", Stops: []kric.StopTime{
 				{Code: "K110", Departure: "07:00:00"}, {Code: "K111", Arrival: "06:59:00", Departure: "07:03:30"},
 				{Code: "K114", Arrival: "07:10:00"}}},
 			// 우이신설 토요일 → SAT
-			{Line: "WS", Day: "7", No: "1508", Terminal: "S111", Stops: []kric.StopTime{
+			{Line: "WS", Day: "7", Number: "1508", Terminal: "S111", Stops: []kric.StopTime{
 				{Code: "S110", Departure: "06:00:00"}, {Code: "S111", Arrival: "06:02:00"}}},
 		},
 	}

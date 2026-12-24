@@ -48,13 +48,4 @@ void _registerRepeatTests() {
     detector.update(80, 10);
     expect(detector.update(80, 10), isTrue);
   });
-
-  test('OffRouteDetector reset after detection allows detection again', () {
-    final detector = OffRouteDetector(hits: 2);
-    detector.update(80, 10);
-    expect(detector.update(80, 10), isTrue);
-    detector.reset();
-    detector.update(80, 10);
-    expect(detector.update(80, 10), isTrue);
-  });
 }

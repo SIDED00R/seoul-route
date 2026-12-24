@@ -12,7 +12,7 @@ import (
 
 // setUserSpeeds 는 request 의 걷기·자전거 속도를 사용자 프로파일(speed_profiles)로 채운다. 프로파일이 없는 수단은 기본값이다.
 func (s *Server) setUserSpeeds(ctx context.Context, userID string, request *route.PlanRequest) {
-	// 개인 속도는 보조 정보라 조회 실패 시 기본값으로 계속 진행하되, 실패를 로그에 남긴다(무음 금지).
+	// 개인 속도는 보조 정보라 조회에 실패해도 기본값으로 계속한다.
 	rows, err := s.DB.Query(ctx,
 		`SELECT mode, speed_mps FROM speed_profiles WHERE user_id = $1 AND speed_mps IS NOT NULL`, userID)
 	if err != nil {

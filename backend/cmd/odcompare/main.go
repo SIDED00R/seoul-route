@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -22,7 +21,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
-var lineRe = regexp.MustCompile(`([0-9]+호선|신분당선|공항철도|수인분당선|분당선|경의중앙선|경춘선|경강선|우이신설선|서해선|GTX-A|김포골드라인|신림선)`)
+var linePattern = regexp.MustCompile(`([0-9]+호선|신분당선|공항철도|수인분당선|분당선|경의중앙선|경춘선|경강선|우이신설선|서해선|GTX-A|김포골드라인|신림선)`)
 
 type row struct {
 	Name            string   `json:"name"`
@@ -120,16 +119,16 @@ func parseDeparture(at, on string) *time.Time {
 			fmt.Fprintln(os.Stderr, "-at 은 HH:MM 형식이다:", at)
 			os.Exit(2)
 		}
-		y, month, dayOfMonth := time.Now().Date()
+		year, month, dayOfMonth := time.Now().Date()
 		if on != "" {
 			day, err := time.ParseInLocation("2006-01-02", on, time.Local)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "-on 은 YYYY-MM-DD 형식이다:", on)
 				os.Exit(2)
 			}
-			y, month, dayOfMonth = day.Date()
+			year, month, dayOfMonth = day.Date()
 		}
-		departure := time.Date(y, month, dayOfMonth, clock.Hour(), clock.Minute(), 0, 0, time.Local)
+		departure := time.Date(year, month, dayOfMonth, clock.Hour(), clock.Minute(), 0, 0, time.Local)
 		depart = &departure
 	}
 	return depart
@@ -140,7 +139,7 @@ func newPlanner(ctx context.Context, settings config.Config) *route.Planner {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	otpClient := &otp.Client{URL: settings.OTPURL, HTTP: &http.Client{Timeout: 90 * time.Second}}
 	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
-	if index, err := crossing.Load(settings.CrossingsCSV); err != nil { // 서버(cmd/api)와 같은 조건으로 비교한다
+	if index, err := crossing.Load(settings.CrossingsCSV); err != nil {
 		log.Warn("crossing wait disabled", "path", settings.CrossingsCSV, "err", err)
 	} else {
 		planner.Crossings = index
@@ -153,11 +152,7 @@ func newPlanner(ctx context.Context, settings config.Config) *route.Planner {
 	corrector := &realtime.Corrector{Log: log}
 	realtimeHTTP := &http.Client{Timeout: 5 * time.Second}
 	if settings.BusArrivalKey != "" {
-		key := settings.BusArrivalKey
-		if decoded, err := url.QueryUnescape(key); err == nil {
-			key = decoded
-		}
-		corrector.Bus = &realtime.BusClient{Key: key, HTTP: realtimeHTTP}
+		corrector.Bus = &realtime.BusClient{Key: settings.BusArrivalKey, HTTP: realtimeHTTP}
 	}
 	if settings.SubwayRealtimeKey != "" {
 		corrector.Subway = &realtime.SubwayClient{Key: settings.SubwayRealtimeKey, HTTP: realtimeHTTP}
@@ -227,7 +222,7 @@ func oursSignature(itinerary otp.Itinerary) string {
 
 // normalizeLine 은 "서울4호선"·"수도권 4호선"·"9호선(급행)" → "4호선"/"9호선". 버스 번호는 그대로.
 func normalizeLine(text string) string {
-	if matched := lineRe.FindString(text); matched != "" {
+	if matched := linePattern.FindString(text); matched != "" {
 		if matched == "분당선" {
 			return "수인분당선"
 		}

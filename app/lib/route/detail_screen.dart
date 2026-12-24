@@ -30,9 +30,8 @@ class DetailScreen extends StatelessWidget {
   static const _sheetFraction = 0.5; // 처음 열렸을 때 시트가 차지하는 몫
   static const _startBarHeight = 72.0;
 
-  /// 안내를 시작한다. 다른 여정으로 이미 안내 중이면 물어보고, 그 안내를 끝낸 뒤에 시작한다 —
-  /// 안내는 한 번에 하나뿐이다(위치 스트림·알림창이 하나). 끝내지 못했으면 한 번 더 묻는다.
-  /// 기다리는 동안 다른 안내가 걸렸으면 시작하지 않는다.
+  /// 안내를 시작한다. 다른 여정으로 이미 안내 중이면 물어보고, 그 안내를 끝낸 뒤에 시작한다. 끝내지 못했으면 한 번 더
+  /// 묻는다. 기다리는 동안 다른 안내가 걸렸으면 시작하지 않는다.
   Future<void> _startGuide(BuildContext context) async {
     final running = ActiveGuide.instance.current;
     if (running != null &&

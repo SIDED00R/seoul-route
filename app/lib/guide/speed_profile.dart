@@ -16,7 +16,7 @@ class SpeedProfile {
     priorMetersPerSecond: (json['prior_mps'] as num).toDouble(),
   );
 
-  /// "1.35 m/s (4.9 km/h, trip 3회)" / 표본이 없으면 "기본값 1.2 m/s".
+  /// "1.35 m/s (4.9 km/h, trip 3회)" / 표본이 없으면 "기본값 1.20 m/s".
   String get label => tripCount == 0
       ? '기본값 ${priorMetersPerSecond.toStringAsFixed(2)} m/s'
       : '${speedMetersPerSecond.toStringAsFixed(2)} m/s '

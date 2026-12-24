@@ -38,9 +38,9 @@ func TestClientRoutePath(t *testing.T) {
 		}
 		got, err := New("", directory).RoutePath("100")
 		want := []PathPoint{
-			{No: "1", Longitude: "127.000", Latitude: "37.500"},
-			{No: "2", Longitude: "127.001", Latitude: "37.501"},
-			{No: "10", Longitude: "127.002", Latitude: "37.502"},
+			{Sequence: "1", Longitude: "127.000", Latitude: "37.500"},
+			{Sequence: "2", Longitude: "127.001", Latitude: "37.501"},
+			{Sequence: "10", Longitude: "127.002", Latitude: "37.502"},
 		}
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("RoutePath = %+v, %v, want %+v", got, err, want)

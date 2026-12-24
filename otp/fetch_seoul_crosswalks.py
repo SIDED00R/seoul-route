@@ -5,11 +5,14 @@
 
 import argparse
 import csv
+import http.client
+import itertools
 import json
 import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -32,7 +35,7 @@ def _read_api_key() -> str:
 
 
 def _fetch_page(key: str, first: int) -> dict:
-    """first 번째 행부터 한 쪽을 받는다. 통신 오류와 서버 오류 응답은 3번까지 시도한다.
+    """first 번째 행부터 한 쪽을 받는다. 통신 오류와 서버 오류 응답은 3번까지 시도하고, 429 를 뺀 4xx 는 바로 실패한다.
 
     주소에 키가 들어 있어 오류 문구에는 주소를 넣지 않는다.
     """
@@ -46,9 +49,12 @@ def _fetch_page(key: str, first: int) -> dict:
             reason = str(payload.get("RESULT", payload))
         except ValueError as e:  # 잘못된 키는 JSON 요청에도 XML 로 온다
             raise SystemExit(f"{first}번째 행부터 JSON 이 아닌 응답이 왔다. SEOUL_OPENAPI_KEY 를 확인한다") from e
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:
             reason = f"{type(e).__name__}: {e}".replace(key, "***")
+            if isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429:
+                break
         if attempt < 2:
+            print(f"{first}번째 행부터 다시 시도({attempt + 1}/3): {reason}", file=sys.stderr)
             time.sleep(2**attempt)
     raise SystemExit(f"{first}번째 행부터 받지 못했다: {reason}")
 
@@ -70,7 +76,7 @@ def main() -> int:
     total = int(first_page["list_total_count"])
     with ThreadPoolExecutor(_WORKER_COUNT) as executor:
         pages = executor.map(lambda first: _fetch_page(key, first), range(1 + _PAGE_SIZE, total + 1, _PAGE_SIZE))
-        rows = [row for page in [first_page, *pages] for row in page["row"]]
+        rows = list(itertools.chain.from_iterable(page["row"] for page in [first_page, *pages]))
     crosswalks = sorted({ends for row in rows if (ends := _parse_ends(row))})
     if len(rows) != total or not crosswalks:
         print(f"덜 받았다: {total}행 중 {len(rows)}행, 횡단보도 {len(crosswalks)}곳", file=sys.stderr)

@@ -186,21 +186,21 @@ class GuidePanel extends StatelessWidget {
       children: [
         if (session.activityMismatch)
           Text(
-            '감지된 활동(${ActivityClassifier.label(session.activity)})이 이 구간과 다릅니다. '
+            '감지된 활동(${ActivityClassifier.describeActivity(session.activity)})이 이 구간과 다릅니다. '
             '구간을 넘기거나 안내를 종료하세요. 이 동안의 샘플은 속도 학습에서 뺍니다.',
             style: AppTextStyles.smallAlert,
           ),
         Text(session.status, style: AppTextStyles.small.copyWith(fontSize: 12)),
         Text(
           [
-            '샘플 ${session.samples}',
+            '샘플 ${session.sampleCount}',
             if (session.activityOn)
-              '활동 ${ActivityClassifier.label(session.activity)}',
+              '활동 ${ActivityClassifier.describeActivity(session.activity)}',
             if (accuracyMeters != null) '정확도 ${accuracyMeters.round()}m',
-            if (uploader != null) '업로드 ${uploader.uploaded}',
-            if (uploader != null) '대기 ${uploader.pending}',
-            if (uploader != null && uploader.failures > 0)
-              '실패 ${uploader.failures}',
+            if (uploader != null) '업로드 ${uploader.uploadedCount}',
+            if (uploader != null) '대기 ${uploader.pendingCount}',
+            if (uploader != null && uploader.failureCount > 0)
+              '실패 ${uploader.failureCount}',
           ].join(', '),
           style: AppTextStyles.small.copyWith(fontSize: 12),
         ),

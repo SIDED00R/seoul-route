@@ -17,6 +17,7 @@ import 'background_location.dart';
 import 'geo.dart' as geo;
 import 'guide_overlay.dart';
 import 'guide_store.dart';
+import 'guide_voice.dart';
 import 'instruction.dart';
 import 'leg_replanner.dart';
 import 'leg_tracker.dart';
@@ -26,9 +27,9 @@ import 'step_tracker.dart';
 import 'stop_tracker.dart';
 import 'trace_sample.dart';
 import 'trace_uploader.dart';
-import 'tts_speaker.dart';
 import 'turn_landmarks.dart';
 import 'via_stay_instruction.dart';
+import 'voice_catalog.dart';
 import 'voice_guide.dart';
 
 /// 안내 한 번의 상태. 위치 스트림·구간 추적·음성·알림창·궤적 업로드를 들고 있으며 화면과 떨어져 있다 —
@@ -78,7 +79,7 @@ class GuideSession extends ChangeNotifier {
       tracker.currentPoints,
       shift: tracker.shift,
     );
-    _remainingStops = tracker.current.transitLeg
+    _remainingStopCount = tracker.current.transitLeg
         ? tracker.current.stops.length + 1
         : 0;
     _deviation.startLeg(_readClock(), here: null, trustBoard: false);
@@ -92,15 +93,17 @@ class GuideSession extends ChangeNotifier {
   /// 위치가 아예 끊기는 지하에서도 시간표로 구간을 넘기려고 이 간격으로 한 번씩 본다.
   static const tickInterval = Duration(seconds: 10);
 
-  /// 도착 자동 종료가 실패하면 10초 점검마다 다시 보낸다. 도착 뒤 이 시간이 지나도 실패하면 위치 스트림을 끊고
-  /// 사용자가 종료를 누르게 둔다.
+  static const _noVoiceStatus = '안내 중 · 음성 엔진 없음';
+  static const _noPositionStatus = '위치를 받지 못하고 있습니다. 기기의 위치 설정을 확인하세요.';
+
+  /// 도착 자동 종료를 다시 보내는 기한(_endOnArrival).
   static const _arrivalRetryFor = Duration(minutes: 5);
 
   final ApiClient api;
   final PlanRequest request;
   final Itinerary itinerary;
 
-  /// 음성 안내 발화. 기본은 폰 내장 음성(TtsSpeaker)이고 테스트에서 바꿔 끼운다.
+  /// 음성 안내 발화. 기본은 설정에서 고른 목소리(createVoiceSpeaker)이고 테스트에서 바꿔 끼운다.
   final Speak? speak;
 
   /// 진행 중인 안내를 디스크에 남기는 곳. 앱이 죽어도 다시 켤 때 이어받는다.
@@ -119,7 +122,7 @@ class GuideSession extends ChangeNotifier {
   late StepTracker _steps;
   late StopTracker _stops;
   late Instruction _instruction;
-  late int _remainingStops;
+  late int _remainingStopCount;
   final GuideStatusNotification _statusNotification = GuideStatusNotification();
   final ActivityClassifier _activity = ActivityClassifier();
   late final RouteDeviationDetector _deviation = RouteDeviationDetector(
@@ -129,13 +132,13 @@ class GuideSession extends ChangeNotifier {
   final ArrivalDetector _arrival = ArrivalDetector();
 
   /// 도착을 확정한 시각. 구간이 바뀌면 지운다. 값이 있는 동안 표본을 서버에 올리지 않고, 경로 이탈 재탐색을
-  /// 시작하거나 적용하지 않으며, 10초 점검이 종료를 다시 보낸다.
+  /// 시작하거나 적용하지 않는다.
   DateTime? _arrivedAt;
 
   /// 경유지 체류가 끝나는 시각(도착 + 체류). 체류 중이 아니면 null. 값이 있는 동안 구간 넘김·경로 이탈 재탐색·목적지
   /// 도착 판정을 하지 않고 체류 문구를 보여 준다. 시각이 되거나 endStay 를 부르면 다음 구간 안내로 돌아간다.
   DateTime? _stayUntil;
-  final VoiceGuide _voice = VoiceGuide(enabled: false);
+  final VoiceGuide _voice = VoiceGuide();
   late final LegReplanner _replanner = LegReplanner(
     request: request,
     tracker: tracker,
@@ -144,7 +147,8 @@ class GuideSession extends ChangeNotifier {
   );
   late final DateTime? _plannedEnd = DateTime.tryParse(itinerary.end);
   Timer? _ticker;
-  TtsSpeaker? _speaker;
+  VoiceSpeaker? _speaker;
+  Future<void> _voiceSetup = Future.value(); // 진행 중인 음성 준비
   TraceUploader? _uploader;
   StreamSubscription<Position>? _positions;
   StreamSubscription<Activity>? _activities;
@@ -152,7 +156,7 @@ class GuideSession extends ChangeNotifier {
   (String, String)? _rawActivity;
   LatLng? _here;
   double? _accuracyMeters;
-  int _samples = 0;
+  int _sampleCount = 0;
   String _status = '준비 중…';
   bool _ending = false;
   bool _rerouting = false;
@@ -164,7 +168,7 @@ class GuideSession extends ChangeNotifier {
   Instruction get instruction => _instruction;
   LatLng? get here => _here;
   double? get accuracyMeters => _accuracyMeters;
-  int get samples => _samples;
+  int get sampleCount => _sampleCount;
   String get status => _status;
   bool get ending => _ending;
 
@@ -192,8 +196,8 @@ class GuideSession extends ChangeNotifier {
   int get remainMinutes {
     final at = arrival;
     if (at == null) return 0;
-    final left = at.difference(_readClock()).inSeconds;
-    return left <= 0 ? 0 : (left / 60).round();
+    final leftSeconds = at.difference(_readClock()).inSeconds;
+    return leftSeconds <= 0 ? 0 : (leftSeconds / 60).round();
   }
 
   DateTime _readClock() => (_clock ?? DateTime.now)();
@@ -224,7 +228,7 @@ class GuideSession extends ChangeNotifier {
           _onPosition,
           onError: (error) {
             if (kDebugMode) debugPrint('position stream failed: $error');
-            _set(() => _status = '위치를 받지 못하고 있습니다. 기기의 위치 설정을 확인하세요.');
+            _set(() => _status = _noPositionStatus);
           },
         );
     if (!await _openTrip()) return;
@@ -243,7 +247,7 @@ class GuideSession extends ChangeNotifier {
     // 되살린 안내의 체류가 이미 끝났으면 지난 체류 문구를 읽기 전에 끝낸다(음성은 아직 꺼져 있다).
     _checkStayOver(_readClock());
     _instruction = _buildInstruction();
-    await _startVoice();
+    await (_voiceSetup = _startVoice());
     await _startActivity();
     await refreshOverlaySetting();
   }
@@ -306,6 +310,20 @@ class GuideSession extends ChangeNotifier {
     _updateOverlay();
   }
 
+  /// 음성 안내 설정(켜짐·목소리)을 저장소에서 다시 읽어 이 안내에 바로 반영한다. 이미 읽은 안내는 새 목소리로 다시
+  /// 읽지 않는다.
+  Future<void> refreshVoiceSetting() =>
+      // 겹쳐 부르면 차례로 한다. 먼저 부른 쪽이 늦게 끝나 옛 목소리를 되살리지 않게 한다.
+      _voiceSetup = _voiceSetup.then((_) => _restartVoice());
+
+  Future<void> _restartVoice() async {
+    _voice.enabled = false;
+    await _speaker?.close();
+    _speaker = null;
+    if (_closed || _ending || _ended) return;
+    await _startVoice();
+  }
+
   /// 음성 안내 준비. 설정이 꺼져 있거나 폰에 쓸 수 있는 음성 엔진이 없으면 소리 없이 진행한다.
   Future<void> _startVoice() async {
     if (speak != null) {
@@ -313,15 +331,25 @@ class GuideSession extends ChangeNotifier {
       _voice.enabled = true;
     } else {
       if (!await SettingsStore.loadVoiceGuide()) return;
-      _speaker = await TtsSpeaker.create();
-      if (_closed || _ended) return;
-      if (_speaker == null) {
-        _set(() => _status = '안내 중 · 음성 엔진 없음');
+      final speaker = await createVoiceSpeaker(
+        await SettingsStore.loadVoiceId(),
+      );
+      if (_closed || _ended) {
+        await speaker?.close();
         return;
       }
+      _speaker = speaker;
+      if (_speaker == null) {
+        _set(() => _status = _noVoiceStatus);
+        return;
+      }
+      // 음성 엔진이 없던 안내에 읽을 목소리가 생겼다.
+      if (_status == _noVoiceStatus) _set(() => _status = '안내 중');
       _voice.speak = _speaker!.speak;
       _voice.enabled = true;
     }
+    // 준비하는 동안 종료를 눌렀다. 그 종료가 실패하면 다음 위치 표본부터 읽는다.
+    if (_ending) return;
     await _voice.say(_instruction.utterance, cueKey: _instruction.cueKey);
   }
 
@@ -334,30 +362,36 @@ class GuideSession extends ChangeNotifier {
         permission = await recognition.requestPermission();
       }
       if (_closed || _ended || permission != ActivityPermission.GRANTED) return;
-      // 판정이 바뀔 때만 오는 스트림. 확정·정지 감쇠는 settle 시점(위치 샘플과 10초 주기 점검)에 한다.
-      _activities = recognition.activityStream.listen((activity) {
-        if (_closed) return;
-        _rawActivity = (activity.type.name, activity.confidence.name);
-        _activity.observe(
-          activity.type.name,
-          activity.confidence.name,
-          DateTime.now(),
-        );
-      }, onError: (_) {});
+      _activities = recognition.activityStream.listen(
+        (activity) {
+          if (_closed) return;
+          _rawActivity = (activity.type.name, activity.confidence.name);
+          _activity.observe(
+            activity.type.name,
+            activity.confidence.name,
+            DateTime.now(),
+          );
+        },
+        onError: (error) {
+          if (kDebugMode) debugPrint('activity stream failed: $error');
+        },
+      );
       _set(() => _activityOn = true);
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('activity recognition failed: $e');
       // 플러그인·Play 서비스 없음 등: 활동 없이 진행
     }
   }
 
   void _onPosition(Position position) {
     if (_closed || _ending) return;
+    if (_status == _noPositionStatus) _status = '안내 중';
     final at = _readClock();
     _activity.settle(at);
     final here = LatLng(position.latitude, position.longitude);
     _checkStayOver(at);
     final refreshLandmarks = _advance(position, at);
-    _remainingStops = tracker.current.transitLeg
+    _remainingStopCount = tracker.current.transitLeg
         ? _stops.countRemainingStops(
             position.latitude,
             position.longitude,
@@ -368,7 +402,7 @@ class GuideSession extends ChangeNotifier {
     if (_arrivedAt == null) _uploadSample(position);
     _here = here;
     _accuracyMeters = position.accuracy;
-    _samples++;
+    _sampleCount++;
     _instruction = _buildInstruction(here: here);
     _announce();
     _notify();
@@ -463,7 +497,7 @@ class GuideSession extends ChangeNotifier {
     await _stopTracking();
   }
 
-  /// 위치가 끊긴 동안에도 시간표로 구간·남은 정거장을 따라간다(지하). 도착했는데 종료를 못 보냈으면 다시 보낸다.
+  /// 위치가 끊긴 동안에도 시간표로 구간·남은 정거장을 따라간다(지하).
   void _onTick() {
     if (_closed || _ending) return;
     if (_arrivedAt != null) {
@@ -479,7 +513,7 @@ class GuideSession extends ChangeNotifier {
       _enterLeg(arrived: true);
     }
     if (tracker.current.transitLeg) {
-      _remainingStops = _stops.countRemainingStops(null, null, 0, at);
+      _remainingStopCount = _stops.countRemainingStops(null, null, 0, at);
     }
     _instruction = _buildInstruction();
     _announce();
@@ -537,7 +571,10 @@ class GuideSession extends ChangeNotifier {
     });
     try {
       final result = await api.plan(replan.plan);
-      if (_closed || _ending || _arrivedAt != null) return;
+      if (_closed || _ending || _arrivedAt != null) {
+        _deviation.restartWalkCount();
+        return;
+      }
       // 기다리는 동안 구간이 넘어갔으면(자동 인계·버튼) 이 결과는 남의 구간 것이다. 이탈 셈은 구간이 바뀔 때
       // 이미 지워졌다.
       if (!identical(leg, tracker.current)) {
@@ -573,10 +610,15 @@ class GuideSession extends ChangeNotifier {
     final leg = tracker.current;
     _stayUntil = arrived ? _beginStay() : null;
     _arrival.reset(); // 마지막 구간을 벗어났거나 갈아 끼웠으면 도착 셈을 다시 시작한다
+    // 도착 종료가 실패하면 음성이 꺼진 채 남는다. 앞 구간으로 되돌리면 다시 켜고, 또 도착했을 때 도착 문장을 읽게 한다.
+    if (_arrivedAt != null) {
+      unawaited(refreshVoiceSetting());
+      _voice.forget('arrived');
+    }
     _arrivedAt = null;
     _steps = _createStepTracker(leg);
     _stops = StopTracker(leg, tracker.currentPoints, shift: tracker.shift);
-    _remainingStops = leg.transitLeg ? leg.stops.length + 1 : 0;
+    _remainingStopCount = leg.transitLeg ? leg.stops.length + 1 : 0;
     _deviation.startLeg(_readClock(), here: _here, trustBoard: !manual);
     _instruction = _buildInstruction();
     unawaited(_refreshLandmarks());
@@ -656,6 +698,8 @@ class GuideSession extends ChangeNotifier {
     }
     await _statusNotification.cancel();
     _set(() => _ended = true);
+    // 도착해 스스로 끝난 안내는 아무도 놓지 않는다. 도착 문장은 끝까지 읽고 음성 모델만 메모리에서 내린다.
+    unawaited(_speaker?.close(keepSpeech: true));
     unawaited(GuideOverlayPlatform.stop());
     unawaited(store.clear());
   }
@@ -749,7 +793,6 @@ class GuideSession extends ChangeNotifier {
     final landmark = _landmarks.findNextTurnName(tracker.current, _steps.index);
     return buildInstruction(
       request: request,
-      itinerary: itinerary,
       legIndex: tracker.index,
       legs: tracker.legs,
       stepIndex: _steps.index,
@@ -759,7 +802,7 @@ class GuideSession extends ChangeNotifier {
       stepPassedMeters: at == null || _steps.isEmpty
           ? 0
           : _steps.measurePassedMeters(at.latitude, at.longitude),
-      remainingStops: _remainingStops,
+      remainingStopCount: _remainingStopCount,
       nextStopName: _stops.findNextStopName(),
       landmark: landmark,
     );
@@ -785,12 +828,12 @@ class GuideSession extends ChangeNotifier {
       return const {};
     }
     await uploader.flush();
-    if (uploader.pending > 0) {
+    if (uploader.pendingCount > 0) {
       _resumeAfterFailedEnd(voiceWas);
       _set(() {
         _ending = false;
         _status =
-            '이동 기록 ${uploader.pending}개를 보내지 못했습니다. 종료를 다시 누르세요. ${uploader.lastError}';
+            '이동 기록 ${uploader.pendingCount}개를 보내지 못했습니다. 종료를 다시 누르세요. ${uploader.lastError}';
       });
       return null;
     }
@@ -826,7 +869,12 @@ class GuideSession extends ChangeNotifier {
   /// 종료가 실패해 안내가 이어질 때 end() 가 끈 음성과 주기 업로드를 다시 켠다.
   void _resumeAfterFailedEnd(bool voiceWas) {
     if (_closed) return;
-    if (voiceWas) _voice.enabled = true;
+    if (voiceWas && speak == null && _speaker == null) {
+      // 종료를 기다리는 동안 목소리 설정이 바뀌어 읽던 목소리를 닫았다. 부른 쪽이 _ending 을 내린 뒤에 다시 준비한다.
+      unawaited(refreshVoiceSetting());
+    } else if (voiceWas) {
+      _voice.enabled = true;
+    }
     _uploader?.start();
   }
 
@@ -879,7 +927,7 @@ class GuideSession extends ChangeNotifier {
     _uploader?.dispose();
     _voice.enabled = false;
     _ticker?.cancel();
-    _speaker?.stop();
+    _speaker?.close();
     _statusNotification.cancel();
     GuideOverlayPlatform.stop();
     super.dispose();

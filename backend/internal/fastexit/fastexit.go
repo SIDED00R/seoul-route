@@ -27,7 +27,7 @@ type exitRow struct {
 	Door           string `json:"qckgffVhclDoorNo"` // 칸-문 "3-3". 값이 없으면 "NA-NA", 두 문 사이면 "3-2,3-3 사이"
 	Facility       string `json:"plfmCmgFac"`       // 계단·에스컬레이터·엘리베이터
 	ElevatorNumber string `json:"elvtrNo"`          // 승강기번호. 에스컬레이터는 이 번호로 운행방향을 찾는다
-	FacPstn        string `json:"facPstnNm"`        // 설비 위치 설명. "환승통로(…)" 로 시작하면 환승 통로로 이어진다
+	Position       string `json:"facPstnNm"`        // 설비 위치 설명. "환승통로(…)" 로 시작하면 환승 통로로 이어진다
 }
 
 // Facility 는 한 설비 종류와 그 앞 칸-문 목록(앞 칸부터).
@@ -60,7 +60,7 @@ func Load(path, escalatorPath string) (*Index, error) {
 	return newIndex(rows, escalators), nil
 }
 
-// newIndex 는 빠른하차 행과 에스컬레이터 운행방향표로 색인을 만든다. escalators 가 비면 에스컬레이터는 싣지 않는다.
+// newIndex 는 빠른하차 행과 에스컬레이터 운행방향표로 색인을 만든다.
 func newIndex(rows []exitRow, escalators map[string]escalatorRow) *Index {
 	index := &Index{rows: map[[2]string][]exitRow{}, escalators: escalators}
 	for _, row := range rows {
@@ -116,7 +116,7 @@ func (ix *Index) Lookup(line, station, previousStop string) []Facility {
 // 모르면 싣지 않는다. 환승 통로로 이어지는 설비는 "환승통로 …" 로 따로 묶는다.
 func (ix *Index) facilityName(row exitRow) (string, bool) {
 	name := strings.TrimSpace(row.Facility)
-	transfer := strings.HasPrefix(strings.TrimSpace(row.FacPstn), "환승통로")
+	transfer := strings.HasPrefix(strings.TrimSpace(row.Position), "환승통로")
 	if name == "에스컬레이터" {
 		escalator, ok := ix.escalators[strings.TrimSpace(row.ElevatorNumber)]
 		if !ok || !escalator.goesUp() {

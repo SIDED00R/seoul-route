@@ -54,28 +54,28 @@ fi
 check "POST /auth/google (가짜 토큰→401)" 401 -X POST -H 'Content-Type: application/json' \
   -d '{"id_token":"bogus"}' "$BASE/auth/google"
 # 보호 경로는 토큰 없이 401 이어야 한다. 404 면 그 API 가 이 빌드에 없는 것이다.
-for p in /users/me /users/me/speed /users/me/favorites /routes/recent "/places/search?query=x" \
+for path in /users/me /users/me/speed /users/me/favorites /routes/recent "/places/search?query=x" \
   "/places/reverse?latitude=37.5&longitude=127" "/places/landmark?latitude=37.5&longitude=127" \
   /tiles/14/13977/6363.png; do
-  check "GET $p (토큰 없음→401)" 401 "$BASE$p"
+  check "GET $path (토큰 없음→401)" 401 "$BASE$path"
 done
 check "POST /routes/plan (토큰 없음→401)" 401 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/routes/plan"
 check "POST /trips (토큰 없음→401)" 401 -X POST "$BASE/trips"
 
 if [ -n "$TOKEN" ]; then
-  H="Authorization: Bearer $TOKEN"
+  AUTHORIZATION="Authorization: Bearer $TOKEN"
   echo "== 인증 경로 (devtoken)"
-  check "GET /users/me" 200 -H "$H" "$BASE/users/me"
-  check "GET /users/me/speed" 200 -H "$H" "$BASE/users/me/speed"
-  check "GET /users/me/favorites" 200 -H "$H" "$BASE/users/me/favorites"
-  check "GET /routes/recent" 200 -H "$H" "$BASE/routes/recent"
-  check "GET /places/search?query=seoul" 200 -H "$H" "$BASE/places/search?query=seoul"
-  check "GET /places/reverse 시청" 200 -H "$H" "$BASE/places/reverse?latitude=37.5665&longitude=126.978"
-  check "GET /places/landmark 시청" 200 -H "$H" "$BASE/places/landmark?latitude=37.5665&longitude=126.978"
-  check "GET /tiles/14/13977/6363.png" 200 -H "$H" "$BASE/tiles/14/13977/6363.png"
+  check "GET /users/me" 200 -H "$AUTHORIZATION" "$BASE/users/me"
+  check "GET /users/me/speed" 200 -H "$AUTHORIZATION" "$BASE/users/me/speed"
+  check "GET /users/me/favorites" 200 -H "$AUTHORIZATION" "$BASE/users/me/favorites"
+  check "GET /routes/recent" 200 -H "$AUTHORIZATION" "$BASE/routes/recent"
+  check "GET /places/search?query=seoul" 200 -H "$AUTHORIZATION" "$BASE/places/search?query=seoul"
+  check "GET /places/reverse 시청" 200 -H "$AUTHORIZATION" "$BASE/places/reverse?latitude=37.5665&longitude=126.978"
+  check "GET /places/landmark 시청" 200 -H "$AUTHORIZATION" "$BASE/places/landmark?latitude=37.5665&longitude=126.978"
+  check "GET /tiles/14/13977/6363.png" 200 -H "$AUTHORIZATION" "$BASE/tiles/14/13977/6363.png"
   plan='{"origin":{"latitude":37.5547,"longitude":126.9707,"name":"서울역"},'
   plan="$plan"'"destination":{"latitude":37.4979,"longitude":127.0276,"name":"강남역"}}'
-  body=$(curl -s -m 90 -H "$H" -H 'Content-Type: application/json' -d "$plan" "$BASE/routes/plan")
+  body=$(curl -s -m 90 -H "$AUTHORIZATION" -H 'Content-Type: application/json' -d "$plan" "$BASE/routes/plan")
   if echo "$body" | grep -q '"legs"'; then
     echo "ok    POST /routes/plan 서울역→강남역 (legs 있음)"
   else
@@ -83,7 +83,7 @@ if [ -n "$TOKEN" ]; then
   fi
   busan='{"origin":{"latitude":35.1,"longitude":129.0,"name":"부산"},'
   busan="$busan"'"destination":{"latitude":37.4979,"longitude":127.0276,"name":"강남역"}}'
-  check "POST /routes/plan 부산 출발(→400)" 400 -H "$H" -H 'Content-Type: application/json' \
+  check "POST /routes/plan 부산 출발(→400)" 400 -H "$AUTHORIZATION" -H 'Content-Type: application/json' \
     -d "$busan" "$BASE/routes/plan"
 fi
 

@@ -184,9 +184,6 @@ type directedCrossing struct {
 
 // FindAlong 은 점 목록(경로)에 대해 Find 와 같다.
 func (ix *Index) FindAlong(path []geo.Point) []Crossing {
-	if ix == nil {
-		return nil
-	}
 	var found []directedCrossing
 	passages := map[int]passage{}
 	for i, at := range ix.samplesAlong(path) {

@@ -26,11 +26,11 @@ class TraceUploader {
   final List<TraceSample> _pending = [];
   Timer? _timer;
   bool _sending = false;
-  int uploaded = 0;
-  int failures = 0;
+  int uploadedCount = 0;
+  int failureCount = 0;
   String? lastError; // 화면에 그대로 보여 주는 문장
 
-  int get pending => _pending.length;
+  int get pendingCount => _pending.length;
 
   void start() {
     _timer ??= Timer.periodic(interval, (_) => _send());
@@ -60,19 +60,19 @@ class TraceUploader {
     _pending.removeRange(0, count);
     try {
       await api.uploadTraces(tripId, batch);
-      uploaded += batch.length;
+      uploadedCount += batch.length;
       lastError = null;
     } on ApiException catch (e) {
       // 409 = 서버가 이 trip 을 이미 닫았다. 더 받을 수 없으니 큐를 비워 호출자가 종료 요청으로 넘어가게 한다.
       if (e.status == 409) {
         _pending.clear();
       } else {
-        failures++;
+        failureCount++;
         lastError = describeFailure(e);
         _pending.insertAll(0, batch);
       }
     } catch (e) {
-      failures++;
+      failureCount++;
       lastError = describeFailure(e);
       _pending.insertAll(0, batch);
     } finally {
@@ -80,7 +80,7 @@ class TraceUploader {
     }
   }
 
-  /// 남은 샘플을 줄어드는 동안 계속 보낸다(요청당 _maxPerRequest). 실패하면 pending 에 남긴 채 돌아온다(호출자가 표시).
+  /// 남은 샘플을 줄어드는 동안 계속 보낸다(요청당 _maxPerRequest). 실패하면 _pending 에 남긴 채 돌아온다(호출자가 표시).
   Future<void> flush() async {
     _timer?.cancel();
     _timer = null;

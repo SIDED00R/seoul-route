@@ -1,5 +1,5 @@
 // Package gbfs 는 서울 열린데이터광장 따릉이 bikeList 를 GBFS 2.3 피드로 바꿔 OTP 에 제공한다.
-// 폴링 결과는 메모리 스냅샷 하나로 유지하고, 상류가 실패하면 마지막 정상 스냅샷을 stale 표시와 함께 계속 낸다.
+// 폴링 결과는 메모리 스냅샷 하나로 유지한다. 상류가 실패하면 마지막 정상 스냅샷을 계속 내고, maxAge 를 넘기면 stale 로 표시한다.
 package gbfs
 
 import (
@@ -42,13 +42,13 @@ type Snapshot struct {
 type Poller struct {
 	BaseURL string
 	// Now 는 수집 시각과 stale 판정에 쓰는 현재 시각이다. NewPoller 는 time.Now 를 넣는다(테스트에서만 바꾼다).
-	Now      func() time.Time
-	key      string
-	http     *http.Client
-	log      *slog.Logger
-	mutex    sync.RWMutex
-	snapshot *Snapshot
-	fails    int
+	Now          func() time.Time
+	key          string
+	http         *http.Client
+	log          *slog.Logger
+	mutex        sync.RWMutex
+	snapshot     *Snapshot
+	failureCount int
 }
 
 func NewPoller(key string, log *slog.Logger) *Poller {
@@ -72,20 +72,20 @@ func (p *Poller) Run(ctx context.Context) {
 }
 
 func (p *Poller) pollOnce(ctx context.Context) {
-	stations, err := p.fetchAll(ctx)
+	stations, skipped, err := p.fetchAll(ctx)
 	if err != nil {
 		p.mutex.Lock()
-		p.fails++
-		fails := p.fails
+		p.failureCount++
+		failureCount := p.failureCount
 		p.mutex.Unlock()
-		p.log.Warn("gbfs poll failed", "err", err.Error(), "consecutive", fails)
+		p.log.Warn("gbfs poll failed", "err", err.Error(), "consecutive", failureCount)
 		return
 	}
 	p.mutex.Lock()
 	p.snapshot = &Snapshot{Stations: stations, FetchedAt: p.Now()}
-	p.fails = 0
+	p.failureCount = 0
 	p.mutex.Unlock()
-	p.log.Info("gbfs poll ok", "stations", len(stations))
+	p.log.Info("gbfs poll ok", "stations", len(stations), "skipped", skipped)
 }
 
 // Current 는 마지막 정상 스냅샷과 stale 여부(maxAge 초과 또는 스냅샷 없음)를 돌려준다.
@@ -98,18 +98,23 @@ func (p *Poller) Current() (*Snapshot, bool) {
 	return p.snapshot, p.Now().Sub(p.snapshot.FetchedAt) > maxAge
 }
 
-// fetchAll 은 짧은 페이지가 나올 때까지 모든 페이지를 읽는다.
-func (p *Poller) fetchAll(ctx context.Context) ([]Station, error) {
+// fetchAll 은 짧은 페이지가 나올 때까지 모든 페이지를 읽는다. 두 번째 값은 읽지 못해 건너뛴 행 수다.
+func (p *Poller) fetchAll(ctx context.Context) ([]Station, int, error) {
 	var all []Station
 	seen := map[string]bool{}
+	skipped := 0
 	for page := 1; page <= 10; page++ {
 		rows, err := p.fetchPage(ctx, (page-1)*pageSize+1, page*pageSize)
 		if err != nil {
-			return nil, fmt.Errorf("page %d: %w", page, err)
+			return nil, 0, fmt.Errorf("page %d: %w", page, err)
 		}
 		for _, row := range rows {
 			station, err := row.station()
-			if err != nil || seen[station.ID] {
+			if err != nil {
+				skipped++
+				continue
+			}
+			if seen[station.ID] {
 				continue
 			}
 			seen[station.ID] = true
@@ -120,9 +125,9 @@ func (p *Poller) fetchAll(ctx context.Context) ([]Station, error) {
 		}
 	}
 	if len(all) == 0 {
-		return nil, errors.New("대여소 0건")
+		return nil, 0, errors.New("대여소 0건")
 	}
-	return all, nil
+	return all, skipped, nil
 }
 
 type row struct {

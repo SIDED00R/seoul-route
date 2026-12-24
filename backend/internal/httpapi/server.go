@@ -42,14 +42,14 @@ type Server struct {
 	DB     *pgxpool.Pool
 	JWT    *auth.JWT
 	Google auth.GoogleVerifier // nil 이면 /auth/google 은 503
-	// Allowed 는 이 서버에 로그인할 수 있는 Google 계정 이메일 목록(AUTH_ALLOWED_EMAILS). 비어 있으면 전부 허용.
+	// Allowed 는 이 서버에 로그인할 수 있는 Google 계정 이메일 목록(AUTH_ALLOWED_EMAILS).
 	Allowed auth.EmailAllowlist
 	// GoogleClientID 는 /auth/config 로 앱에 내려주는 웹 클라이언트 ID(Google 이 비밀로 보지 않는 값). Google 이 nil 이면 빈 문자열.
 	GoogleClientID string
 	OTPURL         string
 	HTTP           *http.Client
 	Log            *slog.Logger
-	Version        string // 빌드한 git 커밋(cmd/api 의 -X main.version). /health 로 나간다. 비면 "dev"
+	Version        string // 빌드한 git 커밋. 비면 "dev"
 
 	Planner    *route.Planner
 	GBFS       http.Handler // nil 이면 /gbfs/* 은 503

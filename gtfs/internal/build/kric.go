@@ -3,6 +3,7 @@ package build
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/SIDED00R/seoul-route/gtfs/internal/kric"
@@ -28,7 +29,7 @@ type pilotStop struct {
 }
 
 // addKRICTimetable 은 레일포털(KRIC) 시각표 trip 으로 코레일·민자 노선의 파일럿 trip 을 대체한다. 대상은 kric-stations.csv 에
-// 있는 노선(otp/fetch_kric_timetable.py 산출)이고, 역·부모역·통로는 파일럿 것을 계속 쓴다. 열차가 하나도 없는 노선이
+// 있는 노선(otp/fetch_kric_timetable.py 산출)이고, 역·부모역·통로는 파일럿 것에 새 역(addNewStations)을 더해 쓴다. 열차가 하나도 없는 노선이
 // 있으면 오류다.
 func addKRICTimetable(feed *feed, sources sources, pilotNames map[string]string, pilotStops map[string][]pilotStop,
 	report *Report) error {
@@ -122,7 +123,7 @@ func kricNeedsSaturdaySunday(timetable *kric.Timetable) bool {
 	return false
 }
 
-// kricRows 는 routes·trips·stop_times 행을 만든다. pilotStops 는 노선 코드 → 그 노선 파일럿 trip 이 서는 stop 들,
+// kricRows 는 routes·trips·stop_times 행을 만든다. pilotStops 는 노선 코드 → 그 노선 파일럿 trip 이 서는 stop 과 새로 넣은 역,
 // pilotNames 는 노선 코드 → 파일럿 route_short_name(앱 표시용, 예 "경의중앙선").
 func kricRows(timetable *kric.Timetable, pilotStops map[string][]pilotStop, pilotNames map[string]string) (
 	routes, trips, stopTimes [][]string, statistics kricStatistics) {
@@ -142,8 +143,8 @@ func kricRows(timetable *kric.Timetable, pilotStops map[string][]pilotStop, pilo
 		}
 		routes = append(routes, kricRouteRow(code, line, pilotNames[code]))
 	}
-	routeRows, rows := makeKRICTripRows(timetable, stopOf, stationOf, &statistics)
-	return routes, routeRows, rows, statistics
+	trips, stopTimes = makeKRICTripRows(timetable, stopOf, stationOf, &statistics)
+	return routes, trips, stopTimes, statistics
 }
 
 // kricRouteRow 는 노선 하나의 routes 행이다. 이름은 파일럿 이름 pilotName, 없으면 레일포털 노선 이름이다.
@@ -176,11 +177,11 @@ func makeKRICTripRows(timetable *kric.Timetable, stopOf map[string]map[string]st
 			directionID = "1"
 		}
 		headsign := stationOf[train.Line][train.Terminal].Name
-		tripID := "K_" + train.Line + "_" + service + "_" + train.No
+		tripID := "K_" + train.Line + "_" + service + "_" + train.Number
 		trips = append(trips, []string{"K_" + train.Line, service, tripID, headsign, directionID})
 		for i, row := range rows {
 			row[0] = tripID
-			row[4] = formatInt(i + 1)
+			row[4] = strconv.Itoa(i + 1)
 			stopTimes = append(stopTimes, row)
 		}
 		statistics.Trips++

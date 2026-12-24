@@ -8,7 +8,7 @@ query Plan($origin: PlanLabeledLocationInput!, $destination: PlanLabeledLocation
            $dateTime: PlanDateTimeInput, $first: Int) {
   planConnection(origin: $origin, destination: $destination, via: $via, modes: $modes,
                  preferences: $preferences, dateTime: $dateTime, first: $first) {
-    routingErrors { code description }
+    routingErrors { code }
     edges { node {
       start end duration numberOfTransfers walkDistance
       legs { mode duration distance rentedBike transitLeg interlineWithPreviousLeg
@@ -65,9 +65,9 @@ type Request struct {
 	Via                         []Coordinate
 	ViaStops                    []string // Via 와 같은 길이. 비어 있지 않은 항목은 좌표 대신 그 역 ID 로 경유한다
 	Modes                       Modes
-	WalkSpeedMetersPerSecond    float64    // m/s, 0 이면 OTP 기본
-	BikeSpeedMetersPerSecond    float64    // m/s
-	Depart                      *time.Time // nil = 지금 출발(OTP 가 대여소 실시간 잔여대수를 반영하는 유일한 경우)
+	WalkSpeedMetersPerSecond    float64 // 0 이면 OTP 기본
+	BikeSpeedMetersPerSecond    float64
+	Depart                      *time.Time // nil = 지금 출발
 	Arrive                      *time.Time // 이 시각까지 도착(latestArrival). 있으면 Depart 는 쓰지 않는다
 	First                       int
 }

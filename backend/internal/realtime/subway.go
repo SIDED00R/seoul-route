@@ -13,8 +13,9 @@ import (
 	"time"
 )
 
-// subwayIDs: OTP 노선 짧은 이름(파일럿 GTFS "서울4호선", "경의중앙선" 등)에 들어 있는 낱말 → 열린데이터광장 subwayId.
+// subwayIDs: OTP 노선 짧은 이름("4호선", "경의중앙선" 등)에 들어 있는 낱말 → 열린데이터광장 subwayId.
 var subwayIDs = []struct{ key, id string }{
+	{"인천", ""}, // 인천1호선·인천2호선이 아래 "1호선"·"2호선" 에 걸리지 않게 먼저 둔다
 	{"1호선", "1001"}, {"2호선", "1002"}, {"3호선", "1003"}, {"4호선", "1004"}, {"5호선", "1005"},
 	{"6호선", "1006"}, {"7호선", "1007"}, {"8호선", "1008"}, {"9호선", "1009"},
 	{"경의중앙", "1063"}, {"공항철도", "1065"}, {"경춘", "1067"}, {"수인분당", "1075"}, {"신분당", "1077"},
@@ -28,7 +29,7 @@ type SubwayClient struct {
 	Base string // 기본 http://swopenapi.seoul.go.kr
 
 	mutex sync.Mutex
-	cache map[string]subwayEntry // 역 기준명 → 열차 목록
+	cache map[string]subwayEntry // API 역 이름 → 열차 목록
 }
 
 type subwayEntry struct {
@@ -44,7 +45,8 @@ type SubwayTrain struct {
 	Known      bool   // 조회 시점에 ETA 를 믿을 수 있었는지(barvlDt>0 또는 이 역에 도착·진입). 경과 차감과 무관
 }
 
-// Trains 는 역(기준명, 예 "서울")에 접근 중인 열차 목록을 돌려준다. ETASeconds 는 지금 기준(캐시 경과시간 차감, 사본).
+// Trains 는 실시간 API 의 역 이름(apiStationName, 예 "천호(풍납토성)")으로 접근 중인 열차 목록을 돌려준다.
+// ETASeconds 는 지금 기준(캐시 경과시간 차감, 사본).
 func (c *SubwayClient) Trains(ctx context.Context, station string) ([]SubwayTrain, error) {
 	c.mutex.Lock()
 	entry, ok := c.cache[station]
@@ -103,7 +105,7 @@ func (c *SubwayClient) fetch(ctx context.Context, station string) ([]SubwayTrain
 	defer response.Body.Close()
 	var out subwayArrivalResponse
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&out); err != nil {
-		return nil, fmt.Errorf("subway arrival: 응답 파싱 실패 (HTTP %d)", response.StatusCode)
+		return nil, fmt.Errorf("subway arrival: 응답 파싱 실패 (HTTP %d): %w", response.StatusCode, err)
 	}
 	if len(out.List) == 0 && out.ErrorMessage.Code != "" && out.ErrorMessage.Code != "INFO-000" {
 		return nil, fmt.Errorf("subway arrival: %s (%s)", out.ErrorMessage.Message, out.ErrorMessage.Code)

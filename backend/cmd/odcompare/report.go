@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SIDED00R/seoul-route/backend/internal/config"
 )
 
 func mark(matched bool) string {
@@ -19,7 +21,7 @@ func mark(matched bool) string {
 
 // write 는 docs/eval/<시각>.md·.json 을 쓴다(레포 루트는 .env.example 로 찾는다).
 func write(rows []row, started time.Time, depart *time.Time, reference string) error {
-	root, err := findRepositoryRoot()
+	root, err := config.FindRepositoryRoot()
 	if err != nil {
 		return err
 	}
@@ -42,15 +44,15 @@ func write(rows []row, started time.Time, depart *time.Time, reference string) e
 // renderReport 는 대조 결과의 요약과 OD 별 표를 마크다운으로 만든다.
 func renderReport(rows []row, started time.Time, depart *time.Time, reference string) string {
 	var deltas []float64
-	match, ok := 0, 0
+	matchCount, validCount := 0, 0
 	for _, row := range rows {
 		if row.Err != "" {
 			continue
 		}
-		ok++
+		validCount++
 		deltas = append(deltas, row.DeltaMinutes)
 		if row.Top3Match {
-			match++
+			matchCount++
 		}
 	}
 	var builder strings.Builder
@@ -64,9 +66,9 @@ func renderReport(rows []row, started time.Time, depart *time.Time, reference st
 		source = "ODsay 값은 " + filepath.Base(reference) + " 재사용(호출 없음)"
 	}
 	fmt.Fprintf(&builder, "OD %d쌍, 유효 %d. 우리 쪽은 %s. %s. "+
-		"소요 = 출발부터 도착(출발 대기 제외, ODsay totalTime 과 같은 기준). Δ = 우리 − ODsay(분).\n\n", len(rows), ok, when, source)
-	if ok > 0 {
-		writeDeltaSummary(&builder, deltas, match)
+		"소요 = 출발부터 도착(출발 대기 제외, ODsay totalTime 과 같은 기준). Δ = 우리 − ODsay(분).\n\n", len(rows), validCount, when, source)
+	if validCount > 0 {
+		writeDeltaSummary(&builder, deltas, matchCount)
 	}
 	builder.WriteString("| OD | 우리 1순위 | 대기 | ODsay 1순위 | Δ | top3 |\n|---|---|---|---|---|---|\n")
 	for _, row := range rows {
@@ -82,35 +84,27 @@ func renderReport(rows []row, started time.Time, depart *time.Time, reference st
 }
 
 // writeDeltaSummary 는 유효 행의 Δ 중앙값·사분위와 top3 일치율 두 줄을 쓴다. deltas 를 정렬한다.
-func writeDeltaSummary(builder *strings.Builder, deltas []float64, match int) {
+func writeDeltaSummary(builder *strings.Builder, deltas []float64, matchCount int) {
 	sort.Float64s(deltas)
-	abs := append([]float64(nil), deltas...)
-	for i := range abs {
-		if abs[i] < 0 {
-			abs[i] = -abs[i]
+	absoluteDeltas := append([]float64(nil), deltas...)
+	for i := range absoluteDeltas {
+		if absoluteDeltas[i] < 0 {
+			absoluteDeltas[i] = -absoluteDeltas[i]
 		}
 	}
-	sort.Float64s(abs)
-	fmt.Fprintf(builder, "- Δ 중앙값 %+.1f분 (사분위 %+.1f ~ %+.1f), |Δ| 중앙값 %.1f분\n", deltas[len(deltas)/2],
-		deltas[len(deltas)/4], deltas[len(deltas)*3/4], abs[len(abs)/2])
-	valid := len(deltas)
+	sort.Float64s(absoluteDeltas)
+	fmt.Fprintf(builder, "- Δ 중앙값 %+.1f분 (사분위 %+.1f ~ %+.1f), |Δ| 중앙값 %.1f분\n", calculateMedian(deltas),
+		deltas[len(deltas)/4], deltas[len(deltas)*3/4], calculateMedian(absoluteDeltas))
+	validCount := len(deltas)
 	fmt.Fprintf(builder, "- ODsay 1순위 수단열이 우리 상위 3개 안: %d/%d (%.0f%%)\n\n",
-		match, valid, 100*float64(match)/float64(valid))
+		matchCount, validCount, 100*float64(matchCount)/float64(validCount))
 }
 
-func findRepositoryRoot() (string, error) {
-	directory, err := os.Getwd()
-	if err != nil {
-		return "", err
+// calculateMedian 은 정렬된 값의 중앙값이다. 짝수 개면 가운데 두 값의 평균이다.
+func calculateMedian(sorted []float64) float64 {
+	middle := len(sorted) / 2
+	if len(sorted)%2 == 1 {
+		return sorted[middle]
 	}
-	for {
-		if _, err := os.Stat(filepath.Join(directory, ".env.example")); err == nil {
-			return directory, nil
-		}
-		parent := filepath.Dir(directory)
-		if parent == directory {
-			return "", fmt.Errorf("레포 루트 없음")
-		}
-		directory = parent
-	}
+	return (sorted[middle-1] + sorted[middle]) / 2
 }

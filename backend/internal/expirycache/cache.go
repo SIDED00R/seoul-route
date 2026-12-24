@@ -36,8 +36,7 @@ func (c *Cache[V]) Get(key string) (V, bool) {
 	return cached.value, true
 }
 
-// Put 은 key 에 value 를 ttl 동안 담는다. 만료된 항목을 먼저 지우고, 그래도 가득 찼으면 가장 먼저 만료될 항목을 버린다.
-// 이미 있는 key 는 자리를 늘리지 않으므로 덮어쓰기만 한다.
+// Put 은 key 에 value 를 ttl 동안 담는다. 만료된 항목을 먼저 지워 자리를 만든다.
 func (c *Cache[V]) Put(key string, value V, ttl time.Duration) {
 	now := c.now()
 	c.mutex.Lock()

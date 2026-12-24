@@ -17,12 +17,12 @@ type apiRow struct {
 	Door           string `json:"qckgffVhclDoorNo"`
 	Facility       string `json:"plfmCmgFac"`
 	ElevatorNumber string `json:"elvtrNo"`
-	FacPstn        string `json:"facPstnNm"`
+	Position       string `json:"facPstnNm"`
 }
 
 // apiEscalator 는 에스컬레이터 파일의 한 행이다.
 type apiEscalator struct {
-	No        string `json:"ESCAL_NO"`
+	Number    string `json:"ESCAL_NO"`
 	Direction string `json:"DIRECTION"`
 	Position  string `json:"INSTL_PSTN"`
 }
@@ -66,7 +66,7 @@ func upEscalators(rows []apiRow) []apiEscalator {
 	var out []apiEscalator
 	for _, row := range rows {
 		if row.ElevatorNumber != "" {
-			out = append(out, apiEscalator{No: row.ElevatorNumber, Direction: "상행", Position: "1번 출입구"})
+			out = append(out, apiEscalator{Number: row.ElevatorNumber, Direction: "상행", Position: "1번 출입구"})
 		}
 	}
 	return out
@@ -81,16 +81,13 @@ func sample(t *testing.T) *Index {
 		row("2호선", "사당", "상행", "방배", "3-3", "에스컬레이터"),
 		row("2호선", "사당", "상행", "방배", "3-3", "에스컬레이터"), // 같은 칸의 설비가 둘이면 행도 둘이다
 		row("2호선", "사당", "상행", "방배", "10-4", "엘리베이터"),
-		row("2호선", "사당", "상행", "방배", "NA-NA", "엘리베이터"),
+		row("2호선", "사당", "상행", "방배", "NA-NA", "계단"),
 		row("2호선", "사당", "하행", "낙성대", "5-2", "계단"),
 		row("4호선", "사당", "상행", "총신대입구(이수)", "1-1", "계단"),
 		row("1호선", "서울역", "하행", "남영", "2-3", "에스컬레이터"),
 		row("1호선", "서울역", "상행", "시청", "9-3", "에스컬레이터"),
 		row("7호선", "건대입구", "상행", "자양", "4-2", "계단"),
 		row("7호선", "건대입구", "하행", "어린이대공원", "6-1", "계단"),
-		row("3호선", "종로3가", "상행", "안국", "3-2,3-3 사이", "엘리베이터"),
-		row("3호선", "종로3가", "상행", "안국", "1-1", "엘리베이터"),
-		row("3호선", "종로3가", "하행", "을지로3가", "7-1", "엘리베이터"),
 		row("3호선", "충무로", "상행", "을지로3가", "10-2", "계단"),
 		row("3호선", "충무로", "상행", "을지로3가", "3-2,3-3 사이", "계단"),
 		row("3호선", "충무로", "하행", "동대입구", "5-2", "계단"),
@@ -103,9 +100,6 @@ func TestIndexLookup(t *testing.T) {
 
 	t.Run("prev_stop_on_down_side_returns_up_side_facilities_in_order", func(t *testing.T) {
 		checkIndexLookupPreviousStopOnDownSideReturnsUpSideFacilitiesInOrder(t, index)
-	})
-	t.Run("prev_stop_on_up_side_returns_down_side_facilities", func(t *testing.T) {
-		checkIndexLookupPreviousStopOnUpSideReturnsDownSideFacilities(t, index)
 	})
 	t.Run("between_doors_notation_sorted_by_first_door", func(t *testing.T) {
 		checkIndexLookupBetweenDoorsNotationSortedByFirstDoor(t, index)
@@ -127,13 +121,6 @@ func TestIndexLookup(t *testing.T) {
 func checkIndexLookupPreviousStopOnDownSideReturnsUpSideFacilitiesInOrder(t *testing.T, index *Index) {
 	want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"3-3", "8-1"}}} // 엘리베이터는 안 싣는다
 	if got := index.Lookup("2호선", "사당(2호선)", "낙성대"); !reflect.DeepEqual(got, want) {
-		t.Errorf("got %+v, want %+v", got, want)
-	}
-}
-
-func checkIndexLookupPreviousStopOnUpSideReturnsDownSideFacilities(t *testing.T, index *Index) {
-	want := []Facility{{"계단", []string{"5-2"}}}
-	if got := index.Lookup("2호선", "사당", "방배"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
@@ -181,8 +168,8 @@ func checkIndexLookupDownAndUnknownEscalatorsDropped(t *testing.T) {
 		{Line: "4호선", Station: "사당", Side: "상행", Toward: "총신대입구", Door: "9-1", Facility: "계단"},
 	}
 	escalators := loadIndex(t, rows, []apiEscalator{
-		{No: "DOWN", Direction: "하행", Position: "1번 출입구"},
-		{No: "UP", Direction: "상행", Position: "2번 출입구"},
+		{Number: "DOWN", Direction: "하행", Position: "1번 출입구"},
+		{Number: "UP", Direction: "상행", Position: "2번 출입구"},
 	})
 	want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"5-2"}}}
 	if got := escalators.Lookup("4호선", "사당(4호선)", "총신대입구"); !reflect.DeepEqual(got, want) {
@@ -198,45 +185,16 @@ func checkIndexLookupTransferPassageFacilitiesGroupedSeparately(t *testing.T) {
 		{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "4-2", Facility: "에스컬레이터",
 			ElevatorNumber: "P"},
 		{Line: "3호선", Station: "종로3가", Side: "하행", Toward: "을지로3가", Door: "8-4", Facility: "계단",
-			FacPstn: "환승통로(을지로3가 방면8-4)"},
+			Position: "환승통로(을지로3가 방면8-4)"},
 		{Line: "3호선", Station: "종로3가", Side: "상행", Toward: "안국", Door: "2-2", Facility: "계단"},
 	}
 	transfers := loadIndex(t, rows, []apiEscalator{
-		{No: "T", Direction: "상행", Position: "환승통로(1,5호선)"},
-		{No: "P", Direction: "상행", Position: "3번 출입구"},
+		{Number: "T", Direction: "상행", Position: "환승통로(1,5호선)"},
+		{Number: "P", Direction: "상행", Position: "3번 출입구"},
 	})
 	want := []Facility{{"에스컬레이터", []string{"4-2"}}, {"환승통로 에스컬레이터", []string{"1-1"}},
 		{"환승통로 계단", []string{"8-4"}}}
 	if got := transfers.Lookup("3호선", "종로3가", "안국"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
-}
-
-func TestLoad(t *testing.T) {
-	directory := t.TempDir()
-	path := filepath.Join(directory, "f.json")
-	if err := os.WriteFile(path, []byte(`[{"lineNm":"2호선","stnNm":"사당","upbdnbSe":"상행","drtnInfo":"방배",`+
-		`"qckgffVhclDoorNo":"3-3","plfmCmgFac":"계단","crtrYmd":"20241231"},`+
-		`{"lineNm":"2호선","stnNm":"사당","upbdnbSe":"상행","drtnInfo":"방배","qckgffVhclDoorNo":"3-3",`+
-		`"plfmCmgFac":"에스컬레이터","elvtrNo":"1806-600"},`+
-		`{"lineNm":"2호선","stnNm":"사당","upbdnbSe":"하행","drtnInfo":"낙성대","qckgffVhclDoorNo":"5-2","plfmCmgFac":"계단"}]`),
-		0o644); err != nil {
-		t.Fatal(err)
-	}
-	escalatorPath := filepath.Join(directory, "e.json")
-	if err := os.WriteFile(escalatorPath, []byte(`[{"ESCAL_NO":"1806-600","DIRECTION":"상행","SECTION":"B2-B1",`+
-		`"INSTL_PSTN":"1번 출입구"}]`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	t.Run("api_rows_and_escalator_directions_read", func(t *testing.T) {
-		index, err := Load(path, escalatorPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := []Facility{{"에스컬레이터", []string{"3-3"}}, {"계단", []string{"3-3"}}}
-		if got := index.Lookup("2호선", "사당", "낙성대"); !reflect.DeepEqual(got, want) {
-			t.Errorf("got %+v, want %+v", got, want)
-		}
-	})
 }

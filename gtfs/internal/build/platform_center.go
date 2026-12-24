@@ -13,6 +13,7 @@ import (
 // 여유를 더한 값이고, Along 은 평균 통로 거리가 승강장 좌표까지의 평균 직선거리와 같아지는 값이다. OSM 출입구·역 노드를 다시
 // 뽑으면 빌드 보고서의 두 평균이 어긋나므로 Along 을 다시 맞춘다.
 const (
+	// 승강장 좌표가 승강장 끝이나 밖에 있는 역(길음·청담)을 담는 값이다(실측). 역 노드를 다시 뽑으면 다시 확인한다.
 	platformCenterMatchMeters = 200.0
 	platformHalfMeters        = 120.0
 	platformAlongMeters       = 82.0

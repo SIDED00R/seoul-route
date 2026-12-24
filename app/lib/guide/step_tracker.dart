@@ -82,8 +82,8 @@ class StepTracker {
       end.latitude,
       end.longitude,
     );
-    final length = steps[index].distanceMeters;
-    return length > 0 && meters > length ? length : meters;
+    final lengthMeters = steps[index].distanceMeters;
+    return lengthMeters > 0 && meters > lengthMeters ? lengthMeters : meters;
   }
 
   /// 현재 단계의 시작점에서 떨어진 직선거리.

@@ -6,8 +6,11 @@ import '../build_environment.dart';
 import '../failure_message.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_overlay.dart';
+import '../guide/guide_voice.dart';
+import '../guide/voice_catalog.dart';
 import '../theme/app_icons.dart';
 import 'settings_store.dart';
+import 'voice_picker_screen.dart';
 
 /// 서버 주소와 토큰 입력. "연결 확인" 은 /health(무인증)와 /users/me·/users/me/speed(인증) 를 실제로 호출한다.
 /// prod flavor 는 서버 주소가 빌드에 고정돼 읽기 전용이고 개발용 토큰 칸이 없다(BuildEnvironment).
@@ -21,7 +24,8 @@ class SettingsScreen extends StatefulWidget {
 
   final Settings initial;
   final SettingsStore settingsStore;
-  // Google 로그인 실행. 기본은 GoogleLogin(계정 선택창이 시스템 UI 라 테스트에서 바꿔 끼운다).
+
+  /// Google 로그인 실행. 기본은 GoogleLogin(계정 선택창이 시스템 UI 라 테스트에서 바꿔 끼운다).
   final Future<String?> Function(ApiClient api) login;
 
   static Future<String?> _loginWithGoogle(ApiClient api) =>
@@ -56,6 +60,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _status = '';
   bool _busy = false;
   late bool _voiceGuide = widget.initial.voiceGuide;
+  late String _voiceId = widget.initial.voiceId;
+  String _voiceName = '';
   late bool _overlayGuide = widget.initial.overlayGuide;
   late double _overlayOpacity = widget.initial.overlayOpacity;
   late int _bikeLimitMinutes = widget.initial.bikeLimitMinutes;
@@ -67,18 +73,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     SettingsStore.loadOverlayOpacity().then((value) {
       if (mounted) setState(() => _overlayOpacity = value);
     });
+    _showVoiceName();
   }
+
+  /// 저장된 목소리의 이름을 보여 준다. 폰에서 지웠거나 이 빌드에 없는 목소리면 실제로 읽게 될 폰 기본 음성을 보여 준다.
+  Future<void> _showVoiceName() async {
+    final voice = (await loadGuideVoices()).firstWhere(
+      (voice) => voice.id == _voiceId,
+      orElse: () => GuideVoice.phoneDefault,
+    );
+    if (mounted) setState(() => _voiceName = voice.name);
+  }
+
+  Future<void> _pickVoice() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => VoicePickerScreen(
+        selectedId: _voiceId,
+        onSelected: (voice) => setState(() {
+          _voiceId = voice.id;
+          _voiceName = voice.name;
+        }),
+      ),
+    ),
+  );
 
   Settings get _current => Settings(
     baseUrl: normalizeBaseUrl(_url.text),
     token: _token.text.trim(),
     voiceGuide: _voiceGuide,
+    voiceId: _voiceId,
     overlayGuide: _overlayGuide,
     overlayOpacity: _overlayOpacity,
     bikeLimitMinutes: _bikeLimitMinutes,
   );
 
-  /// 켜기·끄기 모두 "저장" 때 진행 중인 안내에 반영된다(_save). 여기서는 권한만 확인한다.
+  /// 켜기·끄기 모두 "저장" 때 진행 중인 안내에 반영된다(_saveCurrent). 여기서는 권한만 확인한다.
   Future<void> _setOverlayGuide(bool value) async {
     if (!value) {
       setState(() => _overlayGuide = false);
@@ -171,7 +201,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return;
       }
       _token.text = token;
-      await widget.settingsStore.save(_current);
+      await _saveCurrent();
       if (!mounted) return;
       Navigator.pop(context, _current);
     } on ApiException catch (e) {
@@ -195,13 +225,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// 화면의 값을 저장하고, 안내가 진행 중이면 미니 지도와 음성 설정을 그 안내에 바로 반영한다. 음성은 읽던 문장이
+  /// 끊기므로 바뀐 때만 한다.
+  Future<void> _saveCurrent() async {
+    await widget.settingsStore.save(_current);
+    final guide = ActiveGuide.instance.current;
+    await guide?.refreshOverlaySetting();
+    if (_voiceGuide != widget.initial.voiceGuide ||
+        _voiceId != widget.initial.voiceId) {
+      await guide?.refreshVoiceSetting();
+    }
+  }
+
   Future<void> _save() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await widget.settingsStore.save(_current);
-      // 안내가 진행 중이면 미니 지도 켜짐·진하기를 그 안내에 바로 반영한다.
-      await ActiveGuide.instance.current?.refreshOverlaySetting();
+      await _saveCurrent();
       if (!mounted) return;
       Navigator.pop(context, _current);
     } finally {
@@ -282,7 +322,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  /// 음성 안내와 미니 지도 스위치, 미니 지도 진하기.
   List<Widget> _buildGuideOptions() {
     return [
       SwitchListTile(
@@ -293,6 +332,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: _busy
             ? null
             : (value) => setState(() => _voiceGuide = value),
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('안내 목소리'),
+        subtitle: Text(_voiceName),
+        trailing: const Icon(AppIcons.chevronRight),
+        enabled: !_busy && _voiceGuide,
+        onTap: _pickVoice,
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -307,7 +354,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
   }
 
-  // 미니 지도 진하기. 화면은 5~100%, 내부 알파는 Settings.toOverlayAlpha 로 0.04~0.8(100% = Android 터치 차단 상한).
   Widget _buildOpacitySlider() {
     return ListTile(
       contentPadding: EdgeInsets.zero,
@@ -330,7 +376,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // 따릉이 이용권. 대여 1회가 이 시간을 넘을 경로는 서버가 중간 대여소에서 반납 후 다시 빌리게 짠다.
   List<Widget> _buildBikePass() {
     return [
       const ListTile(

@@ -1,4 +1,4 @@
-// 장소 검색 결과 한 건. 백엔드 /places/search 응답과 1:1.
+/// 장소 검색 결과 한 건. 백엔드 /places/search 응답과 1:1.
 class Place {
   const Place({
     required this.name,

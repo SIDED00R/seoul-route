@@ -34,7 +34,7 @@ type Report struct {
 	NoEntrancePlatformCount      int // OSM 출입구 역인데 pathwayFallbackMaxMeters 안 출입구가 없어 통로 없이 고립되는 승강장. 0 이어야 한다
 	StationCenterCount           int // 출입구 통로 거리를 OSM 역 노드 중심으로 잰 승강장(나머지는 승강장 좌표)
 	MetroTripCount               int // 서울교통공사 시각표로 만든 1~9호선 trip
-	MetroSkippedStopCount        int // 시각표 역 코드가 파일럿에 없어 뺀 정차
+	MetroSkippedStopCount        int // 역 코드도 이름도 파일럿에 없어 뺀 정차
 	MetroSkippedTripCount        int // 정차 2개 미만이라 뺀 시각표 열차
 	PilotTripsReplacedCount      int // 시각표로 대체돼 버린 파일럿 trip
 	MetroNameMatchedCount        int // 역 코드 대신 이름으로 찾은 정차
@@ -60,9 +60,9 @@ type Report struct {
 	LoopLinkCount                int // 순환 회차역(2호선 성수·6호선 응암)에서 이어 붙인 trip 쌍(block_id)
 	LoopBlockCount               int // 그 block_id 수
 	LoopUnpairedCount            int // 본선으로 회차역에 도착했지만 이어지는 출발이 없는 trip
-	// 구간속도가 0 초과 minSectionSpeedKilometersPerHour 미만이라(결측 0 제외) fallbackSpeedKilometersPerHour 로 계산한 버스 구간
+	// RouteReport 의 SlowSections·CappedSections 를 제외하지 않은 노선에서만 더한 값
 	BusSlowSectionCount   int
-	BusCappedSectionCount int // 구간속도가 노선 종류별 상한을 넘어 상한으로 계산한 버스 구간(bus_speed.go)
+	BusCappedSectionCount int
 
 	NewStations      []string // 파일럿에 없어 시각표에서 새로 넣은 역 "아라(인천1호선)"
 	UnplacedStations []string // 시각표에 있지만 위치를 몰라 넣지 못한 역. 그 정차는 빠진다
@@ -70,5 +70,5 @@ type Report struct {
 	KeptStationNames []string // 환승역의 일부 승강장만 이름이 바뀌어 그대로 둔 역 "총신대입구→이수"
 
 	EntranceStraightMeanMeters float64 // 출입구↔승강장 쌍 평균 직선거리(승강장 좌표까지, m)
-	EntranceWalkMeanMeters     float64 // 같은 쌍 평균 통로 거리(m). 직선 평균과 어긋나면 평균 걷기 상수를 다시 맞춘다
+	EntranceWalkMeanMeters     float64 // 같은 쌍 평균 통로 거리(m)
 }

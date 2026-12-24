@@ -135,11 +135,11 @@ func newStationUpdatesKRIC() *kric.Timetable {
 			}},
 		},
 		Trains: []kric.Train{
-			{Line: "I1", Day: "8", No: "1001", Terminal: "999", Stops: []kric.StopTime{
+			{Line: "I1", Day: "8", Number: "1001", Terminal: "999", Stops: []kric.StopTime{
 				{Code: "109", Departure: "05:00:00"}, {Code: "110", Arrival: "05:04:00", Departure: "05:04:30"},
 				{Code: "997", Arrival: "05:06:00", Departure: "05:06:30"},
 				{Code: "108", Arrival: "05:08:00", Departure: "05:08:30"}, {Code: "999", Arrival: "05:10:00"}}},
-			{Line: "KJ", Day: "8", No: "K1", Terminal: "K319", Stops: []kric.StopTime{
+			{Line: "KJ", Day: "8", Number: "K1", Terminal: "K319", Stops: []kric.StopTime{
 				{Code: "K318", Departure: "05:00:00"}, {Code: "K319", Arrival: "05:04:00"}}},
 		},
 	}

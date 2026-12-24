@@ -22,7 +22,7 @@ func isFavoriteKindConflict(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.ConstraintName == "favorite_places_home_work_idx"
 }
 
-// isInvalidUUID 는 경로의 id 가 UUID 형식이 아닐 때 Postgres 가 내는 22P02 다. 그런 id 의 즐겨찾기는 없으므로 404 로 답한다
+// isInvalidUUID 는 경로의 id 가 UUID 형식이 아닐 때 Postgres 가 내는 22P02 다. 그런 id 의 행은 없으므로 404 로 답한다
 // (다른 DB 오류는 500 그대로 — 장애를 "없음"으로 위장하지 않는다).
 func isInvalidUUID(err error) bool {
 	var pgErr *pgconn.PgError
@@ -82,12 +82,14 @@ func (s *Server) handleGetFavoritePlaces(w http.ResponseWriter, r *http.Request)
 		var favorite favoritePlace
 		if err := rows.Scan(&favorite.ID, &favorite.Kind, &favorite.Label, &favorite.Place.Name, &favorite.Place.Address,
 			&favorite.Place.Category, &favorite.Place.Latitude, &favorite.Place.Longitude); err != nil {
+			s.Log.Error("favorite places scan", "err", err)
 			writeError(w, http.StatusInternalServerError, "즐겨찾기 조회 실패")
 			return
 		}
 		out = append(out, favorite)
 	}
 	if err := rows.Err(); err != nil {
+		s.Log.Error("favorite places rows", "err", err)
 		writeError(w, http.StatusInternalServerError, "즐겨찾기 조회 실패")
 		return
 	}

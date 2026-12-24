@@ -9,54 +9,22 @@ import argparse
 import csv
 import io
 import os
-import re
 import sys
 import tempfile
-import urllib.parse
-import urllib.request
 import zipfile
 from collections.abc import Iterable
 
-_PAGE = "https://www.data.go.kr/data/15083033/fileData.do"
-_META_URL = "https://www.data.go.kr/tcs/dss/selectFileDataDownload.do"
-_FILE_URL = "https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId={}&fileDetailSn={}"
+import data_portal
+
+_DATASET_ID = "15083033"
 _OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "shop-places-seoul.csv")
-_REQUEST_HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": _PAGE}
 
 # 원본 열(0부터): 상가업소번호 0, 상호명 1, 지점명 2, 상권업종소분류명 8, 시도명 12, 지번주소 24, 도로명주소 31, 경도 37, 위도 38
 _COLUMNS = {"id": 0, "name": 1, "branch": 2, "category": 8, "sido": 12, "jibun": 24, "road": 31, "lon": 37, "lat": 38}
 
 
 def _download(path: str) -> None:
-    with urllib.request.urlopen(urllib.request.Request(_PAGE, headers=_REQUEST_HEADERS), timeout=60) as response:
-        page = response.read().decode("utf-8", "replace")
-    # 분기마다 새 판이 나오면서 파일 ID 가 바뀌므로 페이지에서 그때그때 찾는다.
-    match = re.search(r"fn_fileDataDown\('15083033',\s*'(uddi:[0-9a-f-]+)'", page)
-    if not match:
-        raise SystemExit(f"데이터 페이지에서 파일 정보를 찾지 못함: {_PAGE}")
-    form = urllib.parse.urlencode(
-        {
-            "publicDataPk": "15083033",
-            "publicDataDetailPk": match.group(1),
-            "atchFileId": "",
-            "fileDetailSn": "1",
-            "publicDataTyCode": "PR0051",
-        }
-    ).encode()
-    request = urllib.request.Request(
-        _META_URL, data=form, headers={**_REQUEST_HEADERS, "X-Requested-With": "XMLHttpRequest"}
-    )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        meta = response.read().decode("utf-8")
-    file_id = re.search(r'"atchFileId"\s*:\s*"(FILE_\d+)"', meta)
-    detail_number = re.search(r'"fileDetailSn"\s*:\s*"?(\d+)', meta)
-    if not file_id or not detail_number:
-        raise SystemExit("내려받기 정보 응답에 파일 ID 가 없음")
-    print("내려받는 중:", file_id.group(1))
-    request = urllib.request.Request(
-        _FILE_URL.format(file_id.group(1), detail_number.group(1)), headers=_REQUEST_HEADERS
-    )
-    with urllib.request.urlopen(request, timeout=600) as response, open(path, "wb") as f:
+    with data_portal.open_current_file(_DATASET_ID) as response, open(path, "wb") as f:
         while chunk := response.read(1 << 20):
             f.write(chunk)
 
