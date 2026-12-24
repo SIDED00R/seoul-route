@@ -65,7 +65,7 @@ Google 로그인 없이 개발할 때는 `backend`에서 `go run ./cmd/devtoken 
 
 dev flavor에서도 카카오 지도를 쓰려면 `--dart-define-from-file=env.prod.json`을 붙입니다. dev는 이 파일의 서버 주소를 쓰지 않습니다.
 
-SDK에는 ARM용 라이브러리만 있습니다. x86_64 에뮬레이터에서 카카오 지도를 보려면 ARM용으로 빌드하고 ARM으로 설치합니다.
+SDK에는 ARM용 라이브러리만 있습니다. 키를 넣은 빌드를 x86_64로 설치하면 앱이 켜지자마자 꺼집니다. x86_64 에뮬레이터에서 카카오 지도를 보려면 ARM용으로 빌드하고 ARM으로 설치합니다.
 
 ```powershell
 flutter build apk --flavor dev --target-platform android-arm64 --dart-define-from-file=env.prod.json

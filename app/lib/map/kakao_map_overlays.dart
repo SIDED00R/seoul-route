@@ -97,7 +97,7 @@ class KakaoMapOverlays {
         strokeWidth: line.borderStrokeWidth / 2 * unit,
       );
     }
-    final dot = await kakao.KImage.fromWidget(
+    final dot = await _paint(
       DecoratedBox(
         decoration: BoxDecoration(shape: BoxShape.circle, color: line.color),
       ),
@@ -110,7 +110,7 @@ class KakaoMapOverlays {
     );
   }
 
-  /// 표시의 모양과 개수가 그대로면 자리만 옮긴다. 안내 중 내 위치가 1초마다 바뀐다.
+  /// 표시의 모양과 개수가 그대로면 자리만 옮긴다. 안내 중에는 내 위치가 계속 바뀐다.
   Future<void> _drawMarks(kakao.LabelController layer) async {
     final before = _drawnMarks;
     final marks = _drawnMarks = _marks;
@@ -145,7 +145,7 @@ class KakaoMapOverlays {
   Future<kakao.PoiStyle> _buildMarkStyle(_LeveledMark leveled) async {
     final (:mark, :level) = leveled;
     return kakao.PoiStyle(
-      icon: await kakao.KImage.fromWidget(
+      icon: await _paint(
         Padding(
           padding: const EdgeInsets.all(_shadowMargin),
           child: mark.child,
@@ -161,5 +161,16 @@ class KakaoMapOverlays {
       ),
       zoomLevel: level,
     );
+  }
+
+  /// 앱이 숨은 동안 그림을 만들면 OpenGL ES 로 그리는 기기에서 Flutter 엔진이 앱을 끈다(에뮬레이터 실측). 돌아온 뒤 첫
+  /// 프레임은 화면이 다시 생기기 전에 돌 수 있어 조금 더 기다린다.
+  static Future<kakao.KImage> _paint(Widget child, Size size) async {
+    final binding = WidgetsBinding.instance;
+    while (!binding.framesEnabled) {
+      await binding.endOfFrame;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    return kakao.KImage.fromWidget(child, size);
   }
 }

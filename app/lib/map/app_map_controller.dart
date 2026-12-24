@@ -32,9 +32,10 @@ class AppMapController extends ChangeNotifier {
   /// 카카오 지도로 그리는지. 아니면 VWorld 타일로 그린다.
   bool get usesKakao => _usesKakao;
 
-  /// 카카오 지도를 쓸 수 없을 때(인증 실패, 인터넷 없음) 이 지도를 VWorld 타일로 바꾼다.
+  /// 카카오 지도 SDK 가 오류를 알리면(인증 거절 등) 이 지도를 VWorld 타일로 바꾼다.
   void giveUpKakao() {
     _usesKakao = false;
+    _engine = null; // VWorld 지도가 붙기 전에 온 이동을 곧 사라질 지도에 보내지 않는다
     _lastMoveDone = false;
     notifyListeners();
   }

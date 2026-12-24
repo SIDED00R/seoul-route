@@ -53,13 +53,19 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
   /// 이 화면을 덮는 화면의 전환. 다 덮으면 completed 다.
   Animation<double>? _covering;
   bool _dropped = false; // 덮여 있어 지도를 없앴는지
+  bool _hidden = false; // 앱이 화면에서 사라졌는지
+  bool _movedWhileHidden = false;
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    // 이 다음 단계(hidden)부터는 화면을 다시 그리지 않아 지도를 없앨 수 없다.
-    _lifecycle = AppLifecycleListener(onInactive: _dropIfCovered);
+    _lifecycle = AppLifecycleListener(
+      // 이 다음 단계(hidden)부터는 화면을 다시 그리지 않아 지도를 없앨 수 없다.
+      onInactive: _dropIfCovered,
+      onHide: () => _hidden = true,
+      onShow: _onShow,
+    );
   }
 
   @override
@@ -94,9 +100,14 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
   }
 
   void _onCovering(AnimationStatus status) {
-    if (_dropped && !status.isForwardOrCompleted) {
+    if (_dropped && status != AnimationStatus.completed) {
       setState(() => _dropped = false);
     }
+  }
+
+  void _onShow() {
+    _hidden = false;
+    if (_movedWhileHidden) _sendCamera();
   }
 
   void _onReady(kakao.KakaoMapController map) {
@@ -121,12 +132,23 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
     ),
   );
 
-  /// 옮길 카메라가 비추는 범위의 두 모서리를 화면에 꽉 차게 맞춘다. SDK 의 확대 단계는 정수라 단계로는 정확히 맞출 수
-  /// 없다. 손으로 돌려 둔 지도는 모서리가 어긋나므로 먼저 북쪽을 위로 되돌린다.
+  /// 앱이 보이지 않는 동안에는 카메라만 계산해 두고 돌아올 때 한 번 보낸다. SDK 는 멈춘 동안 받은 명령을 모두 쌓아 두었다가
+  /// 돌아온 뒤 차례로 처리해, 화면을 끄고 오래 안내받으면 지도가 늦게 따라온다.
   @override
   void moveCamera(CameraMove move) {
-    final camera = _camera = move(_camera!);
-    final bounds = camera.visibleBounds;
+    _camera = move(_camera!);
+    if (_hidden) {
+      _movedWhileHidden = true;
+    } else {
+      _sendCamera();
+    }
+  }
+
+  /// _camera 가 비추는 범위의 두 모서리를 화면에 꽉 차게 맞춘다. SDK 의 확대 단계는 정수라 단계로는 정확히 맞출 수 없다.
+  /// 손으로 돌려 둔 지도는 모서리가 어긋나므로 먼저 북쪽을 위로 되돌린다.
+  void _sendCamera() {
+    _movedWhileHidden = false;
+    final bounds = _camera!.visibleBounds;
     unawaited(_map?.moveCamera(kakao.CameraUpdate.rotate(0)));
     unawaited(
       _map?.moveCamera(
@@ -140,7 +162,7 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
   }
 
   /// SDK 는 선을 새로 그린 뒤 처음 카메라를 옮기면 점선의 점을 지우고, 다음 카메라 명령이 와야 다시 그린다. 그래서 보이는
-  /// 것을 바꾸지 않는 명령(기울기는 늘 0)을 다음 프레임 뒤에 하나 더 보낸다.
+  /// 것을 바꾸지 않는 명령(기울기는 늘 0)을 잠시 뒤에 하나 더 보낸다. 바로 보내면 점이 돌아오지 않는다(실측).
   Future<void> _restoreDots() async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (mounted) await _map?.moveCamera(kakao.CameraUpdate.tilt(0));
@@ -171,6 +193,12 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
             (to - from).distance,
       ),
     );
+  }
+
+  /// 만들자마자 없앤 지도의 크기를 Flutter 엔진이 뒤늦게 물으며 앱을 끄므로(실측) 조금 기다렸다가 바꾼다.
+  Future<void> _giveUp() async {
+    await Future<void>.delayed(const Duration(seconds: 1));
+    if (mounted) widget.controller.giveUpKakao();
   }
 
   @override
@@ -218,12 +246,11 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
       position: toKakaoPoint(camera.center),
       zoomLevel: camera.zoom.round(),
     ),
-    // 기본 방식(가상 디스플레이)은 앱으로 돌아올 때마다 지도를 떼었다 붙여 엔진을 다시 켜느라 늦다.
-    forceHybridComposition: true,
+    // forceHybridComposition 은 켜지 않는다. 지도가 없는 화면에서 앱을 떠났다 돌아오면 화면이 검게 남는다(실측).
     onMapReady: _onReady,
     onMapError: (error) {
       debugPrint('kakao map failed: $error');
-      if (mounted) widget.controller.giveUpKakao();
+      unawaited(_giveUp());
     },
     onCameraMoveStart: (gesture) {
       if (mounted && gesture != kakao.GestureType.unknown) {
