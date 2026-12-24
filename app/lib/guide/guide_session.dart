@@ -17,6 +17,7 @@ import 'background_location.dart';
 import 'geo.dart' as geo;
 import 'guide_overlay.dart';
 import 'guide_store.dart';
+import 'guide_voice.dart';
 import 'instruction.dart';
 import 'leg_replanner.dart';
 import 'leg_tracker.dart';
@@ -26,9 +27,9 @@ import 'step_tracker.dart';
 import 'stop_tracker.dart';
 import 'trace_sample.dart';
 import 'trace_uploader.dart';
-import 'tts_speaker.dart';
 import 'turn_landmarks.dart';
 import 'via_stay_instruction.dart';
+import 'voice_catalog.dart';
 import 'voice_guide.dart';
 
 /// 안내 한 번의 상태. 위치 스트림·구간 추적·음성·알림창·궤적 업로드를 들고 있으며 화면과 떨어져 있다 —
@@ -92,6 +93,8 @@ class GuideSession extends ChangeNotifier {
   /// 위치가 아예 끊기는 지하에서도 시간표로 구간을 넘기려고 이 간격으로 한 번씩 본다.
   static const tickInterval = Duration(seconds: 10);
 
+  static const _noVoiceStatus = '안내 중 · 음성 엔진 없음';
+
   /// 도착 자동 종료가 실패하면 10초 점검마다 다시 보낸다. 도착 뒤 이 시간이 지나도 실패하면 위치 스트림을 끊고
   /// 사용자가 종료를 누르게 둔다.
   static const _arrivalRetryFor = Duration(minutes: 5);
@@ -100,7 +103,7 @@ class GuideSession extends ChangeNotifier {
   final PlanRequest request;
   final Itinerary itinerary;
 
-  /// 음성 안내 발화. 기본은 폰 내장 음성(TtsSpeaker)이고 테스트에서 바꿔 끼운다.
+  /// 음성 안내 발화. 기본은 설정에서 고른 목소리(createVoiceSpeaker)이고 테스트에서 바꿔 끼운다.
   final Speak? speak;
 
   /// 진행 중인 안내를 디스크에 남기는 곳. 앱이 죽어도 다시 켤 때 이어받는다.
@@ -144,7 +147,8 @@ class GuideSession extends ChangeNotifier {
   );
   late final DateTime? _plannedEnd = DateTime.tryParse(itinerary.end);
   Timer? _ticker;
-  TtsSpeaker? _speaker;
+  VoiceSpeaker? _speaker;
+  Future<void> _voiceSetup = Future.value(); // 진행 중인 음성 준비
   TraceUploader? _uploader;
   StreamSubscription<Position>? _positions;
   StreamSubscription<Activity>? _activities;
@@ -243,7 +247,7 @@ class GuideSession extends ChangeNotifier {
     // 되살린 안내의 체류가 이미 끝났으면 지난 체류 문구를 읽기 전에 끝낸다(음성은 아직 꺼져 있다).
     _checkStayOver(_readClock());
     _instruction = _buildInstruction();
-    await _startVoice();
+    await (_voiceSetup = _startVoice());
     await _startActivity();
     await refreshOverlaySetting();
   }
@@ -306,6 +310,20 @@ class GuideSession extends ChangeNotifier {
     _updateOverlay();
   }
 
+  /// 음성 안내 설정(켜짐·목소리)을 저장소에서 다시 읽어 이 안내에 바로 반영한다. 안내 중 설정 화면이 저장한 뒤, 목소리
+  /// 미리 듣기가 끝난 뒤, 목소리를 닫은 채 종료가 실패한 뒤에 부른다. 이미 읽은 안내는 새 목소리로 다시 읽지 않는다.
+  Future<void> refreshVoiceSetting() =>
+      // 겹쳐 부르면 차례로 한다. 먼저 부른 쪽이 늦게 끝나 옛 목소리를 되살리지 않게 한다.
+      _voiceSetup = _voiceSetup.then((_) => _restartVoice());
+
+  Future<void> _restartVoice() async {
+    _voice.enabled = false;
+    await _speaker?.close();
+    _speaker = null;
+    if (_closed || _ending || _ended) return;
+    await _startVoice();
+  }
+
   /// 음성 안내 준비. 설정이 꺼져 있거나 폰에 쓸 수 있는 음성 엔진이 없으면 소리 없이 진행한다.
   Future<void> _startVoice() async {
     if (speak != null) {
@@ -313,15 +331,25 @@ class GuideSession extends ChangeNotifier {
       _voice.enabled = true;
     } else {
       if (!await SettingsStore.loadVoiceGuide()) return;
-      _speaker = await TtsSpeaker.create();
-      if (_closed || _ended) return;
-      if (_speaker == null) {
-        _set(() => _status = '안내 중 · 음성 엔진 없음');
+      final speaker = await createVoiceSpeaker(
+        await SettingsStore.loadVoiceId(),
+      );
+      if (_closed || _ended) {
+        await speaker?.close();
         return;
       }
+      _speaker = speaker;
+      if (_speaker == null) {
+        _set(() => _status = _noVoiceStatus);
+        return;
+      }
+      // 음성 엔진이 없던 안내에 읽을 목소리가 생겼다.
+      if (_status == _noVoiceStatus) _set(() => _status = '안내 중');
       _voice.speak = _speaker!.speak;
       _voice.enabled = true;
     }
+    // 준비하는 동안 종료를 눌렀다. 그 종료가 실패하면 다음 위치 표본부터 읽는다.
+    if (_ending) return;
     await _voice.say(_instruction.utterance, cueKey: _instruction.cueKey);
   }
 
@@ -656,6 +684,8 @@ class GuideSession extends ChangeNotifier {
     }
     await _statusNotification.cancel();
     _set(() => _ended = true);
+    // 도착해 스스로 끝난 안내는 아무도 놓지 않는다. 도착 문장은 끝까지 읽고 음성 모델만 메모리에서 내린다.
+    unawaited(_speaker?.close(keepSpeech: true));
     unawaited(GuideOverlayPlatform.stop());
     unawaited(store.clear());
   }
@@ -826,7 +856,12 @@ class GuideSession extends ChangeNotifier {
   /// 종료가 실패해 안내가 이어질 때 end() 가 끈 음성과 주기 업로드를 다시 켠다.
   void _resumeAfterFailedEnd(bool voiceWas) {
     if (_closed) return;
-    if (voiceWas) _voice.enabled = true;
+    if (voiceWas && speak == null && _speaker == null) {
+      // 종료를 기다리는 동안 목소리 설정이 바뀌어 읽던 목소리를 닫았다. 부른 쪽이 _ending 을 내린 뒤에 다시 준비한다.
+      unawaited(refreshVoiceSetting());
+    } else if (voiceWas) {
+      _voice.enabled = true;
+    }
     _uploader?.start();
   }
 
@@ -879,7 +914,7 @@ class GuideSession extends ChangeNotifier {
     _uploader?.dispose();
     _voice.enabled = false;
     _ticker?.cancel();
-    _speaker?.stop();
+    _speaker?.close();
     _statusNotification.cancel();
     GuideOverlayPlatform.stop();
     super.dispose();

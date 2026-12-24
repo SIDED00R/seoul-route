@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,6 +11,7 @@ class Settings {
     required this.baseUrl,
     required this.token,
     this.voiceGuide = true,
+    this.voiceId = '',
     this.overlayGuide = false,
     this.overlayOpacity = _defaultOverlayOpacity,
     this.bikeLimitMinutes = _defaultBikeLimitMinutes,
@@ -18,6 +20,7 @@ class Settings {
   final String baseUrl;
   final String token;
   final bool voiceGuide; // 안내 중 음성 안내를 읽을지
+  final String voiceId; // 안내를 읽는 목소리(GuideVoice.id). 비어 있으면 폰 기본 음성
   final bool overlayGuide; // 다른 앱을 쓰는 동안 터치 통과 미니 지도를 띄울지
   // 미니 지도 창의 불투명도(0 투명 ~ 1 불투명). Android 12+ 는 다른 앱을 가리는 창이 0.8 을 넘으면 뒤 앱 터치를
   // 막으므로 네이티브가 기기 상한(maximumObscuringOpacityForTouch)으로 한 번 더 자른다.
@@ -52,6 +55,7 @@ class Settings {
     baseUrl: baseUrl,
     token: token,
     voiceGuide: voiceGuide,
+    voiceId: voiceId,
     overlayGuide: overlayGuide,
     overlayOpacity: overlayOpacity,
     bikeLimitMinutes: bikeLimitMinutes,
@@ -68,6 +72,7 @@ class SettingsStore {
   static const _baseUrlKey = 'base_url';
   static const _legacyTokenKey = 'token';
   static const _voiceGuideKey = 'voice_guide';
+  static const _voiceIdKey = 'voice_id';
   static const _overlayGuideKey = 'overlay_guide';
   static const _overlayOpacityKey = 'overlay_opacity';
   static const _bikeLimitMinutesKey = 'bike_limit_minutes';
@@ -104,6 +109,7 @@ class SettingsStore {
           : (preferences.getString(_baseUrlKey) ?? Settings._defaultBaseUrl),
       token: token ?? '',
       voiceGuide: preferences.getBool(_voiceGuideKey) ?? true,
+      voiceId: preferences.getString(_voiceIdKey) ?? '',
       overlayGuide: preferences.getBool(_overlayGuideKey) ?? false,
       overlayOpacity: _clampOpacity(preferences.getDouble(_overlayOpacityKey)),
       bikeLimitMinutes: _normalizeBikeLimit(
@@ -168,6 +174,17 @@ class SettingsStore {
     }
   }
 
+  /// 안내를 읽는 목소리만 읽는다. 못 읽으면 폰 기본 음성이다.
+  static Future<String> loadVoiceId() async {
+    try {
+      return (await SharedPreferences.getInstance()).getString(_voiceIdKey) ??
+          '';
+    } catch (e) {
+      if (kDebugMode) debugPrint('voice id read failed: $e');
+      return '';
+    }
+  }
+
   static Future<bool> loadOverlayGuide() async {
     try {
       return (await SharedPreferences.getInstance()).getBool(
@@ -186,6 +203,7 @@ class SettingsStore {
       normalizeBaseUrl(settings.baseUrl),
     );
     await preferences.setBool(_voiceGuideKey, settings.voiceGuide);
+    await preferences.setString(_voiceIdKey, settings.voiceId);
     await preferences.setBool(_overlayGuideKey, settings.overlayGuide);
     await preferences.setDouble(
       _overlayOpacityKey,

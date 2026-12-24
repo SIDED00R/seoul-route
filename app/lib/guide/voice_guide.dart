@@ -1,4 +1,4 @@
-/// 문장 하나를 읽는 함수. 실제 발화는 tts_speaker.dart 가, 테스트는 기록용 함수가 맡는다.
+/// 문장 하나를 읽는 함수. 실제 발화는 VoiceSpeaker(guide_voice.dart)가, 테스트는 기록용 함수가 맡는다.
 typedef Speak = Future<void> Function(String text);
 
 /// 안내 문장을 읽되 같은 안내 시점(cueKey)은 한 번만 읽는다. 위치는 몇 초마다 들어오고 문장의 거리·정거장 수는 그때마다

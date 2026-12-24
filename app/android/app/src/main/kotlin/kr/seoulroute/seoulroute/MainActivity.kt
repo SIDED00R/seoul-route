@@ -12,20 +12,23 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-// 앱의 플랫폼 채널(오디오 포커스, 안내 진행 알림, 뒤로 보내기, 미니 지도, 알림 권한)을 등록하는 Activity.
+// 앱의 플랫폼 채널(오디오 포커스, 안내 목소리, 안내 진행 알림, 뒤로 보내기, 미니 지도, 알림 권한)을 등록하는 Activity.
 class MainActivity : FlutterActivity() {
     private var pendingNotification: MethodChannel.Result? = null
     private var pendingOverlayPermission: MethodChannel.Result? = null
     private lateinit var guideOverlay: GuideOverlayController
     private lateinit var audioFocus: GuideAudioFocus
+    private lateinit var guideVoice: GuideVoicePlayer
     private var guideStatus: GuideStatusNotification? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         guideOverlay = GuideOverlayController(applicationContext)
         audioFocus = GuideAudioFocus(applicationContext)
+        guideVoice = GuideVoicePlayer(applicationContext.assets)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         registerAudioFocusChannel(messenger)
+        registerGuideVoiceChannel(messenger)
         registerStatusChannel(messenger)
         registerTaskChannel(messenger)
         registerOverlayChannel(messenger)
@@ -43,6 +46,40 @@ class MainActivity : FlutterActivity() {
 
                 "release" -> {
                     audioFocus.release()
+                    result.success(null)
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    /** 앱에 담은 목소리로 읽기(lib/guide/app_voice_speaker.dart). speak 는 다 읽었거나 멈춘 뒤에 답한다. */
+    private fun registerGuideVoiceChannel(messenger: BinaryMessenger) {
+        MethodChannel(messenger, GUIDE_VOICE_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isInstalled" -> result.success(SpeechSynthesizer.isInstalled(assets))
+
+                "prepare" -> guideVoice.prepare(
+                    voiceId = call.argument<String>("voice") ?: "",
+                    onDone = result::success
+                )
+
+                "speak" -> guideVoice.speak(
+                    text = call.argument<String>("text") ?: "",
+                    voiceId = call.argument<String>("voice") ?: "",
+                    speed = (call.argument<Double>("speed") ?: 1.0).toFloat(),
+                    pitch = (call.argument<Double>("pitch") ?: 1.0).toFloat(),
+                    onDone = result::success
+                )
+
+                "stop" -> {
+                    guideVoice.stop()
+                    result.success(null)
+                }
+
+                "unload" -> {
+                    guideVoice.unload()
                     result.success(null)
                 }
 
@@ -227,6 +264,7 @@ class MainActivity : FlutterActivity() {
         // 같이 죽어 창을 갱신할 주체가 없다.
         if (::guideOverlay.isInitialized) guideOverlay.stop()
         if (::audioFocus.isInitialized) audioFocus.release()
+        if (::guideVoice.isInitialized) guideVoice.release()
         guideStatus?.cancel()
         super.onDestroy()
     }
@@ -237,6 +275,7 @@ class MainActivity : FlutterActivity() {
         private const val TASK_CHANNEL = "seoul_route/app_task"
         private const val OVERLAY_CHANNEL = "seoul_route/guide_overlay"
         private const val AUDIO_FOCUS_CHANNEL = "seoul_route/audio_focus"
+        private const val GUIDE_VOICE_CHANNEL = "seoul_route/guide_voice"
         private const val NOTIFICATION_REQUEST_CODE = 7301
         private const val OVERLAY_REQUEST_CODE = 7303
     }
