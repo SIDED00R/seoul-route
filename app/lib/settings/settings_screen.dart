@@ -220,32 +220,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('설정')),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          16,
-          16,
-          16 + MediaQuery.paddingOf(context).bottom,
-        ),
-        children: [
-          _buildServerField(),
-          const SizedBox(height: 12),
-          FilledButton.tonalIcon(
-            onPressed: _busy ? null : _loginGoogle,
-            icon: const Icon(AppIcons.login),
-            label: const Text('Google 계정으로 로그인'),
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            16 + MediaQuery.paddingOf(context).bottom,
           ),
-          const SizedBox(height: 12),
-          // 개발용 토큰 붙여넣기는 dev 에만. prod 는 Google 로그인이 채운 토큰만 보이지 않게 들고 있다.
-          if (!BuildEnvironment.isProduction) _buildTokenField(),
-          const SizedBox(height: 8),
-          ..._buildGuideOptions(),
-          ..._buildBikePass(),
-          const SizedBox(height: 8),
-          _buildButtons(),
-          const SizedBox(height: 12),
-          Text(_status),
-        ],
+          children: [
+            _buildServerField(),
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(
+              onPressed: _busy ? null : _loginGoogle,
+              icon: const Icon(AppIcons.login),
+              label: const Text('Google 계정으로 로그인'),
+            ),
+            const SizedBox(height: 12),
+            // 개발용 토큰 붙여넣기는 dev 에만. prod 는 Google 로그인이 채운 토큰만 보이지 않게 들고 있다.
+            if (!BuildEnvironment.isProduction) _buildTokenField(),
+            const SizedBox(height: 8),
+            ..._buildGuideOptions(),
+            ..._buildBikePass(),
+            const SizedBox(height: 8),
+            _buildButtons(),
+            const SizedBox(height: 12),
+            Text(_status),
+          ],
+        ),
       ),
     );
   }

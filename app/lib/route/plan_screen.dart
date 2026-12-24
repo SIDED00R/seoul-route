@@ -386,7 +386,12 @@ class _Message extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(28),
+    padding: EdgeInsets.fromLTRB(
+      28,
+      28,
+      28,
+      28 + MediaQuery.paddingOf(context).bottom,
+    ),
     child: Column(
       spacing: 14,
       children: [
