@@ -83,7 +83,7 @@ class _GuideScreenState extends State<GuideScreen> {
         speak: widget.speak,
         clock: widget.clock,
       );
-      // 이 화면을 그리는 도중에 걸면 홈의 안내 카드를 다시 그리라고 알리게 되어 Flutter 가 예외를 던진다.
+      // 이 화면을 그리는 도중에 걸면 홈의 안내 카드를 다시 그리라고 알리게 되어 디버그 빌드의 Flutter 가 예외를 던진다.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         ActiveGuide.instance.set(_session);
         _session.start();
