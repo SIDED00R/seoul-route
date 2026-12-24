@@ -11,6 +11,10 @@
 | `step_tracker.dart` | 도보·자전거 단계 진행 |
 | `stop_tracker.dart` | 대중교통 남은 정거장 |
 | `instruction.dart` | 화면·음성 안내 문구 |
+| `voice_catalog.dart` | 고를 수 있는 목소리 목록과, 고른 목소리로 읽는 음성 만들기 |
+| `tts_speaker.dart` | 폰 음성 엔진으로 읽기 |
+| `app_voice_speaker.dart` | 앱에 담은 음성 모델로 읽기(`GuideVoicePlayer.kt`·`SpeechSynthesizer.kt`) |
+| `spoken_korean.dart` | 앱에 담은 음성 모델에 넘기기 전에 숫자를 읽는 말로 풀기 |
 | `turn_landmarks.dart` | 회전점 근처 시설 이름 조회와 찾기 |
 | `guide_overlay.dart` | 다른 앱 위에 표시하는 미니 지도·안내 데이터와 UI |
 | `route_deviation.dart` | 지금 구간에 맞는 이탈 판정기(아래 셋)에 위치를 넣고 재탐색 간격을 제한 |

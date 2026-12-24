@@ -231,6 +231,12 @@ void _registerPastedTokenTests() {
       await _tapSettingsButton(tester, '연결 확인');
     }, () => MockClient((_) async => _makeRenewedResponse()));
 
+    // 버튼까지 내려가며 화면 밖으로 나간 토큰 칸으로 돌아온다.
+    await tester.dragUntilVisible(
+      find.text('NEW'),
+      find.byType(ListView),
+      const Offset(0, 100),
+    );
     expect(find.text('NEW'), findsOneWidget);
     expect(storage.token, 'OLD');
   });

@@ -17,6 +17,7 @@ import 'background_location.dart';
 import 'geo.dart' as geo;
 import 'guide_overlay.dart';
 import 'guide_store.dart';
+import 'guide_voice.dart';
 import 'instruction.dart';
 import 'leg_replanner.dart';
 import 'leg_tracker.dart';
@@ -26,9 +27,9 @@ import 'step_tracker.dart';
 import 'stop_tracker.dart';
 import 'trace_sample.dart';
 import 'trace_uploader.dart';
-import 'tts_speaker.dart';
 import 'turn_landmarks.dart';
 import 'via_stay_instruction.dart';
+import 'voice_catalog.dart';
 import 'voice_guide.dart';
 
 /// 안내 한 번의 상태. 위치 스트림·구간 추적·음성·알림창·궤적 업로드를 들고 있으며 화면과 떨어져 있다 —
@@ -100,7 +101,7 @@ class GuideSession extends ChangeNotifier {
   final PlanRequest request;
   final Itinerary itinerary;
 
-  /// 음성 안내 발화. 기본은 폰 내장 음성(TtsSpeaker)이고 테스트에서 바꿔 끼운다.
+  /// 음성 안내 발화. 기본은 설정에서 고른 목소리(createVoiceSpeaker)이고 테스트에서 바꿔 끼운다.
   final Speak? speak;
 
   /// 진행 중인 안내를 디스크에 남기는 곳. 앱이 죽어도 다시 켤 때 이어받는다.
@@ -144,7 +145,8 @@ class GuideSession extends ChangeNotifier {
   );
   late final DateTime? _plannedEnd = DateTime.tryParse(itinerary.end);
   Timer? _ticker;
-  TtsSpeaker? _speaker;
+  VoiceSpeaker? _speaker;
+  Future<void> _voiceSetup = Future.value(); // 진행 중인 음성 준비
   TraceUploader? _uploader;
   StreamSubscription<Position>? _positions;
   StreamSubscription<Activity>? _activities;
@@ -243,7 +245,7 @@ class GuideSession extends ChangeNotifier {
     // 되살린 안내의 체류가 이미 끝났으면 지난 체류 문구를 읽기 전에 끝낸다(음성은 아직 꺼져 있다).
     _checkStayOver(_readClock());
     _instruction = _buildInstruction();
-    await _startVoice();
+    await (_voiceSetup = _startVoice());
     await _startActivity();
     await refreshOverlaySetting();
   }
@@ -306,6 +308,20 @@ class GuideSession extends ChangeNotifier {
     _updateOverlay();
   }
 
+  /// 음성 안내 설정(켜짐·목소리)을 저장소에서 다시 읽어 이 안내에 바로 반영한다. 안내 중 설정 화면이 저장한 뒤와
+  /// 목소리 미리 듣기가 끝난 뒤에 부른다. 이미 읽은 안내는 새 목소리로 다시 읽지 않는다.
+  Future<void> refreshVoiceSetting() =>
+      // 겹쳐 부르면 차례로 한다. 먼저 부른 쪽이 늦게 끝나 옛 목소리를 되살리지 않게 한다.
+      _voiceSetup = _voiceSetup.then((_) => _restartVoice());
+
+  Future<void> _restartVoice() async {
+    _voice.enabled = false;
+    await _speaker?.close();
+    _speaker = null;
+    if (_closed || _ending || _ended) return;
+    await _startVoice();
+  }
+
   /// 음성 안내 준비. 설정이 꺼져 있거나 폰에 쓸 수 있는 음성 엔진이 없으면 소리 없이 진행한다.
   Future<void> _startVoice() async {
     if (speak != null) {
@@ -313,8 +329,14 @@ class GuideSession extends ChangeNotifier {
       _voice.enabled = true;
     } else {
       if (!await SettingsStore.loadVoiceGuide()) return;
-      _speaker = await TtsSpeaker.create();
-      if (_closed || _ended) return;
+      final speaker = await createVoiceSpeaker(
+        await SettingsStore.loadVoiceId(),
+      );
+      if (_closed || _ended) {
+        await speaker?.close();
+        return;
+      }
+      _speaker = speaker;
       if (_speaker == null) {
         _set(() => _status = '안내 중 · 음성 엔진 없음');
         return;
@@ -879,7 +901,7 @@ class GuideSession extends ChangeNotifier {
     _uploader?.dispose();
     _voice.enabled = false;
     _ticker?.cancel();
-    _speaker?.stop();
+    _speaker?.close();
     _statusNotification.cancel();
     GuideOverlayPlatform.stop();
     super.dispose();

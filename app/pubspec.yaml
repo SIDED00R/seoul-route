@@ -29,6 +29,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/voices/voices.json
   fonts:
     # SUIT(OFL-1.1). 굵기가 한 파일에 들어 있는 가변 글꼴이다.
     - family: SUIT

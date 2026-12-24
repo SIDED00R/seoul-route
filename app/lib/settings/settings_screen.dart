@@ -6,8 +6,11 @@ import '../build_environment.dart';
 import '../failure_message.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_overlay.dart';
+import '../guide/guide_voice.dart';
+import '../guide/voice_catalog.dart';
 import '../theme/app_icons.dart';
 import 'settings_store.dart';
+import 'voice_picker_screen.dart';
 
 /// 서버 주소와 토큰 입력. "연결 확인" 은 /health(무인증)와 /users/me·/users/me/speed(인증) 를 실제로 호출한다.
 /// prod flavor 는 서버 주소가 빌드에 고정돼 읽기 전용이고 개발용 토큰 칸이 없다(BuildEnvironment).
@@ -56,6 +59,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _status = '';
   bool _busy = false;
   late bool _voiceGuide = widget.initial.voiceGuide;
+  late String _voiceId = widget.initial.voiceId;
+  String _voiceName = '';
   late bool _overlayGuide = widget.initial.overlayGuide;
   late double _overlayOpacity = widget.initial.overlayOpacity;
   late int _bikeLimitMinutes = widget.initial.bikeLimitMinutes;
@@ -67,12 +72,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
     SettingsStore.loadOverlayOpacity().then((value) {
       if (mounted) setState(() => _overlayOpacity = value);
     });
+    _showVoiceName();
   }
+
+  /// 저장된 목소리의 이름을 보여 준다. 폰에서 지웠거나 이 빌드에 없는 목소리면 실제로 읽게 될 폰 기본 음성을 보여 준다.
+  Future<void> _showVoiceName() async {
+    final voice = (await loadGuideVoices()).firstWhere(
+      (voice) => voice.id == _voiceId,
+      orElse: () => GuideVoice.phoneDefault,
+    );
+    if (mounted) setState(() => _voiceName = voice.name);
+  }
+
+  Future<void> _pickVoice() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => VoicePickerScreen(
+        selectedId: _voiceId,
+        onSelected: (voice) => setState(() {
+          _voiceId = voice.id;
+          _voiceName = voice.name;
+        }),
+      ),
+    ),
+  );
 
   Settings get _current => Settings(
     baseUrl: normalizeBaseUrl(_url.text),
     token: _token.text.trim(),
     voiceGuide: _voiceGuide,
+    voiceId: _voiceId,
     overlayGuide: _overlayGuide,
     overlayOpacity: _overlayOpacity,
     bikeLimitMinutes: _bikeLimitMinutes,
@@ -200,8 +229,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _busy = true);
     try {
       await widget.settingsStore.save(_current);
-      // 안내가 진행 중이면 미니 지도 켜짐·진하기를 그 안내에 바로 반영한다.
-      await ActiveGuide.instance.current?.refreshOverlaySetting();
+      // 안내가 진행 중이면 미니 지도와 음성 설정을 그 안내에 바로 반영한다. 음성은 읽던 문장이 끊기므로 바뀐 때만 한다.
+      final guide = ActiveGuide.instance.current;
+      await guide?.refreshOverlaySetting();
+      if (_voiceGuide != widget.initial.voiceGuide ||
+          _voiceId != widget.initial.voiceId) {
+        await guide?.refreshVoiceSetting();
+      }
       if (!mounted) return;
       Navigator.pop(context, _current);
     } finally {
@@ -293,6 +327,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: _busy
             ? null
             : (value) => setState(() => _voiceGuide = value),
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('안내 목소리'),
+        subtitle: Text(_voiceName),
+        trailing: const Icon(AppIcons.chevronRight),
+        enabled: !_busy && _voiceGuide,
+        onTap: _pickVoice,
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,

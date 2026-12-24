@@ -44,7 +44,7 @@ class GuideScreen extends StatefulWidget {
   final PlanRequest request;
   final Itinerary itinerary;
 
-  /// 음성 안내 발화. 기본은 폰 내장 음성(TtsSpeaker)이고 테스트에서 바꿔 끼운다.
+  /// 음성 안내 발화. 기본은 설정에서 고른 목소리(createVoiceSpeaker)이고 테스트에서 바꿔 끼운다.
   final Speak? speak;
 
   /// 현재 시각. 시간표로 구간을 넘기는 판정에 쓰며 테스트에서 바꿔 끼운다.
