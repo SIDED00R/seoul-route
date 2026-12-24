@@ -21,13 +21,27 @@
     },
     "numItineraries": 10
   },
+  "transit": {
+    // OTP 는 정류장 사이 환승 표를 걷기 속도(0.05 m/s 단위로 반올림)마다 따로 만들고, 없는 속도가 오면 그 요청이 표를 다
+    // 만들 때까지 기다린다. 백엔드가 보내는 학습 속도가 들 만한 범위를 켜질 때 만들어 둔다. 범위 밖이면 첫 요청만 느리다.
+    // safetyFactor 도 표를 가르므로 위 walk 의 값과 같아야 한다.
+    "transferCacheRequests": [
+      { "modes": "WALK", "walk": { "speed": 1.25, "safetyFactor": 0.7 } },
+      { "modes": "WALK", "walk": { "speed": 1.30, "safetyFactor": 0.7 } },
+      { "modes": "WALK", "walk": { "speed": 1.35, "safetyFactor": 0.7 } },
+      { "modes": "WALK", "walk": { "speed": 1.40, "safetyFactor": 0.7 } },
+      { "modes": "WALK", "walk": { "speed": 1.45, "safetyFactor": 0.7 } },
+      { "modes": "WALK", "walk": { "speed": 1.50, "safetyFactor": 0.7 } },
+      { "modes": "WALK", "walk": { "speed": 1.55, "safetyFactor": 0.7 } }
+    ]
+  },
   "updaters": [
     {
       "type": "vehicle-rental",
       "network": "ttareungi",
       "sourceType": "gbfs",
       // 백엔드 GBFS 어댑터(실제 따릉이). 스파이크 fixture 는 otp/fixtures/gbfs 를 8090 에 띄우고 이 URL 을 바꾼다.
-      // Compose 에서는 deploy/otp/router-config.json(url 이 http://api:8081)을 쓴다. routingDefaults 를 고치면 그쪽도 맞춘다.
+      // Compose 에서는 deploy/otp/router-config.json(url 이 http://api:8081)을 쓴다. routingDefaults·transit 을 고치면 그쪽도 맞춘다.
       "url": "http://localhost:8081/gbfs/gbfs.json",
       "frequency": "1m",
       // 따릉이는 만차여도 반납이 된다 → 빈 거치대 0 이어도 반납 허용.
