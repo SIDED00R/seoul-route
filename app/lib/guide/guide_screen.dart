@@ -20,8 +20,7 @@ import 'guide_session.dart';
 import 'speed_profile.dart';
 import 'voice_guide.dart';
 
-/// 안내 화면. 진행 중인 안내(GuideSession)를 지도 위의 띠와 시트로 보여 준다. 안내 자체는 이 화면이 아니라 세션이
-/// 들고 있어서 뒤로가기로 이 화면을 닫아도 위치 기록·음성·알림창은 이어진다 — "안내 종료" 를 눌러야 끝난다.
+/// 안내 화면. 진행 중인 안내(GuideSession)를 지도 위의 띠와 시트로 보여 준다.
 class GuideScreen extends StatefulWidget {
   const GuideScreen({
     super.key,
@@ -44,7 +43,7 @@ class GuideScreen extends StatefulWidget {
   final PlanRequest request;
   final Itinerary itinerary;
 
-  /// 음성 안내 발화. 기본은 설정에서 고른 목소리(createVoiceSpeaker)이고 테스트에서 바꿔 끼운다.
+  /// GuideSession.speak 로 넘긴다.
   final Speak? speak;
 
   /// 현재 시각. 시간표로 구간을 넘기는 판정에 쓰며 테스트에서 바꿔 끼운다.

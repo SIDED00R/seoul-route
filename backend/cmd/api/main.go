@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -85,17 +84,19 @@ func serve(ctx context.Context, apiServer *httpapi.Server, settings config.Confi
 		Addr: ":" + settings.Port, Handler: apiServer.Router(),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
 	}
+	shutdown := make(chan error, 1)
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		httpServer.Shutdown(shutdownCtx)
+		shutdown <- httpServer.Shutdown(shutdownCtx)
 	}()
 	log.Info("listen", "addr", httpServer.Addr, "otp", settings.OTPURL)
-	if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := httpServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	return nil
+	// ListenAndServe 는 Shutdown 이 시작되면 바로 돌아온다. 처리 중인 요청이 끝날 때까지 기다린다.
+	return <-shutdown
 }
 
 // cleanHourly 는 보관 기간이 지난 원본 궤적 삭제와 오래 조용한 trip 마감을 기동 직후 한 번, 이후 1시간마다 한다.
@@ -135,28 +136,27 @@ func setGoogleLogin(apiServer *httpapi.Server, settings config.Config, log *slog
 // newPlanner 는 경로 계산기를 만들고 있는 데이터 파일만 붙인다. 파일이 없으면 그 표시·보정만 빠진다.
 func newPlanner(settings config.Config, otpClient *otp.Client, log *slog.Logger) *route.Planner {
 	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
-	// 횡단보도(otp/extract_crossings.py 산출). 없으면 도보 시간에 신호 대기가, 안내에 횡단보도가 빠진다.
 	if index, err := crossing.Load(settings.CrossingsCSV); err != nil {
 		log.Warn("crossing wait disabled", "path", settings.CrossingsCSV, "err", err)
 	} else {
 		planner.Crossings = index
 		log.Info("crossings loaded", "n", index.Len(), "wait_seconds", crossing.ExpectedWaitSeconds)
 	}
-	// 버스 배차간격(앱 "배차 약 N분")은 생성 GTFS 의 frequencies.txt 에서. 없으면 표시만 빠진다.
+	// 버스 배차간격(앱 "배차 약 N분")은 생성 GTFS 의 frequencies.txt 에서 읽는다.
 	if headways, err := headway.Load(settings.GTFSZip); err != nil {
 		log.Warn("headways disabled", "path", settings.GTFSZip, "err", err)
 	} else {
-		planner.Headways = headways
+		planner.HeadwaySeconds = headways
 		log.Info("headways loaded", "routes", len(headways))
 	}
-	// 노선 색도 같은 zip 의 routes.txt 에서 읽는다(OTP 그래프와 무관 — zip 만 갈아 끼우면 색이 바뀐다).
+	// 노선 색도 같은 zip 의 routes.txt 에서 읽는다.
 	if styles, err := routestyle.Load(settings.GTFSZip); err != nil {
 		log.Warn("route colors disabled", "path", settings.GTFSZip, "err", err)
 	} else {
 		planner.RouteStyles = styles
 		log.Info("route colors loaded", "routes", len(styles))
 	}
-	// 지하철 하차역의 설비 앞 칸(cmd/fastexit 이 받아 둔 파일). 없으면 표시만 빠진다.
+	// 지하철 하차역의 설비 앞 칸(cmd/fastexit 이 받아 둔 파일).
 	if fastExits, err := fastexit.Load(settings.FastExitJSON, settings.EscalatorJSON); err != nil {
 		log.Warn("fast exit disabled", "path", settings.FastExitJSON, "err", err)
 	} else {
@@ -172,11 +172,7 @@ func setRealtime(planner *route.Planner, settings config.Config, log *slog.Logge
 	corrector := &realtime.Corrector{Log: log}
 	realtimeHTTP := &http.Client{Timeout: 5 * time.Second}
 	if settings.BusArrivalKey != "" {
-		key := settings.BusArrivalKey
-		if decoded, err := url.QueryUnescape(key); err == nil { // 포털이 주는 키는 URL 인코딩된 형태(gtfsgen 과 같은 처리)
-			key = decoded
-		}
-		corrector.Bus = &realtime.BusClient{Key: key, HTTP: realtimeHTTP}
+		corrector.Bus = &realtime.BusClient{Key: settings.BusArrivalKey, HTTP: realtimeHTTP}
 	} else {
 		log.Warn("bus realtime disabled", "reason", "DATA_GO_KR_KEY 없음")
 	}
@@ -214,7 +210,7 @@ func setPlaceSources(ctx context.Context, apiServer *httpapi.Server, planner *ro
 	if settings.KakaoRESTKey == "" {
 		log.Warn("places search disabled", "reason", "KAKAO_REST_API_KEY 없음")
 	}
-	// 장소 검색의 부분 일치(otp/fetch_shop_places.py 산출). 없으면 카카오 결과만 쓴다.
+	// 장소 검색의 부분 일치용 상가 목록.
 	if shopIndex, err := shops.Load(settings.ShopsCSV); err != nil {
 		log.Warn("shop substring search disabled", "path", settings.ShopsCSV, "err", err)
 	} else {

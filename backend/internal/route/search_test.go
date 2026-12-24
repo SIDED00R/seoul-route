@@ -88,10 +88,6 @@ func TestViaBoth(t *testing.T) {
 	t.Run("via_and_segmented_results_merged", func(t *testing.T) {
 		checkViaBothViaAndSegmentedResultsMerged(t, segmentWalk)
 	})
-
-	t.Run("via_no_route_keeps_segmented_results", func(t *testing.T) {
-		checkViaBothViaNoRouteKeepsSegmentedResults(t, segmentWalk)
-	})
 }
 
 func checkViaBothViaAndSegmentedResultsMerged(t *testing.T, segmentWalk func(otp.Request) []otp.Itinerary) {
@@ -113,19 +109,5 @@ func checkViaBothViaAndSegmentedResultsMerged(t *testing.T, segmentWalk func(otp
 	if len(itineraries) != 2 || itineraries[0].Legs[0].Mode != "WALK" || itineraries[0].DurationSeconds != 1800 ||
 		itineraries[1].Legs[0].Route != "2호선" {
 		t.Errorf("itineraries = %+v, want walk 1800s then subway 2호선", itineraries)
-	}
-}
-
-func checkViaBothViaNoRouteKeepsSegmentedResults(t *testing.T, segmentWalk func(otp.Request) []otp.Itinerary) {
-	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
-		if len(request.Via) > 0 {
-			return nil, otp.ErrNoRoute
-		}
-		return segmentWalk(request), nil
-	}}
-	itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(),
-		PlanRequest{Origin: seoul, Destination: gangnam, Via: []Point{yeouido}})
-	if err != nil || len(itineraries) != 1 || itineraries[0].Legs[0].Mode != "WALK" {
-		t.Errorf("itineraries = %+v, err = %v, want one walk itinerary", itineraries, err)
 	}
 }

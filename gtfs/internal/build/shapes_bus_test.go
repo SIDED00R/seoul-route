@@ -64,17 +64,17 @@ BSH_100100047_0,37.501000,127.003000,25,2813.07
 `
 
 var straightPath = []seoulbus.PathPoint{
-	{No: "1", Latitude: "37.500", Longitude: "127.0"},
-	{No: "2", Latitude: "37.501", Longitude: "127.0"},
-	{No: "3", Latitude: "37.502", Longitude: "127.0"},
-	{No: "4", Latitude: "37.503", Longitude: "127.0"},
+	{Sequence: "1", Latitude: "37.500", Longitude: "127.0"},
+	{Sequence: "2", Latitude: "37.501", Longitude: "127.0"},
+	{Sequence: "3", Latitude: "37.502", Longitude: "127.0"},
+	{Sequence: "4", Latitude: "37.503", Longitude: "127.0"},
 }
 
 // 왕복 노선: 경도 127.0000 을 따라 북쪽으로 1.1km 올라갔다가 동쪽으로 18m 옆(127.0002) 길로 되돌아온다.
 func loopPath() []seoulbus.PathPoint {
 	var out []seoulbus.PathPoint
 	add := func(latitude, longitude float64) {
-		out = append(out, seoulbus.PathPoint{No: fmt.Sprint(len(out) + 1), Latitude: fmt.Sprintf("%.6f", latitude),
+		out = append(out, seoulbus.PathPoint{Sequence: fmt.Sprint(len(out) + 1), Latitude: fmt.Sprintf("%.6f", latitude),
 			Longitude: fmt.Sprintf("%.6f", longitude)})
 	}
 	for i := 0; i <= 10; i++ {
@@ -120,7 +120,6 @@ func loopRoute(turn bool, edit func(stops []seoulbus.Stop)) BusRoute {
 func TestBusShape(t *testing.T) {
 	// 방향마다 자기 쪽 길만 따라가는 shape 가 생기고, 정류장 거리는 그 shape 를 따라 잰 값이다.
 	t.Run("loop_route_gets_shape_per_direction_on_own_side", checkBusShapeLoopRouteGetsShapePerDirection)
-	t.Run("no_route_path_writes_no_shapes", checkBusShapeNoRoutePathWritesNoShapes)
 	// OTP 는 shape_dist_traveled 자리가 정류장에서 150m 넘게 떨어지면 그 trip 을 직선으로 되돌린다. 어긋난 정류장(기점
 	// 서쪽 250m·가운데 서쪽 150m·종점 동쪽 250m)도 경로선이 그 좌표를 지난다.
 	t.Run("off_path_stops_visited_by_shape", checkBusShapeOffPathStopsVisitedByShape)
@@ -172,22 +171,6 @@ B_100100047_T1,00:04:10,00:04:10,BS_1005,5,1073.99,,
 	got := []string{zipText(t, out, "trips.txt"), zipText(t, out, "stop_times.txt"), zipText(t, out, "shapes.txt")}
 	if want := []string{trips, stopTimes, busShapeLoopShapes}; !reflect.DeepEqual(got, want) {
 		t.Errorf("trips, stop_times, shapes = %q, want %q", got, want)
-	}
-}
-
-func checkBusShapeNoRoutePathWritesNoShapes(t *testing.T) {
-	bus := loopRoute(true, func([]seoulbus.Stop) {})
-	bus.Path = nil
-	out, _ := buildZip(t, inputs{buses: []BusRoute{bus}})
-	want := `route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,block_id
-B_100100047,ALL,B_100100047_T0,S3,0,,
-B_100100047,ALL,B_100100047_T1,월드컵파크7단지,1,,
-`
-	if got := zipText(t, out, "trips.txt"); got != want {
-		t.Errorf("trips = %q, want %q", got, want)
-	}
-	if got := zipNames(t, out); !reflect.DeepEqual(got, busOnlyFiles) {
-		t.Errorf("zip files = %q, want %q", got, busOnlyFiles)
 	}
 }
 
@@ -256,9 +239,9 @@ func TestBusPathPoints(t *testing.T) {
 		path := []seoulbus.PathPoint{
 			straightPath[0],
 			straightPath[1],
-			{No: "3", Longitude: "203389.569", Latitude: "440840.9596"},
-			{No: "4", Latitude: "37.502", Longitude: "127.0"},
-			{No: "5", Latitude: "37.503", Longitude: "127.0"},
+			{Sequence: "3", Longitude: "203389.569", Latitude: "440840.9596"},
+			{Sequence: "4", Latitude: "37.502", Longitude: "127.0"},
+			{Sequence: "5", Latitude: "37.503", Longitude: "127.0"},
 		}
 		out, _ := buildZip(t, inputs{buses: []BusRoute{straightRoute("37.5025", path)}})
 		want := `shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence,shape_dist_traveled

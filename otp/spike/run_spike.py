@@ -1,7 +1,7 @@
 """OTP 2.10 planConnection 스파이크. 로컬 OTP(8080)에 케이스별 질의를 보내고 leg 요약을 출력한다.
 
 실행: python otp/spike/run_spike.py [케이스명 ...]   (인자 없으면 전부)
-전제: OTP 서빙 중, GBFS fixture 서버(8090) 기동 중.
+전제: OTP 서빙 중. 따릉이 fixture 로 돌리려면 otp/router-config.json 의 GBFS url 을 그 위 주석대로 바꾼다.
 """
 
 import json
@@ -112,8 +112,7 @@ _CASES = dict(
             _GANGNAM,
             modes=_make_transit_modes(["WALK"], ["BICYCLE_RENTAL", "WALK"]),
         ),
-        # 접근/이탈을 BICYCLE_RENTAL 단독으로 제한하면 BadRequest(WALK 동반 필수, 실측) — 아래 두 케이스의 정상 결과다.
-        # 대신 걷기를 느리고 부담스럽게 줘서 대중교통+따릉이 결합 leg 가 생성되는지 본다.
+        # 아래 둘은 WALK 를 빼고 요청하므로 BadRequest 가 정상 결과다.
         _make_case(
             "transit_rental_access_only",
             _SEOUL_STATION,
@@ -132,6 +131,7 @@ _CASES = dict(
                 "transit": {"access": ["WALK"], "egress": ["BICYCLE_RENTAL"], "transfer": ["WALK"]},
             },
         ),
+        # 아래 셋은 걷기를 느리고 부담스럽게 줘서 대중교통+따릉이 결합 leg 가 생성되는지 본다.
         _make_case(
             "transit_rental_access_slow_walker",
             _SEOUL_STATION,

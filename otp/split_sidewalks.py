@@ -19,7 +19,7 @@ _DATA_DIRECTORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data
 _SOURCE_PATH = os.path.join(_DATA_DIRECTORY, "seoul.osm.pbf")
 _CROSSINGS_PATH = os.path.join(_DATA_DIRECTORY, "crossings.csv")
 _OUTPUT_PATH = os.path.join(_DATA_DIRECTORY, "seoul-walk.osm.pbf")
-_ROADS = {kind + suffix for kind in ("trunk", "primary", "secondary", "tertiary") for suffix in ("", "_link")}
+_ROADS = {"trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link", "tertiary", "tertiary_link"}
 _FOOTPATHS = {"footway", "path", "pedestrian", "cycleway", "steps", "corridor", "platform"}
 _PLATFORM_KEYS = ("public_transport", "railway")
 # 보행선은 골목과 보행 비용이 같은 태그로 둔다. footway 로 두면 골목보다 싸서 더 긴 큰길로 돌아간다.
@@ -156,7 +156,7 @@ class _CrosswalkInserter:
             for i, node in enumerate(way.nodes):
                 nodes += [node, *(inserted for _, inserted in sorted(self._inserted.get((way_id, i), [])))]
             way.nodes = nodes
-        self._network.crosswalk_nodes.update(node for chain in chains for node in chain)
+        self._network.crosswalk_nodes.update(itertools.chain.from_iterable(chains))
         return chains
 
     def _find_roads(self, start: _Point, end: _Point) -> list[tuple[float, int, int, float, float]]:
@@ -168,7 +168,8 @@ class _CrosswalkInserter:
         margin_x, margin_y = unit_x * _CROSSWALK_MARGIN_METERS, unit_y * _CROSSWALK_MARGIN_METERS
         start, end = (start[0] - margin_x, start[1] - margin_y), (end[0] + margin_x, end[1] + margin_y)
         found = []
-        for way_id, i in {entry for cell in _list_cells(start, end) for entry in self._segments.get(cell, ())}:
+        nearby = itertools.chain.from_iterable(self._segments.get(cell, ()) for cell in _list_cells(start, end))
+        for way_id, i in set(nearby):
             first, second = (self._network.points[node] for node in self._network.roads[way_id].nodes[i : i + 2])
             sine, along, fraction = _intersect(start, (unit_x, unit_y), first, second)
             is_within = 0 <= along <= length + 2 * _CROSSWALK_MARGIN_METERS and 0 <= fraction <= 1
@@ -271,7 +272,8 @@ class _Carriageways:
         left = (start[1] - end[1]) / length, (end[0] - start[0]) / length
         middle = (start[0] + end[0]) / 2, (start[1] + end[1]) / 2
         reach = middle[0] + left[0] * _MEDIAN_REACH_METERS, middle[1] + left[1] * _MEDIAN_REACH_METERS
-        for other in {segment for cell in _list_cells(middle, reach) for segment in self._segments.get(cell, ())}:
+        nearby = itertools.chain.from_iterable(self._segments.get(cell, ()) for cell in _list_cells(middle, reach))
+        for other in set(nearby):
             sine, along, fraction = _intersect(middle, left, *other)
             if sine >= _MINIMUM_OPPOSITE_SINE and 0 < along <= _MEDIAN_REACH_METERS and 0 <= fraction <= 1:
                 return True
@@ -358,7 +360,7 @@ class _Splitter:
 
     def _link_carriageways(self, chains: list[list[int]]) -> None:
         """방향별로 나뉜 두 차도를 한 횡단보도가 지나면 두 차도의 마주 보는 모퉁이를 잇는다."""
-        for start, end in (pair for chain in chains for pair in itertools.pairwise(chain)):
+        for start, end in itertools.chain.from_iterable(itertools.pairwise(chain) for chain in chains):
             if start == end or end in [neighbor for _, neighbor in self._corners.arms[start]]:
                 continue
             corners = [self._corners.find_toward(start, end), self._corners.find_toward(end, start)]

@@ -69,10 +69,6 @@ func TestStationPathways(t *testing.T) {
 	t.Run("multi_platform_station_without_osm_entrances_gets_platform_entrances", func(t *testing.T) {
 		checkStationPathwaysMultiPlatformGetsPlatformEntrances(t, gangnam2, gangnamSB, yeoksam, seoul1, seoul4)
 	})
-	// transfers 값이 없고 500m 를 넘는 쌍(신촌 684m)은 통로를 만들지 않는다. 출입구 통로는 그대로.
-	t.Run("far_pair_without_transfer_time_gets_no_walkway", func(t *testing.T) {
-		checkStationPathwaysFarPairGetsNoWalkway(t, sinchon2, sinchonKJ)
-	})
 	// OSM 출입구가 어느 승강장 350m 안에 있으면 그 좌표에 출입구를 두고 승강장마다 진입(60+통로 거리)·이탈(30+통로
 	// 거리) 통로를 잇는다. 단일 승강장 역도 포함. 출구 번호는 숫자순, 숫자가 아닌 ref 는 OSM name, ref 가 비면 name 을
 	// 무시하고 "출입구". 출입구가 없는 다승강장 역(서울)은 승강장 좌표 폴백.
@@ -80,7 +76,8 @@ func TestStationPathways(t *testing.T) {
 		checkStationPathwaysOSMEntrancesNumberedAndLinked(t, gangnam2, gangnamSB, yeoksam, seoul1, seoul4)
 	})
 	// 신촌: 두 승강장이 684m 떨어져 부모 평균 좌표에서는 실제 출구가 250m 밖이지만 각 승강장에서는 40~55m. 승강장
-	// 기준으로 매칭해 붙이고, 출입구↔승강장 통로는 500m 안 승강장에만 잇는다.
+	// 기준으로 매칭해 붙이고, 출입구↔승강장 통로는 500m 안 승강장에만 잇는다. transfers 값이 없고 500m 를 넘는 두 승강장
+	// 사이에는 통로를 만들지 않는다.
 	t.Run("entrances_matched_by_platform_linked_to_near_platform_only", func(t *testing.T) {
 		checkStationPathwaysEntrancesMatchedByPlatform(t, sinchon2, sinchonKJ)
 	})
@@ -121,19 +118,6 @@ PW_RS_4_RS_5,RS_4,RS_5,1,1,238
 	got := []string{zipText(t, out, "stops.txt"), zipText(t, out, "pathways.txt")}
 	if want := []string{stops, pathways}; !reflect.DeepEqual(got, want) {
 		t.Errorf("stops, pathways = %q, want %q", got, want)
-	}
-}
-
-func checkStationPathwaysFarPairGetsNoWalkway(t *testing.T, sinchon2, sinchonKJ ktdb.Row) {
-	out, _ := buildZip(t, inputs{subway: &ktdb.Subway{Stops: []ktdb.Row{sinchon2, sinchonKJ}}})
-	want := `pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,traversal_time
-PWI_RS_1,EN_RS_1,RS_1,1,0,120
-PWO_RS_1,RS_1,EN_RS_1,1,0,60
-PWI_RS_2,EN_RS_2,RS_2,1,0,120
-PWO_RS_2,RS_2,EN_RS_2,1,0,60
-`
-	if got := zipText(t, out, "pathways.txt"); got != want {
-		t.Errorf("pathways = %q, want %q", got, want)
 	}
 }
 

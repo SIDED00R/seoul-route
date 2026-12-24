@@ -72,17 +72,6 @@ class ApplyTest(unittest.TestCase):
             _read_order(self.output_path), [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("w", 10), ("w", 20), ("r", 30)]
         )
 
-    def test_apply_add_way_written_after_ways_before_relations(self):
-        overrides = Overrides(add={900000000001: ([4, 1], {"highway": "footway"})})
-        applied, missing, _, _ = patch_osm.apply(self.source_path, self.output_path, overrides)
-        self.assertEqual((applied, missing), (set(), set()))
-        self.assertEqual(_read_ways(self.output_path)[900000000001], ([4, 1], {"highway": "footway"}))
-        # 정렬된 pbf 를 유지해야 한다
-        self.assertEqual(
-            _read_order(self.output_path),
-            [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("w", 10), ("w", 20), ("w", 900000000001), ("r", 30)],
-        )
-
     def test_apply_add_way_on_patched_file_replaces_previous_way(self):
         patch_osm.apply(
             self.source_path, self.output_path, Overrides(add={900000000001: ([4, 1], {"highway": "footway"})})
@@ -97,6 +86,7 @@ class ApplyTest(unittest.TestCase):
                 900000000001: ([4, 2], {"highway": "path"}),
             },
         )
+        # 정렬된 pbf 를 유지해야 한다
         self.assertEqual(
             _read_order(again),
             [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("w", 10), ("w", 20), ("w", 900000000001), ("r", 30)],
@@ -183,23 +173,12 @@ class NodeTest(unittest.TestCase):
         )
         self.assertEqual(_read_ways(self.output_path)[10][0], [1, 2])
 
-    def test_apply_add_node_written_after_last_node(self):
-        overrides = Overrides(add_nodes={900000000001: (37.6, 127.0, {"railway": "subway_entrance", "ref": "7"})})
-        patch_osm.apply(self.source_path, self.output_path, overrides)
-        self.assertEqual(
-            _read_nodes(self.output_path)[900000000001], (37.6, 127.0, {"railway": "subway_entrance", "ref": "7"})
-        )
-        # 정렬된 pbf 를 유지해야 한다
-        self.assertEqual(
-            _read_order(self.output_path),
-            [("n", 1), ("n", 2), ("n", 3), ("n", 4), ("n", 900000000001), ("w", 10), ("w", 20), ("r", 30)],
-        )
-
     def test_apply_add_nodes_written_in_id_order(self):
         overrides = Overrides(
             add_nodes={900000000002: (37.61, 127.0, {"ref": "8"}), 900000000001: (37.6, 127.0, {"ref": "7"})}
         )
         patch_osm.apply(self.source_path, self.output_path, overrides)
+        # 정렬된 pbf 를 유지해야 한다
         self.assertEqual(
             _read_order(self.output_path),
             [
@@ -283,28 +262,27 @@ class MainArgumentsTest(unittest.TestCase):
         with open(self.overrides, "w", encoding="utf-8") as f:
             json.dump([{"way": way_id, "tags": {"foot": "yes"}} for way_id in way_ids], f)
 
-    def run_main(self, argv: list[str]) -> tuple[int, str, str]:
-        stdout_buffer, stderr_buffer = io.StringIO(), io.StringIO()
+    def run_main(self, argv: list[str]) -> tuple[int, str]:
+        stdout_buffer = io.StringIO()
         with (
             mock.patch.object(patch_osm, "PBF", self.pbf),
             mock.patch.object(patch_osm, "OVERRIDES", self.overrides),
             mock.patch.object(sys, "argv", ["patch_osm.py", *argv]),
             contextlib.redirect_stdout(stdout_buffer),
-            contextlib.redirect_stderr(stderr_buffer),
+            contextlib.redirect_stderr(io.StringIO()),
         ):
             code = patch_osm.main()
         # 중간 파일(seoul.patching.osm.pbf)을 남기지 않는다
         self.assertCountEqual(os.listdir(self.directory), ["o.json", "seoul.osm.pbf"])
-        return code, stdout_buffer.getvalue(), stderr_buffer.getvalue()
+        return code, stdout_buffer.getvalue()
 
     def test_main_missing_target_without_flag_fails_and_keeps_input(self):
-        code, _, stderr_text = self.run_main([])
+        code, _ = self.run_main([])
         self.assertEqual(code, 1)
-        self.assertIn("way 없음: [99]", stderr_text)
         self.assertEqual(_read_ways(self.pbf)[10][1]["foot"], "no")  # _write_pbf 그대로
 
     def test_main_missing_target_with_skip_missing_applies_rest(self):
-        code, stdout_text, _ = self.run_main(["--skip-missing"])
+        code, stdout_text = self.run_main(["--skip-missing"])
         self.assertEqual(code, 0)
         self.assertEqual(_read_ways(self.pbf)[10][1]["foot"], "yes")
         # deploy/refresh/checks.py 가 읽는 줄

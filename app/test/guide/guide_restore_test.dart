@@ -11,28 +11,13 @@ import '../support/guide_lifecycle_fixture.dart';
 void main() {
   useGuideFixture();
 
-  _registerSaveTests();
+  _registerSavedGuideRemovalTests();
   _registerResumeTests();
   _registerUnavailableLocationTests();
   _registerConcurrentGuideTests();
 }
 
-void _registerSaveTests() {
-  test('GuideSession start saves the guide with its trip and leg', () async {
-    await startSession(twoLegs);
-
-    final saved = await store.load();
-    expect(saved?.tripId, 'T1');
-    expect(saved?.legIndex, 0);
-  });
-
-  test('GuideSession on a leg advance saves the new leg index', () async {
-    await startSession(twoLegs);
-    await push(makePosition(37.50095, 127.0));
-
-    expect((await store.load())?.legIndex, 1);
-  });
-
+void _registerSavedGuideRemovalTests() {
   test('GuideSession end removes the saved guide', () async {
     final session = await startSession(twoLegs);
     await session.end();

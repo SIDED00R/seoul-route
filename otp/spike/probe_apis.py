@@ -113,7 +113,6 @@ def _probe_bus(key: str) -> None:
                 f"  예시: seq={stop.get('seq')} {stop.get('stationNm')} gps=({stop.get('gpsY')},{stop.get('gpsX')}) "
                 f"sectSpd={stop.get('sectSpd')} fullSectDist={stop.get('fullSectDist')} trnstnid={stop.get('trnstnid')}"
             )
-    query = urllib.parse.urlencode({"serviceKey": key, "busRouteId": route_id, "resultType": "json"})
     data = _get_json(f"http://ws.bus.go.kr/api/rest/busRouteInfo/getRoutePath?{query}", "bus_getRoutePath")
     if data:
         points = data.get("msgBody", {}).get("itemList") or []

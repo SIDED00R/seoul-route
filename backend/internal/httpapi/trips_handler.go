@@ -61,16 +61,17 @@ func nullIfEmpty(value string) *string {
 	return &value
 }
 
-// ownTrip 은 trip 이 요청 사용자 것인지와 종료 여부를 돌려준다. 남의 trip 은 404 로 숨긴다.
-func (s *Server) ownTrip(w http.ResponseWriter, r *http.Request) (id string, ended bool, ok bool) {
+// findOwnTrip 은 trip 이 요청 사용자 것인지와 종료 여부를 돌려준다. 남의 trip 은 404 로 숨긴다.
+func (s *Server) findOwnTrip(w http.ResponseWriter, r *http.Request) (id string, ended bool, ok bool) {
 	id = chi.URLParam(r, "id")
 	err := s.DB.QueryRow(r.Context(), `SELECT ended_at IS NOT NULL FROM trips WHERE id = $1 AND user_id = $2`,
 		id, userIDFrom(r.Context())).Scan(&ended)
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	case errors.Is(err, pgx.ErrNoRows) || isInvalidUUID(err):
 		writeError(w, http.StatusNotFound, "trip 없음")
-	case err != nil: // id 가 UUID 형식이 아닐 때도 여기로 온다
-		writeError(w, http.StatusNotFound, "trip 없음")
+	case err != nil:
+		s.Log.Error("trip lookup", "err", err)
+		writeError(w, http.StatusInternalServerError, "trip 조회 실패")
 	default:
 		ok = true
 	}
@@ -111,7 +112,7 @@ func traceInserts(tripID string, samples []traceSample, now time.Time) (*pgx.Bat
 
 // handleUploadTraces 는 샘플 배치를 저장한다. (trip_id, ts) 가 같은 행은 무시하므로 앱이 실패분을 재전송해도 된다.
 func (s *Server) handleUploadTraces(w http.ResponseWriter, r *http.Request) {
-	id, ended, ok := s.ownTrip(w, r)
+	id, ended, ok := s.findOwnTrip(w, r)
 	if !ok {
 		return
 	}
@@ -151,7 +152,7 @@ func (s *Server) handleUploadTraces(w http.ResponseWriter, r *http.Request) {
 
 // handleEndTrip 은 trip 을 닫고 궤적으로 수단별 속도를 내 사용자 프로파일에 수축 반영한다. 두 번 부르면 409.
 func (s *Server) handleEndTrip(w http.ResponseWriter, r *http.Request) {
-	id, ended, ok := s.ownTrip(w, r)
+	id, ended, ok := s.findOwnTrip(w, r)
 	if !ok {
 		return
 	}
@@ -170,6 +171,7 @@ func (s *Server) handleEndTrip(w http.ResponseWriter, r *http.Request) {
 	estimates := speed.TripSpeeds(samples)
 	closed, err := s.closeTrip(ctx, id, userID, estimates)
 	if err != nil {
+		s.Log.Error("end trip close", "err", err)
 		writeError(w, http.StatusInternalServerError, "종료 실패")
 		return
 	}
@@ -177,7 +179,7 @@ func (s *Server) handleEndTrip(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "이미 종료된 trip")
 		return
 	}
-	profile, err := s.speedProfile(r)
+	profile, err := s.loadSpeedProfile(r)
 	if err != nil {
 		s.Log.Error("profile read", "err", err)
 		writeError(w, http.StatusInternalServerError, "종료 실패")
@@ -210,21 +212,17 @@ func (s *Server) closeTrip(ctx context.Context, id, userID string, estimates map
 	}
 	defer transaction.Rollback(ctx)
 	// 같은 trip 의 /end 가 겹치면(앱 타임아웃 뒤 재시도) 뒤진 쪽은 speed.Apply 에서 false 를 받고 프로파일 갱신까지
-	// 롤백된다. ownTrip 의 사전 검사는 트랜잭션 밖이라 이를 막지 못한다.
+	// 롤백된다. findOwnTrip 의 사전 검사는 트랜잭션 밖이라 이를 막지 못한다.
 	closed, err := speed.Apply(ctx, transaction, id, userID, estimates, speed.PriorSpeedMetersPerSecond)
-	if err != nil {
-		s.Log.Error("end trip apply", "err", err)
+	if err != nil || !closed {
 		return false, err
-	}
-	if !closed {
-		return false, nil
 	}
 	return true, transaction.Commit(ctx)
 }
 
 // handleGetSpeed: GET /users/me/speed. 수단별 {speed_mps, trip_count, prior_mps}. 표본이 없으면 speed_mps = prior_mps.
 func (s *Server) handleGetSpeed(w http.ResponseWriter, r *http.Request) {
-	profile, err := s.speedProfile(r)
+	profile, err := s.loadSpeedProfile(r)
 	if err != nil {
 		s.Log.Error("profile read", "err", err)
 		writeError(w, http.StatusInternalServerError, "조회 실패")
@@ -233,7 +231,7 @@ func (s *Server) handleGetSpeed(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, profile)
 }
 
-func (s *Server) speedProfile(r *http.Request) (map[string]any, error) {
+func (s *Server) loadSpeedProfile(r *http.Request) (map[string]any, error) {
 	out := map[string]any{}
 	for mode, priorSpeedMetersPerSecond := range speed.PriorSpeedMetersPerSecond {
 		out[mode] = map[string]any{"speed_mps": priorSpeedMetersPerSecond, "trip_count": 0,

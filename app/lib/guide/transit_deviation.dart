@@ -37,11 +37,11 @@ class TransitDeviationDetector {
   int _fixes = 0;
 
   DateTime? _stepAt;
-  double _stepLatitude = 0, _stepLongitude = 0, _stepAccuracy = 0;
+  double _stepLatitude = 0, _stepLongitude = 0, _lastStepAccuracyMeters = 0;
 
   double _referenceLatitude = 0,
       _referenceLongitude = 0,
-      _referenceAccuracy = 0;
+      _referenceAccuracyMeters = 0;
   DateTime? _referenceAt;
   int _offHits = 0;
 
@@ -61,7 +61,7 @@ class TransitDeviationDetector {
     }
     _referenceLatitude = boardLatitude;
     _referenceLongitude = boardLongitude;
-    _referenceAccuracy = 0;
+    _referenceAccuracyMeters = 0;
     _referenceAt = at;
   }
 
@@ -150,12 +150,12 @@ class TransitDeviationDetector {
                   latitude,
                   longitude,
                 ) -
-                (_stepAccuracy + accuracyMeters) >
+                (_lastStepAccuracyMeters + accuracyMeters) >
             _stepMetersPerSecond * at.difference(stepAt).inMilliseconds / 1000;
     _stepAt = at;
     _stepLatitude = latitude;
     _stepLongitude = longitude;
-    _stepAccuracy = accuracyMeters;
+    _lastStepAccuracyMeters = accuracyMeters;
     return jumped;
   }
 
@@ -199,7 +199,7 @@ class TransitDeviationDetector {
     if (pathMeters <= offLineMeters || referenceAt == null) {
       _referenceLatitude = latitude;
       _referenceLongitude = longitude;
-      _referenceAccuracy = accuracyMeters;
+      _referenceAccuracyMeters = accuracyMeters;
       _referenceAt = at;
       _offHits = 0;
       return false;
@@ -212,7 +212,7 @@ class TransitDeviationDetector {
           latitude,
           longitude,
         ) -
-        (_referenceAccuracy + accuracyMeters);
+        (_referenceAccuracyMeters + accuracyMeters);
     if (seconds <= 0 || movedMeters / seconds < trainMetersPerSecond) {
       _offHits = 0;
       return false;
@@ -230,7 +230,7 @@ class TransitDeviationDetector {
     _stepAt = null;
     _referenceLatitude = latitude;
     _referenceLongitude = longitude;
-    _referenceAccuracy = accuracyMeters;
+    _referenceAccuracyMeters = accuracyMeters;
     _referenceAt = at;
     _offHits = 0;
   }

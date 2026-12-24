@@ -22,7 +22,7 @@ class ApiException implements Exception {
   String toString() => 'HTTP $status: $message';
 }
 
-// 백엔드 호출 한 곳. 키(카카오·VWorld)는 앱에 없고 전부 서버가 대신 호출한다.
+/// 서버 호출을 모은 곳. 카카오 REST API 키와 VWorld 키는 서버에만 있다.
 class ApiClient {
   ApiClient({
     required this.baseUrl,
@@ -52,7 +52,6 @@ class ApiClient {
     'Content-Type': 'application/json',
   };
 
-  /// 타일 URL 템플릿과 헤더. flutter_map 의 NetworkTileProvider 에 그대로 넘긴다.
   String get tileUrlTemplate => '$baseUrl/tiles/{z}/{x}/{y}.png';
 
   // 타일 지도는 받은 헤더 맵을 들고 있다가 타일을 받을 때마다 읽는다.

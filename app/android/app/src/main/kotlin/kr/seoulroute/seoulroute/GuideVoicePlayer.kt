@@ -32,7 +32,7 @@ class GuideVoicePlayer(private val assets: AssetManager) {
         }
     }
 
-    /** [pitch] 배만큼 높은 소리로 읽는다. 다 읽었거나 멈췄으면 참, 소리를 만들지 못했으면 거짓을 알린다. */
+    /** [pitch] 배만큼 높은 소리로 읽는다. 다 읽었거나 멈춘 뒤에 알리고, 소리를 만들지 못했을 때만 거짓이다. */
     fun speak(
         text: String,
         voiceId: String,

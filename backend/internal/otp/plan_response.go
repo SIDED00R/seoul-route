@@ -9,8 +9,8 @@ type response struct {
 	graphQLErrors
 	Data struct {
 		PlanConnection struct {
-			RoutingErrors []struct{ Code, Description string } `json:"routingErrors"`
-			Edges         []struct{ Node node }                `json:"edges"`
+			RoutingErrors []struct{ Code string } `json:"routingErrors"`
+			Edges         []struct{ Node node }   `json:"edges"`
 		} `json:"planConnection"`
 	} `json:"data"`
 }

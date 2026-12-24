@@ -131,12 +131,6 @@ GuideSession createSession() {
   return session;
 }
 
-Future<void> settle(WidgetTester tester) async {
-  for (var i = 0; i < 10; i++) {
-    await tester.pump();
-  }
-}
-
 /// 안내를 시작하고, 사용자가 누른 종료가 실패한 뒤 위치 표본 하나를 받은 상태로 만든다.
 Future<void> failEndThenSample(WidgetTester tester) async {
   final session = createSession();

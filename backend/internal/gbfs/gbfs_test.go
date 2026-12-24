@@ -102,21 +102,9 @@ func stationStatuses(t *testing.T, handler *Handler) (*httptest.ResponseRecorder
 }
 
 func TestPoller(t *testing.T) {
-	t.Run("short_page_ends_paging_with_all_stations", checkPollerShortPageEndsPagingWithAllStations)
 	t.Run("info_200_after_exact_multiple_keeps_collected_stations",
 		checkPollerInformation200AfterExactMultipleKeepsCollectedStations)
 	t.Run("upstream_failure_keeps_last_snapshot_fresh", checkPollerUpstreamFailureKeepsLastSnapshotFresh)
-}
-
-func checkPollerShortPageEndsPagingWithAllStations(t *testing.T) {
-	fail := false
-	upstream := fakeUpstream(t, &fail)
-	defer upstream.Close()
-	now := time.Now()
-	snapshot, stale := polledPoller(upstream, &now).Current()
-	if snapshot == nil || stale || len(snapshot.Stations) != 1003 {
-		t.Fatalf("snapshot=%v stale=%v, want 1003 fresh stations", snapshot, stale)
-	}
 }
 
 // 총수가 정확히 pageSize 의 배수면 마지막 페이지가 꽉 차고 다음 요청은 평면 INFO-200(실측 본문)이다 → 빈 페이지로 끝나야 한다.

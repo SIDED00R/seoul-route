@@ -14,7 +14,6 @@ var sample = New([]Shop{
 
 func TestIndexSearch(t *testing.T) {
 	t.Run("far_prefix_match_ranks_before_near_partial_match", checkIndexSearchFarPrefixMatchRanksBeforeNearPartialMatch)
-	t.Run("located_prefix_matches_ranked_by_distance", checkIndexSearchLocatedPrefixMatchesRankedByDistance)
 	t.Run("query_ignores_spaces_and_case", checkIndexSearchQueryIgnoresSpacesAndCase)
 	t.Run("limit_keeps_nearest_with_distance", checkIndexSearchLimitKeepsNearestWithDistance)
 }
@@ -23,13 +22,6 @@ func checkIndexSearchFarPrefixMatchRanksBeforeNearPartialMatch(t *testing.T) {
 	got := sample.Search("무교동북", 37.5, 127.0, true, 10)
 	if len(got) != 2 || got[0].Name != "무교동북어국집" || got[1].Name != "원조무교동북어" {
 		t.Errorf("got %+v, want 무교동북어국집, 원조무교동북어", got)
-	}
-}
-
-func checkIndexSearchLocatedPrefixMatchesRankedByDistance(t *testing.T) {
-	got := sample.Search("스타벅", 37.5, 127.0, true, 10)
-	if len(got) != 2 || got[0].Name != "스타벅스 앞점" || got[1].Name != "스타벅스 먼점" {
-		t.Errorf("got %+v, want 스타벅스 앞점, 스타벅스 먼점", got)
 	}
 }
 

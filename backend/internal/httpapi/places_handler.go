@@ -51,7 +51,7 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 	rectangle := fmt.Sprintf("%.2f,%.2f,%.2f,%.2f",
 		route.MinLongitude, route.MinLatitude, route.MaxLongitude, route.MaxLatitude)
 	var main kakaoKeywordResult
-	switch s.kakaoGet(r.Context(), "kakao search", "/v2/local/search/keyword.json",
+	switch s.fetchKakao(r.Context(), "kakao search", "/v2/local/search/keyword.json",
 		at.with(url.Values{"query": {query}, "size": {"15"}, "rect": {rectangle}}), &main) {
 	case kakaoBadRequest:
 		writeError(w, http.StatusInternalServerError, "요청 생성 실패")
@@ -68,7 +68,7 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 	if needsStationBoost(query, main) {
 		ctx, cancel := context.WithTimeout(r.Context(), stationTimeout)
 		parameters := url.Values{"query": {query + "역"}, "category_group_code": {"SW8"}, "size": {"15"}, "rect": {rectangle}}
-		s.kakaoGet(ctx, "kakao search stations", "/v2/local/search/keyword.json", at.with(parameters), &stations)
+		s.fetchKakao(ctx, "kakao search stations", "/v2/local/search/keyword.json", at.with(parameters), &stations)
 		cancel()
 	}
 	documents := rankPlaces(query, main, stations.Documents, s.shopDocuments(query, at, main))
@@ -112,14 +112,14 @@ func placesFromDocuments(documents []kakaoPlaceDocument) []place {
 		if address == "" {
 			address = document.Address
 		}
-		distance, _ := strconv.Atoi(document.Distance)
+		distanceMeters, _ := strconv.Atoi(document.Distance)
 		places = append(places, place{
 			Name:           document.PlaceName,
 			Address:        address,
 			Category:       document.Category,
 			Latitude:       latitude,
 			Longitude:      longitude,
-			DistanceMeters: distance,
+			DistanceMeters: distanceMeters,
 		})
 	}
 	return places

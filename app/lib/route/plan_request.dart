@@ -1,6 +1,6 @@
 import '../place/place.dart';
 
-// 구간별 수단 고정. 값은 backend/internal/route/plan.go 의 SegmentMode 와 같다.
+/// 구간별 수단 고정. 값은 backend/internal/route/plan.go 의 SegmentMode 와 같다.
 enum SegmentMode {
   any('any', '전체'),
   walk('walk', '도보'),
@@ -73,8 +73,8 @@ class PlanRequest {
     if (arrive != null) 'arrive': arrive!.toUtc().toIso8601String(),
   };
 
-  /// toJson 을 되돌린다(디스크에 남긴 안내를 되살릴 때). _encodePoint 가 이름·좌표만 싣기 때문에 주소는 빈 값이 된다 —
-  /// 안내 문구는 이름만 쓴다. segment_modes 가 없으면 전 구간 any 로 본다(toJson 이 그때 생략한다).
+  /// toJson 을 되돌린다(디스크에 남긴 안내와 서버에 쌓인 지난 검색을 읽을 때). _encodePoint 가 이름·좌표만 싣기 때문에
+  /// 주소는 빈 값이 된다 — 안내 문구는 이름만 쓴다. segment_modes 가 없거나 null 이면 전 구간 any 로 본다.
   factory PlanRequest.fromJson(Map<String, dynamic> json) {
     final rawVia = (json['via'] as List<dynamic>?) ?? const [];
     final via = rawVia.map(_decodePoint).toList();

@@ -29,6 +29,6 @@
 ## 품질 게이트
 
 - OTP 그래프의 정류장 수가 0이 아닐 것
-- GTFS validator 오류가 없을 것
+- MobilityData gtfs-validator 오류가 0건일 것: `java -jar gtfs-validator-8.0.1-cli.jar -i gtfs/out/seoul-gtfs.zip -o gtfs/out/validation -c kr`
 - 서울 bbox 안의 고립 정류장과 연결되지 않은 환승 수를 확인할 것
 - 대표 OD에서 정상 경로와 실패 요청 본문을 확인할 것

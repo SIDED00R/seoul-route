@@ -10,7 +10,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * 진하기 손잡이의 손짓 판정(안드로이드 의존 없음). 짧게 눌렀다 떼면 TAP, 길게 누르면 DRAG_START 뒤 움직임마다 DRAG,
+ * 진하기 손잡이의 손짓 판정. 짧게 눌렀다 떼면 TAP, 길게 누르면 DRAG_START 뒤 움직임마다 DRAG,
  * 떼면 DROP. 길게 누르기 전에 slop 보다 많이 움직이면 그 손짓은 아무것도 아니다(뒤 앱을 스크롤하려던 것일 수 있다).
  */
 private class HandleGesture(private val slop: Float) {
@@ -91,7 +91,6 @@ class GuideOverlayHandleDrag(
         }
     }
 
-    // when 식 하나라 길어도 나누지 않는다.
     override fun onTouch(touched: View, event: MotionEvent): Boolean = when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
             gesture.pressDown(event.rawX, event.rawY)

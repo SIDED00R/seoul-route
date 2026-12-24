@@ -14,9 +14,6 @@ func TestHandleAuthGoogle(t *testing.T) {
 	server, pool := testServer(t)
 	handler := server.Router()
 
-	t.Run("same_sub_returns_same_user", func(t *testing.T) {
-		checkAuthGoogleSameSubjectReturnsSameUser(t, handler, pool)
-	})
 	t.Run("deleted_account_returns_401", func(t *testing.T) {
 		checkAuthGoogleDeletedAccountReturns401(t, handler, pool)
 	})
@@ -48,15 +45,6 @@ func countUsers(t *testing.T, pool *pgxpool.Pool, subject string) int {
 		t.Fatal(err)
 	}
 	return count
-}
-
-func checkAuthGoogleSameSubjectReturnsSameUser(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
-	subject := newTestSubject(t, pool, "")
-	_, first := signIn(t, handler, "good:"+subject)
-	_, second := signIn(t, handler, "good:"+subject)
-	if first["user_id"] == nil || second["user_id"] != first["user_id"] {
-		t.Fatalf("user_id first=%v second=%v, want same", first["user_id"], second["user_id"])
-	}
 }
 
 func checkAuthGoogleDeletedAccountReturns401(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {

@@ -50,15 +50,6 @@ Leg _makeLeg(
   fastExit: fastExit,
 );
 
-Itinerary _makeItinerary(List<Leg> legs) => Itinerary(
-  start: '',
-  end: '',
-  durationSeconds: 1800,
-  transfers: 0,
-  walkDistanceMeters: 500,
-  legs: legs,
-);
-
 /// 하차역 설비가 [fastExit] 인 2호선 구간.
 Leg _makeLine2Leg(List<FastExitFacility> fastExit) => _makeLeg(
   'SUBWAY',
@@ -75,8 +66,8 @@ void main() {
   _registerFacilityFallbackTests();
 }
 
-Itinerary _buildStraightStepsItinerary() {
-  return _makeItinerary([
+List<Leg> _buildStraightStepsLegs() {
+  return [
     _makeLeg(
       'WALK',
       toName: '역',
@@ -107,16 +98,16 @@ Itinerary _buildStraightStepsItinerary() {
         ),
       ],
     ),
-  ]);
+  ];
 }
 
 void _registerStraightStepTests() {
   test('buildInstruction on straight steps before a turn sums their '
       'distances', () {
-    final walk = _buildStraightStepsItinerary();
+    final walk = _buildStraightStepsLegs();
     final instruction = buildInstruction(
       request: _request,
-      itinerary: walk,
+      legs: walk,
       legIndex: 0,
       stepIndex: 0,
       stepRemainMeters: 56,
@@ -132,13 +123,13 @@ void _registerNextLegFacilityTests() {
       'passage facility', () {
     final instruction = buildInstruction(
       request: _request,
-      itinerary: _makeItinerary([
+      legs: [
         _makeLine2Leg(_exitAndTransfer),
         _makeLeg('WALK', toName: '잠실'),
         _makeLeg('SUBWAY', transit: true, route: '8호선', headsign: '모란'),
-      ]),
+      ],
       legIndex: 0,
-      remainingStops: 2,
+      remainingStopCount: 2,
     );
 
     expect(instruction.utterance, endsWith('. 환승통로 계단과 가까운 5번 칸 2번 문 쪽에서 타세요'));
@@ -147,13 +138,13 @@ void _registerNextLegFacilityTests() {
   test('buildInstruction with a bus next picks the exit side facility', () {
     final instruction = buildInstruction(
       request: _request,
-      itinerary: _makeItinerary([
+      legs: [
         _makeLine2Leg(_exitAndTransfer),
         _makeLeg('WALK'),
         _makeLeg('BUS', transit: true, route: '402'),
-      ]),
+      ],
       legIndex: 0,
-      remainingStops: 2,
+      remainingStopCount: 2,
     );
 
     expect(
@@ -168,14 +159,14 @@ void _registerFacilityFallbackTests() {
       'facility', () {
     final instruction = buildInstruction(
       request: _request,
-      itinerary: _makeItinerary([
+      legs: [
         _makeLine2Leg(const [
           FastExitFacility(name: '환승통로 에스컬레이터', doors: ['1-1']),
         ]),
         _makeLeg('WALK'),
-      ]),
+      ],
       legIndex: 0,
-      remainingStops: 2,
+      remainingStopCount: 2,
     );
 
     expect(

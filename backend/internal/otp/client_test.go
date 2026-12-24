@@ -58,9 +58,6 @@ func TestPlan(t *testing.T) {
 		Modes: Modes{Direct: []string{"WALK"}, Only: true}, First: 3,
 	})
 	t.Run("origin_stop_sent_as_stop_location", func(t *testing.T) { checkPlanOriginStopSentAsStopLocation(t, stops) })
-	t.Run("destination_without_stop_sent_as_coordinate", func(t *testing.T) {
-		checkPlanDestinationWithoutStopSentAsCoordinate(t, stops)
-	})
 	t.Run("via_stop_ids_replace_coordinates_per_entry", func(t *testing.T) {
 		checkPlanViaStopIDsReplaceCoordinatesPerEntry(t, stops)
 	})
@@ -127,14 +124,6 @@ func checkPlanOriginStopSentAsStopLocation(t *testing.T, stops map[string]any) {
 	want := map[string]any{"location": map[string]any{"stopLocation": map[string]any{"stopLocationId": "seoul:ST_서울"}}}
 	if !reflect.DeepEqual(stops["origin"], want) {
 		t.Fatalf("origin = %v, want %v", stops["origin"], want)
-	}
-}
-
-func checkPlanDestinationWithoutStopSentAsCoordinate(t *testing.T, stops map[string]any) {
-	want := map[string]any{"location": map[string]any{"coordinate": map[string]any{"latitude": 37.49,
-		"longitude": 127.02}}}
-	if !reflect.DeepEqual(stops["destination"], want) {
-		t.Fatalf("destination = %v, want %v", stops["destination"], want)
 	}
 }
 

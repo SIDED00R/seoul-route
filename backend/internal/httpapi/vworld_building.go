@@ -21,7 +21,7 @@ import (
 // 건물 사이 좌표에서 이름이 주소로 떨어지면 늘리고, 옆 건물 이름이 나오면 줄인다.
 const buildingRadiusMeters = 30
 
-// buildingTimeout: VWorld 건물 조회 한 번의 상한. 넘기면 buildingsNear 는 nil 이고 핸들러는 카카오 이름으로 답한다
+// buildingTimeout: VWorld 건물 조회 한 번의 상한. 넘기면 fetchBuildingsNear 는 nil 이고 핸들러는 카카오 이름으로 답한다
 // (앱은 /places/reverse 를 10초에 끊는다).
 const buildingTimeout = 3 * time.Second
 
@@ -56,9 +56,9 @@ type nearBuilding struct {
 	distanceMeters float64
 }
 
-// buildingsNear 는 buildingRadiusMeters 안 VWorld 도로명주소건물을 가까운 순으로 돌려준다.
+// fetchBuildingsNear 는 buildingRadiusMeters 안 VWorld 도로명주소건물을 가까운 순으로 돌려준다.
 // 건물이 없거나, 키가 없거나, 호출이 실패하면 nil.
-func (s *Server) buildingsNear(ctx context.Context, latitude, longitude float64) []nearBuilding {
+func (s *Server) fetchBuildingsNear(ctx context.Context, latitude, longitude float64) []nearBuilding {
 	if s.VWorldKey == "" {
 		return nil
 	}

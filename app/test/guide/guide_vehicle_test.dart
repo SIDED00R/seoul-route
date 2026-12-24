@@ -18,7 +18,8 @@ void main() {
 }
 
 void _registerVehicleTests() {
-  group('대중교통에서 내리기 전 탈것 안(이슈 #133)', () {
+  // 이슈 #133
+  group('In a vehicle before getting off transit', () {
     setUp(() {
       start = DateTime.now();
       clock = start.add(const Duration(minutes: 1));
@@ -64,7 +65,7 @@ Future<GuideSession> ride(List<Map<String, dynamic>> legs) async {
   return startSession(legs, clock: () => clock);
 }
 
-/// 지하철 구간 중간에서 탈것 안으로 확정된 뒤 정지가 2분 이어져 t0+3분에 확정 활동이 미상으로 감쇠한 안내.
+/// 지하철 구간 중간에서 탈것 안으로 확정된 뒤 정지가 2분 이어져 start+3분에 확정 활동이 미상으로 감쇠한 안내.
 Future<GuideSession> rideUntilDecayed() async {
   final emit = mockActivity();
   final session = await startSession(subwayThenWalk, clock: () => clock);
@@ -76,7 +77,7 @@ Future<GuideSession> rideUntilDecayed() async {
   return session;
 }
 
-/// 위치 표본 없이 10초 점검만으로 같은 감쇠까지 간 안내. 지하철은 t0+1분~t0+4분이다.
+/// 위치 표본 없이 10초 점검만으로 같은 감쇠까지 간 안내. 지하철은 start+1분~start+4분이다.
 Future<GuideSession> tickUntilDecayed(WidgetTester tester) async {
   final emit = mockActivity();
   final session = await startTicking(tester, [

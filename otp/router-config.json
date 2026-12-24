@@ -1,5 +1,3 @@
-// OTP 라우터 설정.
-// 백엔드가 이 파일을 엄격 JSON 파서로 읽게 되면 주석을 걷어내야 한다.
 // transferSlack 은 설정하지 않아 OTP 기본 2분이다. 백엔드 realtime.TransferSlackSeconds(120) 가 이 값을 가정하므로
 // 여기서 바꾸면 그 상수도 같이 바꾼다(deploy/otp/router-config.json 도 같다).
 {

@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"time"
 
@@ -32,9 +31,6 @@ func run() error {
 	key := settings.BusArrivalKey
 	if key == "" {
 		return fmt.Errorf("DATA_GO_KR_KEY 가 없다")
-	}
-	if decoded, err := url.QueryUnescape(key); err == nil { // 포털이 주는 키는 URL 인코딩된 형태
-		key = decoded
 	}
 	rows, err := fastexit.Fetch(&http.Client{Timeout: 60 * time.Second}, fastexit.APIURL, key)
 	if err != nil {

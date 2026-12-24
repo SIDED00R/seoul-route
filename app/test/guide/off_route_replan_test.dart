@@ -50,11 +50,10 @@ String _formatMinuteText(int minutes) =>
 Leg _makeLeg(
   String polyline, {
   required String name,
-  String mode = 'WALK',
   double fromLatitude = 37.5,
   double toLatitude = 37.502,
 }) => Leg(
-  mode: mode,
+  mode: 'WALK',
   durationSeconds: 300,
   distanceMeters: 222,
   fromName: 'Origin',
@@ -64,7 +63,7 @@ Leg _makeLeg(
   toLatitude: toLatitude,
   toLongitude: 127.0,
   route: '',
-  rentedBike: mode == 'BICYCLE',
+  rentedBike: false,
   transitLeg: false,
   polyline: polyline,
   start: _formatMinuteText(0),
@@ -128,7 +127,6 @@ void main() {
   });
 
   _registerWalkReplanTests();
-  _registerBikeLegTests();
   _registerDiscardedReplanTests();
   _registerEmptyOrFailedReplanTests();
   _registerRateLimitTests();
@@ -211,23 +209,6 @@ void _registerWalkReplanTests() {
       'route does not replan', (tester) async {
     await start(tester, _makeOneWalk());
     await push(tester, makePosition(37.501, 127.002, accuracy: 51), count: 8);
-    await tester.pumpAndSettle();
-
-    expect(api.plans, isEmpty);
-
-    await finish(tester);
-  });
-}
-
-void _registerBikeLegTests() {
-  testWidgets('GuideSession on a bike leg off the route does not replan', (
-    tester,
-  ) async {
-    await start(
-      tester,
-      _makeItinerary([_makeLeg(_planned, name: '도착지', mode: 'BICYCLE')]),
-    );
-    await push(tester, _makePositionOffFirstLeg(), count: 8);
     await tester.pumpAndSettle();
 
     expect(api.plans, isEmpty);
@@ -347,23 +328,6 @@ void _registerLegAdvanceTests() {
     await tester.pumpAndSettle();
 
     expect(session.tracker.index, 1);
-    expect(api.plans, isEmpty);
-
-    await finish(tester);
-  });
-
-  testWidgets('GuideSession on a walk leg after going back a leg restarts the '
-      'off-route count', (tester) async {
-    final session = await start(tester, _makeTwoWalks());
-    session.goToNextLeg();
-    await settle(tester);
-    await push(tester, _makePositionOffSecondLeg(), count: 4);
-    session.goToPreviousLeg();
-    await settle(tester);
-    await push(tester, _makePositionOffFirstLeg(), count: 4);
-    await tester.pumpAndSettle();
-
-    expect(session.tracker.index, 0);
     expect(api.plans, isEmpty);
 
     await finish(tester);

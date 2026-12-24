@@ -94,7 +94,12 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
     try {
       await widget.api.clearRecentRoutes();
       _generation++;
-      if (mounted) setState(() => _routes = []);
+      if (mounted) {
+        setState(() {
+          _routes = [];
+          _error = '';
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = '삭제 실패: ${describeFailure(e)}');
     }

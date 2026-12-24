@@ -116,7 +116,7 @@ class GuideOverlaySnapshot {
       next: map['next'] as String? ?? '',
       remainMinutes: (map['remain_minutes'] as num?)?.toInt() ?? 0,
       arrival: map['eta'] as String? ?? '',
-      color: (map['color'] as num?)?.toInt() ?? 0xFF00695C,
+      color: (map['color'] as num?)?.toInt() ?? AppColors.primary.toARGB32(),
     );
   }
 }

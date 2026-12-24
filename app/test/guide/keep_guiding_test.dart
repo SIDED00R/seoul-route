@@ -137,7 +137,7 @@ void _registerRunningGuideTests() {
     await _startNewGuideAndCancelDiscard(tester, api);
 
     expect(ActiveGuide.instance.current, same(running));
-    expect(running!.uploader!.pending, 1);
+    expect(running!.uploader!.pendingCount, 1);
     expect(api.startCalls, 1);
 
     ActiveGuide.instance.clear();

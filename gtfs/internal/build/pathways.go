@@ -16,11 +16,13 @@ import (
 const (
 	pathwayWalkMetersPerSecond = 1.0
 	pathwayStairSeconds        = 60
-	pathwayFallbackMaxMeters   = 500.0
-	entrySeconds               = 120
-	exitSeconds                = 60
+	// transfers 값이 없는 승강장 쌍과 출입구↔승강장 쌍을 잇는 최대 거리. 실제로 이어진 환승역의 승강장 거리보다 크고,
+	// 이름만 같고 이어지지 않은 신촌 2호선↔경의중앙선 거리보다 작다(실측). 역 좌표 출처가 바뀌면 다시 잰다.
+	pathwayFallbackMaxMeters = 500.0
+	entrySeconds             = 120
+	exitSeconds              = 60
 	// 출구가 승강장 좌표에서 멀리 떨어진 역(청담·동작)을 담는 값이다(실측).
-	// 그 대신 가까운 다른 역에 붙는 출구(상왕십리 4번 출구 → 왕십리)는 감수한다.
+	// 역 좌표 출처나 OSM 추출본이 바뀌면 다시 잰다.
 	entranceMatchMeters  = 350.0
 	entranceEntrySeconds = 60 // OSM 출입구→승강장 계단·개찰(초기값, 궤적으로 재보정). 통로 거리÷pathwayWalkMetersPerSecond 를 더한다
 	entranceExitSeconds  = 30 // 승강장→OSM 출입구. 더하는 값은 같다
@@ -28,17 +30,14 @@ const (
 
 var exitReferencePattern = regexp.MustCompile(`^[0-9]+(-[0-9]+)?$`)
 
-// pathwayStatistics 는 stationPathways 가 보고서용으로 센 수.
+// pathwayStatistics 는 stationPathways 가 보고서용으로 센 수. 항목의 뜻은 Report 에 있다.
 type pathwayStatistics struct {
-	FarPairs             int // transfers 값 없이 pathwayFallbackMaxMeters 를 넘어 통로를 안 만든 승강장 쌍
-	RealEntranceStations int // OSM 출입구가 붙은 부모역
-	FallbackStations     int // OSM 출입구가 없어 승강장 좌표 출입구로 대신한 부모역(자식 2개 이상)
-	// OSM 출입구가 붙은 역인데 pathwayFallbackMaxMeters 안에 출입구가 없어 통로를 못 받은 승강장. 0 이 아니면 그 승강장은
-	// 고립된다
-	NoEntrancePlatforms int
-	StationCenters      int // 통로 거리를 OSM 역 노드 중심으로 잰 승강장(나머지는 승강장 좌표)
-	// 출입구↔승강장 쌍마다 승강장 좌표까지 직선거리와 통로 거리(entranceWalkMeters)의 합·쌍 수. 평균이 어긋나면 평균 걷기
-	// 상수를 다시 맞춘다(platform_center.go)
+	FarPairs             int
+	RealEntranceStations int
+	FallbackStations     int
+	NoEntrancePlatforms  int
+	StationCenters       int
+	// 출입구↔승강장 쌍마다 승강장 좌표까지 직선거리와 통로 거리(entranceWalkMeters)의 합·쌍 수.
 	StraightSumMeters, WalkSumMeters float64
 	EntrancePairs                    int
 }
@@ -50,9 +49,9 @@ func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]s
 	osmEntrances []osm.Entrance, stations []osm.Station,
 	lightStops map[string]bool) (entrances, pathways [][]string, statistics pathwayStatistics) {
 	builder := pathwayBuilder{minTime: map[[2]string]int{}, baseOf: map[string]string{}, lightStops: lightStops}
-	for _, trip := range transfers {
-		if seconds, err := strconv.Atoi(trip["min_transfer_time"]); err == nil && seconds > 0 {
-			builder.minTime[[2]string{trip["from_stop_id"], trip["to_stop_id"]}] = seconds
+	for _, transfer := range transfers {
+		if seconds, err := strconv.Atoi(transfer["min_transfer_time"]); err == nil && seconds > 0 {
+			builder.minTime[[2]string{transfer["from_stop_id"], transfer["to_stop_id"]}] = seconds
 		}
 	}
 	byParent := map[string][]ktdb.Row{}
@@ -232,8 +231,8 @@ func matchEntrances(stops []ktdb.Row, parentOf map[string]string, entrances []os
 // unpairedTransfers 는 transfers.txt 행 중 두 stop 의 부모역이 달라 통로가 생기지 않는 행의 수.
 func unpairedTransfers(transfers []ktdb.Row, parentOf map[string]string) int {
 	count := 0
-	for _, trip := range transfers {
-		if parentOf[trip["from_stop_id"]] != parentOf[trip["to_stop_id"]] {
+	for _, transfer := range transfers {
+		if parentOf[transfer["from_stop_id"]] != parentOf[transfer["to_stop_id"]] {
 			count++
 		}
 	}

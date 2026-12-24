@@ -23,24 +23,20 @@ var ErrQuota = errors.New("seoulbus: 일일 한도 초과 또는 키 거부")
 
 // Route 는 getBusRouteList 의 한 행이다.
 type Route struct {
-	ID               string `json:"busRouteId"`
-	Name             string `json:"busRouteNm"`
-	Abbreviation     string `json:"busRouteAbrv"`
-	Type             string `json:"routeType"` // 1 공항 2 마을 3 간선 4 지선 5 순환 6 광역 7 인천 8 경기 (API 코드)
-	StartName        string `json:"stStationNm"`
-	EndName          string `json:"edStationNm"`
-	FirstBus         string `json:"firstBusTm"` // yyyyMMddHHmmss
-	LastBus          string `json:"lastBusTm"`
-	TermMinutes      string `json:"term"` // 배차간격(분)
-	LengthKilometers string `json:"length"`
-	Corp             string `json:"corpNm"`
+	ID          string `json:"busRouteId"`
+	Name        string `json:"busRouteNm"`
+	Type        string `json:"routeType"` // 1 공항 2 마을 3 간선 4 지선 5 순환 6 광역 7 인천 8 경기 (API 코드)
+	StartName   string `json:"stStationNm"`
+	EndName     string `json:"edStationNm"`
+	FirstBus    string `json:"firstBusTm"` // yyyyMMddHHmmss
+	LastBus     string `json:"lastBusTm"`
+	TermMinutes string `json:"term"` // 배차간격(분)
 }
 
 // Stop 은 getStaionByRoute 의 한 행이다.
 type Stop struct {
 	Sequence        string `json:"seq"`
 	StationID       string `json:"station"` // 정류소 고유 ID
-	ARSID           string `json:"arsId"`
 	Name            string `json:"stationNm"`
 	Longitude       string `json:"gpsX"`
 	Latitude        string `json:"gpsY"`
@@ -48,13 +44,12 @@ type Stop struct {
 	SectionSpeed    string `json:"sectSpd"`      // 구간 평균속도(km/h). 0 이면 결측
 	BeginTime       string `json:"beginTm"`      // 정류장별 첫차 통과시각 HH:MM. 첫 정류장은 ":"
 	LastTime        string `json:"lastTm"`
-	Direction       string `json:"direction"`
 	TurnaroundFlag  string `json:"transYn"` // Y = 회차 지점
 }
 
-// PathPoint 는 getRoutePath 의 한 행: 노선이 실제로 달리는 도로 위의 점. No 순서로 기점에서 종점까지 이어진다.
+// PathPoint 는 getRoutePath 의 한 행: 노선이 실제로 달리는 도로 위의 점. Sequence 순서로 기점에서 종점까지 이어진다.
 type PathPoint struct {
-	No        string `json:"no"`
+	Sequence  string `json:"no"`
 	Longitude string `json:"gpsX"`
 	Latitude  string `json:"gpsY"`
 }
@@ -85,10 +80,10 @@ type pathResponse struct {
 	} `json:"msgBody"`
 }
 
-// Client 는 응답을 cacheDirectory 에 JSON 으로 저장하고, Refetch 가 아니면 캐시가 있을 때 API 를 부르지 않는다.
+// Client 는 응답을 cacheDirectory 에 JSON 으로 저장하고, 캐시가 있으면 API 를 부르지 않는다.
 type Client struct {
-	Key            string
-	CacheDirectory string
+	key            string
+	cacheDirectory string
 	HTTP           *http.Client
 	MinGap         time.Duration // 연속 호출 최소 간격
 	// Refetch 면 캐시가 있어도 API 를 부르고, 성공한 응답으로만 캐시를 덮어쓴다(실패하면 이전 파일이 남는다).
@@ -97,7 +92,7 @@ type Client struct {
 }
 
 func New(key, cacheDirectory string) *Client {
-	return &Client{Key: key, CacheDirectory: cacheDirectory, HTTP: &http.Client{Timeout: 60 * time.Second},
+	return &Client{key: key, cacheDirectory: cacheDirectory, HTTP: &http.Client{Timeout: 60 * time.Second},
 		MinGap: 200 * time.Millisecond}
 }
 
@@ -141,19 +136,21 @@ func (c *Client) RoutePath(routeID string) ([]PathPoint, error) {
 		return nil, err
 	}
 	points := response.MessageBody.ItemList
-	sort.SliceStable(points, func(i, j int) bool { return parseDigits(points[i].No) < parseDigits(points[j].No) })
+	sort.SliceStable(points, func(i, j int) bool {
+		return parseDigits(points[i].Sequence) < parseDigits(points[j].Sequence)
+	})
 	return points, nil
 }
 
 // Cached 는 캐시 파일 존재 여부만 본다(fetch 진행률 계산용).
 func (c *Client) Cached(name string) bool {
-	_, err := os.Stat(filepath.Join(c.CacheDirectory, name))
+	_, err := os.Stat(filepath.Join(c.cacheDirectory, name))
 	return err == nil
 }
 
-// CachedAt 은 캐시 파일을 마지막으로 받은 시각이다. 없으면 false.
-func (c *Client) CachedAt(name string) (time.Time, bool) {
-	info, err := os.Stat(filepath.Join(c.CacheDirectory, name))
+// cachedAt 은 캐시 파일을 마지막으로 받은 시각이다. 없으면 false.
+func (c *Client) cachedAt(name string) (time.Time, bool) {
+	info, err := os.Stat(filepath.Join(c.cacheDirectory, name))
 	if err != nil {
 		return time.Time{}, false
 	}
@@ -161,19 +158,19 @@ func (c *Client) CachedAt(name string) (time.Time, bool) {
 }
 
 func (c *Client) get(operation string, query url.Values, cacheName string, out any) error {
-	path := filepath.Join(c.CacheDirectory, cacheName)
+	path := filepath.Join(c.cacheDirectory, cacheName)
 	if data, err := os.ReadFile(path); err == nil && !c.Refetch {
 		return json.Unmarshal(data, out)
 	}
 	if wait := c.MinGap - time.Since(c.last); wait > 0 {
 		time.Sleep(wait)
 	}
-	query.Set("serviceKey", c.Key)
+	query.Set("serviceKey", c.key)
 	query.Set("resultType", "json")
 	response, err := c.HTTP.Get(baseURL + "/" + operation + "?" + query.Encode())
 	c.last = time.Now()
 	if err != nil {
-		// *url.Error 의 Error() 는 키가 든 요청 URL 전체를 포함한다 → 원인(e.Err)만 래핑한다.
+		// *url.Error 의 Error() 는 키가 든 요청 URL 전체를 포함한다 → 원인(urlErr.Err)만 래핑한다.
 		var urlErr *url.Error
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
@@ -191,7 +188,7 @@ func (c *Client) get(operation string, query url.Values, cacheName string, out a
 	if err := json.Unmarshal(body, out); err != nil {
 		return fmt.Errorf("%s: %w", operation, err)
 	}
-	if err := os.MkdirAll(c.CacheDirectory, 0o755); err != nil {
+	if err := os.MkdirAll(c.cacheDirectory, 0o755); err != nil {
 		return err
 	}
 	return writeAtomic(path, body)
@@ -205,7 +202,7 @@ func checkResponse(operation string, statusCode int, body []byte) error {
 	if statusCode < 200 || statusCode > 299 {
 		return fmt.Errorf("%s: HTTP %d %s", operation, statusCode, firstLine(body))
 	}
-	// 게이트웨이 오류는 XML(OpenAPI_ServiceResponse) 로 온다. 키는 URL 에만 있으므로 본문 출력은 안전하다.
+	// 게이트웨이 오류는 XML(OpenAPI_ServiceResponse) 로 온다.
 	if strings.Contains(string(body), "OpenAPI_ServiceResponse") {
 		if strings.Contains(string(body), "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR") ||
 			strings.Contains(string(body), "SERVICE_KEY_IS_NOT_REGISTERED_ERROR") ||

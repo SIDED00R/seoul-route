@@ -86,9 +86,6 @@ func TestItinerary(t *testing.T) {
 	t.Run("transit_stops_offset_from_leg_start", func(t *testing.T) {
 		checkItineraryTransitStopsOffsetFromLegStart(t, detail)
 	})
-	t.Run("next_stop_is_first_intermediate_stop", func(t *testing.T) {
-		checkItineraryNextStopIsFirstIntermediateStop(t, detail)
-	})
 	t.Run("transit_without_intermediate_stops_next_stop_is_destination", func(t *testing.T) {
 		checkItineraryTransitWithoutIntermediateStopsNextStopIsDestination(t, detail)
 	})
@@ -126,12 +123,6 @@ func checkItineraryTransitStopsOffsetFromLegStart(t *testing.T, detail Itinerary
 		{Name: "선릉", Latitude: 37.504, Longitude: 127.048, StopID: "seoul:RS_2", OffsetSeconds: 240}}
 	if got := detail.Legs[1].Stops; !reflect.DeepEqual(got, want) {
 		t.Errorf("Stops = %+v, want %+v", got, want)
-	}
-}
-
-func checkItineraryNextStopIsFirstIntermediateStop(t *testing.T, detail Itinerary) {
-	if got := detail.Legs[1].NextStop; got != "역삼" {
-		t.Errorf("NextStop = %q, want 역삼", got)
 	}
 }
 

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../api_client.dart';
 import '../route/itinerary.dart';
 import '../route/leg_detail.dart';
@@ -11,7 +13,7 @@ class TurnLandmarks {
   final Map<String, String?> _landmarks = {};
   final Set<String> _landmarksRequested = {};
 
-  /// stepIndex 뒤의 회전점 셋까지 이름을 받는다. 이미 요청한 곳은 다시 부르지 않고, 두 번 실패한 곳은 다음 호출 때
+  /// stepIndex 뒤의 회전점 셋까지 이름을 받는다. 이미 요청한 곳은 다시 부르지 않고, 실패한 곳은 다음 호출 때
   /// 다시 부른다.
   Future<void> prefetch(Leg leg, int stepIndex) async {
     if (leg.transitLeg || leg.steps.isEmpty) return;
@@ -27,19 +29,20 @@ class TurnLandmarks {
       targets.map((step) async {
         final key = _makeLandmarkKey(step);
         if (!_landmarksRequested.add(key)) return;
-        for (var attempt = 0; attempt < 2; attempt++) {
+        for (var attempt = 1; attempt <= 2; attempt++) {
           try {
             _landmarks[key] = (await _api.fetchLandmark(
               step.latitude,
               step.longitude,
             ))?.name;
             return;
-          } catch (_) {
-            if (attempt == 0) continue;
-            _landmarks.remove(key);
-            _landmarksRequested.remove(key);
+          } catch (e) {
+            if (kDebugMode) debugPrint('landmark failed ($attempt/2): $e');
+            // 잘못된 요청과 만료된 로그인은 다시 불러도 같다.
+            if (e is ApiException && e.status < 500 && e.status != 429) break;
           }
         }
+        _landmarksRequested.remove(key);
       }),
     );
   }

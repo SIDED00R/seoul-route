@@ -1,18 +1,20 @@
 package kr.seoulroute.seoulroute
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-// 앱의 플랫폼 채널(오디오 포커스, 안내 목소리, 안내 진행 알림, 뒤로 보내기, 미니 지도, 알림 권한)을 등록하는 Activity.
+/** 앱의 플랫폼 채널(오디오 포커스, 안내 목소리, 안내 진행 알림, 뒤로 보내기, 미니 지도, 알림 권한)을 등록하는 Activity. */
 class MainActivity : FlutterActivity() {
     private var pendingNotification: MethodChannel.Result? = null
     private var pendingOverlayPermission: MethodChannel.Result? = null
@@ -127,7 +129,6 @@ class MainActivity : FlutterActivity() {
 
     private fun registerOverlayChannel(messenger: BinaryMessenger) {
         val overlayChannel = MethodChannel(messenger, OVERLAY_CHANNEL)
-        // 미니 지도 손잡이 슬라이더에서 손을 뗀 값을 앱에 알려 설정(overlay_opacity)에 저장하게 한다.
         guideOverlay.onOpacityCommitted =
             { value -> overlayChannel.invokeMethod("opacityChanged", value.toDouble()) }
         overlayChannel.setMethodCallHandler { call, result ->
@@ -232,7 +233,8 @@ class MainActivity : FlutterActivity() {
                 ),
                 OVERLAY_REQUEST_CODE
             )
-        } catch (_: Exception) {
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "overlay permission settings unavailable", e)
             pendingOverlayPermission = null
             result.success(false)
         }
@@ -270,6 +272,7 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
+        private const val TAG = "MainActivity"
         private const val NOTIFICATION_PERMISSION_CHANNEL = "seoul_route/notification_permission"
         private const val STATUS_CHANNEL = "seoul_route/guide_status"
         private const val TASK_CHANNEL = "seoul_route/app_task"

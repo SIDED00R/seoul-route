@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import http.client
 import json
 import os
 import sys
@@ -33,7 +34,7 @@ _TARGETS = [
     ("SH", "KR", "WS"),  # 서해선 일산~부천종합운동장
     ("SH", "SW", "WS"),  # 서해선 소사~원시
 ]
-_DAYS = ("8", "7", "9")
+_DAYS = ("8", "7", "9")  # dayCd: 8 평일, 7 토요일, 9 휴일
 
 
 def _read_api_key() -> str:
@@ -67,12 +68,13 @@ def _call(key: str, path: str, **parameters: str) -> list:
                 body = payload.get("body")
                 return body if isinstance(body, list) else []
             raise RuntimeError(f"resultCode {code} {header.get('resultMsg', '')}")
-        except (urllib.error.URLError, json.JSONDecodeError, TimeoutError, RuntimeError) as e:
+        except (OSError, http.client.HTTPException, json.JSONDecodeError, RuntimeError) as e:
             message = str(e).replace(key, "***")
-            if attempt == 2:
+            is_rejected = isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429
+            if is_rejected or attempt == 2:
                 raise RuntimeError(f"{path} {shown}: {message}") from e
+            print(f"{path} {shown} 다시 시도({attempt + 1}/3): {message}", file=sys.stderr)
             time.sleep(2)
-    return []
 
 
 def _fetch_station_timetable(key: str, pilot: str, operator_code: str, line_code: str, station_code: str) -> list[list]:

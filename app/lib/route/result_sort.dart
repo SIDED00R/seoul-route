@@ -10,7 +10,7 @@ enum ResultSort {
   final String label;
 }
 
-/// [sort] 기준으로 정렬한 새 목록. 빠른 순에서 표시 분이 같으면 추천 순(서버 순서)을 유지한다.
+/// [sort] 기준으로 정렬한 목록. 추천 순이면 받은 목록 그대로다. 빠른 순에서 표시 분이 같으면 추천 순(서버 순서)을 유지한다.
 List<Itinerary> sortItineraries(List<Itinerary> itineraries, ResultSort sort) {
   if (sort == ResultSort.recommended) return itineraries;
   final indexed = [

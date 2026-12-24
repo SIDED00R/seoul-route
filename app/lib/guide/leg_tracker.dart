@@ -1,7 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import '../route/itinerary.dart';
-import '../route/polyline.dart';
+import '../route/leg_polyline.dart';
 import 'boarding_detector.dart';
 import 'geo.dart' as geo;
 
@@ -23,13 +23,7 @@ class LegTracker {
       index = index < 0 ? 0 : (index >= legs.length ? legs.length - 1 : index);
 
   static List<List<LatLng>> _decode(List<Leg> legs) => [
-    for (final leg in legs)
-      leg.polyline.isEmpty
-          ? [
-              LatLng(leg.fromLatitude, leg.fromLongitude),
-              LatLng(leg.toLatitude, leg.toLongitude),
-            ]
-          : decodePolyline(leg.polyline),
+    for (final leg in legs) resolveLegPoints(leg),
   ];
 
   final List<Leg> legs;
@@ -38,7 +32,6 @@ class LegTracker {
   final List<List<LatLng>> points;
   int index = 0;
 
-  // 구간 끝점 도달 반경.
   static const _arriveRadiusMeters = 40.0;
   // 뒤 구간 경로를 연속해서 따라갈 때 현재 구간을 넘긴다.
   static const _onRouteMeters = 25.0;
@@ -120,7 +113,7 @@ class LegTracker {
     }
     _hits = target == _hitLeg ? _hits + 1 : 1;
     _hitLeg = target;
-    if (_hits < _handoffHits) return tick(time);
+    if (_hits < _handoffHits) return false;
     _goto(target, time);
     return true;
   }
@@ -206,8 +199,10 @@ class LegTracker {
     final start = DateTime.tryParse(current.start);
     final end = DateTime.tryParse(current.end);
     if (start == null || end == null) return Duration.zero;
-    final total = _measureLengthMeters(currentPoints);
-    final ratio = total > 0 ? (alongMeters / total).clamp(0.0, 1.0) : 0.0;
+    final totalMeters = _measureLengthMeters(currentPoints);
+    final ratio = totalMeters > 0
+        ? (alongMeters / totalMeters).clamp(0.0, 1.0)
+        : 0.0;
     final departed = now.subtract(end.difference(start) * ratio);
     var board = start;
     for (final departure in current.nextDepartures) {

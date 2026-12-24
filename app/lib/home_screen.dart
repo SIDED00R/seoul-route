@@ -34,7 +34,6 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.settings,
-    this.locate = locateCurrentPlace,
     this.locateOnOpen = locateCurrentPlaceQuietly,
     this.settingsStore = const SettingsStore(),
     this.restore = restoreGuide,
@@ -42,9 +41,6 @@ class HomeScreen extends StatefulWidget {
 
   final Settings settings;
   final SettingsStore settingsStore;
-
-  /// 현재 위치를 Place 로 받는다. 실패하면 LocationException. 테스트가 가짜로 바꾼다.
-  final Future<Place> Function(ApiClient api) locate;
 
   /// 사용자가 누르지 않아도 받는 현재 위치. 홈 지도와 경로 목록의 빈 출발지에 쓴다. null 이면 받지 않는다.
   final Future<Place> Function(ApiClient api)? locateOnOpen;
@@ -136,7 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _locate() async {
     setState(() => _locating = true);
     try {
-      final place = await widget.locate(_api);
+      final place = await locateCurrentPlace(_api);
       _movedByHand = false; // 직접 눌렀으니 받는 동안 지도를 옮겼어도 내 위치로 간다
       _showHere(place);
     } catch (e) {
@@ -206,7 +202,6 @@ class _HomeScreenState extends State<HomeScreen> {
           settings: _settings,
           api: _api,
           draft: draft,
-          locate: widget.locate,
           locateOnOpen: widget.locateOnOpen,
         ),
       ),

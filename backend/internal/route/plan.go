@@ -14,7 +14,7 @@ import (
 )
 
 // 받는 좌표의 범위(서울)와 OTP 요청 기본값이다. walkEffective·bikeEffective 는 OTP 실효 속도 ÷ 요청 속도라, 학습한 평균
-// 속도를 이 값으로 나눠 요청한다.
+// 속도를 이 값으로 나눠 요청한다. 다시 재는 방법은 docs/speed-learning.md 에 있다.
 const (
 	MinLongitude, MinLatitude, MaxLongitude, MaxLatitude = 126.70, 37.38, 127.25, 37.75
 	DefaultWalkSpeedMetersPerSecond                      = 1.23
@@ -61,6 +61,8 @@ type PlanRequest struct {
 	BikeSpeedMetersPerSecond float64 `json:"-"`
 }
 
+// Planner 는 경로 요청을 처리한다. OTP 만 필수이고, 나머지는 비우면 그 보정이나 표시가 빠진다(Now 는 현재 시각).
+// CrossingSeconds 는 신호 횡단보도 한 곳의 기대 대기(초)다.
 type Planner struct {
 	OTP interface {
 		Plan(context.Context, otp.Request) ([]otp.Itinerary, error)
@@ -71,7 +73,7 @@ type Planner struct {
 	Crossings       Crossings
 	CrossingSeconds float64
 	Now             func() time.Time
-	Headways        map[string]int
+	HeadwaySeconds  map[string]int
 	RouteStyles     map[string]routestyle.Style
 	Bikes           BikeStations
 	FastExits       *fastexit.Index

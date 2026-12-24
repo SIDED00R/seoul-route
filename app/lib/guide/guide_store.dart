@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../route/itinerary.dart';
@@ -32,8 +33,8 @@ class GuideSnapshot {
   /// 경유지 체류가 끝나는 시각. 체류 중이 아니면 null.
   final DateTime? stayUntil;
 
-  /// 밀린 시간을 더하기 전의 도착 예정 시각. 남은 여정을 통째로 다시 찾았으면 그 여정의 도착이고, 아니면(또는 이 값이 없던
-  /// 저장본이면) null 이라 itinerary.end 를 쓴다.
+  /// 밀린 시간을 더하기 전의 도착 예정 시각. 남은 여정을 통째로 다시 찾았으면 그 여정의 도착이고, 아니면 null 이라
+  /// itinerary.end 를 쓴다.
   final DateTime? arrival;
 
   Map<String, dynamic> toJson() => {
@@ -79,7 +80,8 @@ class GuideStore {
     try {
       final preferences = await SharedPreferences.getInstance();
       await preferences.setString(_key, jsonEncode(snapshot.toJson()));
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('guide save failed: $e');
       // 저장에 실패해도 안내는 이어간다(앱이 죽었을 때 이어받지 못할 뿐이다)
     }
   }
@@ -99,7 +101,8 @@ class GuideStore {
       snapshot = GuideSnapshot.fromJson(
         jsonDecode(raw) as Map<String, dynamic>,
       );
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('guide restore failed: $e');
       await preferences.remove(_key); // 형식이 바뀌었거나 깨진 값
       return null;
     }
@@ -114,7 +117,7 @@ class GuideStore {
     try {
       await (await SharedPreferences.getInstance()).remove(_key);
     } catch (_) {
-      // 지우지 못해도 다음 load 가 나이로 걸러 낸다
+      // 지우지 못해도 안내는 끝낸다. 시작 6시간 안이면 다음 실행에서 되살아날 수 있다
     }
   }
 }

@@ -14,7 +14,7 @@ const bikeStationMatchMeters = 30.0
 
 // annotateTransitMetadata 는 대중교통 구간에 GTFS 배차와 노선 색을 붙인다.
 func (p *Planner) annotateTransitMetadata(itineraries []otp.Itinerary) {
-	if len(p.Headways) == 0 && len(p.RouteStyles) == 0 {
+	if len(p.HeadwaySeconds) == 0 && len(p.RouteStyles) == 0 {
 		return
 	}
 	for i := range itineraries {
@@ -24,7 +24,7 @@ func (p *Planner) annotateTransitMetadata(itineraries []otp.Itinerary) {
 				continue
 			}
 			id := localRouteID(leg.RouteID)
-			if headway, ok := p.Headways[id]; ok {
+			if headway, ok := p.HeadwaySeconds[id]; ok {
 				leg.HeadwaySeconds = headway
 			}
 			if style, ok := p.RouteStyles[id]; ok {
@@ -63,7 +63,7 @@ func (p *Planner) annotateFastExits(itineraries []otp.Itinerary) {
 	}
 }
 
-// BikeStations 는 따릉이 대여소 실시간 스냅샷을 주는 쪽(gbfs.Poller). stale 이면 붙이지 않는다.
+// BikeStations 는 따릉이 대여소 실시간 스냅샷을 주는 쪽(gbfs.Poller). Current 의 둘째 값은 스냅샷이 오래됐는지다.
 type BikeStations interface {
 	Current() (*gbfs.Snapshot, bool)
 }

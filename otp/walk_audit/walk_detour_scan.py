@@ -78,7 +78,7 @@ def _load_shops() -> list[dict]:
     return out
 
 
-def classify_poi(tags: osmium.osm.TagList | dict[str, str]) -> str:
+def _classify_poi(tags: osmium.osm.TagList | dict[str, str]) -> str:
     for key, values in _POI_KEYS.items():
         value = tags.get(key)
         if value in values:
@@ -92,7 +92,7 @@ def _load_osm_pois(pbf: str) -> list[dict]:
     for osm_object in osmium.FileProcessor(pbf).with_locations():
         if osm_object.is_relation():
             continue
-        kind = classify_poi(osm_object.tags)
+        kind = _classify_poi(osm_object.tags)
         if not kind:
             continue
         if osm_object.is_node():
@@ -166,7 +166,7 @@ def _query_otp_walk(otp: str, origin: dict, destination: dict) -> float | None:
     return edges[0]["node"]["walkDistance"] if edges else None
 
 
-def is_detour(straight_meters: float, walk_meters: float | None, ratio: float, excess: float) -> bool:
+def _is_detour(straight_meters: float, walk_meters: float | None, ratio: float, excess: float) -> bool:
     return (
         walk_meters is not None and walk_meters >= straight_meters * ratio and walk_meters - straight_meters >= excess
     )
@@ -271,7 +271,7 @@ def _collect_rows(pairs: list, walks: list, ratio: float, excess: float) -> tupl
             "otp_m": "" if walk_meters is None else walk_meters,
         }
         rows.append(row)
-        if is_detour(straight_meters, walk_meters, ratio, excess):
+        if _is_detour(straight_meters, walk_meters, ratio, excess):
             flagged.append(dict(row))
     return rows, flagged
 

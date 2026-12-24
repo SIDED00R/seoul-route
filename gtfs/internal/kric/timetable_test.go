@@ -76,19 +76,19 @@ func checkLoadStationsSortedByOrder(t *testing.T, got *Timetable) {
 
 func checkLoadRowsGroupedIntoTrains(t *testing.T, got *Timetable) {
 	want := []Train{
-		{Line: "KJ", Day: "8", No: "K5003", Terminal: "K112", Stops: []StopTime{
+		{Line: "KJ", Day: "8", Number: "K5003", Terminal: "K112", Stops: []StopTime{
 			{Code: "K110", Departure: "05:01:00"}, {Code: "K111", Arrival: "05:04:00", Departure: "05:04:30"},
 			{Code: "K112", Arrival: "05:08:30", Departure: "05:09:00"}}},
-		{Line: "KJ", Day: "9", No: "K5166", Terminal: "K110", Stops: []StopTime{
+		{Line: "KJ", Day: "9", Number: "K5166", Terminal: "K110", Stops: []StopTime{
 			{Code: "K112", Arrival: "24:05:00", Departure: "24:05:30"}, {Code: "K110", Arrival: "24:11:00"}}},
-		{Line: "KJ", Day: "9", No: "K5701", Terminal: "K112", Stops: []StopTime{
+		{Line: "KJ", Day: "9", Number: "K5701", Terminal: "K112", Stops: []StopTime{
 			{Code: "K110", Departure: "23:58:00"}, {Code: "K113", Departure: "24:00:00"}, {Code: "K112", Arrival: "24:03:00"}}},
-		{Line: "SB", Day: "8", No: "SSA05", Terminal: "D3", Stops: []StopTime{
+		{Line: "SB", Day: "8", Number: "SSA05", Terminal: "D3", Stops: []StopTime{
 			{Code: "D2", Arrival: "06:00:00", Departure: "06:00:30"}, {Code: "D3", Arrival: "06:03:00"}}},
-		{Line: "SB", Day: "8", No: "SSA05-2", Terminal: "D3", Stops: []StopTime{
+		{Line: "SB", Day: "8", Number: "SSA05-2", Terminal: "D3", Stops: []StopTime{
 			{Code: "D1", Departure: "07:00:00"}, {Code: "D2", Arrival: "07:03:00", Departure: "07:03:30"},
 			{Code: "D3", Arrival: "07:06:00"}}},
-		{Line: "WS", Day: "7", No: "1508", Terminal: "S110", Stops: []StopTime{
+		{Line: "WS", Day: "7", Number: "1508", Terminal: "S110", Stops: []StopTime{
 			{Code: "S122", Departure: "06:00:00"}, {Code: "S110", Arrival: "06:20:00"}}},
 	}
 	if !reflect.DeepEqual(got.Trains, want) || got.DuplicateCount != 2 || got.PassingCount != 1 {

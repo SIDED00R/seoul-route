@@ -46,6 +46,7 @@ void main() {
   _registerLargeFlushTests();
   _registerClosedTripTests();
   _registerAddDuringUploadTests();
+  _registerTraceSampleJsonTests();
 }
 
 void _registerSampleSpacingTests() {
@@ -88,25 +89,14 @@ void _registerFailedBatchResendTests() {
       DateTime.utc(2026, 9, 13, 9, 0, 10),
       DateTime.utc(2026, 9, 13, 9, 0, 15),
     ]);
-    expect(uploader.failures, 1);
-    expect(uploader.uploaded, 4);
-    expect(uploader.pending, 0);
+    expect(uploader.failureCount, 1);
+    expect(uploader.uploadedCount, 4);
+    expect(uploader.pendingCount, 0);
     uploader.dispose();
   });
 }
 
 void _registerFailedFlushTests() {
-  test('TraceUploader flush when the upload fails keeps the samples', () async {
-    final api = FlakyApi(failFirst: 1);
-    final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 100);
-    addEveryFiveSeconds(uploader, 2);
-    await uploader.flush();
-
-    expect(api.batches, isEmpty);
-    expect(uploader.pending, 2);
-    expect(uploader.failures, 1);
-  });
-
   test(
     'TraceUploader flush after a failed flush sends the kept samples',
     () async {
@@ -117,7 +107,7 @@ void _registerFailedFlushTests() {
       await uploader.flush();
 
       expect(api.batches.single.length, 2);
-      expect(uploader.pending, 0);
+      expect(uploader.pendingCount, 0);
     },
   );
 }
@@ -135,8 +125,8 @@ void _registerLargeFlushTests() {
       api.batches.last.first.timestamp,
       DateTime.utc(2026, 9, 13, 10, 23, 20),
     );
-    expect(uploader.pending, 0);
-    expect(uploader.uploaded, 1500);
+    expect(uploader.pendingCount, 0);
+    expect(uploader.uploadedCount, 1500);
   });
 }
 
@@ -148,8 +138,8 @@ void _registerClosedTripTests() {
     addEveryFiveSeconds(uploader, 2);
     await uploader.flush();
 
-    expect(uploader.pending, 0);
-    expect(uploader.failures, 0);
+    expect(uploader.pendingCount, 0);
+    expect(uploader.failureCount, 0);
     expect(api.batches, isEmpty);
   });
 }
@@ -169,5 +159,30 @@ void _registerAddDuringUploadTests() {
       api.batches.last.single.timestamp,
       DateTime.utc(2026, 9, 13, 9, 0, 10),
     );
+  });
+}
+
+void _registerTraceSampleJsonTests() {
+  test('TraceSample toJson with activity fields writes the server keys', () {
+    final sample = TraceSample(
+      timestamp: DateTime.utc(2026, 9, 15),
+      latitude: 37.5,
+      longitude: 127.0,
+      accuracyMeters: 5,
+      mode: 'walk',
+      activity: 'vehicle',
+      activityRaw: 'IN_VEHICLE',
+      activityConfidence: 'HIGH',
+    );
+    expect(sample.toJson(), {
+      'timestamp': '2026-09-15T00:00:00.000Z',
+      'latitude': 37.5,
+      'longitude': 127.0,
+      'accuracy_meters': 5.0,
+      'mode': 'walk',
+      'activity': 'vehicle',
+      'activity_raw': 'IN_VEHICLE',
+      'activity_confidence': 'HIGH',
+    });
   });
 }

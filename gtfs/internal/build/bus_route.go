@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/SIDED00R/seoul-route/gtfs/internal/geo"
+	"github.com/SIDED00R/seoul-route/gtfs/internal/ktdb"
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulbus"
 )
 
@@ -16,12 +17,14 @@ const (
 	dwellBranchSeconds = 30 // routeType 4 지선. 미측정 유형(순환·인천·경기·심야 등)도 정류장 간격이 비슷해 이 값을 쓴다
 )
 
-// 서울 OSM 추출 bbox(otp/extract_seoul.py, backend route.MinLongitude 등과 같은 값). 밖의 정류장은 도로망이 없어
-// OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
-const (
-	boundingBoxMinLongitude, boundingBoxMinLatitude = 126.70, 37.38
-	boundingBoxMaxLongitude, boundingBoxMaxLatitude = 127.25, 37.75
-)
+// SeoulBoundingBox 는 서울 OSM 추출 bbox 다(otp/extract_seoul.py, backend route.MinLongitude 등과 같은 값). 밖의 버스
+// 정류장은 도로망이 없어 OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
+var SeoulBoundingBox = ktdb.BoundingBox{
+	MinLongitude: 126.70,
+	MinLatitude:  37.38,
+	MaxLongitude: 127.25,
+	MaxLatitude:  37.75,
+}
 
 func addBuses(feed *feed, buses []BusRoute, report *Report) {
 	stops := map[string][]string{}
@@ -266,8 +269,7 @@ func insideBoundingBox(stop seoulbus.Stop) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	return longitude >= boundingBoxMinLongitude && longitude <= boundingBoxMaxLongitude &&
-		latitude >= boundingBoxMinLatitude && latitude <= boundingBoxMaxLatitude
+	return SeoulBoundingBox.Contains(longitude, latitude)
 }
 
 // dwellSeconds 는 노선유형(API routeType)별 정류장 정차시간이다.

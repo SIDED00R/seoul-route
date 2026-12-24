@@ -49,7 +49,7 @@ func queryODsay(ctx context.Context, key string, pair od) (float64, string, erro
 	defer response.Body.Close()
 	var out odsayResponse
 	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&out); err != nil {
-		return 0, "", fmt.Errorf("응답 파싱 실패 (HTTP %d)", response.StatusCode)
+		return 0, "", fmt.Errorf("응답 파싱 실패 (HTTP %d): %w", response.StatusCode, err)
 	}
 	if len(out.Error) > 0 && string(out.Error) != "null" {
 		return 0, "", fmt.Errorf("ODsay 오류 %s", truncate(string(out.Error), 120))

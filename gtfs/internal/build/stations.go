@@ -24,9 +24,9 @@ func addStations(writer *writer, feed *feed, sources sources, report *Report) {
 		feed.stopRows = append(feed.stopRows, append(parent, "1", ""))
 	}
 	transferRows := [][]string{}
-	for _, trip := range subway.Transfers {
-		transferRows = append(transferRows,
-			[]string{trip["from_stop_id"], trip["to_stop_id"], trip["transfer_type"], trip["min_transfer_time"]})
+	for _, transfer := range subway.Transfers {
+		transferRows = append(transferRows, []string{transfer["from_stop_id"], transfer["to_stop_id"],
+			transfer["transfer_type"], transfer["min_transfer_time"]})
 	}
 	transferHeader := []string{"from_stop_id", "to_stop_id", "transfer_type", "min_transfer_time"}
 	writer.writeTable("transfers.txt", transferHeader, transferRows)

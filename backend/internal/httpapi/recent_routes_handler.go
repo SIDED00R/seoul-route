@@ -14,10 +14,10 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
-// recentRoutesKept: 사용자마다 남기는 최근 경로 수. 홈 목록에 한 화면 넘게 쌓이지 않을 만큼만 둔다.
+// recentRoutesKept: 사용자마다 남기는 최근 경로 수.
 const recentRoutesKept = 20
 
-// recentRoute 는 목록 한 줄. Request 는 저장해 둔 요청 그대로라 앱이 그대로 다시 보내면 같은 검색이 된다.
+// recentRoute 는 목록 한 줄. Request 는 저장한 출발지, 도착지, 경유지(체류 포함), 구간 수단이다. 시각과 따릉이 한도는 없다.
 type recentRoute struct {
 	Request    json.RawMessage `json:"request"`
 	SearchedAt string          `json:"searched_at"`
@@ -83,7 +83,7 @@ func (s *Server) handleSaveRecentRoute(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// saveRecentRoute 는 검색 조건을 기록한다. 같은 요청이면 시각만 갱신하고, 오래된 것은 지운다.
+// saveRecentRoute 는 검색 조건을 기록한다. 같은 조건이면 그 줄을 이번 요청으로 덮어쓰고, 오래된 것은 지운다.
 func (s *Server) saveRecentRoute(ctx context.Context, userID string, request route.PlanRequest) error {
 	body, err := json.Marshal(map[string]any{
 		"origin": request.Origin, "destination": request.Destination, "via": request.Via, "segment_modes": request.Modes,
@@ -112,19 +112,20 @@ func (s *Server) saveRecentRoute(ctx context.Context, userID string, request rou
 		userID, recentRouteKey(request), body); err != nil {
 		return err
 	}
-	s.trimRecentRoutes(ctx, transaction, userID)
+	if err := trimRecentRoutes(ctx, transaction, userID); err != nil {
+		return err
+	}
 	return transaction.Commit(ctx)
 }
 
-// trimRecentRoutes 는 오래된 줄을 지운다. 지우는 데 실패해도 목록은 LIMIT 로 잘려 나가므로 로그만 남긴다.
-func (s *Server) trimRecentRoutes(ctx context.Context, transaction pgx.Tx, userID string) {
-	if _, err := transaction.Exec(ctx, `
+// trimRecentRoutes 는 최근 recentRoutesKept 개만 남기고 지운다.
+func trimRecentRoutes(ctx context.Context, transaction pgx.Tx, userID string) error {
+	_, err := transaction.Exec(ctx, `
 		DELETE FROM recent_routes
 		WHERE user_id = $1 AND dedup_key NOT IN (
 			SELECT dedup_key FROM recent_routes WHERE user_id = $1 ORDER BY searched_at DESC LIMIT $2)`,
-		userID, recentRoutesKept); err != nil {
-		s.Log.Warn("recent route trim", "err", err)
-	}
+		userID, recentRoutesKept)
+	return err
 }
 
 // recentRouteKey 는 같은 검색을 한 줄로 묶는 열쇠. 좌표는 소수 5자리(약 1m)로 줄여 손끝 차이로 줄이 늘지 않게 한다.

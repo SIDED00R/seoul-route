@@ -36,7 +36,8 @@ void main() {
 }
 
 void _registerStayTests() {
-  group('경유지 체류(이슈 #130)', () {
+  // 이슈 #130
+  group('Stay at a via place', () {
     _registerStayStartTests();
     _registerStayEndTests();
     _registerStayResumeTests();
