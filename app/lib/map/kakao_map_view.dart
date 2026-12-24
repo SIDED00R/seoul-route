@@ -52,19 +52,29 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
 
   /// 이 화면을 덮는 화면의 전환. 다 덮으면 completed 다.
   Animation<double>? _covering;
-  bool _dropped = false; // 덮여 있어 지도를 없앴는지
+  late bool _absent = !_appInFront; // 지도를 아직 만들지 않았거나 없앴는지
+  int _mapNumber = 0; // 바꾸면 지도를 새로 만든다
   bool _hidden = false; // 앱이 화면에서 사라졌는지
   bool _movedWhileHidden = false;
+  int _movesLeft = 0; // 보낸 카메라 명령 가운데 SDK 가 아직 처리하지 않은 수
+  bool _dotsErased = false; // 카메라를 옮겨 점선의 점이 지워졌을 수 있는지
+  int _shrink = 0; // 지도의 높이를 줄이는 화면 픽셀 수(_reconnect)
+  bool _stale = false; // 준비되기 전에 앱이 멈춘 지도인지(_replaceIfStale)
+  Timer? _settling; // 크기를 바꾼 지도를 없애도 되기까지 기다리는 중
   late final AppLifecycleListener _lifecycle;
+
+  static bool get _appInFront =>
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   @override
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
       // 이 다음 단계(hidden)부터는 화면을 다시 그리지 않아 지도를 없앨 수 없다.
-      onInactive: _dropIfCovered,
+      onInactive: _onInactive,
       onHide: () => _hidden = true,
       onShow: _onShow,
+      onResume: _onResume,
     );
   }
 
@@ -86,23 +96,37 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _settling?.cancel();
     _covering?.removeStatusListener(_onCovering);
     widget.controller.detach(this);
     super.dispose();
   }
 
-  void _dropIfCovered() {
-    if (_dropped || _covering?.status != AnimationStatus.completed) return;
+  bool get _covered => _covering?.status == AnimationStatus.completed;
+
+  void _onInactive() {
+    if (_covered && !(_settling?.isActive ?? false)) _dropMap();
+    if (!_absent && _map == null) _stale = true;
+  }
+
+  void _dropMap() {
+    if (_absent) return;
     widget.controller.detach(this);
     _map = null;
     _overlays = null;
-    setState(() => _dropped = true);
+    setState(() => _absent = true);
   }
 
-  void _onCovering(AnimationStatus status) {
-    if (_dropped && status != AnimationStatus.completed) {
-      setState(() => _dropped = false);
-    }
+  void _onCovering(AnimationStatus status) => _createMap();
+
+  /// 번호를 바꿔 늘 새로 만든다. 없앤 뒤 화면을 다시 그리기 전에 앱이 숨었으면 옛 지도가 아직 남아 있다.
+  void _createMap() {
+    if (!_absent || !_appInFront || _covered) return;
+    setState(() {
+      _absent = false;
+      _stale = false;
+      _mapNumber++;
+    });
   }
 
   void _onShow() {
@@ -110,8 +134,33 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
     if (_movedWhileHidden) _sendCamera();
   }
 
+  void _onResume() {
+    _reconnect();
+    _createMap();
+  }
+
+  /// 앱으로 돌아오면 Flutter 엔진은 지도를 담은 가상 화면을 없애고 같은 버퍼에 새로 만든다. 옛것이 늦게 정리되면 새것이
+  /// 버퍼에 연결되지 않아 지도가 비거나 멈춘다(실측). 크기가 바뀌면 엔진이 새 버퍼를 만들므로 높이를 조금 바꾼다. 한
+  /// 프레임에 두 번 불려도 크기가 바뀌게 세 값을 돈다.
+  ///
+  /// 크기를 바꾼 직후 그 지도를 없애면 엔진이 뒤늦게 크기를 물으며 앱을 끄므로(실측) 없애는 일은 1초 뒤로 미룬다.
+  void _reconnect() {
+    setState(() => _shrink = (_shrink + 1) % 3);
+    _settling?.cancel();
+    _settling = Timer(const Duration(seconds: 1), _replaceIfStale);
+  }
+
+  /// 앱이 멈춘 뒤에 안드로이드 뷰가 만들어진 지도는 앱이 돌아와도 SDK 가 되살리지 않아 검게 남는다(실측). 뷰가 언제
+  /// 만들어졌는지 여기서는 알 수 없어, 준비되기 전에 앱이 멈춘 지도는 모두 새로 만든다.
+  void _replaceIfStale() {
+    if (!_stale || !_appInFront) return;
+    _dropMap();
+    _createMap();
+  }
+
   void _onReady(kakao.KakaoMapController map) {
-    if (!mounted || _dropped) return;
+    if (!mounted || _absent) return;
+    _movesLeft = 0;
     _map = map;
     _overlays = KakaoMapOverlays(
       map,
@@ -148,24 +197,37 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
   /// 손으로 돌려 둔 지도는 모서리가 어긋나므로 먼저 북쪽을 위로 되돌린다.
   void _sendCamera() {
     _movedWhileHidden = false;
+    _dotsErased = true;
     final bounds = _camera!.visibleBounds;
-    unawaited(_map?.moveCamera(kakao.CameraUpdate.rotate(0)));
-    unawaited(
-      _map?.moveCamera(
-        kakao.CameraUpdate.fitMapPoints([
-          toKakaoPoint(bounds.northWest),
-          toKakaoPoint(bounds.southEast),
-        ], padding: 0),
-      ),
+    _send(kakao.CameraUpdate.rotate(0));
+    _send(
+      kakao.CameraUpdate.fitMapPoints([
+        toKakaoPoint(bounds.northWest),
+        toKakaoPoint(bounds.southEast),
+      ], padding: 0),
     );
-    unawaited(_restoreDots());
+  }
+
+  void _send(kakao.CameraUpdate update) {
+    final map = _map;
+    if (map == null) return;
+    _movesLeft++;
+    unawaited(map.moveCamera(update));
+  }
+
+  /// SDK 는 카메라 명령을 하나 처리할 때마다 움직인 것이 없어도 끝났다고 알린다.
+  void _onMoveEnd() {
+    if (_movesLeft > 0) _movesLeft--;
+    if (_movesLeft == 0 && _dotsErased) unawaited(_restoreDots());
   }
 
   /// SDK 는 선을 새로 그린 뒤 처음 카메라를 옮기면 점선의 점을 지우고, 다음 카메라 명령이 와야 다시 그린다. 그래서 보이는
-  /// 것을 바꾸지 않는 명령(기울기는 늘 0)을 잠시 뒤에 하나 더 보낸다. 바로 보내면 점이 돌아오지 않는다(실측).
+  /// 것을 바꾸지 않는 명령(기울기는 늘 0)을 보낸 명령이 모두 처리되고 잠시 뒤에 하나 더 보낸다. 바로 보내거나, 앱으로
+  /// 돌아온 직후처럼 SDK 가 밀린 명령을 몰아서 처리하면 점이 돌아오지 않는다(실측).
   Future<void> _restoreDots() async {
+    _dotsErased = false;
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    if (mounted) await _map?.moveCamera(kakao.CameraUpdate.tilt(0));
+    if (mounted) _send(kakao.CameraUpdate.tilt(0));
   }
 
   /// 손으로 옮긴 자리와 배율을 _camera 에 담는다. 배율은 지도를 돌려도 변하지 않는 화면 대각선의 길이로 구한다.
@@ -222,26 +284,32 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: AppColors.mapPlaceholder,
-    child: LayoutBuilder(
-      builder: (_, constraints) {
-        final size = constraints.biggest;
-        final camera = _camera =
-            _camera?.withNonRotatedSize(size) ??
-            widget.initialFit.fit(
-              MapCamera(
-                crs: const Epsg3857(),
-                center: const LatLng(0, 0),
-                zoom: 0,
-                rotation: 0,
-                nonRotatedSize: size,
-              ),
-            );
-        return _dropped ? const SizedBox.expand() : _buildMap(camera);
-      },
+    child: Padding(
+      padding: EdgeInsets.only(
+        bottom: _shrink / MediaQuery.devicePixelRatioOf(context),
+      ),
+      child: LayoutBuilder(
+        builder: (_, constraints) {
+          final size = constraints.biggest;
+          final camera = _camera =
+              _camera?.withNonRotatedSize(size) ??
+              widget.initialFit.fit(
+                MapCamera(
+                  crs: const Epsg3857(),
+                  center: const LatLng(0, 0),
+                  zoom: 0,
+                  rotation: 0,
+                  nonRotatedSize: size,
+                ),
+              );
+          return _absent ? const SizedBox.expand() : _buildMap(camera);
+        },
+      ),
     ),
   );
 
   Widget _buildMap(MapCamera camera) => kakao.KakaoMap(
+    key: ValueKey(_mapNumber),
     option: kakao.KakaoMapOption(
       position: toKakaoPoint(camera.center),
       zoomLevel: camera.zoom.round(),
@@ -258,9 +326,9 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
       }
     },
     onCameraMoveEnd: (_, gesture) {
-      if (mounted && gesture != kakao.GestureType.unknown) {
-        unawaited(_rememberCamera());
-      }
+      if (!mounted) return;
+      if (gesture != kakao.GestureType.unknown) unawaited(_rememberCamera());
+      _onMoveEnd();
     },
   );
 }

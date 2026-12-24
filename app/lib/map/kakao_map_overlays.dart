@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:kakao_map_sdk/kakao_map_sdk.dart' as kakao;
@@ -163,14 +166,33 @@ class KakaoMapOverlays {
     );
   }
 
-  /// 앱이 숨은 동안 그림을 만들면 OpenGL ES 로 그리는 기기에서 Flutter 엔진이 앱을 끈다(에뮬레이터 실측). 돌아온 뒤 첫
-  /// 프레임은 화면이 다시 생기기 전에 돌 수 있어 조금 더 기다린다.
+  /// 화면이 없을 때 그림을 만들면 OpenGL ES 로 그리는 기기에서 Flutter 엔진이 앱을 끈다(에뮬레이터 실측). 앱을 떠나거나
+  /// 돌아오는 중에는 화면이 있는지 알 수 없어, 새 프레임이 화면에 그려진 뒤에 만든다. resumed 가 될 때까지 기다리면 화면
+  /// 분할에서 다른 앱을 쓰는 동안 멈춘다.
   static Future<kakao.KImage> _paint(Widget child, Size size) async {
-    final binding = WidgetsBinding.instance;
-    while (!binding.framesEnabled) {
-      await binding.endOfFrame;
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      await _nextDrawnFrame();
     }
     return kakao.KImage.fromWidget(child, size);
+  }
+
+  /// 지금 뒤에 시작한 프레임이 화면에 그려질 때까지 기다린다. 화면이 없어 그리지 못한 프레임은 엔진이 알리지 않는다.
+  /// 알림은 1초까지 늦으므로 그 사이 앱이 숨었으면 돌아온 뒤의 프레임을 다시 기다린다.
+  static Future<void> _nextDrawnFrame() {
+    final binding = WidgetsBinding.instance;
+    int currentFrame() => binding.platformDispatcher.frameData.frameNumber;
+    var last = currentFrame();
+    final lifecycle = AppLifecycleListener(onShow: () => last = currentFrame());
+    final drawn = Completer<void>();
+    void onTimings(List<FrameTiming> timings) {
+      if (!binding.framesEnabled || timings.last.frameNumber <= last) return;
+      binding.removeTimingsCallback(onTimings);
+      lifecycle.dispose();
+      drawn.complete();
+    }
+
+    binding.addTimingsCallback(onTimings);
+    binding.scheduleFrame();
+    return drawn.future;
   }
 }
