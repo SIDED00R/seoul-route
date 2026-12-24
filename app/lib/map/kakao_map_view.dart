@@ -60,7 +60,7 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
   bool _dotsErased = false; // 카메라를 옮겨 점선의 점이 지워졌을 수 있는지
   int _shrink = 0; // 지도의 높이를 줄이는 화면 픽셀 수(_reconnect)
   bool _stale = false; // 준비되기 전에 앱이 멈춘 지도인지(_replaceIfStale)
-  Timer? _settling; // 크기를 바꾼 지도를 없애도 되기까지 기다리는 중
+  Timer? _settling; // 돌아온 뒤 지도를 다시 연결하거나 없애도 될 때를 기다리는 중
   late final AppLifecycleListener _lifecycle;
 
   static bool get _appInFront =>
@@ -72,7 +72,7 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
     _lifecycle = AppLifecycleListener(
       // 이 다음 단계(hidden)부터는 화면을 다시 그리지 않아 지도를 없앨 수 없다.
       onInactive: _onInactive,
-      onHide: () => _hidden = true,
+      onHide: _onHide,
       onShow: _onShow,
       onResume: _onResume,
     );
@@ -129,9 +129,18 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
     });
   }
 
+  void _onHide() {
+    _hidden = true;
+    _settling?.cancel();
+  }
+
+  /// 화면 분할에서 다른 앱을 쓰고 있으면 onResume 이 오지 않는다. 보통은 4초 안에 오고 그때 다시 연결하므로, 그보다 오래
+  /// 오지 않을 때만 여기서 한다. 두 번 다시 연결하면 앱이 몇 초 멈추기도 한다(실측).
   void _onShow() {
     _hidden = false;
     if (_movedWhileHidden) _sendCamera();
+    _settling?.cancel();
+    _settling = Timer(const Duration(seconds: 5), _reconnect);
   }
 
   void _onResume() {

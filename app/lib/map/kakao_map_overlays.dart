@@ -39,6 +39,7 @@ class KakaoMapOverlays {
   List<_LeveledMark> _drawnMarks = const [];
   final List<kakao.Poi> _pois = [];
   final Map<(Key?, int), kakao.PoiStyle> _markStyles = {};
+  final Map<(Color, double), kakao.KImage> _dots = {}; // 색과 굵기별 점선의 점
 
   /// 선과 표시를 바꾼다. 그리는 사이에 또 바뀌면 끝난 뒤 한 번 더 돌며 마지막 것을 옮긴다.
   Future<void> show({
@@ -100,7 +101,7 @@ class KakaoMapOverlays {
         strokeWidth: line.borderStrokeWidth / 2 * unit,
       );
     }
-    final dot = await _paint(
+    final dot = _dots[(line.color, line.strokeWidth)] ??= await _paint(
       DecoratedBox(
         decoration: BoxDecoration(shape: BoxShape.circle, color: line.color),
       ),
