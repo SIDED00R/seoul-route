@@ -610,8 +610,11 @@ class GuideSession extends ChangeNotifier {
     final leg = tracker.current;
     _stayUntil = arrived ? _beginStay() : null;
     _arrival.reset(); // 마지막 구간을 벗어났거나 갈아 끼웠으면 도착 셈을 다시 시작한다
-    // 도착 종료가 실패하면 음성이 꺼진 채 남는다. 앞 구간으로 되돌리면 다시 켠다.
-    if (_arrivedAt != null) unawaited(refreshVoiceSetting());
+    // 도착 종료가 실패하면 음성이 꺼진 채 남는다. 앞 구간으로 되돌리면 다시 켜고, 또 도착했을 때 도착 문장을 읽게 한다.
+    if (_arrivedAt != null) {
+      unawaited(refreshVoiceSetting());
+      _voice.forget('arrived');
+    }
     _arrivedAt = null;
     _steps = _createStepTracker(leg);
     _stops = StopTracker(leg, tracker.currentPoints, shift: tracker.shift);

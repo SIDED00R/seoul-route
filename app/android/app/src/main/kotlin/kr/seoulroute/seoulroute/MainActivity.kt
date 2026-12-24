@@ -224,7 +224,6 @@ class MainActivity : FlutterActivity() {
             result.success(false)
             return
         }
-        pendingOverlayPermission = result
         try {
             startActivityForResult(
                 Intent(
@@ -235,9 +234,10 @@ class MainActivity : FlutterActivity() {
             )
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "overlay permission settings unavailable", e)
-            pendingOverlayPermission = null
             result.success(false)
+            return
         }
+        pendingOverlayPermission = result
     }
 
     @Deprecated("Deprecated in Android")

@@ -111,7 +111,7 @@ Instruction buildInstruction({
   if (leg.transitLeg) {
     return _buildTransitInstruction(
       request: request,
-      legList: legs,
+      legs: legs,
       legIndex: legIndex,
       next: next,
       remainingStopCount: remainingStopCount,
@@ -132,13 +132,13 @@ Instruction buildInstruction({
 
 Instruction _buildTransitInstruction({
   required PlanRequest request,
-  required List<Leg> legList,
+  required List<Leg> legs,
   required int legIndex,
   required String next,
   required int remainingStopCount,
   required String? nextStopName,
 }) {
-  final leg = legList[legIndex];
+  final leg = legs[legIndex];
   final to = resolveLegEndpointName(
     request,
     leg.toName,
@@ -148,7 +148,7 @@ Instruction _buildTransitInstruction({
   final unit = leg.mode == 'BUS' ? '정류장' : '역';
   final ride = '${leg.label}${_formatHeadsignText(leg)}';
   final total = leg.stops.length + 1; // 하차역 포함 전체 정거장 수
-  final transferAfter = _hasSubwayTransferAfter(legList, legIndex);
+  final transferAfter = _hasSubwayTransferAfter(legs, legIndex);
   final fast = _formatFastExitPhrase(leg, transferAfter: transferAfter);
   final door = _formatFastExitShort(leg, transferAfter: transferAfter);
   if (remainingStopCount <= 1) {
@@ -160,7 +160,7 @@ Instruction _buildTransitInstruction({
       details: [to, if (total <= 1 && door.isNotEmpty) door],
       next: next,
       utterance:
-          '$head다음 $unit에서 내리세요. $board${_describeNextAction(request, legList, legIndex)}',
+          '$head다음 $unit에서 내리세요. $board${_describeNextAction(request, legs, legIndex)}',
       cueKey: 'L$legIndex:alight',
     );
   }
