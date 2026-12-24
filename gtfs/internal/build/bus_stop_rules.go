@@ -7,7 +7,7 @@ import (
 )
 
 // busClockToleranceSeconds: 정류장별 첫차·막차 통과시각(API)을 믿는 범위. 모델 시각(노선 첫차·막차 + 누적 소요)과 이보다 더 다르면
-// 자료 오류로 보고 쓰지 않는다.
+// 자료 오류로 보고 쓰지 않는다. 버스 API 값을 모델 시각과 대조해 확인했고(실측), 캐시를 새로 받으면 범위 밖 비율을 다시 센다.
 const busClockToleranceSeconds = 3 * 3600
 
 // busNoBoarding 은 노선 정류장 목록의 가상·미정차 지점이다. 차가 지나기만 하는 곳이라 타고 내릴 수 없다
@@ -66,9 +66,9 @@ func calculateMedian(values []int) int {
 	return values[len(values)/2]
 }
 
-func abs(x int) int {
-	if x < 0 {
-		return -x
+func abs(seconds int) int {
+	if seconds < 0 {
+		return -seconds
 	}
-	return x
+	return seconds
 }

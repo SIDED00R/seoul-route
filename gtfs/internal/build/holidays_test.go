@@ -32,7 +32,7 @@ func buildHolidayCalendarDates(t *testing.T) string {
 		Lines: map[string]*kric.Line{"KJ": {Operator: "KR", Name: "경의중앙", Stations: []kric.Station{
 			{Code: "K110", Name: "용산", Order: 1, Latitude: 37.5299, Longitude: 126.9648},
 			{Code: "K111", Name: "이촌", Order: 2, Latitude: 37.5225, Longitude: 126.9738}}}},
-		Trains: []kric.Train{{Line: "KJ", Day: "8", No: "K5003", Terminal: "K111", Stops: []kric.StopTime{
+		Trains: []kric.Train{{Line: "KJ", Day: "8", Number: "K5003", Terminal: "K111", Stops: []kric.StopTime{
 			{Code: "K110", Departure: "05:01:00"}, {Code: "K111", Arrival: "05:04:00"}}}},
 	}
 	out, _ := buildZip(t, inputs{subway: pilotLines(), kric: timetable})

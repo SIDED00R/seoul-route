@@ -32,13 +32,18 @@ func validateArrive(request PlanRequest, now time.Time) error {
 
 // applyArriveCrossings 는 도착 시각 요청의 후보마다 arriveCrossings 를 적용하고 뺄 여정을 뺀 목록을 돌려준다.
 // replanAt·replanWait·endsBeforeWait 는 후보와 같은 순서다.
-func applyArriveCrossings(itineraries []otp.Itinerary, replanAt []int, replanWait []float64,
-	endsBeforeWait []string) []otp.Itinerary {
+func applyArriveCrossings(itineraries []otp.Itinerary, crossings Crossings, waitSecondsPerCrossing float64,
+	replanAt []int, replanWait []float64, endsBeforeWait []string) []otp.Itinerary {
 	out := itineraries[:0]
 	for i := range itineraries {
-		if arriveCrossings(&itineraries[i], replanAt[i], replanWait[i], endsBeforeWait[i]) {
-			out = append(out, itineraries[i])
+		if !arriveCrossings(&itineraries[i], replanAt[i], replanWait[i], endsBeforeWait[i]) {
+			continue
 		}
+		// addCrossingWaits 는 처음 놓치는 탑승만 알려 주므로, 앞당긴 뒤에 다시 보고 환승도 놓치면 뺀다.
+		if missed, _ := addCrossingWaits(&itineraries[i], crossings, waitSecondsPerCrossing); missed >= 0 {
+			continue
+		}
+		out = append(out, itineraries[i])
 	}
 	return out
 }

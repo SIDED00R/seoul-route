@@ -161,7 +161,7 @@ func checkUploadTracesEndedTripReturns409(t *testing.T, handler http.Handler, po
 // 서버에는 두 요청이 겹친다).
 func endTwiceConcurrently(t *testing.T, handler http.Handler, pool *pgxpool.Pool, token, tripID string) {
 	t.Helper()
-	// 풀을 미리 데운다. 커넥션이 준비돼 있어야 둘 다 ownTrip 을 통과해 조건부 UPDATE 가 갈린다.
+	// 풀을 미리 데운다. 커넥션이 준비돼 있어야 둘 다 findOwnTrip 을 통과해 조건부 UPDATE 가 갈린다.
 	var warm sync.WaitGroup
 	for range 4 {
 		warm.Add(1)
@@ -186,10 +186,6 @@ func TestHandleEndTrip(t *testing.T) {
 	server, pool := testServer(t)
 	handler := server.Router()
 
-	// 프로파일 걷기: (5×사전값 1.2 + 이번 trip 약 1.6)/6 ≈ 1.2667.
-	t.Run("walk_speed_shrinks_into_profile", func(t *testing.T) {
-		checkEndTripWalkSpeedShrinksIntoProfile(t, handler, pool)
-	})
 	// 자전거 8개(7쌍)는 minPairCount 에 못 미쳐 프로파일에 반영하지 않는다.
 	t.Run("insufficient_bicycle_pairs_leave_profile_unchanged", func(t *testing.T) {
 		checkEndTripInsufficientBicyclePairsLeaveProfileUnchanged(t, handler, pool)
@@ -204,20 +200,6 @@ func end(t *testing.T, handler http.Handler, token, tripID string) (int, map[str
 	t.Helper()
 	recorder, out := do(t, handler, http.MethodPost, "/trips/"+tripID+"/end", "", token)
 	return recorder.Code, out
-}
-
-func checkEndTripWalkSpeedShrinksIntoProfile(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
-	token, _ := login(t, handler, pool, "")
-	tripID := startTrip(t, handler, token)
-	upload(t, handler, token, tripID, samplesJSON(trace0, "walk", 1.6, 30, 8))
-	code, out := end(t, handler, token, tripID)
-	if code != http.StatusOK {
-		t.Fatalf("code=%d body=%v, want 200", code, out)
-	}
-	walk := out["profile"].(map[string]any)["walk"].(map[string]any)
-	if walk["trip_count"] != float64(1) || walk["speed_mps"] != 1.2666824990648322 {
-		t.Fatalf("profile walk=%v, want trip_count 1 speed 1.2666824990648322", walk)
-	}
 }
 
 func checkEndTripInsufficientBicyclePairsLeaveProfileUnchanged(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {

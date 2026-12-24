@@ -15,10 +15,7 @@ class TtsSpeaker implements VoiceSpeaker {
   }
 
   final FlutterTts _tts;
-  final _focus = SpeechFocus(
-    duck: AudioFocus.duck,
-    release: AudioFocus.release,
-  );
+  final _focus = SpeechFocus();
 
   // 삼성 TTS 는 다른 앱에서 쓸 수 없다(2025-06 업데이트부터). 구글 엔진이 있으면 그걸 쓴다.
   static const _googleEngine = 'com.google.android.tts';
@@ -36,7 +33,8 @@ class TtsSpeaker implements VoiceSpeaker {
       await tts.setQueueMode(1); // 이어서 읽기 — 앞 문장을 자르지 않는다
       await tts.setAudioAttributesForNavigation(); // 발화를 내비게이션 안내 음성으로 낸다
       return TtsSpeaker._(tts);
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('phone voice open failed: $e');
       return null; // 플러그인·엔진 없음
     }
   }
@@ -103,7 +101,8 @@ class TtsSpeaker implements VoiceSpeaker {
       if (await _tts.speak(text) != 1) {
         _focus.endUtterance(); // 큐에 넣지 못하면 끝 콜백이 오지 않는다
       }
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('phone voice speak failed: $e');
       _focus.endUtterance(); // 한 문장을 못 읽어도 안내는 이어간다
     }
   };

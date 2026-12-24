@@ -30,12 +30,12 @@ func busPathPoints(path []seoulbus.PathPoint) []geo.Point {
 	for _, pathPoint := range path {
 		latitude, err1 := strconv.ParseFloat(strings.TrimSpace(pathPoint.Latitude), 64)
 		longitude, err2 := strconv.ParseFloat(strings.TrimSpace(pathPoint.Longitude), 64)
-		// 좌표계가 다른 값(TM 좌표가 gpsX 에 온 노선이 있다)은 버린다.
+		// 좌표계가 다른 값(TM 좌표가 gpsX 에 온 노선이 있다)은 버린다(실측).
 		if err1 != nil || err2 != nil || latitude < 30 || latitude > 45 || longitude < 120 || longitude > 135 {
 			continue
 		}
 		point := geo.Point{Latitude: latitude, Longitude: longitude}
-		if count := len(points); count > 0 && points[count-1] == point { // API 는 같은 점을 연달아 주기도 한다
+		if count := len(points); count > 0 && points[count-1] == point { // API 는 같은 점을 연달아 주기도 한다(실측)
 			continue
 		}
 		points = append(points, point)

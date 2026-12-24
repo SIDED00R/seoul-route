@@ -15,6 +15,8 @@ import (
 )
 
 const (
+	// landmarkRadiusMeters: 회전점에서 시설까지의 거리 상한(m). 회전점과 상관없는 시설 이름이 나오면 줄이고,
+	// 바로 옆 시설을 놓치면 늘린다.
 	landmarkRadiusMeters = 30
 	landmarkCacheLimit   = 2048
 )
@@ -65,9 +67,9 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	best, succeeded, partial := s.nearestLandmark(r.Context(), latitude, longitude)
+	best, succeeded, partial := s.fetchNearestLandmark(r.Context(), latitude, longitude)
 	if !succeeded {
-		// 전부 실패한 결과는 landmarkPartialTTL 동안 502 로 캐시한다. 요청이 취소돼 실패한 것은 캐시하지 않는다.
+		// 요청이 취소돼 실패한 것은 캐시하지 않는다.
 		if r.Context().Err() == nil {
 			s.cacheLandmarkFailure(key)
 		}
@@ -112,9 +114,9 @@ func (s *Server) landmarkCache() *expirycache.Cache[cachedLandmark] {
 	return s.landmarks
 }
 
-// nearestLandmark 는 카테고리를 한꺼번에 조회해 가장 가까운 시설을 고른다. succeeded 는 한 카테고리라도 답했는지,
+// fetchNearestLandmark 는 카테고리를 한꺼번에 조회해 가장 가까운 시설을 고른다. succeeded 는 한 카테고리라도 답했는지,
 // partial 은 실패한 카테고리가 있는지다.
-func (s *Server) nearestLandmark(
+func (s *Server) fetchNearestLandmark(
 	ctx context.Context,
 	latitude, longitude float64,
 ) (best *landmark, succeeded, partial bool) {
@@ -172,7 +174,7 @@ func (s *Server) fetchLandmarkCategory(
 			Distance string `json:"distance"`
 		} `json:"documents"`
 	}
-	if s.kakaoGet(ctx, "kakao landmark", "/v2/local/search/category.json", parameters, &out) != kakaoOK {
+	if s.fetchKakao(ctx, "kakao landmark", "/v2/local/search/category.json", parameters, &out) != kakaoOK {
 		return landmarkResult{}
 	}
 	if len(out.Documents) == 0 {

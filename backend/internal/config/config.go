@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +24,7 @@ type Config struct {
 	VWorldKey           string // 비어 있으면 /tiles/* 가 503, /places/reverse 는 VWorld 건물 이름 없이 답한다
 	BusArrivalKey       string // 공공데이터포털 키(DATA_GO_KR_KEY). 비면 버스 첫 탑승 실시간 보정 없음
 	SubwayRealtimeKey   string // 열린데이터광장 지하철 실시간 키. 비면 지하철 첫 탑승 실시간 보정 없음
-	GTFSZip             string // 생성 GTFS zip(배차간격 표시용). 기본 <레포>/otp/data/seoul-gtfs.zip, 없으면 배차 표시 없음
+	GTFSZip             string // 생성 GTFS zip(배차간격과 노선 색). 기본 <레포>/otp/data/seoul-gtfs.zip, 없으면 둘 다 표시 없음
 	CrossingsCSV        string // 횡단보도 좌표(otp/extract_crossings.py). 기본 <레포>/otp/data/crossings.csv, 없으면 안내·대기 미반영
 	FastExitJSON        string // 빠른하차 자료(cmd/fastexit). 기본 <레포>/otp/data/fast-exit.json, 없으면 하차 칸 표시 없음
 	EscalatorJSON       string // 에스컬레이터 운행방향(cmd/fastexit). 기본 <레포>/otp/data/escalator.json, 없으면 계단만
@@ -33,12 +34,7 @@ type Config struct {
 
 // Load 는 .env(있으면)를 읽고 환경변수로 덮어쓴 뒤 필수값을 검사한다.
 func Load() (Config, error) {
-	values := map[string]string{}
-	defaultGTFS := ""
-	if root, err := findRepositoryRoot(); err == nil {
-		readEnvironmentFile(filepath.Join(root, ".env"), values)
-		defaultGTFS = filepath.Join(root, "otp", "data", "seoul-gtfs.zip")
-	}
+	values, defaultGTFS := readRepositoryEnvironment()
 	get := func(key, fallback string) string {
 		if value := os.Getenv(key); value != "" {
 			return value
@@ -67,6 +63,10 @@ func Load() (Config, error) {
 		ShopsCSV:            get("SHOPS_CSV", filepath.Join(filepath.Dir(defaultGTFS), "shop-places-seoul.csv")),
 		ODsayKey:            get("ODSAY_API_KEY", ""),
 	}
+	// 공공데이터포털이 주는 키는 URL 인코딩된 형태다.
+	if decoded, err := url.QueryUnescape(config.BusArrivalKey); err == nil {
+		config.BusArrivalKey = decoded
+	}
 	config.PublicURL = strings.TrimRight(get("PUBLIC_URL", "http://localhost:"+config.Port), "/")
 	return config, config.validate()
 }
@@ -83,6 +83,16 @@ func (c Config) validate() error {
 		return fmt.Errorf("설정 누락: %s", strings.Join(missing, ", "))
 	}
 	return nil
+}
+
+// readRepositoryEnvironment 는 레포 루트 .env 의 값과 기본 GTFS zip 경로를 돌려준다. 루트가 없으면 둘 다 비어 있다.
+func readRepositoryEnvironment() (values map[string]string, defaultGTFS string) {
+	values = map[string]string{}
+	if root, err := FindRepositoryRoot(); err == nil {
+		readEnvironmentFile(filepath.Join(root, ".env"), values)
+		defaultGTFS = filepath.Join(root, "otp", "data", "seoul-gtfs.zip")
+	}
+	return values, defaultGTFS
 }
 
 func readEnvironmentFile(path string, into map[string]string) {
@@ -109,8 +119,8 @@ func readEnvironmentFile(path string, into map[string]string) {
 	}
 }
 
-// findRepositoryRoot 는 실행 위치에서 위로 올라가며 공개 설정 예시(.env.example)가 있는 저장소 루트를 찾는다.
-func findRepositoryRoot() (string, error) {
+// FindRepositoryRoot 는 실행 위치에서 위로 올라가며 공개 설정 예시(.env.example)가 있는 저장소 루트를 찾는다.
+func FindRepositoryRoot() (string, error) {
 	directory, err := os.Getwd()
 	if err != nil {
 		return "", err

@@ -35,7 +35,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	applied, err := appliedMigrations(ctx, pool)
+	applied, err := loadAppliedMigrations(ctx, pool)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +57,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	return done, nil
 }
 
-func appliedMigrations(ctx context.Context, pool *pgxpool.Pool) (map[string]bool, error) {
+func loadAppliedMigrations(ctx context.Context, pool *pgxpool.Pool) (map[string]bool, error) {
 	applied := map[string]bool{}
 	rows, err := pool.Query(ctx, `SELECT name FROM schema_migrations`)
 	if err != nil {

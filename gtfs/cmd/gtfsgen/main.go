@@ -26,13 +26,6 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulmetro"
 )
 
-var seoulBoundingBox = ktdb.BoundingBox{
-	MinLongitude: 126.70,
-	MinLatitude:  37.38,
-	MaxLongitude: 127.25,
-	MaxLatitude:  37.75,
-} // otp/extract_seoul.py 와 동일
-
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, "usage: gtfsgen fetch [-budget N] | build")
@@ -192,7 +185,7 @@ func loadPilot(data string) (*ktdb.Subway, error) {
 		return nil, nil
 	}
 	fmt.Println("도시철도: 국가교통DB 파일럿 로드 중 (stop_times 1.4GB 2회 스캔)")
-	subway, err := ktdb.Load(pilot, seoulBoundingBox)
+	subway, err := ktdb.Load(pilot, build.SeoulBoundingBox)
 	if err != nil {
 		return nil, err
 	}

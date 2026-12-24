@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// 안내 중에 다른 여정으로 안내를 시작하려 할 때 묻는다. 안내는 한 번에 하나뿐이라(위치 스트림·알림창이 하나)
+/// 안내 중에 다른 여정으로 안내를 시작하려 할 때 묻는다. 안내는 한 번에 하나뿐이라
 /// 새로 시작하려면 하던 안내를 끝내야 한다. "새로 시작" 이면 true, "계속 안내"·바깥 탭이면 false.
 Future<bool> confirmReplaceGuide(BuildContext context) async {
   final replace = await showDialog<bool>(

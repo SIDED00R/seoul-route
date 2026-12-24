@@ -4,8 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../build_environment.dart';
 
-// 서버 주소는 SharedPreferences에(prod flavor 는 빌드에 박힌 BuildEnvironment.fixedBaseUrl 만 쓴다), Google 로그인 또는 devtoken으로
-// 발급한 JWT는 보안 저장소에 둔다.
 class Settings {
   const Settings({
     required this.baseUrl,
@@ -22,10 +20,12 @@ class Settings {
   final bool voiceGuide; // 안내 중 음성 안내를 읽을지
   final String voiceId; // 안내를 읽는 목소리(GuideVoice.id). 비어 있으면 폰 기본 음성
   final bool overlayGuide; // 다른 앱을 쓰는 동안 터치 통과 미니 지도를 띄울지
-  // 미니 지도 창의 불투명도(0 투명 ~ 1 불투명). Android 12+ 는 다른 앱을 가리는 창이 0.8 을 넘으면 뒤 앱 터치를
-  // 막으므로 네이티브가 기기 상한(maximumObscuringOpacityForTouch)으로 한 번 더 자른다.
+
+  /// 미니 지도 창의 불투명도(0 투명 ~ 1 불투명). Android 12+ 는 다른 앱을 가리는 창이 0.8 을 넘으면 뒤 앱 터치를
+  /// 막으므로 네이티브가 기기 상한(maximumObscuringOpacityForTouch)으로 한 번 더 자른다.
   final double overlayOpacity;
-  // 따릉이 이용권의 대여 1회 한도(분). 60 = 1시간권, 120 = 2시간권. 경로 요청 bike_limit_minutes 로 보낸다.
+
+  /// 따릉이 이용권의 대여 1회 한도(분). 60 = 1시간권, 120 = 2시간권. 경로 요청 bike_limit_minutes 로 보낸다.
   final int bikeLimitMinutes;
 
   static const _defaultBikeLimitMinutes = 60;
@@ -62,10 +62,11 @@ class Settings {
   );
 }
 
-/// 서버 주소 정규화. 끝의 `/` 를 지운다. 저장·세션 양쪽이 이 함수를 쓴다.
+/// 서버 주소 정규화. 끝의 `/` 를 지운다.
 String normalizeBaseUrl(String url) =>
     url.trim().replaceAll(RegExp(r'/+$'), '');
 
+/// 설정 저장소. JWT 는 보안 저장소에, 나머지 설정은 SharedPreferences 에 둔다.
 class SettingsStore {
   const SettingsStore({this.tokenStorage = const SecureTokenStorage()});
 
@@ -153,7 +154,7 @@ class SettingsStore {
     }
   }
 
-  /// 미니 지도 불투명도만 읽는다(안내 세션이 오버레이를 켤 때). 못 읽으면 기본값.
+  /// 미니 지도 불투명도만 읽는다. 못 읽으면 기본값.
   static Future<double> loadOverlayOpacity() async {
     try {
       return _clampOpacity(
@@ -164,7 +165,7 @@ class SettingsStore {
     }
   }
 
-  /// 음성 안내 설정만 읽는다. 안내 화면이 토큰·주소 없이 이 값만 필요할 때 쓴다. 못 읽으면 켜진 것으로 본다.
+  /// 음성 안내 설정만 읽는다. 못 읽으면 켜진 것으로 본다.
   static Future<bool> loadVoiceGuide() async {
     try {
       return (await SharedPreferences.getInstance()).getBool(_voiceGuideKey) ??

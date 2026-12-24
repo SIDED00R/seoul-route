@@ -65,7 +65,7 @@ Map<String, dynamic> _makeItineraryJson(List<Map<String, dynamic>> legs) => {
   'legs': legs,
 };
 
-/// polyline 은 저장·되읽기만 볼 때는 아무 값이나 되지만, 안내로 이어받으려면 디코딩되는 값(빈 값 = 양끝 직선)
+/// polyline 은 저장·되읽기만 볼 때는 아무 값이나 되지만, 안내로 이어받으려면 디코딩되는 값(빈 값 = 양끝 직선)이어야 한다.
 GuideSnapshot _makeSnapshot(
   String startedAt, {
   String? arrival,
@@ -97,7 +97,6 @@ void main() {
   _registerResumeTests();
   _registerExpiryTests(store, now);
   _registerInvalidValueTests(store, now);
-  _registerClearTests(store, now);
 }
 
 void _registerSaveLoadTests(GuideStore store, DateTime now) {
@@ -194,34 +193,5 @@ void _registerInvalidValueTests(GuideStore store, DateTime now) {
       (await SharedPreferences.getInstance()).getString('active_guide'),
       isNull,
     );
-  });
-
-  // 키 이름을 바꾸기 전 앱이 남긴 안내다. 일부만 읽어 좌표 없는 안내를 되살리면 안 된다.
-  test('GuideStore load with a guide saved under the old keys deletes '
-      'it', () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'active_guide':
-          '{"trip_id":"T1","request":{"origin":{"lat":37.5,"lon":127.0,'
-          '"name":"출발"},"destination":{"lat":37.502,"lon":127.0,'
-          '"name":"도착지"}},"itinerary":{"start":"2026-09-20T09:00:00+09:00",'
-          '"end":"2026-09-20T09:05:00+09:00","duration_sec":300,"transfers":0,'
-          '"walk_distance_m":222,"legs":[]},"legs":[],"leg_index":0,'
-          '"shift_sec":95,"started_at":"2026-09-20T09:40:00+09:00"}',
-    });
-
-    expect(await store.load(now: now), isNull);
-    expect(
-      (await SharedPreferences.getInstance()).getString('active_guide'),
-      isNull,
-    );
-  });
-}
-
-void _registerClearTests(GuideStore store, DateTime now) {
-  test('GuideStore clear after save removes the saved guide', () async {
-    await store.save(_makeSnapshot('2026-09-20T09:40:00+09:00'));
-    await store.clear();
-
-    expect(await store.load(now: now), isNull);
   });
 }

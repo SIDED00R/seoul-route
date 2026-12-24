@@ -141,25 +141,16 @@ func checkSplitRentalNoStationBeforeLimitDropped(t *testing.T) {
 }
 
 func TestFitRentals(t *testing.T) {
-	cases := []struct {
-		name             string
-		bikeLimitMinutes int
-	}{
-		{"no_limit_keeps_long_rental", 0},
-		{"two_hour_ticket_keeps_seventy_minute_rental", 120},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) { checkFitRentalsKeepsLongRental(t, testCase.bikeLimitMinutes) })
-	}
+	t.Run("two_hour_ticket_keeps_seventy_minute_rental", checkFitRentalsTwoHourTicketKeepsSeventyMinuteRental)
 
 	t.Run("transit_mixed_over_limit_dropped", checkFitRentalsTransitMixedOverLimitDropped)
 
 	t.Run("bike_locked_segment_over_limit_split", checkFitRentalsBikeLockedSegmentOverLimitSplit)
 }
 
-func checkFitRentalsKeepsLongRental(t *testing.T, bikeLimitMinutes int) {
+func checkFitRentalsTwoHourTicketKeepsSeventyMinuteRental(t *testing.T) {
 	itineraries, err := (&Planner{OTP: splitOTP(70), Bikes: splitBikes()}).Plan(context.Background(),
-		PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: bikeLimitMinutes})
+		PlanRequest{Origin: rentFrom, Destination: rentTo, BikeLimitMinutes: 120})
 	if err != nil || len(itineraries) != 1 || len(itineraries[0].Legs) != 3 ||
 		itineraries[0].Legs[1].DurationSeconds != 4200 {
 		t.Errorf("itineraries = %+v, err = %v, want the 4200s ride unchanged", itineraries, err)

@@ -15,10 +15,7 @@ class AppVoiceSpeaker implements VoiceSpeaker {
   static const _channel = MethodChannel('seoul_route/guide_voice');
 
   final GuideVoice _voice;
-  final _focus = SpeechFocus(
-    duck: AudioFocus.duck,
-    release: AudioFocus.release,
-  );
+  final _focus = SpeechFocus();
 
   /// 음성 모델을 담아 빌드한 앱인지.
   static Future<bool> isInstalled() => _invoke('isInstalled');

@@ -1,5 +1,4 @@
 // Package realtime 은 검색 결과의 첫 대중교통 탑승 대기를 실시간 도착정보로 바꾼다.
-// 시간표로 후보를 만들고 실시간 도착 정보로 소요시간과 순위를 보정한다.
 package realtime
 
 import (
@@ -78,11 +77,11 @@ type busArrivalResponse struct {
 	} `json:"msgHeader"`
 	MessageBody struct {
 		ItemList []struct {
-			StationID string `json:"stId"`
-			Arrmsg1   string `json:"arrmsg1"`
-			Arrmsg2   string `json:"arrmsg2"`
-			Exps1     string `json:"exps1"`
-			Exps2     string `json:"exps2"`
+			StationID        string `json:"stId"`
+			ArrivalMessage1  string `json:"arrmsg1"`
+			ArrivalMessage2  string `json:"arrmsg2"`
+			ExpectedSeconds1 string `json:"exps1"`
+			ExpectedSeconds2 string `json:"exps2"`
 		} `json:"itemList"`
 	} `json:"msgBody"`
 }
@@ -106,15 +105,16 @@ func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusAr
 	defer response.Body.Close()
 	var out busArrivalResponse
 	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&out); err != nil {
-		return nil, fmt.Errorf("bus arrival: 응답 파싱 실패 (HTTP %d)", response.StatusCode)
+		return nil, fmt.Errorf("bus arrival: 응답 파싱 실패 (HTTP %d): %w", response.StatusCode, err)
 	}
 	if out.MessageHeader.HeaderCode != "0" {
 		return nil, fmt.Errorf("bus arrival: %s (%s)", out.MessageHeader.HeaderMessage, out.MessageHeader.HeaderCode)
 	}
 	stops := make(map[string]BusArrival, len(out.MessageBody.ItemList))
 	for _, item := range out.MessageBody.ItemList {
-		arrival := BusArrival{Ended: strings.Contains(item.Arrmsg1, "운행종료")}
-		for _, pair := range [][2]string{{item.Arrmsg1, item.Exps1}, {item.Arrmsg2, item.Exps2}} {
+		arrival := BusArrival{Ended: strings.Contains(item.ArrivalMessage1, "운행종료")}
+		pairs := [][2]string{{item.ArrivalMessage1, item.ExpectedSeconds1}, {item.ArrivalMessage2, item.ExpectedSeconds2}}
+		for _, pair := range pairs {
 			if seconds, ok := busETA(pair[0], pair[1]); ok {
 				arrival.ExpectedSeconds = append(arrival.ExpectedSeconds, seconds)
 			}
@@ -124,14 +124,14 @@ func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusAr
 	return stops, nil
 }
 
-// busETA 는 arrmsg("3분12초후[2번째 전]", "곧 도착", "출발대기", "운행종료")와 exps(초)로 도착 초를 정한다.
-// 출발대기·운행종료·빈 값은 예측 없음. "곧 도착" 은 exps 가 0 이어도 0초로 본다.
-func busETA(message, exps string) (int, bool) {
+// busETA 는 arrmsg("3분12초후[2번째 전]", "곧 도착", "출발대기", "운행종료")와 expectedSeconds(초)로 도착 초를 정한다.
+// 출발대기·운행종료·빈 값은 예측 없음. "곧 도착" 은 expectedSeconds 가 0 이어도 0초로 본다.
+func busETA(message, expectedSeconds string) (int, bool) {
 	message = strings.TrimSpace(message)
 	if message == "" || strings.Contains(message, "출발대기") || strings.Contains(message, "운행종료") {
 		return 0, false
 	}
-	seconds, err := strconv.Atoi(strings.TrimSpace(exps))
+	seconds, err := strconv.Atoi(strings.TrimSpace(expectedSeconds))
 	if err != nil || seconds < 0 {
 		return 0, false
 	}

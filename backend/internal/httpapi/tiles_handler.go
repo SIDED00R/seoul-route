@@ -13,7 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// vworldBaseURL 은 VWorld API 주소. 테스트에서 Server.VWorldBase 로 바꿔 끼운다.
+// vworldBaseURL 은 VWorld API 주소.
 const vworldBaseURL = "https://api.vworld.kr"
 
 // tileAttempts: 상류 요청 상한(처음 1회 + 재시도 1회). 타일 GET 은 같은 요청을 다시 보내도 결과가 같다.
@@ -82,6 +82,9 @@ func (s *Server) fetchTile(ctx context.Context, endpoint string) (*http.Response
 	kind := ""
 	attempts := 0
 	for attempts < tileAttempts {
+		if attempts > 0 {
+			s.Log.Warn("vworld tile retry", "attempts", attempts, "err", kind)
+		}
 		attempts++
 		try, cancel := context.WithTimeout(ctx, tileAttemptTimeout)
 		request, err := http.NewRequestWithContext(try, http.MethodGet, endpoint, nil)

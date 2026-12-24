@@ -6,6 +6,9 @@ import 'package:geolocator/geolocator.dart';
 import '../api_client.dart';
 import '../place/place.dart';
 
+/// 오차가 이보다 크면 가까운 건물 이름이 엉뚱할 수 있어 이름 대신 오차를 보인다.
+const _nameableAccuracyMeters = 100;
+
 /// 현재 위치를 못 받은 이유(화면에 그대로 보여 준다).
 class LocationException implements Exception {
   const LocationException(this.message);
@@ -22,9 +25,6 @@ String describeLocationFailure(Object error) {
   if (kDebugMode) debugPrint('current location failed: $error');
   return '현재 위치를 받지 못했습니다. 잠시 뒤 다시 누르세요.';
 }
-
-/// 오차가 이보다 크면 가까운 건물 이름이 엉뚱할 수 있어 이름 대신 오차를 보인다.
-const _nameableAccuracyMeters = 100;
 
 /// 폰의 현재 위치를 출발지로 쓸 Place 로 만든다. ask 가 false 면 권한이 없을 때 묻지 않고 실패한다.
 Future<Place> locateCurrentPlace(ApiClient api, {bool ask = true}) async {

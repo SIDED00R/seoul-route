@@ -76,7 +76,7 @@ String _formatTurnPhrase(
 String _formatDistanceText(double meters) =>
     meters < 10 ? '잠시' : '${(meters / 10).round() * 10}m';
 
-String _go(double distanceMeters, {required bool bike}) {
+String _formatMovePhrase(double distanceMeters, {required bool bike}) {
   final verb = bike ? '주행' : '직진';
   return '${_formatDistanceText(distanceMeters)} $verb';
 }
@@ -91,32 +91,30 @@ int findNextTurnStepIndex(List<WalkStep> steps, int stepIndex) {
 }
 
 /// 안내 문구를 만든다. stepRemainMeters 는 현재 단계의 남은 거리(도보·자전거), stepPassedMeters 는 그 단계의
-/// 시작점에서 떨어진 거리, remainingStops 는 하차까지 남은 정거장 수(하차역 포함, 대중교통).
+/// 시작점에서 떨어진 거리, remainingStopCount 는 하차까지 남은 정거장 수(하차역 포함, 대중교통).
 Instruction buildInstruction({
   required PlanRequest request,
-  required Itinerary itinerary,
   required int legIndex,
 
-  /// 경로 이탈 재탐색으로 갈아 낀 구간 목록. 없으면 itinerary.legs.
-  List<Leg>? legs,
+  /// 지금 따라가는 구간 목록(경로 이탈 재탐색으로 갈아 낀 구간이 들어 있다).
+  required List<Leg> legs,
   int stepIndex = 0,
   double? stepRemainMeters,
   double stepPassedMeters = 0,
-  int remainingStops = 0,
+  int remainingStopCount = 0,
   String? nextStopName,
   String landmark = '',
 }) {
-  final legList = legs ?? itinerary.legs;
-  final leg = legList[legIndex];
+  final leg = legs[legIndex];
   // 화면용 next 에는 짧은 칸-문 표기가 붙고, 읽는 문장에는 붙이지 않는다(칸-문은 _formatFastExitPhrase 가 말로 읽는다).
-  final next = _describeNextAction(request, legList, legIndex, withDoor: true);
+  final next = _describeNextAction(request, legs, legIndex, withDoor: true);
   if (leg.transitLeg) {
     return _buildTransitInstruction(
       request: request,
-      legList: legList,
+      legs: legs,
       legIndex: legIndex,
       next: next,
-      remainingStops: remainingStops,
+      remainingStopCount: remainingStopCount,
       nextStopName: nextStopName,
     );
   }
@@ -134,13 +132,13 @@ Instruction buildInstruction({
 
 Instruction _buildTransitInstruction({
   required PlanRequest request,
-  required List<Leg> legList,
+  required List<Leg> legs,
   required int legIndex,
   required String next,
-  required int remainingStops,
+  required int remainingStopCount,
   required String? nextStopName,
 }) {
-  final leg = legList[legIndex];
+  final leg = legs[legIndex];
   final to = resolveLegEndpointName(
     request,
     leg.toName,
@@ -150,10 +148,10 @@ Instruction _buildTransitInstruction({
   final unit = leg.mode == 'BUS' ? '정류장' : '역';
   final ride = '${leg.label}${_formatHeadsignText(leg)}';
   final total = leg.stops.length + 1; // 하차역 포함 전체 정거장 수
-  final transferAfter = _hasSubwayTransferAfter(legList, legIndex);
+  final transferAfter = _hasSubwayTransferAfter(legs, legIndex);
   final fast = _formatFastExitPhrase(leg, transferAfter: transferAfter);
   final door = _formatFastExitShort(leg, transferAfter: transferAfter);
-  if (remainingStops <= 1) {
+  if (remainingStopCount <= 1) {
     // 한 정거장짜리 구간은 탑승 안내 없이 바로 여기로 오므로 무엇을 타는지(와 빠른 하차 칸-문)도 함께 읽는다.
     final head = total <= 1 ? '${_appendObjectParticle(ride)} 타고 ' : '';
     final board = total <= 1 && fast.isNotEmpty ? '$fast. ' : '';
@@ -162,12 +160,12 @@ Instruction _buildTransitInstruction({
       details: [to, if (total <= 1 && door.isNotEmpty) door],
       next: next,
       utterance:
-          '$head다음 $unit에서 내리세요. $board${_describeNextAction(request, legList, legIndex)}',
+          '$head다음 $unit에서 내리세요. $board${_describeNextAction(request, legs, legIndex)}',
       cueKey: 'L$legIndex:alight',
     );
   }
   return Instruction(
-    headline: '$remainingStops정거장 뒤 $to에서 내리기',
+    headline: '$remainingStopCount정거장 뒤 $to에서 내리기',
     details: [
       if (nextStopName != null) '다음 정차 $nextStopName',
       if (door.isNotEmpty) door,
@@ -233,22 +231,23 @@ Instruction _buildStepInstruction({
   final bike = leg.mode == 'BICYCLE';
   // 다음 회전이나 횡단보도까지 이어지는 직진 단계들은 한 안내로 합친다(OTP 는 길 이름·종류가 바뀔 때마다 CONTINUE 를 낸다).
   var j = i + 1;
-  var ahead = 0.0; // 현재 단계 뒤, 회전 전까지의 직진 단계 거리 합
+  var aheadMeters = 0.0; // 현재 단계 뒤, 회전 전까지의 직진 단계 거리 합
   while (j < leg.steps.length && leg.steps[j].isPlainStraight) {
     final straight = leg.steps[j];
-    ahead += straight.distanceMeters;
+    aheadMeters += straight.distanceMeters;
     j++;
   }
-  final live = (stepRemainMeters ?? step.distanceMeters) + ahead;
-  final fixed = step.distanceMeters + ahead;
+  final liveMeters = (stepRemainMeters ?? step.distanceMeters) + aheadMeters;
+  final fixedMeters = step.distanceMeters + aheadMeters;
   final lead = _formatActionLead(step);
   final hasCrossed = step.crosswalk && stepPassedMeters > _crosswalkMeters;
   final liveLead = hasCrossed ? '' : lead;
   if (j >= leg.steps.length) {
     return Instruction(
-      headline: '$liveLead${_go(live, bike: bike)} 하면 $to 도착',
+      headline:
+          '$liveLead${_formatMovePhrase(liveMeters, bike: bike)} 하면 $to 도착',
       next: next,
-      utterance: '$lead${_go(fixed, bike: bike)} 하면 $to 도착',
+      utterance: '$lead${_formatMovePhrase(fixedMeters, bike: bike)} 하면 $to 도착',
       cueKey: 'L$legIndex:arrive',
     );
   }
@@ -262,9 +261,9 @@ Instruction _buildStepInstruction({
         );
   final cue = landmark.isEmpty ? turn : '$landmark 근처에서 $turn';
   return Instruction(
-    headline: '$liveLead${_go(live, bike: bike)} 후 $cue',
+    headline: '$liveLead${_formatMovePhrase(liveMeters, bike: bike)} 후 $cue',
     next: next,
-    utterance: '$lead${_go(fixed, bike: bike)} 후 $cue',
+    utterance: '$lead${_formatMovePhrase(fixedMeters, bike: bike)} 후 $cue',
     cueKey: 'L$legIndex:T$j', // 같은 회전을 향하는 동안은 단계가 바뀌어도 같은 안내다
   );
 }
@@ -305,16 +304,22 @@ bool _hasFinalConsonant(String word) {
   return false;
 }
 
-/// 탑승 안내에 붙일 빠른 하차 문장("에스컬레이터와 가까운 3번 칸 3번 문이나 8번 칸 1번 문 쪽에서 타세요").
-/// 내린 뒤 지하철로 환승하면 환승통로 설비를, 아니면 출구 쪽 설비를 고르고 그 종류가 없으면 첫 설비를 쓴다.
-/// 칸-문은 앞에서 두 개까지 읽는다. 자료가 없으면 빈 문자열.
-String _formatFastExitPhrase(Leg leg, {required bool transferAfter}) {
-  if (leg.fastExit.isEmpty) return '';
+/// 내린 뒤 지하철로 환승하면 환승통로 설비를, 아니면 출구 쪽 설비를 고르고 그 종류가 없으면 첫 설비를 쓴다. 고른 설비에
+/// 이름이나 칸-문이 없으면 null.
+FastExitFacility? _selectFastExit(Leg leg, {required bool transferAfter}) {
+  if (leg.fastExit.isEmpty) return null;
   final facility = leg.fastExit.firstWhere(
     (candidate) => candidate.name.startsWith('환승통로') == transferAfter,
     orElse: () => leg.fastExit.first,
   );
-  if (facility.doors.isEmpty || facility.name.isEmpty) return '';
+  return facility.doors.isEmpty || facility.name.isEmpty ? null : facility;
+}
+
+/// 탑승 안내에 붙일 빠른 하차 문장("에스컬레이터와 가까운 3번 칸 3번 문이나 8번 칸 1번 문 쪽에서 타세요").
+/// 칸-문은 앞에서 두 개까지 읽는다. 자료가 없으면 빈 문자열.
+String _formatFastExitPhrase(Leg leg, {required bool transferAfter}) {
+  final facility = _selectFastExit(leg, transferAfter: transferAfter);
+  if (facility == null) return '';
   final doors = facility.doors.take(2).map(_formatDoorText).toList();
   final doorsText = doors.length == 1
       ? doors[0]
@@ -322,15 +327,11 @@ String _formatFastExitPhrase(Leg leg, {required bool transferAfter}) {
   return '${facility.name}${_hasFinalConsonant(facility.name) ? '과' : '와'} 가까운 $doorsText 쪽에서 타세요';
 }
 
-/// 화면·알림에 넣을 짧은 빠른 하차 표기("에스컬레이터 3-3, 8-1 쪽 탑승"). 설비 선택은 _formatFastExitPhrase 와 같고
-/// 칸-문은 앞에서 두 개까지. 자료가 없으면 빈 문자열.
+/// 화면·알림에 넣을 짧은 빠른 하차 표기("에스컬레이터 3-3, 8-1 쪽 탑승"). 칸-문은 앞에서 두 개까지. 자료가 없으면
+/// 빈 문자열.
 String _formatFastExitShort(Leg leg, {required bool transferAfter}) {
-  if (leg.fastExit.isEmpty) return '';
-  final facility = leg.fastExit.firstWhere(
-    (candidate) => candidate.name.startsWith('환승통로') == transferAfter,
-    orElse: () => leg.fastExit.first,
-  );
-  if (facility.doors.isEmpty || facility.name.isEmpty) return '';
+  final facility = _selectFastExit(leg, transferAfter: transferAfter);
+  if (facility == null) return '';
   return '${facility.name} ${facility.doors.take(2).join(', ')} 쪽 탑승';
 }
 

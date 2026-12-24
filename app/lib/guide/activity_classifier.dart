@@ -1,20 +1,14 @@
-/// 폰 활동 인식(안드로이드 Activity Recognition) 판정이 hold 이상 이어질 때만 현재 활동으로 확정한다.
+/// 폰 활동 인식(안드로이드 Activity Recognition) 판정이 _hold 이상 이어질 때만 현재 활동으로 확정한다.
 /// 플러그인(flutter_activity_recognition 4.0.0)은 판정이 바뀔 때만 이벤트를 준다. 그래서 observe 는 후보와 시작 시각만
 /// 적고, 주기적으로 부르는 settle 이 확정한다. 값은 서버 traces.activity 에 싣는 walk / bicycle / vehicle / unknown.
 class ActivityClassifier {
-  ActivityClassifier({
-    this.hold = const Duration(seconds: 20),
-    this.stillHold = const Duration(minutes: 2),
-    this.ridingGrace = const Duration(minutes: 2),
-  });
-
-  final Duration hold;
+  static const _hold = Duration(seconds: 20);
 
   /// 정지 판정이 이만큼 이어지면 확정 활동을 미상으로 되돌린다. 신호 대기에서는 미상으로 떨어지지 않아야 한다.
-  final Duration stillHold;
+  static const _stillHold = Duration(minutes: 2);
 
   /// vehicle 이 정지 감쇠로 미상이 된 뒤 resolveRidingActivity 가 vehicle 을 이어 주는 시간.
-  final Duration ridingGrace;
+  static const _ridingGrace = Duration(minutes: 2);
 
   String current = 'unknown';
   String? _candidate;
@@ -24,13 +18,13 @@ class ActivityClassifier {
   /// current 가 vehicle 에서 정지 감쇠로 미상이 된 시각. 다른 활동이 확정되면 지운다.
   DateTime? _vehicleDecayedAt;
 
-  /// 구간 넘김 보류(LegTracker.isRiding)에 넘길 활동. current 가 vehicle 에서 정지 감쇠로 미상이 된 뒤 ridingGrace 안이면
+  /// 구간 넘김 보류(LegTracker.isRiding)에 넘길 활동. current 가 vehicle 에서 정지 감쇠로 미상이 된 뒤 _ridingGrace 안이면
   /// vehicle, 그 밖에는 current 와 같다. 걷기·자전거가 확정되면 바로 current 를 따른다.
   String resolveRidingActivity(DateTime now) {
     final at = _vehicleDecayedAt;
     if (current == 'unknown' &&
         at != null &&
-        now.difference(at) < ridingGrace) {
+        now.difference(at) < _ridingGrace) {
       return 'vehicle';
     }
     return current;
@@ -58,11 +52,11 @@ class ActivityClassifier {
     }
   }
 
-  /// 위치 샘플마다, 그리고 위치가 끊긴 지하를 위해 10초 주기 점검에서도 부른다. 후보가 hold 이상 유지됐으면
-  /// 확정하고, 그런 후보가 없는데 정지가 stillHold 이상 이어졌으면 미상으로 되돌린다. 확정 활동이 바뀌었으면 true.
+  /// 위치 샘플마다, 그리고 위치가 끊긴 지하를 위해 10초 주기 점검에서도 부른다. 후보가 _hold 이상 유지됐으면
+  /// 확정하고, 그런 후보가 없는데 정지가 _stillHold 이상 이어졌으면 미상으로 되돌린다. 확정 활동이 바뀌었으면 true.
   bool settle(DateTime now) {
     final candidate = _candidate, since = _since;
-    if (candidate != null && since != null && now.difference(since) >= hold) {
+    if (candidate != null && since != null && now.difference(since) >= _hold) {
       current = candidate;
       _vehicleDecayedAt = null;
       _candidate = null;
@@ -73,7 +67,7 @@ class ActivityClassifier {
     final still = _stillSince;
     if (still == null ||
         current == 'unknown' ||
-        now.difference(still) < stillHold) {
+        now.difference(still) < _stillHold) {
       return false;
     }
     if (current == 'vehicle') _vehicleDecayedAt = now;
@@ -112,7 +106,7 @@ class ActivityClassifier {
     }
   }
 
-  static String label(String activity) {
+  static String describeActivity(String activity) {
     switch (activity) {
       case 'walk':
         return '걷기';

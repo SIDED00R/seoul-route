@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
  */
 data class HandleOffset(val right: Int, val top: Int)
 
-/** 손잡이·띠 위치 계산(안드로이드 의존 없음). */
+/** 손잡이·띠 위치 계산. */
 object HandlePlacement {
     /** 지름 size 손잡이가 화면(width × height) 안이고 minTop(상태 표시줄 아래) 이상에 있도록 자른다. */
     fun clamp(offset: HandleOffset, width: Int, height: Int, size: Int, minTop: Int): HandleOffset =

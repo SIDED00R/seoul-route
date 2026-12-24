@@ -1,6 +1,9 @@
 package build
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // koreanHolidays: 관공서 공휴일(대체공휴일·선거일 포함), YYYYMMDD. 근거는 「공휴일에 관한 법률」·「관공서의 공휴일에 관한 규정」이다.
 // 음력 공휴일·대체공휴일·선거일이 해마다 달라 목록으로 둔다. 매년 말 다음 해 목록을 더하고, 임시공휴일이 지정되면 그때 더한다.
@@ -17,15 +20,15 @@ var koreanHolidays = []string{
 
 // holidayCalendarDates 는 공휴일에 휴일 시각표로 다니게 하는 calendar_dates 행(service_id, date, exception_type 1=추가·2=제외)이다.
 // 서울교통공사 시각표 구분이 평일·토요일·"일요일 및 공휴일"이라, 그날의 service 를 빼고 SUN 을 넣는다(needsSaturdaySunday 면
-// 평일 공휴일에 SATSUN 도 넣는다. 토요일에는 이미 운행한다). 버스·파일럿(ALL)은 요일 구분이 없어 그대로다.
-func holidayCalendarDates(needsSaturdaySunday bool) [][]string {
+// 평일 공휴일에 SATSUN 도 넣는다. 토요일에는 이미 운행한다). 버스·파일럿(ALL)은 요일 구분이 없어 그대로다. 목록에 날짜가 아닌 값이 있으면 오류다.
+func holidayCalendarDates(needsSaturdaySunday bool) ([][]string, error) {
 	var rows [][]string
 	for _, day := range koreanHolidays {
-		if day < serviceStart || day > serviceEnd {
-			continue
-		}
 		date, err := time.Parse("20060102", day)
 		if err != nil {
+			return nil, fmt.Errorf("koreanHolidays 의 %q 를 날짜로 읽지 못함: %w", day, err)
+		}
+		if day < serviceStart || day > serviceEnd {
 			continue
 		}
 		switch date.Weekday() {
@@ -39,5 +42,5 @@ func holidayCalendarDates(needsSaturdaySunday bool) [][]string {
 			}
 		}
 	}
-	return rows
+	return rows, nil
 }

@@ -73,7 +73,7 @@ func completeItineraries(beam []partial) []otp.Itinerary {
 		}
 		out = append(out, otp.Itinerary{
 			Start: candidate.start, End: candidate.endText, DurationSeconds: candidate.end.Sub(start).Seconds(),
-			Transfers: candidate.transfers, WalkDistanceMeters: candidate.walk, Legs: candidate.legs,
+			Transfers: candidate.transfers, WalkDistanceMeters: candidate.walkDistanceMeters, Legs: candidate.legs,
 		})
 	}
 	return out
@@ -141,12 +141,12 @@ func appendSegment(
 	candidate partial, itinerary otp.Itinerary, end time.Time, from Point, segment int, anchored bool,
 ) partial {
 	next := partial{
-		legs:      append(append([]otp.Leg(nil), candidate.legs...), itinerary.Legs...),
-		start:     candidate.start,
-		end:       end,
-		endText:   itinerary.End,
-		transfers: candidate.transfers + itinerary.Transfers,
-		walk:      candidate.walk + itinerary.WalkDistanceMeters,
+		legs:               append(append([]otp.Leg(nil), candidate.legs...), itinerary.Legs...),
+		start:              candidate.start,
+		end:                end,
+		endText:            itinerary.End,
+		transfers:          candidate.transfers + itinerary.Transfers,
+		walkDistanceMeters: candidate.walkDistanceMeters + itinerary.WalkDistanceMeters,
 	}
 	if next.start == "" {
 		next.start = itinerary.Start
@@ -166,12 +166,12 @@ func appendSegment(
 }
 
 type partial struct {
-	legs      []otp.Leg
-	start     string
-	end       time.Time
-	endText   string
-	transfers int
-	walk      float64
+	legs               []otp.Leg
+	start              string
+	end                time.Time
+	endText            string
+	transfers          int
+	walkDistanceMeters float64
 }
 
 // prune 은 중복을 제거하고 도착 시각·환승·도보 거리에서 지배되지 않는 후보를 우선한다.
@@ -196,7 +196,7 @@ func prune(candidates []partial) []partial {
 	for i, candidate := range unique {
 		dominated := false
 		for _, kept := range out {
-			if kept.transfers <= candidate.transfers && kept.walk <= candidate.walk {
+			if kept.transfers <= candidate.transfers && kept.walkDistanceMeters <= candidate.walkDistanceMeters {
 				dominated = true
 				break
 			}

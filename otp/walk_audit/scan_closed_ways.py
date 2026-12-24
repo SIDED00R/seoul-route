@@ -37,7 +37,7 @@ def _list_closure_reasons(way: foot_graph.Way) -> list[str]:
     return out
 
 
-def scan(graph: foot_graph.FootGraph) -> list[dict]:
+def _scan(graph: foot_graph.FootGraph) -> list[dict]:
     rows = []
     for way in graph.ways.values():
         way_reasons = _list_closure_reasons(way)
@@ -114,7 +114,7 @@ def main() -> int:
     if not os.path.exists(arguments.pbf):
         print(f"입력 없음: {arguments.pbf}", file=sys.stderr)
         return 1
-    rows = scan(foot_graph.load(arguments.pbf))
+    rows = _scan(foot_graph.load(arguments.pbf))
     _write_csv(rows, arguments.out_csv)
     _write_md(rows, arguments.out_md)
     print(f"{len(rows)}건 → {arguments.out_csv}, {arguments.out_md}")

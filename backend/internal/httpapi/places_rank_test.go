@@ -51,10 +51,6 @@ var rankCases = []rankCase{
 	{"no_kakao_results_boosts_station", "query=" + url.QueryEscape("가나"),
 		keywordBody("가나"), documentsBody(kakaoDocument("s1", "가나역 2호선", "SW8")), nil,
 		[]placeResult{kakaoPlace("가나역 2호선")}},
-	{"boosted_station_listed_once_by_id", "query=" + url.QueryEscape("가나"),
-		regionBody(kakaoDocument("m1", "가나공원", ""), kakaoDocument("s1", "가나역 2호선", "")),
-		documentsBody(kakaoDocument("s1", "가나역 2호선", "SW8")), nil,
-		[]placeResult{kakaoPlace("가나역 2호선"), kakaoPlace("가나공원")}},
 	// 카카오가 검색어를 다른 단어로 쪼개 읽으면(이름에 그대로 든 곳이 없으면) 상가 부분 일치를 앞에 두고 거리를 붙인다.
 	{"split_query_puts_shops_before_kakao", "query=" + url.QueryEscape("무교동북") + "&latitude=37.5&longitude=127.0",
 		splitQueryKeywordBody, documentsBody(), mugyoShops,

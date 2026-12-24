@@ -39,11 +39,11 @@ func (p *Planner) anchor(point Point) string {
 // stationBase 는 카카오 장소명에서 역 기준명을 뽑는다. "서울역" → "서울", "강남역 2호선" → "강남",
 // "서울역 공항철도" → "서울". 첫 낱말이 "역" 으로 끝나지 않으면(카페·편의점 등) "" 를 돌려준다.
 func stationBase(name string) string {
-	first := strings.Fields(strings.TrimSpace(name))
-	if len(first) == 0 {
+	words := strings.Fields(strings.TrimSpace(name))
+	if len(words) == 0 {
 		return ""
 	}
-	word := first[0]
+	word := words[0]
 	if !strings.HasSuffix(word, "역") || len(word) <= len("역") {
 		return ""
 	}

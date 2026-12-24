@@ -57,14 +57,14 @@ func (p *Planner) legRentalSeconds(leg otp.Leg) float64 {
 	return seconds
 }
 
-// overLimit 은 대여 시간이 limit 초를 넘는 첫 대여 묶음.
-func (p *Planner) overLimit(legs []otp.Leg, limit float64) ([2]int, bool) {
+// overLimit 은 대여 시간이 limitSeconds 를 넘는 첫 대여 묶음.
+func (p *Planner) overLimit(legs []otp.Leg, limitSeconds float64) ([2]int, bool) {
 	for _, run := range rentalRuns(legs) {
 		seconds := 0.0
 		for k := run[0]; k <= run[1]; k++ {
 			seconds += p.legRentalSeconds(legs[k])
 		}
-		if seconds > limit {
+		if seconds > limitSeconds {
 			return run, true
 		}
 	}
@@ -85,10 +85,10 @@ func (p *Planner) dropLongRentals(request PlanRequest, itineraries []otp.Itinera
 	if request.BikeLimitMinutes == 0 {
 		return itineraries
 	}
-	limit := rentalLimitSeconds(request)
+	limitSeconds := rentalLimitSeconds(request)
 	var kept []otp.Itinerary
 	for _, itinerary := range itineraries {
-		if _, over := p.overLimit(itinerary.Legs, limit); !over {
+		if _, over := p.overLimit(itinerary.Legs, limitSeconds); !over {
 			kept = append(kept, itinerary)
 		}
 	}
@@ -101,11 +101,11 @@ func (p *Planner) fitRentals(ctx context.Context, request PlanRequest, from, to 
 	if request.BikeLimitMinutes == 0 {
 		return itineraries
 	}
-	limit := rentalLimitSeconds(request)
+	limitSeconds := rentalLimitSeconds(request)
 	var kept []otp.Itinerary
 	split := -1
 	for i, itinerary := range itineraries {
-		if _, over := p.overLimit(itinerary.Legs, limit); !over {
+		if _, over := p.overLimit(itinerary.Legs, limitSeconds); !over {
 			kept = append(kept, itinerary)
 			continue
 		}
@@ -125,8 +125,8 @@ func (p *Planner) fitRentals(ctx context.Context, request PlanRequest, from, to 
 // 다시 탐색해 잇는다. 뒤쪽이 또 넘으면 splits 번까지 되풀이한다.
 func (p *Planner) splitRental(ctx context.Context, request PlanRequest, from, to Point, depart *time.Time,
 	itinerary otp.Itinerary, splits int) (otp.Itinerary, bool) {
-	limit := rentalLimitSeconds(request)
-	run, over := p.overLimit(itinerary.Legs, limit)
+	limitSeconds := rentalLimitSeconds(request)
+	run, over := p.overLimit(itinerary.Legs, limitSeconds)
 	if !over {
 		return itinerary, true
 	}
@@ -139,10 +139,10 @@ func (p *Planner) splitRental(ctx context.Context, request PlanRequest, from, to
 		ok   bool
 	)
 	for try := 1; try <= splitTries && !ok; try++ {
-		if stop, ok = p.splitStation(itinerary.Legs, run, limit-float64(try)*splitSlackSeconds); !ok {
+		if stop, ok = p.splitStation(itinerary.Legs, run, limitSeconds-float64(try)*splitSlackSeconds); !ok {
 			return otp.Itinerary{}, false
 		}
-		head, ok = p.fastestBike(ctx, request, from, stop, depart, limit)
+		head, ok = p.fastestBike(ctx, request, from, stop, depart, limitSeconds)
 	}
 	if !ok {
 		return otp.Itinerary{}, false
@@ -161,9 +161,9 @@ func (p *Planner) splitRental(ctx context.Context, request PlanRequest, from, to
 	return joinItineraries(head, tail, stop.Name), true
 }
 
-// fastestBike 는 from→to 를 따릉이 수단으로 탐색해 대여가 limit 초 안인 후보 중 가장 일찍 도착하는 것.
+// fastestBike 는 from→to 를 따릉이 수단으로 탐색해 대여가 limitSeconds 안인 후보 중 가장 일찍 도착하는 것.
 func (p *Planner) fastestBike(ctx context.Context, request PlanRequest, from, to Point, depart *time.Time,
-	limit float64) (otp.Itinerary, bool) {
+	limitSeconds float64) (otp.Itinerary, bool) {
 	itineraries, err := p.OTP.Plan(ctx, otp.Request{
 		Origin: otpCoordinate(from), Destination: otpCoordinate(to), Modes: modesFor(ModeBike),
 		WalkSpeedMetersPerSecond: request.WalkSpeedMetersPerSecond,
@@ -174,7 +174,7 @@ func (p *Planner) fastestBike(ctx context.Context, request PlanRequest, from, to
 	}
 	best := -1
 	for i, itinerary := range itineraries {
-		if _, over := p.overLimit(itinerary.Legs, limit); over {
+		if _, over := p.overLimit(itinerary.Legs, limitSeconds); over {
 			continue
 		}
 		if best < 0 || itinerary.End < itineraries[best].End {
@@ -187,9 +187,9 @@ func (p *Planner) fastestBike(ctx context.Context, request PlanRequest, from, to
 	return itineraries[best], true
 }
 
-// splitStation 은 run 대여 묶음의 경로선에서 대여 시작 뒤 limit 초 안에 닿는 지점의 splitStationMeters 안에 있는 대여소 중
+// splitStation 은 run 대여 묶음의 경로선에서 대여 시작 뒤 limitSeconds 안에 닿는 지점의 splitStationMeters 안에 있는 대여소 중
 // 가장 늦게 닿는 곳. 한도의 절반도 못 가서 닿는 곳뿐이면 없다고 본다.
-func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point, bool) {
+func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limitSeconds float64) (Point, bool) {
 	if p.Bikes == nil {
 		return Point{}, false
 	}
@@ -197,10 +197,10 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 	if snapshot == nil {
 		return Point{}, false
 	}
-	marks := p.rentalMarks(legs, run, limit)
+	marks := p.rentalMarks(legs, run, limitSeconds)
 	// splitStationMeters 를 위경도 차로 거칠게 먼저 거른다(서울 위도에서 위도 0.002° ≈ 222m, 경도 0.0025° ≈ 221m).
 	const deltaLatitudeDegrees, deltaLongitudeDegrees = 0.002, 0.0025
-	best, bestSeconds := -1, limit/2
+	best, bestSeconds := -1, limitSeconds/2
 	for i, station := range snapshot.Stations {
 		for last := len(marks) - 1; last >= 0 && marks[last].seconds > bestSeconds; last-- {
 			if math.Abs(marks[last].latitude-station.Latitude) > deltaLatitudeDegrees ||
@@ -224,32 +224,33 @@ func (p *Planner) splitStation(legs []otp.Leg, run [2]int, limit float64) (Point
 // rentalMark 는 대여 묶음 경로선 위의 한 점과 대여 시작부터 그 점까지 걸린 시간이다.
 type rentalMark struct{ latitude, longitude, seconds float64 }
 
-// rentalMarks 는 run 대여 묶음의 경로선 점 중 대여 시작 뒤 limit 초 안에 닿는 것을 걸린 시간 순으로 돌려준다.
-func (p *Planner) rentalMarks(legs []otp.Leg, run [2]int, limit float64) []rentalMark {
+// rentalMarks 는 run 대여 묶음의 경로선 점 중 대여 시작 뒤 limitSeconds 안에 닿는 것을 걸린 시간 순으로 돌려준다.
+func (p *Planner) rentalMarks(legs []otp.Leg, run [2]int, limitSeconds float64) []rentalMark {
 	var marks []rentalMark
-	elapsed := 0.0
+	elapsedSeconds := 0.0
 	for k := run[0]; k <= run[1]; k++ {
 		points := geo.DecodePolyline(legs[k].Polyline)
 		legSeconds := p.legRentalSeconds(legs[k])
-		total := 0.0
+		totalMeters := 0.0
 		for i := 1; i < len(points); i++ {
-			total += geo.DistanceMeters(points[i-1].Latitude, points[i-1].Longitude, points[i].Latitude, points[i].Longitude)
+			totalMeters += geo.DistanceMeters(points[i-1].Latitude, points[i-1].Longitude,
+				points[i].Latitude, points[i].Longitude)
 		}
-		along := 0.0
+		alongMeters := 0.0
 		for i, point := range points {
 			if i > 0 {
-				along += geo.DistanceMeters(points[i-1].Latitude, points[i-1].Longitude, point.Latitude, point.Longitude)
+				alongMeters += geo.DistanceMeters(points[i-1].Latitude, points[i-1].Longitude, point.Latitude, point.Longitude)
 			}
-			seconds := elapsed
-			if total > 0 {
-				seconds += legSeconds * along / total
+			seconds := elapsedSeconds
+			if totalMeters > 0 {
+				seconds += legSeconds * alongMeters / totalMeters
 			}
-			if seconds > limit {
+			if seconds > limitSeconds {
 				break
 			}
 			marks = append(marks, rentalMark{point.Latitude, point.Longitude, seconds})
 		}
-		elapsed += legSeconds
+		elapsedSeconds += legSeconds
 	}
 	return marks
 }

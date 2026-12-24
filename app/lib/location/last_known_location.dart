@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 /// 장소 검색이 가까운 곳·거리에 쓰는 사용자 위치. 권한이 이미 있을 때만 읽고 새로 묻지 않는다.
@@ -18,7 +19,8 @@ Future<({double latitude, double longitude})?> readLastKnownLocation() async {
           ),
         );
     return (latitude: position.latitude, longitude: position.longitude);
-  } catch (_) {
+  } catch (e) {
+    if (kDebugMode) debugPrint('last known location failed: $e');
     return null;
   }
 }

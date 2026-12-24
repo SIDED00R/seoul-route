@@ -171,7 +171,7 @@ Future<GuideSession> start(
   return ActiveGuide.instance.current!;
 }
 
-/// sec 초 뒤 위치를 넣는다.
+/// seconds 초 뒤 위치를 넣는다.
 Future<void> feedPositionAt(
   WidgetTester tester,
   int seconds,

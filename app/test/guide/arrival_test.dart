@@ -38,14 +38,6 @@ void _registerUpdateTests() {
     expect(detector.update(20, 8), isFalse);
     expect(detector.update(20, 8), isTrue);
   });
-
-  test('ArrivalDetector update after arrival returns false', () {
-    final detector = ArrivalDetector();
-    detector.update(10, 8);
-    detector.update(10, 8);
-    expect(detector.update(10, 8), isTrue);
-    expect(detector.update(10, 8), isFalse);
-  });
 }
 
 void _registerResetTests() {

@@ -13,7 +13,7 @@ import (
 
 const stationsQuery = `{ stations { gtfsId name lat lon } }`
 
-// ErrNoRoute 는 OTP 가 routingErrors 만 돌려주고 경로가 없을 때.
+// ErrNoRoute 는 조건에 맞는 경로가 없다는 오류다.
 var ErrNoRoute = errors.New("경로 없음")
 
 type Client struct {
@@ -100,7 +100,7 @@ func (c *Client) query(ctx context.Context, body map[string]any, limit int64, ou
 	}
 	defer response.Body.Close()
 	if err := json.NewDecoder(io.LimitReader(response.Body, limit)).Decode(out); err != nil {
-		return fmt.Errorf("otp: 응답 파싱 실패 (HTTP %d)", response.StatusCode)
+		return fmt.Errorf("otp: 응답 파싱 실패 (HTTP %d): %w", response.StatusCode, err)
 	}
 	return out.asError()
 }

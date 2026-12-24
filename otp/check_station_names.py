@@ -53,7 +53,7 @@ def _measure_distance_meters(latitude1: float, longitude1: float, latitude2: flo
     return 6371000 * math.hypot(north, east)
 
 
-def load_platforms(path: str) -> list[tuple[str, float, float]]:
+def _load_platforms(path: str) -> list[tuple[str, float, float]]:
     """GTFS 도시철도 승강장의 (이름, 위도, 경도)."""
     with zipfile.ZipFile(path) as archive:
         rows = csv.DictReader(io.TextIOWrapper(archive.open("stops.txt"), "utf-8-sig"))
@@ -64,7 +64,7 @@ def load_platforms(path: str) -> list[tuple[str, float, float]]:
         ]
 
 
-def find_unmatched_realtime_names(
+def _find_unmatched_realtime_names(
     arrivals: list[dict], platform_names: set[str], names: dict[str, dict[str, str]]
 ) -> list[str]:
     """실시간 API 의 역 중 우리가 어느 이름으로도 묻지 않는 역 "역이름(노선 코드)". 그 역은 도착 정보가 늘 비어 있다."""
@@ -76,7 +76,7 @@ def find_unmatched_realtime_names(
     return sorted(unmatched)
 
 
-def find_missing_osm_stations(osm_path: str, platforms: list[tuple[str, float, float]]) -> list[str]:
+def _find_missing_osm_stations(osm_path: str, platforms: list[tuple[str, float, float]]) -> list[str]:
     platform_names = {_make_comparable(name) for name, _, _ in platforms}
     missing = set()
     with open(osm_path, encoding="utf-8") as f:
@@ -96,8 +96,9 @@ def find_missing_osm_stations(osm_path: str, platforms: list[tuple[str, float, f
 def _load_key(path: str) -> str:
     with open(path, encoding="utf-8") as f:
         for line in f:
-            if line.startswith("SEOUL_SUBWAY_REALTIME_KEY="):
-                return line.split("=", 1)[1].strip().strip("'\"")
+            name, _, value = line.partition("=")
+            if name == "SEOUL_SUBWAY_REALTIME_KEY" and (value := value.strip().strip("'\"")):
+                return value
     raise SystemExit("SEOUL_SUBWAY_REALTIME_KEY 가 .env 에 없다")
 
 
@@ -116,12 +117,12 @@ def _fetch_arrivals(key: str) -> list[dict]:
 
 def main() -> int:
     argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
-    platforms = load_platforms(_GTFS_PATH)
+    platforms = _load_platforms(_GTFS_PATH)
     with open(_REALTIME_NAMES_PATH, encoding="utf-8") as f:
         realtime_names = json.load(f)
-    missing = find_missing_osm_stations(_OSM_STATIONS_PATH, platforms)
+    missing = _find_missing_osm_stations(_OSM_STATIONS_PATH, platforms)
     arrivals = _fetch_arrivals(_load_key(_DOTENV_PATH))
-    unmatched = find_unmatched_realtime_names(
+    unmatched = _find_unmatched_realtime_names(
         arrivals, {_strip_line_name(name) for name, _, _ in platforms}, realtime_names
     )
     # deploy/refresh 가 '확인할 역' 줄을 읽어 경고로 남긴다.

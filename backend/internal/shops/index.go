@@ -39,12 +39,12 @@ func Key(name string) string { return strings.ToLower(strings.Join(strings.Field
 
 // New 는 상가 목록으로 색인을 만든다.
 func New(list []Shop) *Index {
-	x := &Index{shops: make([]Shop, len(list))}
+	index := &Index{shops: make([]Shop, len(list))}
 	for i, shop := range list {
 		shop.key = Key(shop.Name)
-		x.shops[i] = shop
+		index.shops[i] = shop
 	}
-	return x
+	return index
 }
 
 // Load 는 shop-places-seoul.csv(id,name,branch,category,address,lon,lat)를 읽는다.
@@ -128,7 +128,8 @@ func (x *Index) Search(query string, latitude, longitude float64, located bool, 
 		if located && firstHit.meters != secondHit.meters {
 			return firstHit.meters < secondHit.meters
 		}
-		firstLength, secondLength := len(x.shops[firstHit.i].key), len(x.shops[secondHit.i].key)
+		firstLength, secondLength := utf8.RuneCountInString(x.shops[firstHit.i].key),
+			utf8.RuneCountInString(x.shops[secondHit.i].key)
 		if firstLength != secondLength {
 			return firstLength < secondLength
 		}

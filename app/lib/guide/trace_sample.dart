@@ -1,4 +1,4 @@
-// 안내 중 위치 샘플 한 건. 백엔드 POST /trips/{id}/traces 의 samples[] 원소와 1:1.
+/// 안내 중 위치 샘플 한 건. 백엔드 POST /trips/{id}/traces 의 samples[] 원소와 1:1.
 class TraceSample {
   const TraceSample({
     required this.timestamp,

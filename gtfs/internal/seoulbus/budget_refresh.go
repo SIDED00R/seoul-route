@@ -49,7 +49,7 @@ type refetchKind struct {
 func refetch(
 	client *Client, kind refetchKind, ids []string, names map[string]string, budget int, out io.Writer,
 ) error {
-	cachedAt := func(id string) (time.Time, bool) { return client.CachedAt(kind.prefix + id + ".json") }
+	cachedAt := func(id string) (time.Time, bool) { return client.cachedAt(kind.prefix + id + ".json") }
 	calls, added := 0, 0
 	var failed []string
 	errs := map[string]error{}

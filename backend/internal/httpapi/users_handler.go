@@ -10,7 +10,8 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
 	var createdAt time.Time
 	err := s.DB.QueryRow(r.Context(), `SELECT created_at FROM users WHERE id = $1`, userID).Scan(&createdAt)
 	if err != nil {
-		writeError(w, http.StatusNotFound, "사용자 없음")
+		s.Log.Error("user lookup", "err", err)
+		writeError(w, http.StatusInternalServerError, "사용자 확인 실패")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user_id": userID, "created_at": createdAt})
@@ -22,6 +23,7 @@ func (s *Server) handleDeleteMe(w http.ResponseWriter, r *http.Request) {
 	userID := userIDFrom(r.Context())
 	transaction, err := s.DB.Begin(r.Context())
 	if err != nil {
+		s.Log.Error("delete user begin", "err", err)
 		writeError(w, http.StatusInternalServerError, "삭제 실패")
 		return
 	}
@@ -42,6 +44,7 @@ func (s *Server) handleDeleteMe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := transaction.Commit(r.Context()); err != nil {
+		s.Log.Error("delete user commit", "err", err)
 		writeError(w, http.StatusInternalServerError, "삭제 실패")
 		return
 	}

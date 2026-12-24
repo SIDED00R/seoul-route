@@ -77,34 +77,34 @@ def load_stations(path: str) -> dict[str, Station]:
     return {station_id: station for station_id, station in out.items() if station.exits}
 
 
+def _find_nearest_meters(points: list[tuple[float, float]], latitude: float, longitude: float) -> float:
+    return min(_measure_distance_meters(latitude, longitude, *point) for point in points)
+
+
 def compare(ours: dict[str, list[tuple[float, float]]], theirs: dict[str, tuple[float, float]]) -> list[str]:
     """어긋난 출구를 사람이 읽는 문장으로. 비면 맞다. 우리 번호 하나에 출입구가 여럿이면 가장 가까운 것으로 본다."""
-
-    def find_nearest_meters(points: list[tuple[float, float]], latitude: float, longitude: float) -> float:
-        return min(_measure_distance_meters(latitude, longitude, *point) for point in points)
-
     issues = []
     for exit_number in sorted(theirs, key=_parse_exit_number):
         latitude, longitude = theirs[exit_number]
-        if exit_number in ours and find_nearest_meters(ours[exit_number], latitude, longitude) <= _MATCH_METERS:
+        if exit_number in ours and _find_nearest_meters(ours[exit_number], latitude, longitude) <= _MATCH_METERS:
             continue
         spot = [
             our_number
             for our_number, points in ours.items()
-            if our_number != exit_number and find_nearest_meters(points, latitude, longitude) <= _SAME_SPOT_METERS
+            if our_number != exit_number and _find_nearest_meters(points, latitude, longitude) <= _SAME_SPOT_METERS
         ]
         if spot:
             issues.append(f"카카오 {exit_number}번 자리가 우리 {spot[0]}번")
         elif exit_number in ours:
             issues.append(
-                f"{exit_number}번 위치가 {find_nearest_meters(ours[exit_number], latitude, longitude):.0f}m 다름"
+                f"{exit_number}번 위치가 {_find_nearest_meters(ours[exit_number], latitude, longitude):.0f}m 다름"
             )
         else:
             issues.append(f"카카오 {exit_number}번({latitude:.6f},{longitude:.6f})이 우리에 없음")
     stale = [
         our_number
         for our_number, points in ours.items()
-        if all(find_nearest_meters(points, *their_point) > _MATCH_METERS for their_point in theirs.values())
+        if all(_find_nearest_meters(points, *their_point) > _MATCH_METERS for their_point in theirs.values())
     ]
     if stale and theirs:
         issues.append("카카오에 없는 우리 출구 " + ",".join(sorted(stale, key=_parse_exit_number)))
@@ -119,7 +119,8 @@ def _load_key(path: str) -> str:
                 # 값을 감싼 따옴표는 벗긴다(backend config·deploy/release.ps1·fetch_kric_timetable.py 와 같은 규칙).
                 if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
                     value = value[1:-1]
-                return value
+                if value:
+                    return value
     raise SystemExit("KAKAO_REST_API_KEY 가 .env 에 없다")
 
 
@@ -134,9 +135,12 @@ def _search(key: str, query: str) -> list[dict]:
         except urllib.error.HTTPError as e:  # URLError 의 하위라 먼저 본다
             if e.code not in _RETRY_STATUS or attempt == 2:
                 raise
-        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead):
+            error = e
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as e:
             if attempt == 2:
                 raise
+            error = e
+        print(f"{query} 다시 시도({attempt + 1}/3): {type(error).__name__}: {error}", file=sys.stderr)
         time.sleep(2**attempt)
     raise AssertionError("마지막 시도는 돌려주거나 오류를 낸다")
 

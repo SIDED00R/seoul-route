@@ -39,9 +39,9 @@ void _registerSpeedTests() {
       'station returns true on the second', () {
     final feed = _Feed();
     expect(feed.updateAt(0, 30, lineMeters: 40), isFalse); // 승강장 — 탑승역을 지나지 않았다
-    expect(feed.updateAt(120, 30, lineMeters: 40), isFalse);
-    expect(feed.updateAt(230, 1400, lineMeters: 20), isFalse);
-    expect(feed.updateAt(232, 1400, lineMeters: 20), isTrue);
+    expect(feed.updateAt(600, 30, lineMeters: 40), isFalse);
+    expect(feed.updateAt(710, 1400, lineMeters: 20), isFalse);
+    expect(feed.updateAt(712, 1400, lineMeters: 20), isTrue);
   });
 
   test('BoardingDetector update with walking-speed samples past the boarding '

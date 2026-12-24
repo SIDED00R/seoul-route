@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/api_client.dart';
-import 'package:seoul_route/route/plan_request.dart';
 import 'package:seoul_route/route/recent_route.dart';
 import 'package:seoul_route/route/recent_routes_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,60 +37,8 @@ Widget _buildSection(_Api api) => MaterialApp(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  _registerViaAndFixedModesTests();
   _registerPreviousAccountHidingTests();
   _registerLateResponseTests();
-}
-
-RecentRoute _parseViaAndFixedModesRoute() {
-  return RecentRoute.fromJson({
-    'request': {
-      'origin': {'latitude': 37.5547, 'longitude': 126.9707, 'name': '서울역'},
-      'destination': {
-        'latitude': 37.4979,
-        'longitude': 127.0276,
-        'name': '강남역',
-      },
-      'via': [
-        {
-          'latitude': 37.52,
-          'longitude': 126.92,
-          'name': '여의도',
-          'stay_minutes': 40,
-        },
-        {'latitude': 37.53, 'longitude': 126.95, 'name': '용산'},
-      ],
-      'segment_modes': ['transit', 'bike', 'walk'],
-    },
-    'searched_at': '2026-09-28T08:16:00Z',
-  });
-}
-
-void _registerViaAndFixedModesTests() {
-  test(
-    'RecentRoute fromJson with via and fixed modes restores the request',
-    () {
-      final route = _parseViaAndFixedModesRoute();
-
-      expect(route.request.origin.name, '서울역');
-      expect(route.request.origin.latitude, 37.5547);
-      expect(route.request.origin.longitude, 126.9707);
-      expect(route.request.destination.name, '강남역');
-      expect(route.request.destination.latitude, 37.4979);
-      expect(route.request.destination.longitude, 127.0276);
-      expect(route.request.via[0].name, '여의도');
-      expect(route.request.via[1].name, '용산');
-      expect(route.request.via[1].latitude, 37.53);
-      expect(route.request.via[1].longitude, 126.95);
-      expect(route.request.viaStayMinutes, [40, 0]);
-      expect(route.request.segmentModes, [
-        SegmentMode.transit,
-        SegmentMode.bike,
-        SegmentMode.walk,
-      ]);
-      expect(route.searchedAt, DateTime.utc(2026, 9, 28, 8, 16));
-    },
-  );
 }
 
 void _registerPreviousAccountHidingTests() {

@@ -40,7 +40,6 @@ func Build(
 		useMetro: subway != nil && metro != nil,
 		useKRIC:  subway != nil && kricTimetable != nil && len(kricTimetable.Lines) > 0,
 	}
-	// 같은 디렉터리의 임시 파일에 쓰고 성공했을 때만 out 으로 바꾼다. 실패하면 out 은 그대로다.
 	temporary := out + ".tmp"
 	file, err := os.Create(temporary)
 	if err != nil {
@@ -97,7 +96,9 @@ func (s sources) kricLine(routeID string) string {
 // writeFeed 는 표를 모두 writer 에 쓴다. 표를 쓰는 순서가 zip 안의 파일 순서다.
 func writeFeed(writer *writer, buses []BusRoute, sources sources) (*Report, error) {
 	report := &Report{}
-	writeAgencyAndCalendar(writer, sources)
+	if err := writeAgencyAndCalendar(writer, sources); err != nil {
+		return nil, err
+	}
 	feed := &feed{routes: [][]string{}, trips: [][]string{}, stopTimes: [][]string{}, frequencies: [][]string{},
 		shapes: [][]string{}}
 	addBuses(feed, buses, report)
@@ -118,7 +119,7 @@ func writeFeed(writer *writer, buses []BusRoute, sources sources) (*Report, erro
 	return report, nil
 }
 
-func writeAgencyAndCalendar(writer *writer, sources sources) {
+func writeAgencyAndCalendar(writer *writer, sources sources) error {
 	agencies := [][]string{{busAgencyID, "서울시 버스", "https://bus.go.kr", "Asia/Seoul"}}
 	if sources.subway != nil {
 		agencies = append(agencies, []string{subwayAgencyID, "KTDB 도시철도 파일럿", "http://www.ktdb.go.kr/", "Asia/Seoul"})
@@ -142,9 +143,13 @@ func writeAgencyAndCalendar(writer *writer, sources sources) {
 		[]string{"service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
 			"start_date", "end_date"}, calendar)
 	if sources.useMetro || sources.useKRIC {
-		writer.writeTable("calendar_dates.txt", []string{"service_id", "date", "exception_type"},
-			holidayCalendarDates(needsSaturdaySunday))
+		holidayRows, err := holidayCalendarDates(needsSaturdaySunday)
+		if err != nil {
+			return err
+		}
+		writer.writeTable("calendar_dates.txt", []string{"service_id", "date", "exception_type"}, holidayRows)
 	}
+	return nil
 }
 
 func addSubway(writer *writer, feed *feed, sources sources, report *Report) error {

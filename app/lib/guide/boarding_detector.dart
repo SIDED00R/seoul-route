@@ -21,7 +21,7 @@ class BoardingDetector {
   DateTime? _referenceAt;
   double _referenceLatitude = 0,
       _referenceLongitude = 0,
-      _referenceAccuracy = 0;
+      _referenceAccuracyMeters = 0;
   int _hits = 0;
 
   /// 표본 하나를 넣는다. lineMeters·alongMeters 는 다음 구간 경로선까지 거리와 그 경로선 위 진행 거리. 판정이 나면 true.
@@ -41,7 +41,7 @@ class BoardingDetector {
       _referenceAt = at;
       _referenceLatitude = latitude;
       _referenceLongitude = longitude;
-      _referenceAccuracy = accuracyMeters;
+      _referenceAccuracyMeters = accuracyMeters;
       _hits = 0;
       return false;
     }
@@ -53,7 +53,7 @@ class BoardingDetector {
           latitude,
           longitude,
         ) -
-        (_referenceAccuracy + accuracyMeters);
+        (_referenceAccuracyMeters + accuracyMeters);
     if (seconds <= 0 || movedMeters <= _trainMetersPerSecond * seconds) {
       _hits = 0;
       return false;

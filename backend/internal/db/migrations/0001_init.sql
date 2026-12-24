@@ -1,4 +1,4 @@
--- 사용자·이동·속도 프로파일 초기 스키마. PostGIS 는 Phase 4(횡단보도)에서 별도 마이그레이션으로 켠다.
+-- 사용자·이동·속도 프로파일 초기 스키마.
 
 CREATE TABLE users (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -16,7 +16,7 @@ CREATE TABLE trips (
 );
 CREATE INDEX trips_user_id_idx ON trips(user_id);
 
--- 사용자별 이동 모드(walk/bicycle) 속도 프로파일. 값은 Phase 3 에서 채운다.
+-- 사용자별 이동 모드(walk/bicycle) 속도 프로파일.
 CREATE TABLE speed_profiles (
     user_id     UUID NOT NULL REFERENCES users(id),
     mode        TEXT NOT NULL CHECK (mode IN ('walk', 'bicycle')),

@@ -10,6 +10,8 @@ import (
 )
 
 // 정확한 연속 위치 표본만 사용하고, 수단별 이동 속도 범위를 벗어난 쌍은 제외한다.
+// 초기값이고 실기기 궤적이 쌓이면 재보정한다. 정확도 30m 는 건물 반사로 튀는 표본을, 최대 속도는 GPS 점프를, 최소 속도는
+// 정지를 거른다. minPairCount 는 5초 간격 표본 1분치다.
 const (
 	maxAccuracyMeters = 30.0
 	minPairSeconds    = 2.0
@@ -32,9 +34,9 @@ type Sample struct {
 	Activity            string // 폰 활동 인식 판정 walk / bicycle / vehicle / still / unknown, 없으면 ""
 }
 
-// Mismatch 는 활동 인식 판정이 안내 구간 수단과 다른 샘플인지. 정지(still)·미상(unknown)도 다른 것으로 본다 —
+// mismatch 는 활동 인식 판정이 안내 구간 수단과 다른 샘플인지. 정지(still)·미상(unknown)도 다른 것으로 본다 —
 // 걷는 중으로 기록된 표본만 걷기 속도가 된다. 활동 인식이 없는 표본(빈 값)은 판단하지 않고 그대로 쓴다.
-func (s Sample) Mismatch() bool { return s.Activity != "" && s.Activity != s.Mode }
+func (s Sample) mismatch() bool { return s.Activity != "" && s.Activity != s.Mode }
 
 // Estimate 는 한 trip 한 수단의 결과. PairCount 는 이동 중으로 센 연속 쌍 수, OK 는 그 수가 minPairCount 이상인지,
 // MismatchCount 는 활동 불일치로 뺀 쌍 수.
@@ -63,7 +65,7 @@ func TripSpeeds(samples []Sample) map[string]Estimate {
 		if elapsedSeconds < minPairSeconds || elapsedSeconds > maxPairSeconds {
 			continue
 		}
-		if first.Mismatch() || second.Mismatch() {
+		if first.mismatch() || second.mismatch() {
 			mismatch[second.Mode]++
 			continue
 		}

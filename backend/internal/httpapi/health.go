@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -11,8 +12,7 @@ import (
 )
 
 // handleHealth 는 DB ping 과 OTP GraphQL 응답을 실제로 확인한다. 하나라도 실패하면 503.
-// 헬스가 200 이어도 기능 경로 검증을 대신하지 않는다(운영 스모크 deploy/smoke.sh 가 실제 경로를 호출한다).
-// version 은 이 바이너리를 빌드한 git 커밋 — 스모크가 체크아웃 커밋과 대조해 다른 트리에서 빌드한 이미지를 잡는다.
+// 200 이어도 기능이 동작한다는 뜻은 아니다. 경로 탐색까지는 deploy/smoke.sh 를 devtoken 과 함께 돌려야 확인된다.
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -28,7 +28,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		status["db"] = "fail"
 		reasons = append(reasons, "DB가 응답하지 않습니다.")
 	}
-	if err := s.otpAlive(ctx); err != nil {
+	if err := s.checkOTP(ctx); err != nil {
 		s.Log.Error("health otp", "err", err)
 		status["otp"] = "fail"
 		reasons = append(reasons, "경로 엔진이 응답하지 않습니다.")
@@ -41,10 +41,10 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, status)
 }
 
-// otpAlive 는 `{ __typename }` 질의를 보내 OTP GraphQL 이 살아 있는지 본다. 상태코드만 보지 않고 본문의
+// checkOTP 는 `{ __typename }` 질의를 보내 OTP GraphQL 이 살아 있는지 본다. 상태코드만 보지 않고 본문의
 // data.__typename 이 있고 errors 가 없는지까지 확인한다(OTP_URL 이 엉뚱한 200 서비스를 가리키는 오설정 탐지).
 // 그래프가 비어 있는(|Stops|=0) OTP 도 이 질의에는 정상 응답하므로 기능 검증은 아니다.
-func (s *Server) otpAlive(ctx context.Context) error {
+func (s *Server) checkOTP(ctx context.Context) error {
 	body := strings.NewReader(`{"query":"{ __typename }"}`)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.OTPURL+"/otp/gtfs/v1", body)
 	if err != nil {
@@ -57,7 +57,7 @@ func (s *Server) otpAlive(ctx context.Context) error {
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return &httpStatusError{response.StatusCode}
+		return fmt.Errorf("HTTP %d", response.StatusCode)
 	}
 	var out struct {
 		Data struct {
@@ -73,7 +73,3 @@ func (s *Server) otpAlive(ctx context.Context) error {
 	}
 	return nil
 }
-
-type httpStatusError struct{ code int }
-
-func (e *httpStatusError) Error() string { return "HTTP " + http.StatusText(e.code) }

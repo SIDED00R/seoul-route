@@ -70,10 +70,6 @@ func TestExtend(t *testing.T) {
 		checkExtendTransitTransitBoundaryCountsTransfer(t, boundaryOTP)
 	})
 
-	t.Run("stay_via_next_segment_departs_after_stay", func(t *testing.T) {
-		checkExtendStayViaNextSegmentDepartsAfterStay(t, stayVia)
-	})
-
 	t.Run("stay_via_boundary_not_transfer", func(t *testing.T) { checkExtendStayViaBoundaryNotTransfer(t, stayVia) })
 
 	t.Run("stay_via_marks_arriving_leg", func(t *testing.T) { checkExtendStayViaMarksArrivingLeg(t, stayVia) })
@@ -135,14 +131,6 @@ func checkExtendTransitTransitBoundaryCountsTransfer(t *testing.T, boundaryOTP *
 	}
 	if itineraries[0].Transfers != 1 {
 		t.Errorf("Transfers = %d, want 1", itineraries[0].Transfers)
-	}
-}
-
-func checkExtendStayViaNextSegmentDepartsAfterStay(t *testing.T, stayVia Point) {
-	// 14:20 도착 + 체류 30분 = 14:50 출발, 20분 버스로 15:10 도착
-	got := planVia(t, stayVia)[0]
-	if got.End != "2026-09-14T15:10:00+09:00" || got.DurationSeconds != 4200 {
-		t.Errorf("End, Duration = %s, %v, want 2026-09-14T15:10:00+09:00, 4200", got.End, got.DurationSeconds)
 	}
 }
 

@@ -7,12 +7,12 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// priorTripCount 는 기본 속도에 부여하는 가상 trip 수다.
+// priorTripCount 는 기본 속도에 부여하는 가상 trip 수다. 초기값이고 실제 궤적이 쌓이면 재보정한다.
 const priorTripCount = 5.0
 
 // PriorSpeedMetersPerSecond: 수단별 학습 사전값(m/s). 표본에서 재는 이동 중 평균이라 OTP 에 넣는
 // route.DefaultWalkSpeedMetersPerSecond/DefaultBikeSpeedMetersPerSecond(평지 최대속도)와 의미가 다르다. 걷기 기본값은
-// 이 값을 route.WalkOTPSpeed 로 바꾼 것이고, 자전거는 사전값과 기본값의 근거가 다르다(docs/bicycle-routing.md).
+// 이 값을 route.WalkOTPSpeed 로 바꾼 것이고, 자전거 3.5 는 근거 자료가 없는 임시값이라 표본이 쌓이면 바꾼다.
 var PriorSpeedMetersPerSecond = map[string]float64{"walk": 1.2, "bicycle": 3.5}
 
 // DB 는 LoadSamples 와 Apply 가 쓰는 데이터베이스다. pgxpool.Pool 과 pgx.Tx 가 모두 만족한다.

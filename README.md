@@ -45,6 +45,7 @@ docs/      모델 근거, 운영 절차, 정확도 평가
 | OTP | 2.10.0 |
 | Java | 25 |
 | Go | 1.27 |
+| Python | 3.13 |
 | PostgreSQL | 17, Compose는 PostGIS 3.5 포함 |
 | Flutter | 3.47.4 stable |
 | Android | API 36, Android 전용 |
@@ -79,6 +80,7 @@ Copy-Item .env.example .env
 OTP jar는 `otp/`에, South Korea OSM PBF와 국가교통DB GTFS 파일럿은 `otp/data/`에 준비한 뒤 필요한 데이터를 생성합니다.
 
 ```powershell
+pip install osmium pytest         # OSM 전처리와 otp 테스트용
 python otp/extract_seoul.py
 python otp/patch_osm.py           # otp/osm-overrides.json 적용(낡은 OSM 태그, 끊긴 길, 출입구 번호 보정). 추출 뒤 매번
 python otp/extract_entrances.py
@@ -95,6 +97,9 @@ Set-Location gtfs
 go run ./cmd/gtfsgen fetch
 go run ./cmd/gtfsgen build
 Copy-Item out/seoul-gtfs.zip ../otp/data/seoul-gtfs.zip
+
+Set-Location ../backend
+go run ./cmd/fastexit             # 지하철 빠른 하차와 에스컬레이터(없으면 하차 칸 표시만 빠짐)
 ```
 
 원천 파일과 폴백 규칙은 [GTFS 생성기](docs/gtfs-generator.md)에 정리되어 있습니다.
@@ -180,6 +185,7 @@ go vet ./...
 go test ./...
 
 Set-Location ../backend
+docker exec seoul-route-dev-postgres-1 psql -U seoul -d seoul_route -c "CREATE DATABASE seoul_route_test"   # 처음 한 번만
 $env:TEST_DATABASE_URL='postgres://seoul:seoul@localhost:5433/seoul_route_test?sslmode=disable'
 go vet ./...
 go test ./...
@@ -187,7 +193,10 @@ go test ./...
 Set-Location ../otp
 python -m pytest
 
-Set-Location ../app
+Set-Location ../deploy/refresh
+python -m pytest
+
+Set-Location ../../app
 flutter analyze
 flutter test
 ```

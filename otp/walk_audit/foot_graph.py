@@ -48,7 +48,7 @@ CELL_DEGREES = 0.001  # 격자 칸(도). 위도 약 111m
 Extra = dict[int, list[tuple[int, float, object]]]  # 노드 → (이웃, 길이, 표지) — 후보 간선
 
 
-def classify(tags: dict[str, str]) -> str:
+def _classify(tags: dict[str, str]) -> str:
     """way 의 보행 갈래. BLOCKED·CYCLE_ONLY 는 못 걷지만 다시 열 후보이고, NONE 은 못 걷고 후보도 아니다."""
     highway = tags.get("highway")
     if not highway or highway in _NONE_HIGHWAY:
@@ -153,7 +153,7 @@ def load(pbf: str) -> FootGraph:
         if not osm_object.is_way() or "highway" not in osm_object.tags:
             continue
         tags = dict(osm_object.tags)
-        walk_class = classify(tags)
+        walk_class = _classify(tags)
         if walk_class == NONE:
             continue
         nodes, locations = [], []
