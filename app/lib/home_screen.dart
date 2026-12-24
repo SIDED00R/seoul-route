@@ -11,6 +11,8 @@ import 'guide/current_guide_card.dart';
 import 'guide/guide_restore.dart';
 import 'location/current_location.dart';
 import 'location/last_known_location.dart';
+import 'map/app_map.dart';
+import 'map/app_map_controller.dart';
 import 'map/map_layers.dart';
 import 'map/map_markers.dart';
 import 'map/map_overlays.dart';
@@ -68,7 +70,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 설정을 저장할 때만 새로 만든다.
   late ApiClient _api = _createApiClient(_settings);
 
-  final MapController _map = MapController();
+  final AppMapController _map = AppMapController();
   Place? _here;
   DateTime? _locatedAt;
   bool _locating = false;
@@ -158,7 +160,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// point 를 시트가 가리지 않는 자리의 가운데에 둔다.
   void _moveMap(LatLng point) {
     final sheetHeight = MediaQuery.sizeOf(context).height * _sheetFraction;
-    _map.move(point, _zoom, offset: Offset(0, -sheetHeight / 2));
+    _map.moveTo(point, zoom: _zoom, offset: Offset(0, -sheetHeight / 2));
   }
 
   Future<void> _openSettings() async {
@@ -233,7 +235,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildLayers(double sheetHeight) => Stack(
     children: [
-      _buildMap(sheetHeight),
+      _buildMap(),
+      MapAttribution(map: _map, bottom: sheetHeight),
       const StatusBarHaze(),
       SafeArea(
         child: Column(
@@ -263,32 +266,20 @@ class _HomeScreenState extends State<HomeScreen> {
     ],
   );
 
-  Widget _buildMap(double sheetHeight) {
+  Widget _buildMap() {
     final here = _here;
-    return FlutterMap(
-      mapController: _map,
-      options: MapOptions(
-        initialCenter: _seoulCityHall,
-        initialZoom: _zoom,
-        backgroundColor: AppColors.mapPlaceholder,
-        onPositionChanged: (_, hasGesture) {
-          if (hasGesture) _movedByHand = true;
-        },
+    return AppMap(
+      api: _settings.ready ? _api : null,
+      controller: _map,
+      initialFit: const CameraFit.coordinates(
+        coordinates: [_seoulCityHall],
+        maxZoom: _zoom,
       ),
-      children: [
-        if (_settings.ready)
-          BaseTileLayer(
-            urlTemplate: _api.tileUrlTemplate,
-            headers: _api.tileHeaders,
-          ),
+      marks: [
         if (here != null)
-          MarkerLayer(
-            markers: [
-              buildMyLocationMarker(LatLng(here.latitude, here.longitude)),
-            ],
-          ),
-        MapAttribution(bottom: sheetHeight),
+          buildMyLocationMarker(LatLng(here.latitude, here.longitude)),
       ],
+      onMovedByHand: () => _movedByHand = true,
     );
   }
 

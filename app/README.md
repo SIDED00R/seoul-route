@@ -1,6 +1,6 @@
 # seoul-route Android 앱
 
-Flutter 클라이언트입니다. Android만 지원하며 경로 계산, 장소 검색, 지도 타일, 로그인은 루트의 Go API를 사용합니다.
+Flutter 클라이언트입니다. Android만 지원하며 경로 계산, 장소 검색, 로그인은 루트의 Go API를 사용합니다. 지도는 카카오 지도 SDK로 그리고, 카카오 지도를 쓸 수 없으면 Go API가 전달하는 VWorld 타일로 그립니다.
 
 ## 실행
 
@@ -24,7 +24,7 @@ flutter run --flavor dev
 | 인증 | Google 로그인 또는 devtoken 붙여넣기 | Google 로그인만. 첫 실행 때 이전 앱이 남긴 토큰을 버리므로 한 번 다시 로그인한다 |
 | 실행 | `flutter run --flavor dev` | `flutter build apk --flavor prod --dart-define-from-file=env.prod.json` |
 
-두 앱은 패키지가 달라 한 폰에 같이 설치됩니다. `env.prod.json`은 `env.prod.json.example`을 복사해 운영 API 주소(Tailscale 호스트명 URL)를 넣고, 커밋하지 않습니다. `API_BASE_URL` 없이 prod를 빌드하면 설정 화면이 "빌드에 서버 주소가 없습니다"라고 알립니다.
+두 앱은 패키지가 달라 한 폰에 같이 설치됩니다. `env.prod.json`은 `env.prod.json.example`을 복사해 운영 API 주소(Tailscale 호스트명 URL)와 카카오 네이티브 앱 키를 넣고, 커밋하지 않습니다. `API_BASE_URL` 없이 prod를 빌드하면 설정 화면이 "빌드에 서버 주소가 없습니다"라고 알립니다.
 
 dev flavor 의 API 주소(처음엔 비어 있어 홈이 입력을 요구합니다. "연결 확인"은 실패 원인을 주소 미도달과 토큰 없음으로 구분해 보여 주고, 허용목록 밖 계정은 Google 로그인 단계에서 알려 줍니다):
 
@@ -53,6 +53,27 @@ keytool -list -v -keystore $env:USERPROFILE\.android\debug.keystore -alias andro
 
 Google 로그인 없이 개발할 때는 `backend`에서 `go run ./cmd/devtoken local-user`로 JWT를 발급합니다.
 
+## 카카오 지도
+
+홈, 경로, 안내 화면의 지도는 카카오 지도 Android SDK(`kakao_map_sdk` 패키지)입니다. 빌드에 `KAKAO_NATIVE_APP_KEY`가 없거나 카카오가 인증을 거절하면 VWorld 타일로 그립니다. 다른 앱 위에 뜨는 미니 지도는 늘 VWorld 타일입니다.
+
+[카카오 디벨로퍼스](https://developers.kakao.com)에서 다음을 설정합니다.
+
+1. 앱의 제품 설정에서 카카오맵 사용을 켭니다.
+2. 네이티브 앱 키에 Android 패키지(`kr.seoulroute.seoul_route`, `kr.seoulroute.seoul_route.dev`)와 키 해시를 등록합니다. 키 해시는 앱 서명 SHA-1을 base64로 적은 값입니다.
+3. 네이티브 앱 키를 `env.prod.json`의 `KAKAO_NATIVE_APP_KEY`에 넣습니다. 서버가 쓰는 REST API 키와 다른 키입니다.
+
+dev flavor에서도 카카오 지도를 쓰려면 `--dart-define-from-file=env.prod.json`을 붙입니다. dev는 이 파일의 서버 주소를 쓰지 않습니다.
+
+SDK에는 ARM용 라이브러리만 있습니다. 키를 넣은 빌드를 x86_64로 설치하면 앱이 켜지자마자 꺼집니다. x86_64 에뮬레이터에서 카카오 지도를 보려면 ARM용으로 빌드하고 ARM으로 설치합니다.
+
+```powershell
+flutter build apk --flavor dev --target-platform android-arm64 --dart-define-from-file=env.prod.json
+adb install -r --abi arm64-v8a build\app\outputs\flutter-apk\app-dev-release.apk
+```
+
+SDK는 인증 요청을 네이티브 앱 키까지 기기 로그(`K3fAApi` 태그)에 찍습니다. `adb logcat` 출력을 붙여 넣을 때는 이 태그를 뺍니다.
+
 ## Android 권한
 
 | 권한 | 용도 |
@@ -77,7 +98,7 @@ lib/failure_message.dart    서버 호출이 실패한 이유를 화면에 보�
 lib/auth/       Google 로그인
 lib/guide/      안내 세션, 위치 추적, 구간 추적, 정차 추적, 음성, 궤적 업로드, 안내 화면, 홈의 안내 카드
 lib/location/   현재 위치 선택
-lib/map/        여러 화면의 지도가 같이 쓰는 타일, 경로선, 표시, 지도 위 버튼과 시트
+lib/map/        여러 화면이 같이 쓰는 지도(카카오 지도와 VWorld 타일), 경로선, 표시, 지도 위 버튼과 시트
 lib/place/      장소 검색 결과와 검색 화면, 자주 가는 곳과 그 화면
 lib/route/      경로 찾기 요청과 시각 조건, 경로 결과와 정렬, 지난 검색, 경로 목록 화면, 상세 화면, 홈의 최근 경로, OTP 경로선(encoded polyline) 풀기, 표시 문구(시각, 체류, 구간 끝 이름)
 lib/settings/   API 주소와 JWT 저장, 설정 화면

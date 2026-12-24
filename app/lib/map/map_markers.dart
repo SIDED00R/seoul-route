@@ -4,6 +4,8 @@ import 'package:latlong2/latlong.dart';
 
 import '../theme/app_colors.dart';
 
+// child 의 key 는 모양의 이름이다. 카카오 지도(KakaoMapOverlays)가 key 가 같으면 같은 그림으로 보고 다시 만들지 않는다.
+
 const _shadow = [
   BoxShadow(color: AppColors.shadow, blurRadius: 4, offset: Offset(0, 1)),
 ];
@@ -14,6 +16,7 @@ Marker buildStopMarker(LatLng point, Color color, {double size = 20}) => Marker(
   width: size,
   height: size,
   child: DecoratedBox(
+    key: ValueKey((color, size)),
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       color: AppColors.surface,
@@ -34,6 +37,7 @@ Marker buildIconMarker(
   width: size,
   height: size,
   child: DecoratedBox(
+    key: ValueKey((icon, color, size)),
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       color: color,
@@ -50,6 +54,7 @@ Marker buildMyLocationMarker(LatLng point) => Marker(
   width: 38,
   height: 38,
   child: DecoratedBox(
+    key: const ValueKey('내 위치'),
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       color: AppColors.primary.withValues(alpha: 0.2),
