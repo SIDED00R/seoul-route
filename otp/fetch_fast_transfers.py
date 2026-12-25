@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 import data_portal
 from rail_patterns import normalize_station
+from subway_overrides import apply_transfers, load_overrides
 
 _DATASET_ID = "15151816"
 _DATA_DIRECTORY = os.path.join(os.path.dirname(__file__), "data")
@@ -200,11 +201,14 @@ def main() -> int:
     if not entries:
         print("빠른 환승 행이 0개", file=sys.stderr)
         return 1
+    entries, skipped = apply_transfers(load_overrides()["transfers"], entries)
     with open(_OUTPUT_PATH, "w", encoding="utf-8") as f:
         json.dump(entries, f, ensure_ascii=False, indent=0)
     print(f"빠른 환승 {len(entries)}행 → {_OUTPUT_PATH} (방향을 정하지 못한 {len(dropped)}행 제외)")
     for text in sorted(set(dropped)):
         print(f"  제외: {text}")
+    for text in skipped:
+        print(f"  건너뜀(원본이 바뀜): {text}")
     return 0
 
 

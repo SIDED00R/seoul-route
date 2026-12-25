@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-// loadSample 은 완행과 급행이 섞인 노선(가~마), 순환선(1~20), 응암에 두 번 서는 노선을 읽는다. 1호선 완행은 1번, 급행은 2번
-// 승강장에 선다.
+// loadSample 은 완행과 급행이 섞인 노선(가~마), 순환선(1~20), 응암에 두 번 서는 노선, 두 갈래가 다에서 모이는 노선(9호선)을
+// 읽는다. 1호선 완행은 1번, 급행은 2번 승강장에 서고, 나에도 서는 급행만 다에서 3번에 선다. 9호선은 가에서 온 열차가 1번,
+// 나에서 온 열차가 2번에 선다. 4호선 급행은 가에서 온 열차가 나에서 1번에 서고, 나에서 출발하는 열차는 번호를 모른다.
 func loadSample(t *testing.T) *Index {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "rail-patterns.json")
@@ -22,7 +23,14 @@ func loadSample(t *testing.T) *Index {
 	 {"line":"2호선","express":false,"seconds":[],
 	  "stations":["1","20","19","18","17","16","15","14","13","12","11","10","9","8","7","6","5","4","3","2","1"]},
 	 {"line":"6호선","express":false,"stations":["응암","역촌","불광","구산","응암","새절","증산"],"seconds":[],
-	  "platforms":["1","","","","2","",""]}],
+	  "platforms":["1","","","","2","",""]},
+	 {"line":"9호선","express":false,"stations":["가","다","라"],"seconds":[],"platforms":["","1",""]},
+	 {"line":"9호선","express":false,"stations":["나","다","라"],"seconds":[],"platforms":["","2",""]},
+	 {"line":"9호선","express":false,"stations":["다","라"],"seconds":[]},
+	 {"line":"1호선","express":true,"stations":["가","나","다","마"],"seconds":[0,100,200,350],
+	  "platforms":["2","2","3",""]},
+	 {"line":"4호선","express":true,"stations":["가","나","다"],"seconds":[],"platforms":["","1",""]},
+	 {"line":"4호선","express":true,"stations":["나","다"],"seconds":[]}],
 	 "trips":{"완행":0,"급행":1,"순환":3}}`
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
@@ -61,6 +69,35 @@ func TestIndexFindService(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := index.FindService(tc.train, tc.target); got != tc.want {
+				t.Fatalf("FindService = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIndexFindServiceByLocation(t *testing.T) {
+	index := loadSample(t)
+	cases := []struct {
+		name  string
+		train Train
+		want  Service
+	}{
+		{"merging_station_platform_follows_branch_train_came_from",
+			Train{Line: "9호선", Station: "다", Next: "라", Destination: "라", Location: "나"},
+			Service{Stops: true, Platform: "2"}},
+		{"merging_station_platform_unknown_when_train_already_there",
+			Train{Line: "9호선", Station: "다", Next: "라", Destination: "라", Location: "다"},
+			Service{Stops: true}},
+		{"express_at_station_it_skips_keeps_its_own_pattern",
+			Train{Line: "1호선", Station: "다", Next: "라", Destination: "마", Location: "나", Express: true},
+			Service{Stops: true, Express: true}},
+		{"express_already_at_station_platform_unknown",
+			Train{Line: "4호선", Station: "나", Next: "다", Destination: "다", Location: "나", Express: true},
+			Service{Stops: true, Express: true}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := index.FindService(tc.train, tc.train.Destination); got != tc.want {
 				t.Fatalf("FindService = %+v, want %+v", got, tc.want)
 			}
 		})

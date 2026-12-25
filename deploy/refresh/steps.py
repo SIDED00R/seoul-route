@@ -91,23 +91,24 @@ def fetch_places(record: RunRecord) -> None:
     _fetch_script_or_keep_previous(record, "extract_popular_places.py", ["popular-places.csv"], "알려진 장소")
 
 
-def _fetch_script_or_keep_previous(record: RunRecord, script: str, names: Sequence[str], label: str) -> None:
-    _fetch_or_keep_previous(record, script, ["python", f"otp/{script}"], names, label)
+def _fetch_script_or_keep_previous(record: RunRecord, script: str, names: Sequence[str], label: str) -> bool:
+    return _fetch_or_keep_previous(record, script, ["python", f"otp/{script}"], names, label)
 
 
 def _fetch_or_keep_previous(
     record: RunRecord, step: str, command: Sequence[str], names: Sequence[str], label: str, directory: Path = ROOT
-) -> None:
-    """파일을 받는다. 실패하거나 키 만료 등으로 행이 크게 줄면 이전 파일로 이어 간다."""
+) -> bool:
+    """파일을 받아 새 파일을 쓰는지 돌려준다. 실패하거나 키 만료 등으로 행이 크게 줄면 이전 파일로 이어 간다."""
     exit_code = record.run_step(step, command, directory)
     drops = [drop for name in names if (drop := _find_drop(record, name, _MINIMUM_FETCH_RATIO))]
     if exit_code == 0 and not drops:
-        return
+        return True
     for name in names:
         backup_path = record.backup_directory / name
         if backup_path.exists():
             shutil.copy2(backup_path, DATA_DIRECTORY / name)
     record.warn(f"{label} 이전 파일 사용 — 종료 코드 {exit_code}, 급감 {', '.join(drops) or '없음'}")
+    return False
 
 
 def build_bus_fetch_command(budget: int) -> list[str]:
@@ -148,7 +149,10 @@ def build_rail_guides(record: RunRecord) -> None:
     """열차 정차 순서와 승강장 번호, 빠른 환승 자료를 만든다. 새 GTFS 를 읽으므로 build_graph 뒤에 부른다. api 가 기동 때 읽는다."""
     # 열차 번호(trip_id)가 GTFS 와 맞아야 하므로 이전 파일로 이어 갈 수 없다.
     record.run_required_step("rail_patterns.py", ["python", "otp/rail_patterns.py"])
-    _fetch_script_or_keep_previous(record, "fetch_fast_transfers.py", ["fast-transfer.json"], "빠른 환승")
+    if not _fetch_script_or_keep_previous(record, "fetch_fast_transfers.py", ["fast-transfer.json"], "빠른 환승"):
+        return
+    if outdated := checks.find_outdated_transfer_overrides(record.read_step_log("fetch_fast_transfers.py")):
+        record.warn(f"원본이 바뀌어 건너뛴 빠른 환승 오버라이드 {len(outdated)}개 — {', '.join(outdated)}")
 
 
 def compare_accuracy(record: RunRecord) -> None:

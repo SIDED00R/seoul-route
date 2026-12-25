@@ -1,6 +1,6 @@
 """GTFS 의 지하철·철도 열차를 운행 순서(노선, 정차역, 소요 시간)로 묶고 역마다 승강장 번호를 붙여 저장한다.
 
-승강장 번호는 OSM 노선 관계의 정차 위치 노드(local_ref)에서 읽는다. 서버가 승강장 안내와 다음 열차 시간에 쓴다.
+승강장 번호는 OSM 노선 관계의 정차 위치 노드(local_ref)에서 읽고 subway-overrides.json 으로 채운다. 서버가 승강장 안내와 다음 열차 시간에 쓴다.
 """
 
 import argparse
@@ -16,6 +16,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 import osmium
+from subway_overrides import apply_platforms, load_overrides
 
 _DATA_DIRECTORY = os.path.join(os.path.dirname(__file__), "data")
 _GTFS_PATH = os.path.join(_DATA_DIRECTORY, "seoul-gtfs.zip")
@@ -195,9 +196,11 @@ def main() -> int:
     patterns, index_by_trip = load_rail_patterns()
     express = find_express_patterns(patterns)
     routes = _load_osm_routes(_OSM_PATH)
+    rules = load_overrides()["platforms"]
     entries = []
     for index, pattern in enumerate(patterns):
         platforms = _find_platforms(pattern, [route for route in routes if route.line == pattern.line])
+        platforms = apply_platforms(rules, pattern.line, pattern.stations, platforms)
         entry = {
             "line": pattern.line,
             "express": index in express,
