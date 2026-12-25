@@ -2,6 +2,7 @@ import '../route/itinerary.dart';
 import '../route/leg_detail.dart';
 import '../route/leg_endpoint_name.dart';
 import '../route/plan_request.dart';
+import '../route/station_name.dart';
 
 /// 안내 화면에 넣을 문구. headline 은 지금 할 일 한 문장, details 는 그 아래 덧붙는 사실(다음 정차역, 탈 문)이다.
 /// headline 은 실시간 남은 거리·정거장 수가 들어가 매 위치마다 바뀐다. utterance 는 읽어 줄 문장이고 cueKey 는 그 안내
@@ -103,20 +104,30 @@ Instruction buildInstruction({
   double stepPassedMeters = 0,
   int remainingStopCount = 0,
   String? nextStopName,
+
+  /// 지하철·철도 구간에 들어왔지만 아직 열차를 타지 않았다(TrainWait).
+  bool waitingForTrain = false,
+  String nextTrains = '', // "다음 열차 3분 뒤 …"(NextTrainBoard.describe)
   String landmark = '',
 }) {
   final leg = legs[legIndex];
   // 화면용 next 에는 짧은 칸-문 표기가 붙고, 읽는 문장에는 붙이지 않는다(칸-문은 _formatFastExitPhrase 가 말로 읽는다).
   final next = _describeNextAction(request, legs, legIndex, withDoor: true);
   if (leg.transitLeg) {
-    return _buildTransitInstruction(
+    final ride = _buildTransitInstruction(
       request: request,
       legs: legs,
       legIndex: legIndex,
       next: next,
-      remainingStopCount: remainingStopCount,
+      boarded: leg.ridesRail && !waitingForTrain,
+      remainingStopCount: waitingForTrain
+          ? leg.stops.length + 1
+          : remainingStopCount,
       nextStopName: nextStopName,
     );
+    return waitingForTrain
+        ? _buildWaitInstruction(request, legs, legIndex, ride, nextTrains)
+        : ride;
   }
   return _buildWalkInstruction(
     request: request,
@@ -130,11 +141,51 @@ Instruction buildInstruction({
   );
 }
 
+/// 열차를 기다리는 동안의 문구. 읽는 문장은 탈 때의 안내(ride)와 같다. 한 정거장짜리 구간은 타고 나서 내릴 안내를 또 읽도록 안내
+/// 시점을 탑승으로 둔다.
+Instruction _buildWaitInstruction(
+  PlanRequest request,
+  List<Leg> legs,
+  int legIndex,
+  Instruction ride,
+  String nextTrains,
+) {
+  final leg = legs[legIndex];
+  final board = resolveLegEndpointName(
+    request,
+    leg.fromName,
+    leg.fromLatitude,
+    leg.fromLongitude,
+  );
+  final where = [
+    if (leg.platform.isNotEmpty) leg.platformLabel,
+    _formatFastExitShort(
+      leg,
+      transferAfter: _hasSubwayTransferAfter(legs, legIndex),
+    ),
+  ].where((text) => text.isNotEmpty).join(', ');
+  final stopCount = leg.stops.length + 1;
+  return Instruction(
+    headline:
+        '${formatStation(board)}에서 ${leg.label}${_formatHeadsignText(leg)} 타기',
+    details: [
+      if (nextTrains.isNotEmpty) nextTrains,
+      if (where.isNotEmpty) where,
+      '$stopCount정거장 뒤 ${formatStation(leg.toName)}에서 내리기',
+    ],
+    next: ride.next,
+    utterance: ride.utterance,
+    cueKey: 'L$legIndex:board',
+  );
+}
+
+/// boarded 는 이미 타고 가는 것을 안다는 뜻이다. 버스는 탔는지 알 수 없어 늘 거짓이다.
 Instruction _buildTransitInstruction({
   required PlanRequest request,
   required List<Leg> legs,
   required int legIndex,
   required String next,
+  required bool boarded,
   required int remainingStopCount,
   required String? nextStopName,
 }) {
@@ -146,15 +197,16 @@ Instruction _buildTransitInstruction({
     leg.toLongitude,
   );
   final unit = leg.mode == 'BUS' ? '정류장' : '역';
-  final ride = '${leg.label}${_formatHeadsignText(leg)}';
+  final ride = _describeRide(leg);
   final total = leg.stops.length + 1; // 하차역 포함 전체 정거장 수
   final transferAfter = _hasSubwayTransferAfter(legs, legIndex);
   final fast = _formatFastExitPhrase(leg, transferAfter: transferAfter);
   final door = _formatFastExitShort(leg, transferAfter: transferAfter);
   if (remainingStopCount <= 1) {
     // 한 정거장짜리 구간은 탑승 안내 없이 바로 여기로 오므로 무엇을 타는지(와 빠른 하차 칸-문)도 함께 읽는다.
-    final head = total <= 1 ? '${_appendObjectParticle(ride)} 타고 ' : '';
-    final board = total <= 1 && fast.isNotEmpty ? '$fast. ' : '';
+    final boards = total <= 1 && !boarded;
+    final head = boards ? '${_appendObjectParticle(ride)} 타고 ' : '';
+    final board = boards && fast.isNotEmpty ? '$fast. ' : '';
     return Instruction(
       headline: '다음 $unit에서 내리세요',
       details: [to, if (total <= 1 && door.isNotEmpty) door],
@@ -285,6 +337,12 @@ String _formatActionLead(WalkStep step) {
 
 String _formatHeadsignText(Leg leg) =>
     leg.headsign.isEmpty ? '' : ' ${leg.headsign} 방면';
+
+/// "1번 승강장에서 1호선 광운대 방면".
+String _describeRide(Leg leg) {
+  final platform = leg.platform.isEmpty ? '' : '${leg.platformLabel}에서 ';
+  return '$platform${leg.label}${_formatHeadsignText(leg)}';
+}
 
 /// 목적격 조사를 붙인다("2호선을"·"버스 402를"). 받침이 있으면 을, 없으면 를. 숫자는 읽는 소리로 가린다.
 String _appendObjectParticle(String word) {
@@ -431,7 +489,12 @@ String _describeBoarding(
           transferAfter: _hasSubwayTransferAfter(legs, rideIndex),
         )
       : '';
-  return '$verb · ${ride.label}${_formatHeadsignText(ride)} · $board${door.isEmpty ? '' : ' · $door'}';
+  return [
+    verb,
+    '${ride.label}${_formatHeadsignText(ride)}',
+    ride.platform.isEmpty ? board : '$board ${ride.platformLabel}',
+    if (door.isNotEmpty) door,
+  ].join(' · ');
 }
 
 /// 도보 단계에서 처음 만나는 역 출입구 이름(없으면 null).

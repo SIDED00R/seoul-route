@@ -50,6 +50,8 @@ services:
       CROSSINGS_CSV: /data/crossings.csv                      # 횡단보도 안내·신호 대기용(아래 마운트, 없으면 미반영)
       FAST_EXIT_JSON: /data/fast-exit.json                    # 지하철 하차 칸 표시용(아래 마운트, cmd/fastexit 산출)
       ESCALATOR_JSON: /data/escalator.json                    # 에스컬레이터 운행방향(아래 마운트, 없으면 계단만)
+      RAIL_PATTERNS_JSON: /data/rail-patterns.json            # 승강장 번호와 다음 열차용(아래 마운트, 없으면 승강장 번호 없음)
+      FAST_TRANSFER_JSON: /data/fast-transfer.json            # 갈아탈 때 가까운 칸 표시용(아래 마운트, 없으면 1~8호선 일부만)
       SHOPS_CSV: /data/shop-places-seoul.csv                  # 장소 검색 부분 일치용 서울 상가(아래 마운트, 없으면 카카오만)
       POPULAR_PLACES_CSV: /data/popular-places.csv            # 입력 중인 장소 이름 완성용(아래 마운트, 없으면 완성 안 함)
       PUBLIC_URL: http://api:8081               # OTP 컨테이너가 GBFS 하위 feed URL 을 이 주소로 받는다

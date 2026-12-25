@@ -17,6 +17,31 @@ void main() {
   _registerConfirmationTests();
   _registerStillDecayTests();
   _registerRidingActivityTests();
+  _registerVehicleMotionTests();
+}
+
+void _registerVehicleMotionTests() {
+  // 열차 안에서도 폰은 승강장까지 걸어온 '걷기' 를 그대로 두는 일이 잦다.
+  test('ActivityClassifier observeVehicleMotion over a confirmed walk '
+      'is vehicle for 2 minutes', () {
+    final classifier = createConfirmedClassifier('WALKING');
+    classifier.observeVehicleMotion(makeTime(30));
+    classifier.settle(makeTime(149));
+    expect(classifier.current, 'vehicle');
+    classifier.settle(makeTime(150));
+    expect(classifier.current, 'walk');
+  });
+
+  test('ActivityClassifier settle with walking started after the vehicle '
+      'motion returns to walk', () {
+    final classifier = createConfirmedClassifier('WALKING');
+    classifier.observeVehicleMotion(makeTime(30));
+    classifier.observe('WALKING', 'HIGH', makeTime(40));
+    classifier.settle(makeTime(59));
+    expect(classifier.current, 'vehicle');
+    classifier.settle(makeTime(60));
+    expect(classifier.current, 'walk');
+  });
 }
 
 void _registerConfirmationTests() {

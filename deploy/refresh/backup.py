@@ -23,6 +23,8 @@ _DATA_FILE_NAMES = (
     "kric-timetable.csv",
     "fast-exit.json",
     "escalator.json",
+    "rail-patterns.json",
+    "fast-transfer.json",
     "shop-places-seoul.csv",
     "popular-places.csv",
     "seoul-gtfs.zip",

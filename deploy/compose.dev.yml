@@ -56,6 +56,8 @@ services:
       CROSSINGS_CSV: /data/crossings.csv
       FAST_EXIT_JSON: /data/fast-exit.json
       ESCALATOR_JSON: /data/escalator.json
+      RAIL_PATTERNS_JSON: /data/rail-patterns.json
+      FAST_TRANSFER_JSON: /data/fast-transfer.json
       SHOPS_CSV: /data/shop-places-seoul.csv
       POPULAR_PLACES_CSV: /data/popular-places.csv
       PUBLIC_URL: http://api:8081

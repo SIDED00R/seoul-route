@@ -49,6 +49,9 @@ type nodeLeg struct {
 		ShortName string
 		GtfsID    string `json:"gtfsId"`
 	}
+	Trip *struct {
+		GtfsID string `json:"gtfsId"`
+	}
 	Headsign           string
 	IntermediatePlaces []struct {
 		Name      string
@@ -163,6 +166,9 @@ func (l nodeLeg) leg() Leg {
 	if l.TransitLeg && !strings.HasPrefix(leg.RouteID, "seoul:B_") { // 버스(배차 기반)는 HeadwaySeconds 로
 		leg.PreviousDepartures = nearbyDepartures(l.PreviousLegs, leg.Start, leg.DurationSeconds)
 		leg.NextDepartures = nearbyDepartures(l.NextLegs, leg.Start, leg.DurationSeconds)
+	}
+	if l.Trip != nil {
+		leg.TripID, leg.LastTripID = l.Trip.GtfsID, l.Trip.GtfsID
 	}
 	if l.From.Stop != nil {
 		leg.FromStopID = l.From.Stop.GtfsID

@@ -43,7 +43,15 @@ type Leg struct {
 	TextColor string `json:"text_color,omitempty"`
 	Steps     []Step `json:"steps,omitempty"` // 도보·자전거 leg 의 안내 단계
 	Stops     []Stop `json:"stops,omitempty"` // 대중교통 leg 의 중간 정차(탑승·하차 제외)
-	// 지하철 하차역에서 설비(계단·상행 에스컬레이터)가 있는 칸-문. 자료가 있는 역(1~8호선)만 채운다.
+	// 지하철·철도 leg 를 타는 승강장 번호. 번호를 아는 역만 채운다.
+	Platform string `json:"platform,omitempty"`
+	// 지하철·철도 leg 의 하차역 뒤에 그 열차가 서는 역(가까운 순). 내릴 역을 지나쳤을 때 앱이 다음에 내릴 역을 찾는다.
+	LaterStops []Stop `json:"later_stops,omitempty"`
+	// 이 leg 의 GTFS trip(gtfsId). 두 열차를 이어 탄 leg 는 TripID 가 탄 열차, LastTripID 가 내리는 열차다.
+	TripID     string `json:"-"`
+	LastTripID string `json:"-"`
+	// 하차역에서 설비(계단·상행 에스컬레이터)나 갈아타는 통로와 가까운 칸-문. 설비는 1~8호선, 갈아타는 통로는 자료가 있는
+	// 모든 노선에서 채운다.
 	FastExit []fastexit.Facility `json:"fast_exit,omitempty"`
 	// 이 leg 끝이 체류하는 경유지면 그 경유지 번호(1부터)와 체류 초. 구간별 탐색이 경유지 이음에서 붙인다
 	// (route/segmented_search.go). 앱 안내가 이 leg 를 마치면 체류 상태로 들어간다.

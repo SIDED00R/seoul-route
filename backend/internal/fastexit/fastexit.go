@@ -1,5 +1,6 @@
-// Package fastexit 은 지하철 하차역에서 계단·상행 에스컬레이터가 어느 칸-문 앞에 있는지 찾는다.
-// 자료는 cmd/fastexit 이 받아 둔 「서울교통공사_빠른하차정보」(1~8호선)와 에스컬레이터 설치현황 JSON 파일이다.
+// Package fastexit 은 지하철 하차역에서 계단·상행 에스컬레이터와 갈아타는 통로가 어느 칸-문 앞에 있는지 찾는다.
+// 자료는 cmd/fastexit 이 받아 둔 「서울교통공사_빠른하차정보」(1~8호선)와 에스컬레이터 설치현황 JSON 파일,
+// otp/fetch_fast_transfers.py 가 받아 둔 빠른 환승 JSON 파일이다.
 package fastexit
 
 import (

@@ -10,6 +10,7 @@ import (
 
 	"github.com/SIDED00R/seoul-route/backend/internal/fastexit"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
+	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
 	"github.com/SIDED00R/seoul-route/backend/internal/routestyle"
 )
 
@@ -77,6 +78,8 @@ type Planner struct {
 	RouteStyles     map[string]routestyle.Style
 	Bikes           BikeStations
 	FastExits       *fastexit.Index
+	FastTransfers   *fastexit.TransferIndex
+	RailPatterns    *railpattern.Index
 	mutex           sync.RWMutex
 	stations        []otp.Station
 }
@@ -122,6 +125,8 @@ func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerar
 	p.annotateTransitMetadata(itineraries)
 	p.annotateBikeStations(itineraries)
 	p.annotateFastExits(itineraries)
+	p.annotateFastTransfers(itineraries)
+	p.annotateRail(itineraries)
 	return itineraries, nil
 }
 

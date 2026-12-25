@@ -89,6 +89,8 @@ class GuidePanel extends StatelessWidget {
         Text(
           [
             leg.minutesLabel,
+            if (leg.ridesRail && !session.staying)
+              session.waitingForTrain ? '열차 기다리는 중' : '탑승 중',
             if (remainMeters != null) '끝까지 ${formatDistance(remainMeters)}',
             ?leg.bikesLabel,
           ].join(', '),
@@ -122,7 +124,17 @@ class GuidePanel extends StatelessWidget {
     spacing: 8,
     children: [
       const Text('다음', style: AppTextStyles.small),
-      Expanded(child: Text(session.instruction.next)),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(session.instruction.next),
+            // 기다리는 중에는 안내 띠에 있다.
+            if (!session.waitingForTrain && session.nextTrains.isNotEmpty)
+              Text(session.nextTrains, style: AppTextStyles.strong),
+          ],
+        ),
+      ),
     ],
   );
 

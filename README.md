@@ -101,6 +101,10 @@ Copy-Item out/seoul-gtfs.zip ../otp/data/seoul-gtfs.zip
 
 Set-Location ../backend
 go run ./cmd/fastexit             # 지하철 빠른 하차와 에스컬레이터(없으면 하차 칸 표시만 빠짐)
+
+Set-Location ..
+python otp/rail_patterns.py       # 열차 정차 순서와 승강장 번호. 위의 GTFS 와 OSM 을 읽는다
+python otp/fetch_fast_transfers.py   # 빠른 환승(없으면 갈아탈 때의 칸 표시가 1~8호선 일부에만 나옴)
 ```
 
 원천 파일과 폴백 규칙은 [GTFS 생성기](docs/gtfs-generator.md)에 정리되어 있습니다.
@@ -158,7 +162,7 @@ bash deploy/smoke.sh http://localhost:8081            # 스모크만 다시 돌�
 
 운영 DB는 `.\deploy\backup_db.ps1`이 `%USERPROFILE%\seoul-route-db-backup`에 최근 14개를 남깁니다. `-Register`로 작업 스케줄러에 등록하면 로그인 5분 뒤와 매일 21:00에 돕니다. `release.ps1 prod`도 배포 직전에 한 번 뜹니다. 복구 절차는 [DB 백업과 복구](docs/db-backup.md)에 있습니다.
 
-경로 데이터(OSM, 지하철 시간표, 버스 노선, 빠른 하차, 상가 목록)는 `deploy/refresh/refresh_data.py`가 매달 1일 다시 받습니다. 버스 노선은 하루 한도 때문에 28일과 나눠 받습니다. 받은 데이터로 GTFS와 그래프를 만들고, 개발 OTP에서 새로 받은 ODsay 결과와 대조해 이전 데이터보다 나빠지지 않았으면 운영에 반영합니다. 실패하거나 PC가 꺼져 중간에 끊기면 되돌립니다. 출구 번호는 카카오 장소와 대조하고, 역 이름은 실시간 도착 API, OSM과 대조합니다. 실패나 경고가 있으면 Windows 알림이 뜹니다. 등록 방법과 기준은 [경로 데이터 갱신](docs/data-refresh.md)에 있습니다.
+경로 데이터(OSM, 지하철 시간표, 버스 노선, 빠른 하차와 환승, 상가 목록)는 `deploy/refresh/refresh_data.py`가 매달 1일 다시 받습니다. 버스 노선은 하루 한도 때문에 28일과 나눠 받습니다. 받은 데이터로 GTFS와 그래프를 만들고, 개발 OTP에서 새로 받은 ODsay 결과와 대조해 이전 데이터보다 나빠지지 않았으면 운영에 반영합니다. 실패하거나 PC가 꺼져 중간에 끊기면 되돌립니다. 출구 번호는 카카오 장소와 대조하고, 역 이름은 실시간 도착 API, OSM과 대조합니다. 실패나 경고가 있으면 Windows 알림이 뜹니다. 등록 방법과 기준은 [경로 데이터 갱신](docs/data-refresh.md)에 있습니다.
 
 ## API
 
@@ -171,6 +175,7 @@ bash deploy/smoke.sh http://localhost:8081            # 스모크만 다시 돌�
 | `POST /routes/plan` | 예 | 경로 탐색 |
 | `GET`, `POST`, `DELETE /routes/recent` | 예 | 최근 경로 조회, 저장, 모두 삭제 |
 | `GET /places/search`, `/places/reverse`, `/places/landmark` | 예 | 장소 검색, 역지오코딩, 회전점 랜드마크 |
+| `GET /subway/arrivals` | 예 | 탈 수 있는 다음 열차의 도착 시간 |
 | `GET /tiles/{z}/{x}/{y}.png` | 예 | 지도 타일 |
 | `GET`, `DELETE /users/me` | 예 | 내 계정 조회와 탈퇴 |
 | `GET`, `POST /users/me/favorites` | 예 | 자주 가는 곳 조회와 추가 |
@@ -224,7 +229,7 @@ flutter test
 - [장소 검색 순서](docs/place-search.md)
 - [안내와 경로 이탈](docs/guide-navigation.md)
 - [속도 학습](docs/speed-learning.md)
-- [빠른 하차](docs/fast-exit.md)
+- [빠른 하차와 빠른 환승](docs/fast-exit.md)
 - [OTP와 외부 API 제약](docs/spike-report.md)
 
 ## 라이선스

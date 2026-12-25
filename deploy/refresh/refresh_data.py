@@ -108,6 +108,7 @@ def _refresh(record: RunRecord, arguments: argparse.Namespace, touched_stacks: l
     record.log(f"버스 노선 {counts.bus_routes}, 출입구 {counts.entrances}, 정류장 {counts.stops}")
     if last_success:
         checks.check_count_drop(counts, last_success)
+    steps.build_rail_guides(record)
 
     touched_stacks.append(DEVELOPMENT)
     steps.compare_accuracy(record)
