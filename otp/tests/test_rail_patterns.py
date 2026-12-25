@@ -42,3 +42,8 @@ def test_find_express_patterns_reverse_loop_not_express():
         RailPattern("5호선", (loop[0], loop[3]), ()),
     ]
     assert find_express_patterns(patterns) == {2}
+
+
+def test_find_express_patterns_station_visited_twice_not_express():
+    patterns = [RailPattern("6호선", ("응암", "역촌", "불광", "구산", "응암", "새절", "증산"), ())]
+    assert find_express_patterns(patterns) == set()

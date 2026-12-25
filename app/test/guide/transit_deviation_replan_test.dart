@@ -145,6 +145,9 @@ void main() {
   _registerFarFromLineReplanTests();
   _registerPastAlightingStationTests();
   _registerMissedStopTests();
+  _registerMissedStopWalkReplanTests();
+  _registerMissedTransferTests();
+  _registerStayOnTrainTests();
   _registerResumedWalkTests();
   _registerGoToNextLegTests();
   _registerGoToPreviousLegTests();
@@ -435,6 +438,115 @@ void _registerMissedStopTests() {
     expect(api.plans.length, 2);
     expect(api.plans.last.originOnBoard, isTrue);
     expect(session.tracker.current.fromLongitude, 127.066);
+
+    await close(tester);
+  });
+}
+
+void _registerMissedStopWalkReplanTests() {
+  testWidgets('GuideSession carried past the alighting station right after a '
+      'walk replan on the platform replans as on board within a minute', (
+    tester,
+  ) async {
+    await start(tester, itinerary: _buildWithLaterStops());
+    await feedPositionAt(tester, 600, 37.5, 127.0499);
+    await stayAt(tester, 606, 37.5, 127.051, count: 5); // 도보 경로에서 약 90m
+    expect(api.plans.single.originOnBoard, isFalse);
+
+    await feedPositionAt(tester, 660, 37.5, 127.0555);
+    await feedPositionAt(tester, 666, 37.5, 127.0565);
+    await tester.pumpAndSettle();
+
+    expect(api.plans.length, 2);
+    expect(api.plans.last.originOnBoard, isTrue);
+
+    await close(tester);
+  });
+
+  testWidgets('GuideSession riding to the next station to walk from there '
+      'does not replan the walk on the train', (tester) async {
+    api.reply = PlanResult(
+      itineraries: [
+        _makeItinerary([
+          _makeLeg('WALK', 37.5, 127.066, 37.502, 127.066, 15, 20),
+        ], 20),
+      ],
+    );
+    await start(tester, itinerary: _buildWithLaterStops());
+    await _ridePastAlightingStation(tester);
+    await stayAt(tester, 730, 37.5, 127.06, count: 6);
+
+    expect(api.plans.length, 1);
+
+    await close(tester);
+  });
+}
+
+void _registerMissedTransferTests() {
+  // 환승역에 선 동안 흔들린 표본이 통로 끝에 들어 구간이 갈아탈 4호선까지 넘어간 뒤, 내리지 않고 계속 간다.
+  testWidgets('GuideSession carried past the transfer station after moving on '
+      'to the next line replans from the next station', (tester) async {
+    final session = await start(
+      tester,
+      itinerary: _makeItinerary([
+        _buildWithLaterStops().legs.first,
+        _makeLeg('WALK', 37.5, 127.05, 37.5, 127.051, 12, 14, inStation: true),
+        _makeLeg('SUBWAY', 37.5, 127.051, 37.54, 127.051, 14, 22, route: '4호선'),
+      ], 22),
+    );
+    await feedPositionAt(tester, 600, 37.5, 127.0499);
+    await feedPositionAt(tester, 604, 37.5, 127.0509);
+    expect(session.tracker.current.route, '4호선');
+
+    await feedPositionAt(tester, 654, 37.5, 127.0565);
+    await feedPositionAt(tester, 660, 37.5, 127.0575);
+    await tester.pumpAndSettle();
+
+    expect(api.plans.single.origin.longitude, 127.066);
+
+    await close(tester);
+  });
+}
+
+/// 하차역 다음 역에서 그 열차를 타고 한 정거장 더 가는 여정. 출발 시각은 열차가 다음 역에 닿기 전이다.
+PlanResult _buildStayOnTrainReplan() => PlanResult(
+  itineraries: [
+    _makeItinerary([
+      Leg.fromJson({
+        'mode': 'SUBWAY',
+        'transit_leg': true,
+        'route': '2호선',
+        'duration_seconds': 120,
+        'distance_meters': 1235,
+        'from_name': '다음',
+        'to_name': '다다음',
+        'from_latitude': 37.5,
+        'from_longitude': 127.066,
+        'to_latitude': 37.5,
+        'to_longitude': 127.08,
+        'polyline': encodePolyline(const [
+          LatLng(37.5, 127.066),
+          LatLng(37.5, 127.08),
+        ]),
+        'start': _formatMinuteText(11),
+        'end': _formatMinuteText(13),
+      }),
+    ], 13),
+  ],
+);
+
+void _registerStayOnTrainTests() {
+  testWidgets('GuideSession staying on the train past the missed station '
+      'counts the next station until the train passes it', (tester) async {
+    api.reply = _buildStayOnTrainReplan();
+    final session = await start(tester, itinerary: _buildWithLaterStops());
+    await _ridePastAlightingStation(tester);
+    await feedPositionAt(tester, 690, 37.5, 127.06);
+    expect(session.status, contains('계속 타고 다다음역에서 내리세요'));
+    expect(session.instruction.headline, contains('2정거장'));
+
+    await feedPositionAt(tester, 760, 37.5, 127.068);
+    expect(session.instruction.headline, contains('다음 역'));
 
     await close(tester);
   });

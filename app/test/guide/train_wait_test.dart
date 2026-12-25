@@ -29,11 +29,31 @@ final _leg = Leg(
 DateTime _after(int seconds) => _departure.add(Duration(seconds: seconds));
 
 void main() {
+  _registerUpdateTests();
+  _registerTickTests();
+}
+
+void _registerUpdateTests() {
   test('TrainWait update away from the station ends waiting', () {
     final wait = TrainWait()..enter(_leg, riding: false);
     wait.update(_north(300), 60, _after(0));
     expect(wait.waiting, isTrue);
     wait.update(_north(400), 60, _after(10));
+    expect(wait.waiting, isFalse);
+  });
+
+  test('TrainWait update back at the station after a jumped fix waits '
+      'again', () {
+    final wait = TrainWait()..enter(_leg, riding: false);
+    wait.update(_north(1300), 20, _after(0));
+    wait.update(_north(0), 20, _after(2));
+    expect(wait.waiting, isTrue);
+  });
+
+  test('TrainWait update passing the boarding station on the train does not '
+      'wait', () {
+    final wait = TrainWait()..enter(_leg, riding: true, mustArrive: true);
+    wait.update(_north(0), 20, _after(0));
     expect(wait.waiting, isFalse);
   });
 
@@ -46,7 +66,9 @@ void main() {
     wait.update(_north(900), 20, _after(120));
     expect(wait.waiting, isFalse);
   });
+}
 
+void _registerTickTests() {
   test('TrainWait tick without fixes ends waiting after the shifted '
       'departure', () {
     const shift = Duration(minutes: 2);

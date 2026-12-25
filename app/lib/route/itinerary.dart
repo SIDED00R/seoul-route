@@ -95,7 +95,7 @@ class Leg {
   color; // 노선 색(GTFS route_color, # 없는 6자리 16진수). 없으면 수단별 기본 팔레트를 쓴다
   final String textColor; // 그 색 위에 얹을 글자색
   final int? bikesAvailable; // 따릉이 대여 구간에서 빌릴 대여소의 남은 대수. 모르면 null(0대와 구분한다)
-  final List<FastExitFacility> fastExit; // 지하철 하차역의 설비 앞 칸-문(자료가 있는 1~8호선 역만)
+  final List<FastExitFacility> fastExit; // 지하철 하차역의 설비·환승 통로 앞 칸-문(자료가 있는 역만)
   final String headsign; // 탑승 차량의 행선지(대중교통)
   final List<WalkStep> steps; // 도보·자전거 안내 단계
   final List<TransitStop> stops; // 중간 정차(탑승·하차 제외)

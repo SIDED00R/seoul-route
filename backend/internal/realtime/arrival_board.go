@@ -50,13 +50,14 @@ func (b *ArrivalBoard) Next(ctx context.Context, line, station, next, to string)
 			!b.Patterns.SameDirection(line, station, next, direction) {
 			continue
 		}
-		seconds, ok := b.secondsUntil(line, station, id, train)
-		if !ok {
-			continue
-		}
 		service := b.Patterns.FindService(railpattern.Train{Line: line, Station: station, Next: direction,
 			Destination: gtfsStationName(id, train.Destination), Express: train.Express}, to)
 		if !service.Stops {
+			continue
+		}
+		train.Express = service.Express // 실시간 도착정보는 급행을 일반으로 주기도 한다(실측)
+		seconds, ok := b.secondsUntil(line, station, id, train)
+		if !ok {
 			continue
 		}
 		arrivals = append(arrivals, Arrival{Seconds: seconds, Estimated: !train.Known,

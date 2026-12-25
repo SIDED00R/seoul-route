@@ -52,6 +52,7 @@ DateTime makeTime(int seconds) =>
 void main() {
   _registerTimetableTests();
   _registerPlatformWaitTests();
+  _registerOnScheduleTests();
   _registerDelayTrackingTests();
   _registerTimetableDecreaseTests();
   _registerStopProximityTests();
@@ -115,6 +116,16 @@ void _registerPlatformWaitTests() {
     expect(tracker.findNextStopName(), isNull);
   });
 
+  // 정확도 50m 를 넘는 승강장 위치는 경로선에 댈 수 없어, 기다린 시간을 따로 알려 준다.
+  test('StopTracker countRemainingStops after waiting with imprecise '
+      'positions delays the timetable by the wait', () {
+    final tracker = StopTracker(leg, line)..observeWaiting(makeTime(240));
+    expect(tracker.countRemainingStops(37.5, 127.0, 70, makeTime(300)), 4);
+    expect(tracker.countRemainingStops(null, null, 0, makeTime(361)), 3);
+  });
+}
+
+void _registerOnScheduleTests() {
   // 정차 사이를 계획대로 달리는 것은 지연이 아니다.
   test('StopTracker countRemainingStops with on-schedule position between '
       'stops adds no delay', () {

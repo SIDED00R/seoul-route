@@ -35,6 +35,10 @@ class RouteDeviationDetector {
   final TransitDeviationDetector _transitDeviation = TransitDeviationDetector();
   DateTime? _lastReroute;
 
+  /// 열차 이탈로 마지막으로 다시 찾은 시각. 하차역에 선 동안 나간 도보 재탐색 때문에 하차역을 지나친 판정이 늦어지지 않게 따로
+  /// 잰다.
+  DateTime? _lastTransitReroute;
+
   /// 다른 열차로 처음 판정한 시각과 마지막으로 다시 찾은 시각. 다시 찾았거나 계획 경로로 돌아왔으면 null.
   DateTime? _otherTrainSince, _otherTrainTriedAt;
 
@@ -71,8 +75,8 @@ class RouteDeviationDetector {
   }
 
   /// 표본 하나를 넣는다. paused 면(재탐색·종료·도착·체류 중) 판정하지 않는다. riding 은 아직 탈것 안(LegTracker.isRiding)이라는
-  /// 뜻이다. 도보와 열차 판정이 나면 부르는 쪽이 바로 다시 찾는 것으로 보고, 그 둘을 _rerouteMinGap 동안 막는다. 따릉이 반납은
-  /// 이 제한을 걸지도 받지도 않는다.
+  /// 뜻이다. 도보와 열차 판정이 나면 부르는 쪽이 바로 다시 찾는 것으로 보고 _rerouteMinGap 동안 도보 판정을 막는다. 열차 판정은
+  /// 앞선 열차 판정만 막는다. 따릉이 반납은 이 제한을 걸지도 받지도 않는다.
   RouteDeviation update(
     Position position,
     DateTime at, {
@@ -160,17 +164,17 @@ class RouteDeviationDetector {
       return TransitDeviation.none;
     }
     if (_shouldRetryOtherTrain(position, at)) {
-      _lastReroute = _otherTrainTriedAt = at;
+      _lastReroute = _lastTransitReroute = _otherTrainTriedAt = at;
       return TransitDeviation.otherTrain;
     }
     final deviation = _observeTransit(position, at, leg, watchWalk, riding);
     if (deviation == TransitDeviation.none) return deviation;
-    final last = _lastReroute;
+    final last = _lastTransitReroute;
     // 제한에 걸린 판정은 버린다(판정기는 이미 셈을 지웠다). 다음 표본부터 다시 센다.
     if (last != null && at.difference(last) < _rerouteMinGap) {
       return TransitDeviation.none;
     }
-    _lastReroute = at;
+    _lastReroute = _lastTransitReroute = at;
     if (deviation == TransitDeviation.otherTrain) {
       _otherTrainSince = _otherTrainTriedAt = at;
     }

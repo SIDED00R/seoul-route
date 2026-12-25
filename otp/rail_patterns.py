@@ -104,6 +104,8 @@ def find_express_patterns(patterns: list[RailPattern]) -> set[int]:
     for pattern in patterns:
         for i, station in enumerate(pattern.stations):
             for later in pattern.stations[i + 2 : i + 2 + _MAXIMUM_SKIPPED_STATIONS]:
+                if later == station:  # 6호선 응암처럼 두 번 서는 역은 다시 설 때 다른 역으로 떠난다
+                    break
                 skipped_pairs.add((pattern.line, station, later))
     return {
         index

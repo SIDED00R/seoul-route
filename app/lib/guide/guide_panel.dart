@@ -89,7 +89,8 @@ class GuidePanel extends StatelessWidget {
         Text(
           [
             leg.minutesLabel,
-            if (leg.ridesRail) session.waitingForTrain ? '열차 기다리는 중' : '탑승 중',
+            if (leg.ridesRail && !session.staying)
+              session.waitingForTrain ? '열차 기다리는 중' : '탑승 중',
             if (remainMeters != null) '끝까지 ${formatDistance(remainMeters)}',
             ?leg.bikesLabel,
           ].join(', '),

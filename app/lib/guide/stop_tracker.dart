@@ -37,6 +37,10 @@ class StopTracker {
   /// 위치로 확인한 통과 정차 수(단조 증가). 시간표로 줄어든 값은 섞지 않는다.
   int _passedSeen = 0;
 
+  /// 탑승역에서 열차를 기다리는 표본을 받았다. 경로선에 대기에는 부정확한 위치라도 기다린 시간을 지연으로 잡아, 시간표로 센
+  /// 정거장이 앞서가지 않게 한다.
+  void observeWaiting(DateTime now) => _observeDelay(0, now);
+
   /// 남은 정거장 수(하차역 포함). 위치가 없으면 시간표로 센다.
   int countRemainingStops(
     double? latitude,

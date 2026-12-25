@@ -50,7 +50,8 @@ type Leg struct {
 	// 이 leg 의 GTFS trip(gtfsId). 두 열차를 이어 탄 leg 는 TripID 가 탄 열차, LastTripID 가 내리는 열차다.
 	TripID     string `json:"-"`
 	LastTripID string `json:"-"`
-	// 지하철 하차역에서 설비(계단·상행 에스컬레이터)가 있는 칸-문. 자료가 있는 역(1~8호선)만 채운다.
+	// 하차역에서 설비(계단·상행 에스컬레이터)나 갈아타는 통로와 가까운 칸-문. 설비는 1~8호선, 갈아타는 통로는 자료가 있는
+	// 모든 노선에서 채운다.
 	FastExit []fastexit.Facility `json:"fast_exit,omitempty"`
 	// 이 leg 끝이 체류하는 경유지면 그 경유지 번호(1부터)와 체류 초. 구간별 탐색이 경유지 이음에서 붙인다
 	// (route/segmented_search.go). 앱 안내가 이 leg 를 마치면 체류 상태로 들어간다.

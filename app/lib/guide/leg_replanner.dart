@@ -82,15 +82,21 @@ class LegReplanner {
     final station = missed == null
         ? from
         : LatLng(missed.next.latitude, missed.next.longitude);
+    final approach = missed == null
+        ? const <LatLng>[]
+        : [LatLng(missed.leg.toLatitude, missed.leg.toLongitude), station];
     return Replan(
       plan: _buildTripRequest(station, onBoard: true),
       searching: missed == null ? '열차 안에서 다시 찾는 중…' : '내릴 역을 지나쳐 다시 찾는 중…',
       notFound: '아직 다시 찾지 못했습니다 — 다음 역에 가까워지면 다시 찾습니다',
-      approach: missed == null
-          ? const []
-          : [LatLng(missed.leg.toLatitude, missed.leg.toLongitude), station],
+      approach: approach,
       apply: (result) {
-        final first = _applyTrip(result, onBoard: true);
+        final first = _applyTrip(
+          result,
+          onBoard: true,
+          missed: missed,
+          approach: approach,
+        );
         if (first == null) return null;
         if (missed == null) {
           return const ReplanNotice(
@@ -117,8 +123,14 @@ class LegReplanner {
         bikeLimitMinutes: _request.bikeLimitMinutes,
       );
 
-  /// 결과를 갈아 끼우고 새 여정의 첫 구간을 돌려준다. 쓸 여정이 없으면 null.
-  Leg? _applyTrip(PlanResult result, {required bool onBoard}) {
+  /// 결과를 갈아 끼우고 새 여정의 첫 구간(받은 그대로)을 돌려준다. 쓸 여정이 없으면 null. missed 와 approach 는 내릴 역을
+  /// 지나쳤을 때 다음에 설 역과 거기까지의 선로다.
+  Leg? _applyTrip(
+    PlanResult result, {
+    required bool onBoard,
+    MissedStop? missed,
+    List<LatLng> approach = const [],
+  }) {
     final itineraries = result.itineraries
         .where((itinerary) => itinerary.legs.isNotEmpty)
         .toList();
@@ -129,18 +141,23 @@ class LegReplanner {
             orElse: () => itineraries.first,
           )
         : itineraries.first;
+    final first = chosen.legs.first;
+    final staysOnTrain = missed != null && missed.staysOnTrain(first);
     final before = _tracker.legs.length;
     _tracker.replaceRest(
-      _renameOriginToHere(chosen.legs),
+      staysOnTrain
+          ? [missed.prependNextStop(first), ...chosen.legs.skip(1)]
+          : _renameOriginToHere(chosen.legs),
       _readClock(),
       keepCurrent: !onBoard,
+      approach: staysOnTrain ? approach : const [],
     );
     replannedEnd = DateTime.tryParse(chosen.end);
     final after = _tracker.legs.length;
     for (var k = _tracker.index; k < (before > after ? before : after); k++) {
       _voice.forget('L$k:');
     }
-    return chosen.legs.first;
+    return first;
   }
 
   /// 현재 위치에서 이 구간의 도착지까지 도보로 다시 찾아 구간을 갈아 끼우는 Replan 을 만든다. 뒤 구간은 그대로 둔다 —

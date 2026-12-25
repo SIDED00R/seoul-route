@@ -21,7 +21,7 @@ import 'guide_voice.dart';
 import 'instruction.dart';
 import 'leg_replanner.dart';
 import 'leg_tracker.dart';
-import 'next_train.dart';
+import 'next_train_board.dart';
 import 'route_deviation.dart';
 import 'status_notification.dart';
 import 'step_tracker.dart';
@@ -417,7 +417,7 @@ class GuideSession extends ChangeNotifier {
     final here = LatLng(position.latitude, position.longitude);
     _checkStayOver(at);
     final refreshLandmarks = _advance(position, at);
-    _wait.update(here, position.accuracy, at);
+    if (_wait.update(here, position.accuracy, at)) _stops.observeWaiting(at);
     _remainingStopCount = tracker.current.transitLeg
         ? _stops.countRemainingStops(
             position.latitude,
@@ -556,7 +556,9 @@ class GuideSession extends ChangeNotifier {
       position,
       at,
       paused: _rerouting || _ending || _arrivedAt != null || _stayUntil != null,
-      riding: tracker.isRiding(_activity.resolveRidingActivity(at)),
+      riding:
+          _wait.approaching ||
+          tracker.isRiding(_activity.resolveRidingActivity(at)),
     );
     final from = LatLng(position.latitude, position.longitude);
     switch (deviation) {
@@ -676,8 +678,8 @@ class GuideSession extends ChangeNotifier {
       mustArrive: ridesToStation,
     );
     _deviation.startLeg(_readClock(), here: here, trustBoard: !manual);
+    unawaited(_refreshNextTrains()); // 앞 구간의 다음 열차를 지운 뒤에 문구를 만든다
     _instruction = _buildInstruction();
-    unawaited(_refreshNextTrains());
     unawaited(_refreshLandmarks());
     _announce();
     _persist(); // 구간·밀린 시간이 바뀔 때만 남기면 된다(나머지는 안내 내내 그대로다)

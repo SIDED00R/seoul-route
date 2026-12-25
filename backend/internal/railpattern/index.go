@@ -67,13 +67,34 @@ func (ix *Index) Platform(tripID, station string) string {
 	return trip.platform(slices.Index(trip.Stations, NormalizeStation(station)))
 }
 
-// StationsAfter 는 열차 tripID 가 station 뒤에 서는 역 이름이다. 종착역이거나 모르는 열차면 비어 있다.
+// StationsAfter 는 열차 tripID 가 station 뒤에 서는 역 이름이다. 순환선이면 종착역 뒤에 이어 달리는 역까지 넣는다. 더 가지
+// 않거나 모르는 열차면 비어 있다.
 func (ix *Index) StationsAfter(tripID, station string) []string {
-	stations := ix.byTrip[tripID].Stations
+	trip := ix.byTrip[tripID]
 	name := NormalizeStation(station)
-	for i := len(stations) - 1; i >= 0; i-- { // 순환 열차는 같은 역에 두 번 선다
-		if stations[i] == name {
-			return stations[i+1:]
+	for i := len(trip.Stations) - 1; i >= 0; i-- { // 순환 열차는 같은 역에 두 번 선다
+		if trip.Stations[i] == name {
+			return slices.Concat(trip.Stations[i+1:], ix.stationsPastTerminal(trip))
+		}
+	}
+	return nil
+}
+
+// stationsPastTerminal 은 열차가 종착역에서 같은 방향으로 이어 달리며 서는 역이다. GTFS 는 순환 운행을 2호선 성수, 6호선
+// 응암에서 끊지만 열차는 계속 간다. 종착역에서 차고로 들어가는 열차는 가려내지 못한다. 이어 달리지 않으면 nil.
+func (ix *Index) stationsPastTerminal(arriving pattern) []string {
+	last := len(arriving.Stations) - 1
+	if last < 1 {
+		return nil
+	}
+	terminal, previous := arriving.Stations[last], arriving.Stations[last-1]
+	for _, item := range ix.byLine[arriving.Line] {
+		if item.Stations[0] != terminal || !slices.Contains(item.Stations[1:], terminal) {
+			continue
+		}
+		// 바로 previous 로 가면 되돌아가는 열차이고, previous 를 지나지 않으면 지선에서 온 열차다.
+		if item.Stations[1] != previous && slices.Contains(item.Stations, previous) {
+			return item.Stations[1:]
 		}
 	}
 	return nil
@@ -82,18 +103,23 @@ func (ix *Index) StationsAfter(tripID, station string) []string {
 // SameDirection 은 station 에서 first 와 second 가 같은 방면인지. 급행의 다음 역(second)과 실시간 도착정보가 주는 완행의
 // 다음 역(first)처럼 이름이 달라도 한 열차가 둘 다 지나가면 같은 방면이다.
 func (ix *Index) SameDirection(line, station, first, second string) bool {
-	first, second = NormalizeStation(first), NormalizeStation(second)
+	station, first, second = NormalizeStation(station), NormalizeStation(first), NormalizeStation(second)
 	if first == second {
 		return true
 	}
 	for _, item := range ix.byLine[line] {
-		i := slices.Index(item.Stations, NormalizeStation(station))
-		if i < 0 {
-			continue
-		}
-		ahead := item.Stations[i+1 : min(i+1+directionSpan, len(item.Stations))]
-		if slices.Contains(ahead, first) && slices.Contains(ahead, second) {
-			return true
+		for i, name := range item.Stations {
+			if name != station {
+				continue
+			}
+			ahead := item.Stations[i+1 : min(i+1+directionSpan, len(item.Stations))]
+			// 6호선 응암처럼 두 번 서는 역은 다시 설 때 다른 방면으로 떠난다.
+			if again := slices.Index(ahead, station); again >= 0 {
+				ahead = ahead[:again]
+			}
+			if slices.Contains(ahead, first) && slices.Contains(ahead, second) {
+				return true
+			}
 		}
 	}
 	return false
@@ -122,7 +148,8 @@ func (ix *Index) FindService(train Train, target string) Service {
 	first := candidates[0]
 	service := Service{Express: first.Express, Platform: first.platform(first.at)}
 	for _, candidate := range candidates {
-		if slices.Contains(candidate.Stations[candidate.at+1:], target) {
+		if slices.Contains(candidate.Stations[candidate.at+1:], target) ||
+			slices.Contains(ix.stationsPastTerminal(candidate.pattern), target) {
 			service.Stops = true
 		}
 		if candidate.platform(candidate.at) != service.Platform {
@@ -144,17 +171,19 @@ func (ix *Index) matches(train Train) []match {
 	next := NormalizeStation(train.Next)
 	var same, other []match
 	for _, item := range ix.byLine[train.Line] {
-		at := slices.Index(item.Stations, station)
-		if at < 0 || at == len(item.Stations)-1 || item.Stations[len(item.Stations)-1] != destination {
+		last := len(item.Stations) - 1
+		if item.Stations[last] != destination {
 			continue
 		}
-		if !ix.SameDirection(train.Line, station, next, item.Stations[at+1]) {
-			continue
-		}
-		if item.Express == train.Express {
-			same = append(same, match{item, at})
-		} else {
-			other = append(other, match{item, at})
+		for at, name := range item.Stations[:last] {
+			if name != station || !ix.SameDirection(train.Line, station, next, item.Stations[at+1]) {
+				continue
+			}
+			if item.Express == train.Express {
+				same = append(same, match{item, at})
+			} else {
+				other = append(other, match{item, at})
+			}
 		}
 	}
 	if len(same) > 0 {
