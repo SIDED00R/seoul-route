@@ -47,7 +47,7 @@ def test_apply_platforms_opposite_direction_unchanged():
     assert apply_platforms(_GURO_RULES, "1호선", ["가산", "구로", "신도림"], ["2", "", "1"]) == ["2", "", "1"]
 
 
-def test_apply_platforms_first_station():
+def test_apply_platforms_first_station_without_previous_filled():
     assert apply_platforms(_GURO_RULES, "2호선", ["성수", "뚝섬"], ["", "1"]) == ["2", "1"]
 
 

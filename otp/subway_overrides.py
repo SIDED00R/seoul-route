@@ -7,8 +7,8 @@ from collections.abc import Sequence
 _PATH = os.path.join(os.path.dirname(__file__), "subway-overrides.json")
 
 
-def load_overrides(path: str = _PATH) -> dict[str, list[dict]]:
-    with open(path, encoding="utf-8") as f:
+def load_overrides() -> dict[str, list[dict]]:
+    with open(_PATH, encoding="utf-8") as f:
         return json.load(f)
 
 

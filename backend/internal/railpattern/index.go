@@ -165,8 +165,8 @@ type match struct {
 	at int // Stations 에서 열차가 지금 다가오는 역의 자리
 }
 
-// matches 는 train 과 종착역, 방면, 급행 여부가 같은 운행 순서다. 실시간 도착정보가 급행을 일반으로 주기도 해서(실측),
-// 급행 여부가 맞는 것이 없으면 그 조건은 뺀다.
+// matches 는 train 과 종착역, 방면, 급행 여부, 지나온 역이 맞는 운행 순서다. 실시간 도착정보가 급행을 일반으로 주기도
+// 해서(실측), 급행 여부가 맞는 것이 없으면 그 조건은 뺀다.
 func (ix *Index) matches(train Train) []match {
 	station, destination := NormalizeStation(train.Station), NormalizeStation(train.Destination)
 	next := NormalizeStation(train.Next)
@@ -190,15 +190,15 @@ func (ix *Index) matches(train Train) []match {
 	if len(same) == 0 {
 		same = other
 	}
-	return keepPassed(same, NormalizeStation(train.Location))
+	return ix.keepPassed(same, NormalizeStation(train.Location))
 }
 
 // keepPassed 는 열차가 지금 있는 역 location 을 지나온 운행 순서만 남긴다. 구로처럼 갈라진 선로가 모이거나 시발 열차가 있는
 // 역에서는 어디서 오는지에 따라 승강장이 다르다. 남는 것이 없으면 그대로 돌려준다.
-func keepPassed(candidates []match, location string) []match {
+func (ix *Index) keepPassed(candidates []match, location string) []match {
 	var passed []match
 	for _, candidate := range candidates {
-		if slices.Contains(candidate.Stations[:candidate.at], location) {
+		if ix.passes(candidate, location) {
 			passed = append(passed, candidate)
 		}
 	}
@@ -206,6 +206,24 @@ func keepPassed(candidates []match, location string) []match {
 		return candidates
 	}
 	return passed
+}
+
+// passes 는 location 에 있는 열차가 candidate 일 수 있는지. 급행은 서지 않고 지나는 역에 있을 수 있어 그 방면이면 맞다고
+// 본다. 이미 다가오던 역에 서 있으면 어디서 왔는지 알 수 없으므로 false.
+func (ix *Index) passes(candidate match, location string) bool {
+	stops := candidate.Stations[:candidate.at]
+	if slices.Contains(stops, location) {
+		return true
+	}
+	if !candidate.Express || location == candidate.Stations[candidate.at] {
+		return false
+	}
+	for i, stop := range stops {
+		if ix.SameDirection(candidate.Line, stop, location, candidate.Stations[i+1]) {
+			return true
+		}
+	}
+	return false
 }
 
 // TravelSeconds 는 line 열차가 from 을 떠나 to 에 닿을 때까지의 초다. 급행 여부가 같은 열차를 먼저 본다. 두 역을 차례로
