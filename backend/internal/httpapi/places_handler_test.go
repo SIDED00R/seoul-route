@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -16,9 +15,11 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
 
-// kakaoSearch 는 본 검색과 지하철역 검색(category_group_code=SW8)을 가려 답하는 카카오 대역이다. 역 검색 쿼리를 모은다.
+// kakaoSearch 는 본 검색, 지하철역 검색(category_group_code=SW8), 완성한 이름의 검색을 가려 답하는 카카오 대역이다. 역 검색
+// 쿼리를 모은다.
 type kakaoSearch struct {
 	main, stations string
+	completed      map[string]string // 완성한 이름별 응답
 	stationQueries []url.Values
 }
 
@@ -29,6 +30,10 @@ func (k *kakaoSearch) start(t *testing.T) string {
 		if query.Get("category_group_code") == "SW8" {
 			k.stationQueries = append(k.stationQueries, query)
 			io.WriteString(w, k.stations)
+			return
+		}
+		if body, ok := k.completed[query.Get("query")]; ok {
+			io.WriteString(w, body)
 			return
 		}
 		io.WriteString(w, k.main)
@@ -79,6 +84,14 @@ func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, errors.New("dial tcp: lookup dapi.kakao.com: no such host")
 }
 
+// logLines 는 로그를 한 줄씩 넘긴다. 여러 고루틴이 남기는 로그를 받는다.
+type logLines chan string
+
+func (l logLines) Write(line []byte) (int, error) {
+	l <- string(line)
+	return len(line), nil
+}
+
 func TestHandlePlacesSearch(t *testing.T) {
 	base, pool := testServer(t)
 	token, _ := login(t, base.Router(), pool, "")
@@ -127,16 +140,17 @@ func checkPlacesSearchStationSearchQueriesNameWithStationSuffix(t *testing.T, ba
 }
 
 func checkPlacesSearchFailedKakaoCallKeepsQueryOutOfLogs(t *testing.T, base *Server, token string) {
-	var logs bytes.Buffer
+	logs := make(logLines, 3)
 	server := freshServer(base)
 	server.KakaoKey, server.HTTP = "k", &http.Client{Transport: failingTransport{}}
-	server.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	server.Log = slog.New(slog.NewTextHandler(logs, nil))
 	recorder, out := do(t, server.Router(), http.MethodGet,
 		"/places/search?query=%EB%B9%84%EB%B0%80%EC%9E%A5%EC%86%8C", "", token)
 	if recorder.Code != http.StatusBadGateway {
 		t.Fatalf("code=%d body=%v, want 502", recorder.Code, out)
 	}
-	if got := logs.String(); strings.Contains(got, "비밀장소") || strings.Contains(got, "%EB%B9%84") {
+	// 역 검색은 응답이 나간 뒤에 실패를 남길 수 있어 본 검색, 역 검색, 요청 로그의 세 줄을 모두 기다린다.
+	if got := <-logs + <-logs + <-logs; strings.Contains(got, "비밀장소") || strings.Contains(got, "%EB%B9%84") {
 		t.Fatalf("로그에 검색어가 남았다: %s", got)
 	}
 }

@@ -24,6 +24,7 @@ _DATA_FILE_NAMES = (
     "fast-exit.json",
     "escalator.json",
     "shop-places-seoul.csv",
+    "popular-places.csv",
     "seoul-gtfs.zip",
 )
 LIVE_PATHS = {

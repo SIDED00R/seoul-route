@@ -11,14 +11,19 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/SIDED00R/seoul-route/backend/internal/popularplaces"
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
-// stationTimeout: 역 검색(보조 호출) 상한. 넘기면 본 검색 순서로 답한다(앱은 /places/search 를 15초에 끊는다).
-const stationTimeout = 3 * time.Second
-
-// shopMax: 카카오가 검색어를 못 알아들었을 때 앞에 두는 상가 부분 일치 수. 나머지 자리는 카카오 결과다.
-const shopMax = 5
+const (
+	kakaoKeywordPath = "/v2/local/search/keyword.json"
+	// boostTimeout: 보조 검색 상한. 넘기면 본 검색 순서로 답한다(앱은 /places/search 를 15초에 끊는다).
+	boostTimeout = 3 * time.Second
+	// completionMax: 검색어를 완성해 볼 알려진 장소 수. 하나마다 카카오를 한 번 더 부른다.
+	completionMax = 3
+	// shopMax: 카카오가 검색어를 못 알아들었을 때 앞에 두는 상가 부분 일치 수. 나머지 자리는 카카오 결과다.
+	shopMax = 5
+)
 
 // place 는 앱에 내려주는 장소 검색 결과 한 건.
 type place struct {
@@ -48,11 +53,8 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "latitude·longitude 는 둘 다 숫자여야 한다")
 		return
 	}
-	rectangle := fmt.Sprintf("%.2f,%.2f,%.2f,%.2f",
-		route.MinLongitude, route.MinLatitude, route.MaxLongitude, route.MaxLatitude)
-	var main kakaoKeywordResult
-	switch s.fetchKakao(r.Context(), "kakao search", "/v2/local/search/keyword.json",
-		at.with(url.Values{"query": {query}, "size": {"15"}, "rect": {rectangle}}), &main) {
+	search, failure := s.searchKakaoPlaces(r.Context(), query, at)
+	switch failure {
 	case kakaoBadRequest:
 		writeError(w, http.StatusInternalServerError, "요청 생성 실패")
 		return
@@ -63,16 +65,53 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "장소 검색 응답 파싱 실패")
 		return
 	}
-	// 역 검색은 순서만 보탠다. 실패하거나 stationTimeout 안에 답하지 않으면 없는 셈 치고 카카오 순서로 답한다.
-	var stations kakaoKeywordResult
-	if needsStationBoost(query, main) {
-		ctx, cancel := context.WithTimeout(r.Context(), stationTimeout)
-		parameters := url.Values{"query": {query + "역"}, "category_group_code": {"SW8"}, "size": {"15"}, "rect": {rectangle}}
-		s.fetchKakao(ctx, "kakao search stations", "/v2/local/search/keyword.json", at.with(parameters), &stations)
-		cancel()
+	search.shops = s.shopDocuments(query, at, search.main)
+	writeJSON(w, http.StatusOK, map[string]any{"places": placesFromDocuments(rankPlaces(search))})
+}
+
+// searchKakaoPlaces 는 본 검색과, 순서를 보태는 보조 검색(역, 검색어를 완성한 알려진 장소)을 동시에 부른다.
+// 보조 검색은 실패하거나 boostTimeout 안에 답하지 않으면 결과가 없는 것으로 본다.
+func (s *Server) searchKakaoPlaces(ctx context.Context, query string, at searchPoint) (placeSearch, kakaoFail) {
+	search := placeSearch{query: query}
+	var stations <-chan kakaoKeywordResult
+	if !namesStation(query) {
+		stations = s.startBoostSearch(ctx, "kakao search stations", at.keywordParameters(query+"역", "SW8"))
 	}
-	documents := rankPlaces(query, main, stations.Documents, s.shopDocuments(query, at, main))
-	writeJSON(w, http.StatusOK, map[string]any{"places": placesFromDocuments(documents)})
+	var completions []popularplaces.Place
+	if s.PopularPlaces != nil {
+		completions, search.exactScore = s.PopularPlaces.Complete(query, completionMax)
+	}
+	results := make([]<-chan kakaoKeywordResult, len(completions))
+	for i, completion := range completions {
+		results[i] = s.startBoostSearch(ctx, "kakao search popular place", at.keywordParameters(completion.Name, ""))
+	}
+	failure := s.fetchKakao(ctx, "kakao search", kakaoKeywordPath, at.keywordParameters(query, ""), &search.main)
+	if failure != kakaoOK {
+		return search, failure
+	}
+	if needsStationBoost(query, search.main) {
+		search.stations = (<-stations).Documents
+	}
+	for i, completion := range completions {
+		search.completed = append(search.completed, completedSearch{Place: completion, result: <-results[i]})
+	}
+	return search, kakaoOK
+}
+
+// startBoostSearch 는 보조 검색을 시작하고 결과를 받을 채널을 돌려준다. 카카오는 HTTP/1.1 이라 도중에 취소하면 연결이 닫혀 다음
+// 검색이 새로 맺어야 하므로, 요청이 먼저 끝나도 취소하지 않는다.
+func (s *Server) startBoostSearch(
+	ctx context.Context, operation string, parameters url.Values,
+) <-chan kakaoKeywordResult {
+	found := make(chan kakaoKeywordResult, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), boostTimeout)
+		defer cancel()
+		var result kakaoKeywordResult
+		s.fetchKakao(ctx, operation, kakaoKeywordPath, parameters, &result)
+		found <- result
+	}()
+	return found
 }
 
 // shopDocuments 는 상가 이름 부분 일치를 카카오 문서 형태로 돌려준다. 카카오가 검색어를 다른 단어로 쪼개 읽었을 때만(입력 중인
@@ -131,9 +170,15 @@ type searchPoint struct {
 	ok                  bool
 }
 
-// with 는 위치가 있으면 카카오 요청에 x(경도)·y(위도)를 더한다. 카카오 정확도순은 그때 체인·업종 검색("스타벅스"·"약국")만
-// 가까운 곳부터 세우고 지역·명소 검색("강남"·"홍대")의 순서는 그대로 두며, 모든 결과에 거리를 붙인다(실측).
-func (p searchPoint) with(values url.Values) url.Values {
+// keywordParameters 는 서울 bbox 안에서 query 를 찾는 카카오 키워드 검색 쿼리다. categoryCode 가 비면 모든 업종에서 찾는다.
+// 위치가 있으면 x(경도)·y(위도)를 더한다. 카카오 정확도순은 그때 체인·업종 검색("스타벅스"·"약국")만 가까운 곳부터 세우고
+// 지역·명소 검색("강남"·"홍대")의 순서는 그대로 두며, 모든 결과에 거리를 붙인다(실측).
+func (p searchPoint) keywordParameters(query, categoryCode string) url.Values {
+	values := url.Values{"query": {query}, "size": {"15"}, "rect": {fmt.Sprintf("%.2f,%.2f,%.2f,%.2f",
+		route.MinLongitude, route.MinLatitude, route.MaxLongitude, route.MaxLatitude)}}
+	if categoryCode != "" {
+		values.Set("category_group_code", categoryCode)
+	}
 	if p.ok {
 		values.Set("x", strconv.FormatFloat(p.longitude, 'f', 7, 64))
 		values.Set("y", strconv.FormatFloat(p.latitude, 'f', 7, 64))

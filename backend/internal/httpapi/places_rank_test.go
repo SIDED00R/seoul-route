@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SIDED00R/seoul-route/backend/internal/popularplaces"
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
 
@@ -116,6 +117,122 @@ func TestRankPlaces(t *testing.T) {
 func checkRankPlaces(t *testing.T, base *Server, token string, testCase rankCase) {
 	kakao := &kakaoSearch{main: testCase.main, stations: testCase.stations}
 	got := searchPlaces(t, searchRouter(t, base, kakao, testCase.shops), token, testCase.query)
+	if !reflect.DeepEqual(got, testCase.want) {
+		t.Fatalf("got  %+v\nwant %+v", got, testCase.want)
+	}
+}
+
+// completedCase 는 검색어를 알려진 장소 popular 로 완성했을 때의 순서다. completed 는 완성한 이름별 카카오 응답이다.
+type completedCase struct {
+	name, query, main string
+	popular           []popularplaces.Place
+	completed         map[string]string
+	shops             *shops.Index
+	want              []placeResult
+}
+
+var completedCases = []completedCase{
+	// 카카오의 지점과 같은 상가는 빼고, 이름이 서로 같은 상가는 둘 다 남긴다.
+	{
+		name:      "completed_chain_skips_same_shop_but_keeps_namesake_shops",
+		query:     "가나벅",
+		main:      keywordBody("가나벅"),
+		popular:   []popularplaces.Place{{Name: "가나벅스", Score: 100}},
+		completed: map[string]string{"가나벅스": keywordBody("가나벅스", kakaoDocument("t1", "가나벅스 다라점", ""))},
+		shops: shops.New([]shops.Shop{{ID: "1", Name: "가나벅스 다라", Latitude: 37.5, Longitude: 127.0},
+			{ID: "2", Name: "가나벅", Latitude: 37.5, Longitude: 127.0}, {ID: "3", Name: "가나벅", Latitude: 37.5, Longitude: 127.0}}),
+		want: []placeResult{kakaoPlace("가나벅스 다라점"), kakaoPlace("가나벅"), kakaoPlace("가나벅")},
+	},
+	// 검색어가 1위의 업종 이름이 아니라 그 일부면 업종 검색이 아니다.
+	{
+		name:  "query_inside_brand_category_keeps_known_places",
+		query: "가나",
+		main: keywordBody("가나",
+			`{"id":"m1","place_name":"가나백화점 본점","category_name":"가정,생활 > 백화점 > 가나백화점","x":"127.0","y":"37.5"}`),
+		popular:   []popularplaces.Place{{Name: "가나월드", Score: 200}},
+		completed: map[string]string{"가나월드": keywordBody("가나월드", kakaoDocument("t1", "가나월드", ""))},
+		want:      []placeResult{kakaoPlace("가나월드"), kakaoPlace("가나백화점 본점")},
+	},
+	{
+		name:    "unfinished_word_puts_known_places_before_kakao",
+		query:   "타임스",
+		main:    keywordBody("타임스", kakaoDocument("m1", "코리아타임스", "")),
+		popular: []popularplaces.Place{{Name: "타임스트림", Score: 5}, {Name: "타임스퀘어", Score: 300}},
+		completed: map[string]string{
+			"타임스퀘어": keywordBody("타임스퀘어", kakaoDocument("t1", "가나 타임스퀘어점", ""), kakaoDocument("t2", "타임스퀘어", "")),
+			"타임스트림": keywordBody("타임스트림", kakaoDocument("t3", "타임스트림", "")),
+		},
+		want: []placeResult{
+			kakaoPlace("타임스퀘어"), kakaoPlace("타임스트림"), kakaoPlace("가나 타임스퀘어점"), kakaoPlace("코리아타임스"),
+		},
+	},
+	{
+		name:  "query_better_known_than_completion_keeps_kakao_top",
+		query: "잠실",
+		main: keywordBody("잠실", kakaoDocument("m1", "잠실 1", ""), kakaoDocument("m2", "잠실 2", ""),
+			kakaoDocument("m3", "잠실 3", ""), kakaoDocument("m4", "잠실 4", "")),
+		popular:   []popularplaces.Place{{Name: "잠실", Score: 800}, {Name: "잠실야구장", Score: 100}},
+		completed: map[string]string{"잠실야구장": keywordBody("잠실야구장", kakaoDocument("t1", "잠실야구장", ""))},
+		want: []placeResult{
+			kakaoPlace("잠실 1"), kakaoPlace("잠실 2"), kakaoPlace("잠실 3"), kakaoPlace("잠실야구장"), kakaoPlace("잠실 4"),
+		},
+	},
+	{
+		name:      "finished_name_keeps_kakao_first",
+		query:     "강남구청",
+		main:      keywordBody("강남구청", kakaoDocument("m1", "강남구청", "")),
+		popular:   []popularplaces.Place{{Name: "강남구청역", Score: 100}},
+		completed: map[string]string{"강남구청역": keywordBody("강남구청역", kakaoDocument("t1", "강남구청역 7호선", "SW8"))},
+		want:      []placeResult{kakaoPlace("강남구청"), kakaoPlace("강남구청역 7호선")},
+	},
+	{
+		name:  "category_query_skips_known_places",
+		query: "은행",
+		main: keywordBody("은행",
+			`{"id":"m1","place_name":"가나은행","category_name":"금융 > 은행","x":"127.0","y":"37.5"}`),
+		popular:   []popularplaces.Place{{Name: "은행고등학교", Score: 100}},
+		completed: map[string]string{"은행고등학교": keywordBody("은행고등학교", kakaoDocument("t1", "은행고등학교", ""))},
+		want:      []placeResult{kakaoPlace("가나은행")},
+	},
+	{
+		name:  "brand_query_puts_better_known_place_first",
+		query: "타임",
+		main: keywordBody("타임",
+			`{"id":"m1","place_name":"타임 가나점","category_name":"패션 > 여성의류 > 타임","x":"127.0","y":"37.5"}`),
+		popular:   []popularplaces.Place{{Name: "타임스퀘어", Score: 300}},
+		completed: map[string]string{"타임스퀘어": keywordBody("타임스퀘어", kakaoDocument("t1", "타임스퀘어", ""))},
+		want:      []placeResult{kakaoPlace("타임스퀘어"), kakaoPlace("타임 가나점")},
+	},
+	// 정식 이름이 다른 곳은 카카오 1위를 쓰고, 지역 이름으로 읽힌 결과의 1위(그 지역의 명소)는 쓰지 않는다.
+	{
+		name:    "completed_name_uses_official_place_but_not_region_landmark",
+		query:   "가나",
+		main:    keywordBody("가나", kakaoDocument("m1", "다라가나", "")),
+		popular: []popularplaces.Place{{Name: "가나대병원", Score: 200}, {Name: "가나동", Score: 100}},
+		completed: map[string]string{
+			"가나대병원": keywordBody("가나대병원", kakaoDocument("t1", "가나대학교병원", "")),
+			"가나동":   regionBody(kakaoDocument("t2", "마바공원", "")),
+		},
+		want: []placeResult{kakaoPlace("가나대학교병원"), kakaoPlace("다라가나")},
+	},
+}
+
+func TestRankPlacesCompletedNames(t *testing.T) {
+	base, pool := testServer(t)
+	token, _ := login(t, base.Router(), pool, "")
+	for _, testCase := range completedCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			checkRankPlacesCompletedNames(t, base, token, testCase)
+		})
+	}
+}
+
+func checkRankPlacesCompletedNames(t *testing.T, base *Server, token string, testCase completedCase) {
+	kakao := &kakaoSearch{main: testCase.main, stations: documentsBody(), completed: testCase.completed}
+	server := freshServer(base)
+	server.KakaoKey, server.KakaoBase = "k", kakao.start(t)
+	server.PopularPlaces, server.Shops = popularplaces.New(testCase.popular), testCase.shops
+	got := searchPlaces(t, server.Router(), token, "query="+url.QueryEscape(testCase.query))
 	if !reflect.DeepEqual(got, testCase.want) {
 		t.Fatalf("got  %+v\nwant %+v", got, testCase.want)
 	}

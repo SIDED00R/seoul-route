@@ -114,7 +114,9 @@ class ApiClient {
   }
 
   /// 장소 검색(GET /places/search). near 를 주면 서버가 체인·업종 검색에서 가까운 곳을 먼저 두고 거리를 붙인다.
+  /// 입력하는 동안 이어 부르므로 client 를 계속 써서 연결을 새로 맺지 않는다.
   Future<List<Place>> searchPlaces(
+    http.Client client,
     String query, {
     ({double latitude, double longitude})? near,
   }) async {
@@ -125,7 +127,7 @@ class ApiClient {
         if (near != null) 'longitude': '${near.longitude}',
       },
     );
-    final response = await http
+    final response = await client
         .get(uri, headers: _headers)
         .timeout(const Duration(seconds: 15));
     final json = await _decode(response);

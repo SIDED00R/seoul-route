@@ -18,6 +18,7 @@ import (
 
 	"github.com/SIDED00R/seoul-route/backend/internal/auth"
 	"github.com/SIDED00R/seoul-route/backend/internal/expirycache"
+	"github.com/SIDED00R/seoul-route/backend/internal/popularplaces"
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
@@ -58,6 +59,8 @@ type Server struct {
 	VWorldKey  string       // 비면 /tiles/* 503, /places/reverse 는 VWorld 건물 이름 없이 답한다
 	VWorldBase string       // VWorld API 주소. 비면 vworldBaseURL(테스트에서만 바꾼다)
 	Shops      *shops.Index // nil 이면 /places/search 는 카카오 결과만 쓴다(부분 일치 없음)
+	// PopularPlaces 는 입력 중인 검색어를 완성할 알려진 장소 이름이다. nil 이면 완성하지 않는다.
+	PopularPlaces *popularplaces.Index
 	// Now 는 랜드마크 캐시가 쓰는 현재 시각이다. 비면 time.Now(테스트에서만 바꾼다)
 	Now func() time.Time
 
