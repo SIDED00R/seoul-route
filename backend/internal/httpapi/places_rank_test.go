@@ -127,10 +127,32 @@ type completedCase struct {
 	name, query, main string
 	popular           []popularplaces.Place
 	completed         map[string]string
+	shops             *shops.Index
 	want              []placeResult
 }
 
 var completedCases = []completedCase{
+	// 카카오의 지점과 같은 상가는 빼고, 이름이 서로 같은 상가는 둘 다 남긴다.
+	{
+		name:      "completed_chain_skips_same_shop_but_keeps_namesake_shops",
+		query:     "가나벅",
+		main:      keywordBody("가나벅"),
+		popular:   []popularplaces.Place{{Name: "가나벅스", Score: 100}},
+		completed: map[string]string{"가나벅스": keywordBody("가나벅스", kakaoDocument("t1", "가나벅스 다라점", ""))},
+		shops: shops.New([]shops.Shop{{ID: "1", Name: "가나벅스 다라", Latitude: 37.5, Longitude: 127.0},
+			{ID: "2", Name: "가나벅", Latitude: 37.5, Longitude: 127.0}, {ID: "3", Name: "가나벅", Latitude: 37.5, Longitude: 127.0}}),
+		want: []placeResult{kakaoPlace("가나벅스 다라점"), kakaoPlace("가나벅"), kakaoPlace("가나벅")},
+	},
+	// 검색어가 1위의 업종 이름이 아니라 그 일부면 업종 검색이 아니다.
+	{
+		name:  "query_inside_brand_category_keeps_known_places",
+		query: "가나",
+		main: keywordBody("가나",
+			`{"id":"m1","place_name":"가나백화점 본점","category_name":"가정,생활 > 백화점 > 가나백화점","x":"127.0","y":"37.5"}`),
+		popular:   []popularplaces.Place{{Name: "가나월드", Score: 200}},
+		completed: map[string]string{"가나월드": keywordBody("가나월드", kakaoDocument("t1", "가나월드", ""))},
+		want:      []placeResult{kakaoPlace("가나월드"), kakaoPlace("가나백화점 본점")},
+	},
 	{
 		name:    "unfinished_word_puts_known_places_before_kakao",
 		query:   "타임스",
@@ -149,7 +171,7 @@ var completedCases = []completedCase{
 		query: "잠실",
 		main: keywordBody("잠실", kakaoDocument("m1", "잠실 1", ""), kakaoDocument("m2", "잠실 2", ""),
 			kakaoDocument("m3", "잠실 3", ""), kakaoDocument("m4", "잠실 4", "")),
-		popular:  []popularplaces.Place{{Name: "잠실", Score: 800}, {Name: "잠실야구장", Score: 100}},
+		popular:   []popularplaces.Place{{Name: "잠실", Score: 800}, {Name: "잠실야구장", Score: 100}},
 		completed: map[string]string{"잠실야구장": keywordBody("잠실야구장", kakaoDocument("t1", "잠실야구장", ""))},
 		want: []placeResult{
 			kakaoPlace("잠실 1"), kakaoPlace("잠실 2"), kakaoPlace("잠실 3"), kakaoPlace("잠실야구장"), kakaoPlace("잠실 4"),
@@ -209,7 +231,7 @@ func checkRankPlacesCompletedNames(t *testing.T, base *Server, token string, tes
 	kakao := &kakaoSearch{main: testCase.main, stations: documentsBody(), completed: testCase.completed}
 	server := freshServer(base)
 	server.KakaoKey, server.KakaoBase = "k", kakao.start(t)
-	server.PopularPlaces = popularplaces.New(testCase.popular)
+	server.PopularPlaces, server.Shops = popularplaces.New(testCase.popular), testCase.shops
 	got := searchPlaces(t, server.Router(), token, "query="+url.QueryEscape(testCase.query))
 	if !reflect.DeepEqual(got, testCase.want) {
 		t.Fatalf("got  %+v\nwant %+v", got, testCase.want)

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/popularplaces"
@@ -10,8 +11,8 @@ import (
 const (
 	// placesMax: /places/search 가 돌려주는 결과 수 상한.
 	placesMax = 15
-	// completedMax: 카카오가 덜 친 검색어를 못 찾았을 때 가장 유력한 이름으로 다시 검색한 결과에서 채우는 수.
-	completedMax = 7
+	// leadingFillMax: 카카오가 덜 친 검색어를 못 찾았을 때 가장 유력한 이름으로 다시 검색한 결과에서 채우는 수.
+	leadingFillMax = 7
 	// mainTopCount: 검색어 자체가 더 알려진 이름일 때 완성한 장소보다 앞에 두는 카카오 결과 수.
 	mainTopCount = 3
 )
@@ -50,12 +51,16 @@ func isRegionQuery(result kakaoKeywordResult) bool {
 
 // needsStationBoost 는 이름이 "<query>역" 인 역을 맨 위로 올릴지다: 지역 이름 검색이거나, 결과가 없거나, 1위 이름이 query 로
 // 시작하지 않을 때("선릉" → 1위 서울선릉과정릉, 실측). 1위가 query 로 시작하면 카카오 순서를 둔다("강남구청" → 강남구청).
-// query 가 이미 "역" 으로 끝나면 카카오가 역을 찾으므로 올리지 않는다.
 func needsStationBoost(query string, main kakaoKeywordResult) bool {
-	if strings.HasSuffix(query, "역") {
+	if namesStation(query) {
 		return false
 	}
 	return isRegionQuery(main) || len(main.Documents) == 0 || !strings.HasPrefix(main.Documents[0].PlaceName, query)
+}
+
+// namesStation 은 query 가 역 이름을 다 친 것인지다. 그때는 카카오가 역을 찾으므로 역 검색을 따로 하지 않는다.
+func namesStation(query string) bool {
+	return strings.HasSuffix(query, "역")
 }
 
 // kakaoUnderstood 는 카카오 결과 중 이름이나 업종 경로가 query 를 그대로 품은 곳이 있는지다(공백·대소문자 무시).
@@ -148,6 +153,25 @@ func (l *placeList) add(documents ...kakaoPlaceDocument) {
 	}
 }
 
+// addShops 는 앞에 담은 카카오 결과에 없는 상가를 담는다. 상가끼리는 이름이 같아도 서로 다른 가게다("김밥천국").
+func (l *placeList) addShops(shopDocuments []kakaoPlaceDocument) {
+	listed := map[string]bool{}
+	for _, document := range l.documents {
+		listed[branchKey(document.PlaceName)] = true
+	}
+	for _, document := range shopDocuments {
+		if !listed[branchKey(document.PlaceName)] {
+			l.add(document)
+		}
+	}
+}
+
+// branchKey 는 카카오와 상가 자료의 지점 이름을 맞춘다. 상가 자료에는 끝의 "점" 이 없는 상호가 있다("스타벅스 강남대로점"·
+// "스타벅스 강남대로").
+func branchKey(name string) string {
+	return strings.TrimSuffix(shops.Key(name), "점")
+}
+
 func (l *placeList) addTargets(completed []completedSearch) {
 	for _, completion := range completed {
 		if document, ok := completion.target(); ok {
@@ -165,11 +189,12 @@ func rankPlaces(search placeSearch) []kakaoPlaceDocument {
 	main := search.main.Documents
 	leading, following := splitCompleted(search)
 	list.addTargets(leading)
+	// 가장 유력한 이름이 지역 이름이면 다 쳤을 때 나올 그 지역의 명소로 채운다.
 	if len(leading) > 0 && !matchesWordStart(search.query, main) {
 		documents := leading[0].result.Documents
-		list.add(documents[:min(completedMax, len(documents))]...)
+		list.add(documents[:min(leadingFillMax, len(documents))]...)
 	}
-	list.add(search.shops...)
+	list.addShops(search.shops)
 	topCount := min(mainTopCount, len(main))
 	list.add(main[:topCount]...)
 	list.addTargets(following)
@@ -178,7 +203,7 @@ func rankPlaces(search placeSearch) []kakaoPlaceDocument {
 }
 
 // splitCompleted 는 완성한 장소를 카카오 결과보다 앞에 둘 것과 카카오 상위 결과 뒤에 둘 것으로 나눈다. 검색어 자체보다 잘 알려진
-// 곳이 앞이고, 검색어가 이미 1위 이름과 같으면("강남구청") 다 친 이름이므로 모두 뒤다. 1위의 업종 경로에 검색어가 있으면 가까운 곳을
+// 곳이 앞이고, 검색어가 이미 1위 이름과 같으면("강남구청") 다 친 이름이므로 모두 뒤다. 검색어가 1위의 업종 이름이면 가까운 곳을
 // 찾는 검색이다. 업종("은행" → 신한은행)이면 모두 빼고, 상표("타임" → 타임 롯데백화점본점)면 더 알려진 곳만 앞에 둔다.
 func splitCompleted(search placeSearch) (leading, following []completedSearch) {
 	count := 0
@@ -193,13 +218,19 @@ func splitCompleted(search placeSearch) (leading, following []completedSearch) {
 	switch {
 	case shops.Key(first.PlaceName) == key:
 		return nil, search.completed
-	case !strings.Contains(shops.Key(first.CategoryPath), key):
+	case !hasCategory(first.CategoryPath, key):
 		return leading, following
 	case strings.HasPrefix(strings.ToLower(first.PlaceName), strings.ToLower(search.query)+" "):
 		return leading, nil
 	default:
 		return nil, nil
 	}
+}
+
+// hasCategory 는 카카오 업종 경로에 이름이 key 인 업종이 있는지다. 한 단계에 업종이 쉼표로 묶여 온다("가정,생활 > 백화점").
+func hasCategory(path, key string) bool {
+	return slices.ContainsFunc(strings.FieldsFunc(path, func(r rune) bool { return r == '>' || r == ',' }),
+		func(category string) bool { return shops.Key(category) == key })
 }
 
 // boostedStations 는 맨 위로 올릴 역이다: 이름이 "<검색어>역" 인 역, 검색어가 지역 이름이면 이어서 검색어로 시작하는 역.

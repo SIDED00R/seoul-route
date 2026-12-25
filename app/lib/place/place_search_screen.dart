@@ -116,7 +116,10 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
     autofocus: true,
     textInputAction: TextInputAction.search,
     onChanged: _onChanged,
-    onSubmitted: (query) => _search(query.trim()),
+    onSubmitted: (query) {
+      _debounce?.cancel();
+      _search(query.trim());
+    },
     style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
     decoration: InputDecoration(
       hintText: '${widget.title} 검색',

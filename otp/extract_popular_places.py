@@ -53,9 +53,25 @@ _WIKI_KEYS = ("wikidata", "wikipedia", "wikimedia_commons")
 _WIKI_SCORE = 100
 # 이름을 쓰는 가게가 하나뿐이면 대개 그 장소 자신이다.
 _MINIMUM_SCORE = 2
+# 이름이 일반 명사인 장소. 다른 상호에 든 같은 말("부동산")까지 세어져 점수가 크게 나온다.
+_COMMON_NOUNS = {
+    "광장",
+    "나무",
+    "놀이터",
+    "동산",
+    "마당",
+    "매점",
+    "본관",
+    "빌딩",
+    "상가",
+    "정원",
+    "체육관",
+}
+# 숫자뿐인 이름과 건물 동 번호("2동").
+_NUMBER_NAME = re.compile(r"\d+동?")
 
 
-def to_key(name: str) -> str:
+def _to_key(name: str) -> str:
     """이름을 비교용으로 바꾼다. 공백과 대소문자를 무시한다."""
     return "".join(name.split()).lower()
 
@@ -81,19 +97,21 @@ def _read_names(tags: osmium.osm.TagList) -> set[str]:
             if tags.get("railway") == "station" and name and not name.endswith("역"):
                 name += "역"
             is_branch = name.endswith("점") and " " in name
-            if _MINIMUM_NAME_LENGTH <= len(to_key(name)) <= _MAXIMUM_NAME_LENGTH and not is_branch:
+            if _MINIMUM_NAME_LENGTH <= len(_to_key(name)) <= _MAXIMUM_NAME_LENGTH and not is_branch:
                 names.add(name)
     return names
 
 
-def _find_places(path: str) -> dict[str, tuple[str, bool]]:
-    """OSM 의 장소를 비교용 이름별 (이름, 위키 항목 유무)로 모은다."""
+def _find_places(path: str, generic_names: set[str]) -> dict[str, tuple[str, bool]]:
+    """OSM 의 장소를 비교용 이름별 (이름, 위키 항목 유무)로 모은다. generic_names 와 숫자뿐인 이름은 뺀다."""
     places = {}
     for entity in osmium.FileProcessor(path).with_filter(osmium.filter.KeyFilter("name")):
         if not _is_destination(entity.tags):
             continue
-        for name in _read_names(entity.tags):
-            key = to_key(name)
+        for name in sorted(_read_names(entity.tags)):
+            key = _to_key(name)
+            if key in generic_names or _NUMBER_NAME.fullmatch(key):
+                continue
             first_name, is_in_wiki = places.get(key, (name, False))
             places[key] = (first_name, is_in_wiki or _is_in_wiki(entity.tags))
     return places
@@ -112,9 +130,14 @@ def count_mentions(shop_names: Iterable[str], keys: Container[str]) -> Counter[s
     return mentions
 
 
-def _read_shop_names(path: str) -> list[str]:
+def _read_shops(path: str) -> tuple[list[str], set[str]]:
+    """가게마다 비교용 이름(상호와 지점명)과, 업종 이름의 집합("한의원")."""
+    names, categories = [], set()
     with open(path, encoding="utf-8", newline="") as f:
-        return [to_key(row["name"] + row["branch"]) for row in csv.DictReader(f)]
+        for row in csv.DictReader(f):
+            names.append(_to_key(row["name"] + row["branch"]))
+            categories.add(_to_key(row["category"]))
+    return names, categories
 
 
 def main() -> int:
@@ -123,8 +146,9 @@ def main() -> int:
         if not os.path.exists(path):
             print(f"입력 없음: {path}", file=sys.stderr)
             return 1
-    places = _find_places(_OSM_PATH)
-    mentions = count_mentions(_read_shop_names(_SHOPS_PATH), places.keys())
+    shop_names, categories = _read_shops(_SHOPS_PATH)
+    places = _find_places(_OSM_PATH, categories | _COMMON_NOUNS)
+    mentions = count_mentions(shop_names, places.keys())
     scored = [(name, mentions[key] + (_WIKI_SCORE if is_in_wiki else 0)) for key, (name, is_in_wiki) in places.items()]
     rows = sorted((row for row in scored if row[1] >= _MINIMUM_SCORE), key=lambda row: (-row[1], row[0]))
     with open(_OUTPUT_PATH, "w", encoding="utf-8", newline="") as f:

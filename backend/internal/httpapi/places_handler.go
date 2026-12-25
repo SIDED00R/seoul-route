@@ -73,7 +73,10 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 // 보조 검색은 실패하거나 boostTimeout 안에 답하지 않으면 결과가 없는 것으로 본다.
 func (s *Server) searchKakaoPlaces(ctx context.Context, query string, at searchPoint) (placeSearch, kakaoFail) {
 	search := placeSearch{query: query}
-	stations := s.startBoostSearch(ctx, "kakao search stations", at.keywordParameters(query+"역", "SW8"))
+	var stations <-chan kakaoKeywordResult
+	if !namesStation(query) {
+		stations = s.startBoostSearch(ctx, "kakao search stations", at.keywordParameters(query+"역", "SW8"))
+	}
 	var completions []popularplaces.Place
 	if s.PopularPlaces != nil {
 		completions, search.exactScore = s.PopularPlaces.Complete(query, completionMax)

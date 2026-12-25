@@ -90,7 +90,7 @@ def _attach_initial(typed: str, initial: str) -> str:
     return typed + initial
 
 
-def list_typed_states(text: str) -> list[str]:
+def _list_typed_states(text: str) -> list[str]:
     """text 를 두벌식으로 치는 동안 검색창에 차례로 보이는 글자."""
     states = []
     for i, letter in enumerate(text):
@@ -126,8 +126,7 @@ def _search(base_url: str, token: str, query: str, near: str) -> tuple[list[str]
 
 def _type_place(arguments: argparse.Namespace, token: str, name: str, expected: str) -> _Typing:
     typing = _Typing(name, [], [], [])
-    second_syllable = len(list_typed_states(name[:1]))
-    for typed in list_typed_states(name)[second_syllable:]:
+    for typed in _list_typed_states(name):
         names, milliseconds = _search(arguments.url, token, typed, arguments.near)
         matches = [i for i, found in enumerate(names, 1) if re.search(expected, "".join(found.split()))]
         typing.ranks.append((typed, matches[0] if matches else None))
