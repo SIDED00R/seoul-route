@@ -21,13 +21,16 @@ import 'guide_voice.dart';
 import 'instruction.dart';
 import 'leg_replanner.dart';
 import 'leg_tracker.dart';
+import 'next_train.dart';
 import 'route_deviation.dart';
 import 'status_notification.dart';
 import 'step_tracker.dart';
 import 'stop_tracker.dart';
 import 'trace_sample.dart';
 import 'trace_uploader.dart';
+import 'train_wait.dart';
 import 'turn_landmarks.dart';
+import 'vehicle_motion.dart';
 import 'via_stay_instruction.dart';
 import 'voice_catalog.dart';
 import 'voice_guide.dart';
@@ -82,6 +85,7 @@ class GuideSession extends ChangeNotifier {
     _remainingStopCount = tracker.current.transitLeg
         ? tracker.current.stops.length + 1
         : 0;
+    _wait.enter(tracker.current, riding: false);
     _deviation.startLeg(_readClock(), here: null, trustBoard: false);
     _instruction = _buildInstruction();
   }
@@ -98,6 +102,9 @@ class GuideSession extends ChangeNotifier {
 
   /// 도착 자동 종료를 다시 보내는 기한(_endOnArrival).
   static const _arrivalRetryFor = Duration(minutes: 5);
+
+  /// 탈 역에서 이 안으로 걸어오면 다음 열차 도착 시각을 보여 준다.
+  static const _nearStationMeters = 500.0;
 
   final ApiClient api;
   final PlanRequest request;
@@ -125,6 +132,9 @@ class GuideSession extends ChangeNotifier {
   late int _remainingStopCount;
   final GuideStatusNotification _statusNotification = GuideStatusNotification();
   final ActivityClassifier _activity = ActivityClassifier();
+  final VehicleMotionDetector _motion = VehicleMotionDetector();
+  final TrainWait _wait = TrainWait();
+  late final NextTrainBoard _nextTrains = NextTrainBoard(api, _readClock);
   late final RouteDeviationDetector _deviation = RouteDeviationDetector(
     tracker,
     hasVia: request.via.isNotEmpty,
@@ -179,6 +189,12 @@ class GuideSession extends ChangeNotifier {
   bool get staying => _stayUntil != null;
   DateTime? get stayUntil => _stayUntil;
   bool get activityOn => _activityOn;
+
+  /// 지하철·철도 구간에서 아직 열차를 기다리는 중이다.
+  bool get waitingForTrain => _stayUntil == null && _wait.waiting;
+
+  /// 기다리거나 곧 탈 열차의 도착 문구("다음 열차 3분 뒤 …"). 없으면 빈 문자열.
+  String get nextTrains => _nextTrains.describe();
   String get activity => _activity.current;
   TraceUploader? get uploader => _uploader;
 
@@ -387,10 +403,21 @@ class GuideSession extends ChangeNotifier {
     if (_closed || _ending) return;
     if (_status == _noPositionStatus) _status = '안내 중';
     final at = _readClock();
+    // 자전거는 탈것 속도로 달릴 수 있어 자전거 구간에서는 보지 않는다.
+    if (tracker.mode != 'bicycle' &&
+        _motion.update(
+          latitude: position.latitude,
+          longitude: position.longitude,
+          accuracyMeters: position.accuracy,
+          at: at,
+        )) {
+      _activity.observeVehicleMotion(at);
+    }
     _activity.settle(at);
     final here = LatLng(position.latitude, position.longitude);
     _checkStayOver(at);
     final refreshLandmarks = _advance(position, at);
+    _wait.update(here, position.accuracy, at);
     _remainingStopCount = tracker.current.transitLeg
         ? _stops.countRemainingStops(
             position.latitude,
@@ -403,6 +430,7 @@ class GuideSession extends ChangeNotifier {
     _here = here;
     _accuracyMeters = position.accuracy;
     _sampleCount++;
+    unawaited(_refreshNextTrains());
     _instruction = _buildInstruction(here: here);
     _announce();
     _notify();
@@ -515,6 +543,8 @@ class GuideSession extends ChangeNotifier {
     if (tracker.current.transitLeg) {
       _remainingStopCount = _stops.countRemainingStops(null, null, 0, at);
     }
+    _wait.tick(at, tracker.shift);
+    unawaited(_refreshNextTrains());
     _instruction = _buildInstruction();
     _announce();
     _notify();
@@ -535,9 +565,9 @@ class GuideSession extends ChangeNotifier {
       case RouteDeviation.offWalkRoute:
         unawaited(_replan(_replanner.buildLegReplan(from)));
       case RouteDeviation.walkedAway:
-        unawaited(_replan(_replanner.buildTripReplan(from, onBoard: false)));
+        unawaited(_replan(_replanner.buildAlightedReplan(from)));
       case RouteDeviation.otherTrain:
-        unawaited(_replan(_replanner.buildTripReplan(from, onBoard: true)));
+        unawaited(_replan(_replanner.buildOnBoardReplan(from)));
       case RouteDeviation.bikeReturned:
         unawaited(_replan(_replanner.buildBikeReturnReplan(from)));
     }
@@ -581,17 +611,7 @@ class GuideSession extends ChangeNotifier {
         _set(() => _status = '안내 중');
         return;
       }
-      if (!replan.apply(result)) {
-        _deviation.restartWalkCount();
-        _set(() => _status = '다시 찾은 경로가 없습니다 — 원래 경로로 안내합니다');
-        return;
-      }
-      await _voice.say(
-        replan.utterance,
-        cueKey: 'reroute:${_readClock().millisecondsSinceEpoch}',
-      );
-      _enterLeg();
-      _set(() => _status = replan.found);
+      await _applyReplan(replan, result);
     } catch (e) {
       _deviation.restartWalkCount();
       if (_ending || _arrivedAt != null) {
@@ -603,10 +623,36 @@ class GuideSession extends ChangeNotifier {
     }
   }
 
+  Future<void> _applyReplan(Replan replan, PlanResult result) async {
+    final notice = replan.apply(result);
+    if (notice == null) {
+      _deviation.restartWalkCount();
+      _set(() => _status = replan.notFound);
+      return;
+    }
+    _deviation.markReplanned(approach: replan.approach);
+    await _voice.say(
+      notice.utterance,
+      cueKey: 'reroute:${_readClock().millisecondsSinceEpoch}',
+    );
+    _enterLeg(
+      staysOnTrain: notice.staysOnTrain,
+      ridesToStation: replan.approach.isNotEmpty,
+    );
+    _set(() => _status = notice.status);
+  }
+
   /// 구간이 바뀌었을 때(자동·버튼 공통) 단계·정차 추적을 새 구간으로 갈아 끼우고 문구를 다시 만든다.
   /// arrived 면 앞 구간을 마치고 넘어온 것이라 그 끝이 체류하는 경유지일 때 체류를 시작한다. 이미 타고 가는 것으로 판정해
   /// 넘어왔으면(LegTracker.boardedByPosition) 경유지를 떠났으므로 arrived 가 아니다. manual 은 사용자가 버튼으로 옮긴 것이다.
-  void _enterLeg({bool arrived = false, bool manual = false}) {
+  /// staysOnTrain 은 지금 탄 열차가 이 구간의 열차라는 뜻이고, ridesToStation 은 다른 열차로 이 구간의 탑승역까지 가는 중이라는
+  /// 뜻이다(내릴 역을 지나쳐 다시 찾았을 때).
+  void _enterLeg({
+    bool arrived = false,
+    bool manual = false,
+    bool staysOnTrain = false,
+    bool ridesToStation = false,
+  }) {
     final leg = tracker.current;
     _stayUntil = arrived ? _beginStay() : null;
     _arrival.reset(); // 마지막 구간을 벗어났거나 갈아 끼웠으면 도착 셈을 다시 시작한다
@@ -619,8 +665,19 @@ class GuideSession extends ChangeNotifier {
     _steps = _createStepTracker(leg);
     _stops = StopTracker(leg, tracker.currentPoints, shift: tracker.shift);
     _remainingStopCount = leg.transitLeg ? leg.stops.length + 1 : 0;
-    _deviation.startLeg(_readClock(), here: _here, trustBoard: !manual);
+    final here = _here;
+    _wait.enter(
+      leg,
+      // 손으로 옮긴 자리가 탑승역 밖이면 이미 타고 가는 중이다.
+      riding:
+          staysOnTrain ||
+          tracker.boardedByPosition ||
+          (manual && here != null && TrainWait.isAway(leg, here, 0)),
+      mustArrive: ridesToStation,
+    );
+    _deviation.startLeg(_readClock(), here: here, trustBoard: !manual);
     _instruction = _buildInstruction();
+    unawaited(_refreshNextTrains());
     unawaited(_refreshLandmarks());
     _announce();
     _persist(); // 구간·밀린 시간이 바뀔 때만 남기면 된다(나머지는 안내 내내 그대로다)
@@ -804,8 +861,36 @@ class GuideSession extends ChangeNotifier {
           : _steps.measurePassedMeters(at.latitude, at.longitude),
       remainingStopCount: _remainingStopCount,
       nextStopName: _stops.findNextStopName(),
+      waitingForTrain: waitingForTrain,
+      nextTrains: nextTrains,
       landmark: landmark,
     );
+  }
+
+  /// 지금 기다리는 지하철·철도 구간. 타러 걷는 중이면 탑승역에 가까울 때(역 안 환승 통로면 늘) 그 구간이고, 아니면 null 이다.
+  Leg? get _boardingLeg {
+    final leg = tracker.current;
+    if (waitingForTrain) return leg;
+    if (leg.mode != 'WALK' || tracker.isLast) return null;
+    final next = tracker.legs[tracker.index + 1];
+    final here = _here;
+    final isNear =
+        leg.inStation ||
+        (here != null &&
+            geo.measureDistanceMeters(
+                  here.latitude,
+                  here.longitude,
+                  next.fromLatitude,
+                  next.fromLongitude,
+                ) <=
+                _nearStationMeters);
+    return next.ridesRail && isNear ? next : null;
+  }
+
+  Future<void> _refreshNextTrains() async {
+    if (!await _nextTrains.refresh(_boardingLeg) || _closed || _ending) return;
+    _instruction = _buildInstruction();
+    _notify();
   }
 
   /// 안내를 끝낸다. 남은 샘플을 보내고 trip 을 닫아 서버가 이번 안내의 속도를 프로파일에 반영하게 한다.

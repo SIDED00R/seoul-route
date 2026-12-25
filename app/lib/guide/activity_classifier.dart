@@ -10,25 +10,37 @@ class ActivityClassifier {
   /// vehicle 이 정지 감쇠로 미상이 된 뒤 resolveRidingActivity 가 vehicle 을 이어 주는 시간.
   static const _ridingGrace = Duration(minutes: 2);
 
-  String current = 'unknown';
+  /// 탈것 속도로 움직인 뒤 이만큼은 vehicle 로 본다. 역에 섰다 떠난 열차가 다시 탈것 속도로 판정될 때까지다.
+  static const _motionHold = Duration(minutes: 2);
+
+  String _confirmed = 'unknown';
   String? _candidate;
   DateTime? _since;
   DateTime? _stillSince;
 
-  /// current 가 vehicle 에서 정지 감쇠로 미상이 된 시각. 다른 활동이 확정되면 지운다.
+  /// _confirmed 가 vehicle 에서 정지 감쇠로 미상이 된 시각. 다른 활동이 확정되면 지운다.
   DateTime? _vehicleDecayedAt;
 
-  /// 구간 넘김 보류(LegTracker.isRiding)에 넘길 활동. current 가 vehicle 에서 정지 감쇠로 미상이 된 뒤 _ridingGrace 안이면
-  /// vehicle, 그 밖에는 current 와 같다. 걷기·자전거가 확정되면 바로 current 를 따른다.
+  /// 마지막으로 탈것 속도로 움직인 시각. 그 뒤에 시작된 활동이 확정되거나 _motionHold 가 지나면 지운다.
+  DateTime? _motionAt;
+
+  /// 현재 활동. 탈것 속도로 움직이고 있으면 폰 활동 인식보다 앞서 vehicle 이다.
+  String get current => _motionAt == null ? _confirmed : 'vehicle';
+
+  /// 구간 넘김 보류(LegTracker.isRiding)에 넘길 활동. 폰 활동 인식의 확정 활동이고, vehicle 에서 정지 감쇠로 미상이 된 뒤
+  /// _ridingGrace 안이면 vehicle 이다. 탈것 속도(_motionAt)는 넣지 않는다 — 내린 뒤에도 _motionHold 동안 남아 다음 구간을 막는다.
   String resolveRidingActivity(DateTime now) {
     final at = _vehicleDecayedAt;
-    if (current == 'unknown' &&
+    if (_confirmed == 'unknown' &&
         at != null &&
         now.difference(at) < _ridingGrace) {
       return 'vehicle';
     }
-    return current;
+    return _confirmed;
   }
+
+  /// 위치가 탈것 속도로 움직였다(VehicleMotionDetector).
+  void observeVehicleMotion(DateTime now) => _motionAt = now;
 
   /// 활동 인식 type(WALKING/RUNNING/ON_BICYCLE/IN_VEHICLE/STILL/UNKNOWN)·confidence(HIGH/MEDIUM/LOW) 를 넣는다.
   /// LOW 신뢰도·UNKNOWN 은 후보가 되지 않고 후보도 지우지 않는다. STILL 은 후보는 두고 정지 시작 시각만 잰다.
@@ -41,7 +53,7 @@ class ActivityClassifier {
     }
     if (mapped == 'unknown') return;
     _stillSince = null; // 움직임 판정이 왔으면 정지가 끊겼다
-    if (mapped == current) {
+    if (mapped == _confirmed && _motionAt == null) {
       _candidate = null;
       _since = null;
       return;
@@ -55,9 +67,14 @@ class ActivityClassifier {
   /// 위치 샘플마다, 그리고 위치가 끊긴 지하를 위해 10초 주기 점검에서도 부른다. 후보가 _hold 이상 유지됐으면
   /// 확정하고, 그런 후보가 없는데 정지가 _stillHold 이상 이어졌으면 미상으로 되돌린다. 확정 활동이 바뀌었으면 true.
   bool settle(DateTime now) {
+    final motionAt = _motionAt;
+    if (motionAt != null && now.difference(motionAt) >= _motionHold) {
+      _motionAt = null;
+    }
     final candidate = _candidate, since = _since;
     if (candidate != null && since != null && now.difference(since) >= _hold) {
-      current = candidate;
+      _confirmed = candidate;
+      if (motionAt != null && since.isAfter(motionAt)) _motionAt = null;
       _vehicleDecayedAt = null;
       _candidate = null;
       _since = null;
@@ -66,12 +83,12 @@ class ActivityClassifier {
     }
     final still = _stillSince;
     if (still == null ||
-        current == 'unknown' ||
+        _confirmed == 'unknown' ||
         now.difference(still) < _stillHold) {
       return false;
     }
-    if (current == 'vehicle') _vehicleDecayedAt = now;
-    current = 'unknown';
+    if (_confirmed == 'vehicle') _vehicleDecayedAt = now;
+    _confirmed = 'unknown';
     return true;
   }
 

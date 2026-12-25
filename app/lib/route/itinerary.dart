@@ -60,6 +60,9 @@ class Leg {
     this.headsign = '',
     this.steps = const [],
     this.stops = const [],
+    this.nextStop = '',
+    this.platform = '',
+    this.laterStops = const [],
     this.stayVia = 0,
     this.staySeconds = 0,
     this.raw = const {},
@@ -96,6 +99,9 @@ class Leg {
   final String headsign; // 탑승 차량의 행선지(대중교통)
   final List<WalkStep> steps; // 도보·자전거 안내 단계
   final List<TransitStop> stops; // 중간 정차(탑승·하차 제외)
+  final String nextStop; // 탑승 후 첫 정차역 이름
+  final String platform; // 지하철·철도를 타는 승강장 번호. 모르면 빈 문자열
+  final List<TransitStop> laterStops; // 하차역 뒤에 그 열차가 서는 역(지하철·철도, 가까운 순)
   final int stayVia; // 이 leg 끝이 체류하는 경유지면 그 번호(1부터), 아니면 0
   final double staySeconds; // 그 경유지 체류(초)
 
@@ -135,6 +141,9 @@ class Leg {
     headsign: (json['headsign'] as String?) ?? '',
     steps: _readObjects(json, 'steps', WalkStep.fromJson),
     stops: _readObjects(json, 'stops', TransitStop.fromJson),
+    nextStop: (json['next_stop'] as String?) ?? '',
+    platform: (json['platform'] as String?) ?? '',
+    laterStops: _readObjects(json, 'later_stops', TransitStop.fromJson),
     stayVia: (json['stay_via'] as num?)?.toInt() ?? 0,
     staySeconds: (json['stay_seconds'] as num?)?.toDouble() ?? 0,
   );
@@ -157,6 +166,9 @@ class Leg {
   /// 응답이 앱에 온 뒤 흐르는 시간에는 상한이 없다.
   String? get bikesLabel =>
       bikesAvailable == null ? null : '검색 당시 자전거 $bikesAvailable대';
+
+  /// "1번 승강장". 타는 승강장 번호를 모르면 빈 문자열.
+  String get platformLabel => platform.isEmpty ? '' : '$platform번 승강장';
 
   /// "내릴 때 에스컬레이터 3-3, 8-1 / 계단 2-1". 하차역 설비 앞 칸-문. 자료가 없으면 null.
   String? get fastExitLabel => fastExit.isEmpty

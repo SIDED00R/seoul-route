@@ -73,12 +73,15 @@ class LegTimeline extends StatelessWidget {
     ];
   }
 
-  /// "사당 방면, 7정거장 16분" / "걷기 113m 2분" / "갈아타러 걷기 113m 1분".
+  /// "1번 승강장, 사당 방면, 7정거장 16분" / "걷기 113m 2분" / "갈아타러 걷기 113m 1분".
   String _describeMove(int i) {
     final legs = itinerary.legs;
     final leg = legs[i];
     final ride = leg.rideLabel;
-    if (ride != null) return '$ride ${leg.minutesLabel}';
+    if (ride != null) {
+      final platform = leg.platform.isEmpty ? '' : '${leg.platformLabel}, ';
+      return '$platform$ride ${leg.minutesLabel}';
+    }
     final distance = formatDistance(leg.distanceMeters);
     if (leg.mode != 'WALK') return '$distance ${leg.minutesLabel}';
     final transfers =

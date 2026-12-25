@@ -26,3 +26,13 @@ func apiStationName(subwayID, station string) string {
 	}
 	return station
 }
+
+// gtfsStationName 은 apiStationName 의 반대로, 실시간 API 의 역 이름을 우리 역 기준명으로 바꾼다.
+func gtfsStationName(subwayID, station string) string {
+	for name, apiName := range apiStationNames[subwayID] {
+		if station == apiName || station == baseName(apiName) {
+			return name
+		}
+	}
+	return baseName(station)
+}

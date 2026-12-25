@@ -43,6 +43,11 @@ type SubwayTrain struct {
 	NextStop   string // trainLineNm "불암산행 - 회현방면" 의 "회현"
 	ETASeconds int    // barvlDt 에서 캐시 경과시간을 뺀 값. 음수면 이미 지나감
 	Known      bool   // 조회 시점에 ETA 를 믿을 수 있었는지(barvlDt>0 또는 이 역에 도착·진입). 경과 차감과 무관
+	// 열차가 어디쯤 있는지. 1호선·신분당선처럼 barvlDt 가 늘 0 인 노선(실측)의 도착 시간을 어림할 때 쓴다.
+	Destination string    // 종착역(bstatnNm)
+	Location    string    // 지금 있는 역(arvlMsg3)
+	Express     bool      // btrainSttus 가 "급행" 등 일반이 아닌 열차
+	ReportedAt  time.Time // 위치를 받은 시각(recptnDt). 신분당선은 몇 분 앞선 시각이 온다(실측)
 }
 
 // Trains 는 실시간 API 의 역 이름(apiStationName, 예 "천호(풍납토성)")으로 접근 중인 열차 목록을 돌려준다.
@@ -85,6 +90,10 @@ type subwayArrivalResponse struct {
 		ArrivalSeconds string `json:"barvlDt"`
 		ArrivalCode    string `json:"arvlCd"`
 		Message        string `json:"arvlMsg2"`
+		Location       string `json:"arvlMsg3"`
+		Destination    string `json:"bstatnNm"`
+		TrainType      string `json:"btrainSttus"`
+		ReportedAt     string `json:"recptnDt"`
 	} `json:"realtimeArrivalList"`
 }
 
@@ -116,8 +125,10 @@ func (c *SubwayClient) fetch(ctx context.Context, station string) ([]SubwayTrain
 		// 8호선은 몇 역 전 열차에도 도착 코드 1을 준다. 그런 열차는 문구가 "[7]번째 전역 (복정)", "전역 출발" 꼴이다.
 		atStation := (arrival.ArrivalCode == "0" || arrival.ArrivalCode == "1") &&
 			!strings.Contains(arrival.Message, "전역")
+		reportedAt, _ := time.ParseInLocation(time.DateTime, arrival.ReportedAt, kst) // 못 읽으면 zero
 		train := SubwayTrain{SubwayID: arrival.SubwayID, NextStop: nextStopOf(arrival.TrainLineName), ETASeconds: eta,
-			Known: eta > 0 || atStation}
+			Known: eta > 0 || atStation, Destination: arrival.Destination, Location: arrival.Location,
+			Express: arrival.TrainType != "" && arrival.TrainType != "일반", ReportedAt: reportedAt}
 		trains = append(trains, train)
 	}
 	return trains, nil

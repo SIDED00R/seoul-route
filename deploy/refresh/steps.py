@@ -144,6 +144,13 @@ def build_graph(record: RunRecord) -> checks.BuildCounts:
     return checks.parse_build_counts(report, record.read_step_log("otp_build"))
 
 
+def build_rail_guides(record: RunRecord) -> None:
+    """열차 정차 순서와 승강장 번호, 빠른 환승 자료를 만든다. 새 GTFS 를 읽으므로 build_graph 뒤에 부른다. api 가 기동 때 읽는다."""
+    # 열차 번호(trip_id)가 GTFS 와 맞아야 하므로 이전 파일로 이어 갈 수 없다.
+    record.run_required_step("rail_patterns.py", ["python", "otp/rail_patterns.py"])
+    _fetch_script_or_keep_previous(record, "fetch_fast_transfers.py", ["fast-transfer.json"], "빠른 환승")
+
+
 def compare_accuracy(record: RunRecord) -> None:
     """개발 OTP 를 새 그래프로 띄워 대표 OD 를 ODsay 와 대조하고, 통과하면 개발 api 도 새 파일을 읽게 한다.
 

@@ -23,6 +23,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/httpapi"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 	"github.com/SIDED00R/seoul-route/backend/internal/popularplaces"
+	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
 	"github.com/SIDED00R/seoul-route/backend/internal/realtime"
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 	"github.com/SIDED00R/seoul-route/backend/internal/routestyle"
@@ -70,9 +71,13 @@ func newServer(ctx context.Context, pool *pgxpool.Pool, settings config.Config, 
 	setGoogleLogin(apiServer, settings, log)
 	apiServer.HTTP = &http.Client{Timeout: 30 * time.Second, Transport: newPlaceTransport()}
 	otpClient := &otp.Client{URL: settings.OTPURL, HTTP: &http.Client{Timeout: httpapi.PlanTimeout}}
-	planner := newPlanner(settings, otpClient, log)
+	subway := newSubwayClient(settings, log)
+	planner := newPlanner(settings, otpClient, subway, log)
 	go loadStations(ctx, otpClient, planner, log)
 	apiServer.Planner = planner
+	if subway != nil {
+		apiServer.ArrivalBoard = &realtime.ArrivalBoard{Subway: subway, Patterns: planner.RailPatterns}
+	}
 	setPlaceSources(ctx, apiServer, planner, settings, log)
 	return apiServer
 }
@@ -143,7 +148,8 @@ func setGoogleLogin(apiServer *httpapi.Server, settings config.Config, log *slog
 }
 
 // newPlanner 는 경로 계산기를 만들고 있는 데이터 파일만 붙인다. 파일이 없으면 그 표시·보정만 빠진다.
-func newPlanner(settings config.Config, otpClient *otp.Client, log *slog.Logger) *route.Planner {
+func newPlanner(settings config.Config, otpClient *otp.Client, subway *realtime.SubwayClient,
+	log *slog.Logger) *route.Planner {
 	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
 	if index, err := crossing.Load(settings.CrossingsCSV); err != nil {
 		log.Warn("crossing wait disabled", "path", settings.CrossingsCSV, "err", err)
@@ -172,23 +178,48 @@ func newPlanner(settings config.Config, otpClient *otp.Client, log *slog.Logger)
 		planner.FastExits = fastExits
 		log.Info("fast exits loaded", "stations", fastExits.Len())
 	}
-	setRealtime(planner, settings, log)
+	setRailPatterns(planner, settings, log)
+	setRealtime(planner, settings, subway, log)
 	return planner
 }
 
+// setRailPatterns 는 열차가 서는 역의 순서와 승강장 번호(otp/rail_patterns.py 산출), 그 순서로 방면을 가리는 빠른 환승
+// 자료(otp/fetch_fast_transfers.py 산출)를 붙인다.
+func setRailPatterns(planner *route.Planner, settings config.Config, log *slog.Logger) {
+	if patterns, err := railpattern.Load(settings.RailPatternsJSON); err != nil {
+		log.Warn("rail patterns disabled", "path", settings.RailPatternsJSON, "err", err)
+		planner.RailPatterns = &railpattern.Index{}
+	} else {
+		planner.RailPatterns = patterns
+		log.Info("rail patterns loaded", "trips", patterns.Len())
+	}
+	if transfers, err := fastexit.LoadTransfers(settings.FastTransferJSON, planner.RailPatterns); err != nil {
+		log.Warn("fast transfer disabled", "path", settings.FastTransferJSON, "err", err)
+	} else {
+		planner.FastTransfers = transfers
+		log.Info("fast transfers loaded", "stations", transfers.Len())
+	}
+}
+
+// realtimeTimeout 은 실시간 도착정보 요청 하나의 상한이다.
+const realtimeTimeout = 5 * time.Second
+
+// newSubwayClient 는 지하철 실시간 도착정보 클라이언트다. 키가 없으면 nil.
+func newSubwayClient(settings config.Config, log *slog.Logger) *realtime.SubwayClient {
+	if settings.SubwayRealtimeKey == "" {
+		log.Warn("subway realtime disabled", "reason", "SEOUL_SUBWAY_REALTIME_KEY 없음")
+		return nil
+	}
+	return &realtime.SubwayClient{Key: settings.SubwayRealtimeKey, HTTP: &http.Client{Timeout: realtimeTimeout}}
+}
+
 // setRealtime 은 첫 탑승 실시간 보정을 키가 있는 수단만 켠다.
-func setRealtime(planner *route.Planner, settings config.Config, log *slog.Logger) {
-	corrector := &realtime.Corrector{Log: log}
-	realtimeHTTP := &http.Client{Timeout: 5 * time.Second}
+func setRealtime(planner *route.Planner, settings config.Config, subway *realtime.SubwayClient, log *slog.Logger) {
+	corrector := &realtime.Corrector{Subway: subway, Log: log}
 	if settings.BusArrivalKey != "" {
-		corrector.Bus = &realtime.BusClient{Key: settings.BusArrivalKey, HTTP: realtimeHTTP}
+		corrector.Bus = &realtime.BusClient{Key: settings.BusArrivalKey, HTTP: &http.Client{Timeout: realtimeTimeout}}
 	} else {
 		log.Warn("bus realtime disabled", "reason", "DATA_GO_KR_KEY 없음")
-	}
-	if settings.SubwayRealtimeKey != "" {
-		corrector.Subway = &realtime.SubwayClient{Key: settings.SubwayRealtimeKey, HTTP: realtimeHTTP}
-	} else {
-		log.Warn("subway realtime disabled", "reason", "SEOUL_SUBWAY_REALTIME_KEY 없음")
 	}
 	if corrector.Bus != nil || corrector.Subway != nil {
 		planner.Realtime = corrector

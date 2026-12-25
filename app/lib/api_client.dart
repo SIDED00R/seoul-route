@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import 'guide/guide_landmark.dart';
+import 'guide/next_train.dart';
 import 'guide/speed_profile.dart';
 import 'guide/trace_sample.dart';
 import 'place/favorite_place.dart';
@@ -152,6 +153,31 @@ class ApiClient {
     return value == null
         ? null
         : GuideLandmark.fromJson(value as Map<String, dynamic>);
+  }
+
+  /// 지하철·철도 구간 leg 를 탈 수 있는 다음 열차(이른 순). readClock 은 응답을 받은 시각을 잰다.
+  Future<List<NextTrain>> fetchNextTrains(
+    Leg leg,
+    DateTime Function() readClock,
+  ) async {
+    final uri = Uri.parse('$baseUrl/subway/arrivals').replace(
+      queryParameters: {
+        'line': leg.route,
+        'station': leg.fromName,
+        'next': leg.nextStop,
+        'to': leg.toName,
+      },
+    );
+    final json = await _decode(
+      await http
+          .get(uri, headers: _headers)
+          .timeout(const Duration(seconds: 10)),
+    );
+    final receivedAt = readClock();
+    return [
+      for (final train in json['arrivals'] as List<dynamic>)
+        NextTrain.fromJson(train as Map<String, dynamic>, receivedAt),
+    ];
   }
 
   Future<List<FavoritePlace>> fetchFavoritePlaces() async {

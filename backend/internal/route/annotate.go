@@ -3,9 +3,11 @@ package route
 import (
 	"strings"
 
+	"github.com/SIDED00R/seoul-route/backend/internal/fastexit"
 	"github.com/SIDED00R/seoul-route/backend/internal/gbfs"
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
+	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
 )
 
 // bikeStationMatchMeters: leg 출발점에서 이만큼 안에 있는 대여소만 같은 곳으로 본다. OTP 는 우리가 만든 GBFS 피드의
@@ -54,13 +56,57 @@ func (p *Planner) annotateFastExits(itineraries []otp.Itinerary) {
 			if leg.Mode != "SUBWAY" {
 				continue
 			}
-			previous := leg.FromName
-			if count := len(leg.Stops); count > 0 {
-				previous = leg.Stops[count-1].Name
-			}
-			leg.FastExit = p.FastExits.Lookup(leg.Route, leg.ToName, previous)
+			leg.FastExit = p.FastExits.Lookup(leg.Route, leg.ToName, findPreviousStop(*leg))
 		}
 	}
+}
+
+// findPreviousStop 은 하차 직전 정차역이다. 중간 정차가 없으면 탑승역.
+func findPreviousStop(leg otp.Leg) string {
+	if count := len(leg.Stops); count > 0 {
+		return leg.Stops[count-1].Name
+	}
+	return leg.FromName
+}
+
+// annotateFastTransfers 는 같은 역에서 다른 열차로 갈아타는 지하철·철도 leg 에 갈아탈 승강장으로 가는 통로의 칸-문을 붙인다.
+// 하차역 설비를 붙인 뒤에 부른다.
+func (p *Planner) annotateFastTransfers(itineraries []otp.Itinerary) {
+	if p.FastTransfers == nil {
+		return
+	}
+	for i := range itineraries {
+		legs := itineraries[i].Legs
+		for j := range legs {
+			leg := &legs[j]
+			next := findNextRide(legs, j)
+			if !railMode(leg.Mode) || next == nil || !railMode(next.Mode) ||
+				railpattern.NormalizeStation(leg.ToName) != railpattern.NormalizeStation(next.FromName) {
+				continue
+			}
+			nextStop := next.ToName
+			if len(next.Stops) > 0 {
+				nextStop = next.Stops[0].Name
+			}
+			leg.FastExit = p.FastTransfers.Apply(leg.FastExit, fastexit.Transfer{
+				Line: leg.Route, Station: leg.ToName, Previous: findPreviousStop(*leg),
+				ToLine: next.Route, Next: nextStop,
+			})
+		}
+	}
+}
+
+// findNextRide 는 legs[at] 에서 내려 걷기만 하고 타는 다음 대중교통 leg 다. 없으면 nil.
+func findNextRide(legs []otp.Leg, at int) *otp.Leg {
+	for i := at + 1; i < len(legs); i++ {
+		if legs[i].TransitLeg {
+			return &legs[i]
+		}
+		if legs[i].Mode != "WALK" {
+			return nil
+		}
+	}
+	return nil
 }
 
 // BikeStations 는 따릉이 대여소 실시간 스냅샷을 주는 쪽(gbfs.Poller). Current 의 둘째 값은 스냅샷이 오래됐는지다.

@@ -12,6 +12,7 @@ import (
 func joinInterlined(first, second Leg, jointID string) Leg {
 	out := first
 	out.ToName, out.ToLatitude, out.ToLongitude, out.End = second.ToName, second.ToLatitude, second.ToLongitude, second.End
+	out.LastTripID = second.LastTripID
 	out.DistanceMeters += second.DistanceMeters
 	out.DurationSeconds += second.DurationSeconds
 	joint := Stop{Name: first.ToName, Latitude: first.ToLatitude, Longitude: first.ToLongitude, StopID: jointID}

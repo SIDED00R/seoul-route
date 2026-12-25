@@ -19,6 +19,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/auth"
 	"github.com/SIDED00R/seoul-route/backend/internal/expirycache"
 	"github.com/SIDED00R/seoul-route/backend/internal/popularplaces"
+	"github.com/SIDED00R/seoul-route/backend/internal/realtime"
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
@@ -61,6 +62,8 @@ type Server struct {
 	Shops      *shops.Index // nil 이면 /places/search 는 카카오 결과만 쓴다(부분 일치 없음)
 	// PopularPlaces 는 입력 중인 검색어를 완성할 알려진 장소 이름이다. nil 이면 완성하지 않는다.
 	PopularPlaces *popularplaces.Index
+	// ArrivalBoard 는 역에서 기다리는 동안 보여 줄 다음 열차다. nil 이면 /subway/arrivals 는 503.
+	ArrivalBoard *realtime.ArrivalBoard
 	// Now 는 랜드마크 캐시가 쓰는 현재 시각이다. 비면 time.Now(테스트에서만 바꾼다)
 	Now func() time.Time
 
@@ -77,13 +80,7 @@ func (s *Server) Router() http.Handler {
 	router.With(short).Get("/health", s.handleHealth)
 	router.With(short).Get("/auth/config", s.handleAuthConfig)
 	router.With(short).Post("/auth/google", s.handleAuthGoogle)
-	router.With(short).Get("/gbfs/*", func(w http.ResponseWriter, request *http.Request) {
-		if s.GBFS == nil {
-			writeError(w, http.StatusServiceUnavailable, "GBFS 미설정")
-			return
-		}
-		s.GBFS.ServeHTTP(w, request)
-	})
+	router.With(short).Get("/gbfs/*", s.handleGBFS)
 	router.Group(func(router chi.Router) {
 		router.Use(s.requireAuth)
 		router.With(short).Get("/users/me", s.handleGetMe)
@@ -96,6 +93,7 @@ func (s *Server) Router() http.Handler {
 		router.With(short).Get("/places/search", s.handlePlacesSearch)
 		router.With(short).Get("/places/reverse", s.handlePlacesReverse)
 		router.With(short).Get("/places/landmark", s.handlePlacesLandmark)
+		router.With(short).Get("/subway/arrivals", s.handleSubwayArrivals)
 		router.With(short).Get(tilePattern, s.handleTile)
 		router.With(short).Get("/users/me/favorites", s.handleGetFavoritePlaces)
 		router.With(short).Post("/users/me/favorites", s.handleCreateFavoritePlace)
@@ -108,6 +106,14 @@ func (s *Server) Router() http.Handler {
 		router.With(short).Delete("/routes/recent", s.handleDeleteRecentRoutes)
 	})
 	return router
+}
+
+func (s *Server) handleGBFS(w http.ResponseWriter, r *http.Request) {
+	if s.GBFS == nil {
+		writeError(w, http.StatusServiceUnavailable, "GBFS 미설정")
+		return
+	}
+	s.GBFS.ServeHTTP(w, r)
 }
 
 // requireAuth 는 Bearer JWT 를 검증하고, 탈퇴한 사용자는 거부한다. 만료가 다가온 토큰에는 새 토큰을 응답 헤더로 준다.
