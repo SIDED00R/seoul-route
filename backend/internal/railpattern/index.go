@@ -128,6 +128,7 @@ func (ix *Index) SameDirection(line, station, first, second string) bool {
 // Train 은 실시간 도착정보로 아는 열차 하나다. Station 에서 Next 방면으로 떠나 Destination 이 종착이다.
 type Train struct {
 	Line, Station, Next, Destination string
+	Location                         string // 열차가 지금 있는 역. 모르면 ""
 	Express                          bool
 }
 
@@ -186,10 +187,25 @@ func (ix *Index) matches(train Train) []match {
 			}
 		}
 	}
-	if len(same) > 0 {
-		return same
+	if len(same) == 0 {
+		same = other
 	}
-	return other
+	return keepPassed(same, NormalizeStation(train.Location))
+}
+
+// keepPassed 는 열차가 지금 있는 역 location 을 지나온 운행 순서만 남긴다. 구로처럼 갈라진 선로가 모이거나 시발 열차가 있는
+// 역에서는 어디서 오는지에 따라 승강장이 다르다. 남는 것이 없으면 그대로 돌려준다.
+func keepPassed(candidates []match, location string) []match {
+	var passed []match
+	for _, candidate := range candidates {
+		if slices.Contains(candidate.Stations[:candidate.at], location) {
+			passed = append(passed, candidate)
+		}
+	}
+	if len(passed) == 0 {
+		return candidates
+	}
+	return passed
 }
 
 // TravelSeconds 는 line 열차가 from 을 떠나 to 에 닿을 때까지의 초다. 급행 여부가 같은 열차를 먼저 본다. 두 역을 차례로

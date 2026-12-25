@@ -110,6 +110,10 @@ class LogLineTest(unittest.TestCase):
         log_text = "적용 1\n건너뜀(OSM 에 대상 없음): way 12\n건너뜀(OSM 에 대상 없음): node 3\n"
         self.assertEqual(checks.find_skipped_overrides(log_text), ["way 12", "node 3"])
 
+    def test_find_outdated_transfer_overrides_returns_rules(self):
+        log_text = "빠른 환승 733행\n  제외: 4호선 사당\n  건너뜀(원본이 바뀜): 7호선 대림 신풍 2호선: 원본 ['1-1']\n"
+        self.assertEqual(checks.find_outdated_transfer_overrides(log_text), ["7호선 대림 신풍 2호선: 원본 ['1-1']"])
+
     def test_find_comparison_date_skips_today_and_holidays(self):
         wednesday = date(2026, 12, 23)
         self.assertEqual(checks.find_comparison_date(wednesday, set()), date(2026, 12, 30))

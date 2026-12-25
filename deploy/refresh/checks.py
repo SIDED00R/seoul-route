@@ -127,6 +127,10 @@ def find_skipped_overrides(patch_log: str) -> list[str]:
     return re.findall(r"건너뜀\(OSM 에 대상 없음\): (.+)", patch_log)
 
 
+def find_outdated_transfer_overrides(fetch_log: str) -> list[str]:
+    return re.findall(r"건너뜀\(원본이 바뀜\): (.+)", fetch_log)
+
+
 def count_failed_bus_lookups(fetch_log: str) -> int:
     """gtfsgen fetch 가 끝까지 실패한 조회마다 남기는 "  <노선>(<id>): …", "  <노선>(<id>) 경로: …" 줄 수."""
     return sum(1 for line in fetch_log.splitlines() if re.search(r"\(\d+\)( 경로)?: ", line))

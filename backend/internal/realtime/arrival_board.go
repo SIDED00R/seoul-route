@@ -51,7 +51,8 @@ func (b *ArrivalBoard) Next(ctx context.Context, line, station, next, to string)
 			continue
 		}
 		service := b.Patterns.FindService(railpattern.Train{Line: line, Station: station, Next: direction,
-			Destination: gtfsStationName(id, train.Destination), Express: train.Express}, to)
+			Destination: gtfsStationName(id, train.Destination), Location: gtfsStationName(id, train.Location),
+			Express: train.Express}, to)
 		if !service.Stops {
 			continue
 		}

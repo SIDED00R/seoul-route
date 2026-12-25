@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// loadSample 은 완행과 급행이 섞인 노선(가~마), 순환선(1~20), 응암에 두 번 서는 노선을 읽는다. 1호선 완행은 1번, 급행은 2번
-// 승강장에 선다.
+// loadSample 은 완행과 급행이 섞인 노선(가~마), 순환선(1~20), 응암에 두 번 서는 노선, 두 갈래가 다에서 모이는 노선(9호선)을
+// 읽는다. 1호선 완행은 1번, 급행은 2번 승강장에 선다. 9호선은 가에서 온 열차가 1번, 나에서 온 열차가 2번에 선다.
 func loadSample(t *testing.T) *Index {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "rail-patterns.json")
@@ -22,7 +22,10 @@ func loadSample(t *testing.T) *Index {
 	 {"line":"2호선","express":false,"seconds":[],
 	  "stations":["1","20","19","18","17","16","15","14","13","12","11","10","9","8","7","6","5","4","3","2","1"]},
 	 {"line":"6호선","express":false,"stations":["응암","역촌","불광","구산","응암","새절","증산"],"seconds":[],
-	  "platforms":["1","","","","2","",""]}],
+	  "platforms":["1","","","","2","",""]},
+	 {"line":"9호선","express":false,"stations":["가","다","라"],"seconds":[],"platforms":["","1",""]},
+	 {"line":"9호선","express":false,"stations":["나","다","라"],"seconds":[],"platforms":["","2",""]},
+	 {"line":"9호선","express":false,"stations":["다","라"],"seconds":[]}],
 	 "trips":{"완행":0,"급행":1,"순환":3}}`
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
@@ -57,6 +60,12 @@ func TestIndexFindService(t *testing.T) {
 		{"station_visited_twice_uses_visit_heading_next",
 			Train{Line: "6호선", Station: "응암", Next: "새절", Destination: "증산"}, "증산",
 			Service{Stops: true, Platform: "2"}},
+		{"merging_station_platform_follows_branch_train_came_from",
+			Train{Line: "9호선", Station: "다", Next: "라", Destination: "라", Location: "나"}, "라",
+			Service{Stops: true, Platform: "2"}},
+		{"merging_station_platform_unknown_when_train_already_there",
+			Train{Line: "9호선", Station: "다", Next: "라", Destination: "라", Location: "다"}, "라",
+			Service{Stops: true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

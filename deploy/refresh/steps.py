@@ -149,6 +149,8 @@ def build_rail_guides(record: RunRecord) -> None:
     # 열차 번호(trip_id)가 GTFS 와 맞아야 하므로 이전 파일로 이어 갈 수 없다.
     record.run_required_step("rail_patterns.py", ["python", "otp/rail_patterns.py"])
     _fetch_script_or_keep_previous(record, "fetch_fast_transfers.py", ["fast-transfer.json"], "빠른 환승")
+    if outdated := checks.find_outdated_transfer_overrides(record.read_step_log("fetch_fast_transfers.py")):
+        record.warn(f"원본이 바뀌어 건너뛴 빠른 환승 오버라이드 {len(outdated)}개 — {', '.join(outdated)}")
 
 
 def compare_accuracy(record: RunRecord) -> None:
