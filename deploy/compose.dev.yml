@@ -57,6 +57,7 @@ services:
       FAST_EXIT_JSON: /data/fast-exit.json
       ESCALATOR_JSON: /data/escalator.json
       SHOPS_CSV: /data/shop-places-seoul.csv
+      POPULAR_PLACES_CSV: /data/popular-places.csv
       PUBLIC_URL: http://api:8081
       PORT: "8081"
     volumes:

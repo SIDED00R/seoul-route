@@ -92,6 +92,7 @@ python otp/extract_rail.py
 python otp/fetch_metro_timetable.py
 python otp/fetch_kric_timetable.py
 python otp/fetch_shop_places.py   # 장소 검색 부분 일치용 서울 상가(분기 갱신, 없으면 카카오 결과만)
+python otp/extract_popular_places.py   # 입력 중인 장소 이름 완성용. OSM 과 상가 목록에서 뽑는다
 
 Set-Location gtfs
 go run ./cmd/gtfsgen fetch

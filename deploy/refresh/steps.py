@@ -82,11 +82,13 @@ def fetch_timetables(record: RunRecord) -> None:
 
 
 def fetch_places(record: RunRecord) -> None:
-    """역 안 설비(빠른 하차, 에스컬레이터)와 서울 상가 목록을 받는다. api 가 기동 때 읽는다."""
+    """역 안 설비(빠른 하차, 에스컬레이터)와 서울 상가 목록을 받고 알려진 장소 이름을 뽑는다. api 가 기동 때 읽는다."""
     names = ["fast-exit.json", "escalator.json"]
     command = ["go", "run", "./cmd/fastexit"]
     _fetch_or_keep_previous(record, "fastexit", command, names, "빠른 하차·에스컬레이터", ROOT / "backend")
     _fetch_script_or_keep_previous(record, "fetch_shop_places.py", ["shop-places-seoul.csv"], "서울 상가")
+    # 새 OSM 의 장소 이름을 새 상가 목록에서 세므로 extract_osm 과 상가 받기 뒤에 뽑는다.
+    _fetch_script_or_keep_previous(record, "extract_popular_places.py", ["popular-places.csv"], "알려진 장소")
 
 
 def _fetch_script_or_keep_previous(record: RunRecord, script: str, names: Sequence[str], label: str) -> None:

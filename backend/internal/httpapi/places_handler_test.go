@@ -16,9 +16,11 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
 
-// kakaoSearch 는 본 검색과 지하철역 검색(category_group_code=SW8)을 가려 답하는 카카오 대역이다. 역 검색 쿼리를 모은다.
+// kakaoSearch 는 본 검색, 지하철역 검색(category_group_code=SW8), 완성한 이름의 검색을 가려 답하는 카카오 대역이다. 역 검색
+// 쿼리를 모은다.
 type kakaoSearch struct {
 	main, stations string
+	completed      map[string]string // 완성한 이름별 응답
 	stationQueries []url.Values
 }
 
@@ -29,6 +31,10 @@ func (k *kakaoSearch) start(t *testing.T) string {
 		if query.Get("category_group_code") == "SW8" {
 			k.stationQueries = append(k.stationQueries, query)
 			io.WriteString(w, k.stations)
+			return
+		}
+		if body, ok := k.completed[query.Get("query")]; ok {
+			io.WriteString(w, body)
 			return
 		}
 		io.WriteString(w, k.main)

@@ -22,6 +22,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/headway"
 	"github.com/SIDED00R/seoul-route/backend/internal/httpapi"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
+	"github.com/SIDED00R/seoul-route/backend/internal/popularplaces"
 	"github.com/SIDED00R/seoul-route/backend/internal/realtime"
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 	"github.com/SIDED00R/seoul-route/backend/internal/routestyle"
@@ -67,13 +68,21 @@ func newServer(ctx context.Context, pool *pgxpool.Pool, settings config.Config, 
 		KakaoKey: settings.KakaoRESTKey, VWorldKey: settings.VWorldKey,
 	}
 	setGoogleLogin(apiServer, settings, log)
-	apiServer.HTTP = &http.Client{Timeout: 30 * time.Second}
+	apiServer.HTTP = &http.Client{Timeout: 30 * time.Second, Transport: newPlaceTransport()}
 	otpClient := &otp.Client{URL: settings.OTPURL, HTTP: &http.Client{Timeout: httpapi.PlanTimeout}}
 	planner := newPlanner(settings, otpClient, log)
 	go loadStations(ctx, otpClient, planner, log)
 	apiServer.Planner = planner
 	setPlaceSources(ctx, apiServer, planner, settings, log)
 	return apiServer
+}
+
+// newPlaceTransport 는 장소 검색 한 번이 카카오에 동시에 보내는 요청(본 검색, 역, 완성한 장소)의 연결을 닫지 않고 다시 쓴다.
+// 기본값은 호스트마다 2개만 남긴다.
+func newPlaceTransport() *http.Transport {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = 10
+	return transport
 }
 
 // serve 는 ctx 가 끝날 때까지 요청을 받는다. 정상 종료면 nil 이다.
@@ -216,6 +225,13 @@ func setPlaceSources(ctx context.Context, apiServer *httpapi.Server, planner *ro
 	} else {
 		apiServer.Shops = shopIndex
 		log.Info("shops loaded", "n", shopIndex.Len())
+	}
+	// 입력 중인 검색어를 완성할 알려진 장소 이름.
+	if popularIndex, err := popularplaces.Load(settings.PopularPlacesCSV); err != nil {
+		log.Warn("place name completion disabled", "path", settings.PopularPlacesCSV, "err", err)
+	} else {
+		apiServer.PopularPlaces = popularIndex
+		log.Info("popular places loaded", "n", popularIndex.Len())
 	}
 	if settings.VWorldKey == "" {
 		log.Warn("map tiles disabled", "reason", "VWORLD_API_KEY 없음")

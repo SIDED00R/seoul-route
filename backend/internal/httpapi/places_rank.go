@@ -3,11 +3,18 @@ package httpapi
 import (
 	"strings"
 
+	"github.com/SIDED00R/seoul-route/backend/internal/popularplaces"
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
 
-// placesMax: /places/search 가 돌려주는 결과 수 상한.
-const placesMax = 15
+const (
+	// placesMax: /places/search 가 돌려주는 결과 수 상한.
+	placesMax = 15
+	// completedMax: 카카오가 덜 친 검색어를 못 찾았을 때 가장 유력한 이름으로 다시 검색한 결과에서 채우는 수.
+	completedMax = 7
+	// mainTopCount: 검색어 자체가 더 알려진 이름일 때 완성한 장소보다 앞에 두는 카카오 결과 수.
+	mainTopCount = 3
+)
 
 // kakaoPlaceDocument 는 카카오 키워드 검색 결과 한 건 중 쓰는 필드다.
 type kakaoPlaceDocument struct {
@@ -71,47 +78,140 @@ func stationBase(name string) string {
 	return name
 }
 
-// rankPlaces 는 역 검색 결과, 상가 부분 일치, 카카오 정확도순 결과를 이 순서로 합친다(docs/place-search.md 의 순서 규칙).
-// 같은 장소(카카오 id)는 한 번만, 지하철역(SW8)은 역 이름마다 처음 것 하나만 둔다("강남역 2호선"·"강남역 신분당선" → 앞의 것).
-// 경로 탐색은 "…역" 이름을 같은 부모역으로 앵커링하므로 노선별 항목은 같은 출발·도착이 된다.
-func rankPlaces(
-	query string, main kakaoKeywordResult, stations, shopDocuments []kakaoPlaceDocument,
-) []kakaoPlaceDocument {
-	out := make([]kakaoPlaceDocument, 0, placesMax)
-	seenID, seenStation := map[string]bool{}, map[string]bool{}
-	add := func(document kakaoPlaceDocument) {
-		if (document.ID != "" && seenID[document.ID]) ||
-			(document.CategoryCode == "SW8" && seenStation[stationBase(document.PlaceName)]) {
-			return
-		}
-		seenID[document.ID] = true
-		if document.CategoryCode == "SW8" {
-			seenStation[stationBase(document.PlaceName)] = true
-		}
-		out = append(out, document)
-	}
-	if needsStationBoost(query, main) {
-		for _, document := range stations {
-			if stationBase(document.PlaceName) == query+"역" {
-				add(document)
-			}
-		}
-		if isRegionQuery(main) {
-			for _, document := range stations {
-				if strings.HasPrefix(stationBase(document.PlaceName), query) {
-					add(document)
+// matchesWordStart 는 이름이나 업종 경로의 어느 단어가 query 로 시작하는 곳이 있는지다. 없으면 카카오 결과는 query 를 다른 말의
+// 끝부분에서 찾은 것이다("타임스" → 코리아타임스, 실측).
+func matchesWordStart(query string, documents []kakaoPlaceDocument) bool {
+	key := shops.Key(query)
+	for _, document := range documents {
+		for _, text := range []string{document.PlaceName, document.CategoryPath} {
+			words := strings.Fields(text)
+			for i := range words {
+				if strings.HasPrefix(shops.Key(strings.Join(words[i:], "")), key) {
+					return true
 				}
 			}
 		}
 	}
-	for _, document := range shopDocuments {
-		add(document)
+	return false
+}
+
+// completedSearch 는 입력 중인 검색어를 알려진 장소 이름으로 완성해 다시 검색한 결과다.
+type completedSearch struct {
+	popularplaces.Place
+	result kakaoKeywordResult
+}
+
+// target 은 결과에서 완성한 이름의 장소다. 이름이 같은 곳이 없으면 카카오가 정식 이름으로 찾아 준 1위다("서울대병원" →
+// 서울대학교병원). 지역 이름의 1위는 그 지역의 명소라 쓰지 않는다.
+func (c completedSearch) target() (kakaoPlaceDocument, bool) {
+	key := shops.Key(c.Name)
+	for _, document := range c.result.Documents {
+		if shops.Key(document.PlaceName) == key {
+			return document, true
+		}
 	}
-	for _, document := range main.Documents {
-		add(document)
+	if len(c.result.Documents) == 0 || isRegionQuery(c.result) {
+		return kakaoPlaceDocument{}, false
 	}
-	if len(out) > placesMax {
-		out = out[:placesMax]
+	return c.result.Documents[0], true
+}
+
+// placeSearch 는 검색어 하나로 모은 결과다.
+type placeSearch struct {
+	query      string
+	main       kakaoKeywordResult
+	stations   []kakaoPlaceDocument
+	completed  []completedSearch // 인지도 점수가 높은 순
+	exactScore int               // 검색어 자체가 알려진 장소 이름일 때 그 점수
+	shops      []kakaoPlaceDocument
+}
+
+// placeList 는 같은 장소(카카오 id)를 한 번만, 지하철역(SW8)은 역 이름마다 처음 것 하나만 담는다("강남역 2호선"·"강남역
+// 신분당선" → 앞의 것). 경로 탐색은 "…역" 이름을 같은 부모역으로 앵커링하므로 노선별 항목은 같은 출발·도착이 된다.
+type placeList struct {
+	documents   []kakaoPlaceDocument
+	seenID      map[string]bool
+	seenStation map[string]bool
+}
+
+func (l *placeList) add(documents ...kakaoPlaceDocument) {
+	for _, document := range documents {
+		isStation := document.CategoryCode == "SW8"
+		if (document.ID != "" && l.seenID[document.ID]) || (isStation && l.seenStation[stationBase(document.PlaceName)]) {
+			continue
+		}
+		l.seenID[document.ID] = true
+		if isStation {
+			l.seenStation[stationBase(document.PlaceName)] = true
+		}
+		l.documents = append(l.documents, document)
 	}
-	return out
+}
+
+func (l *placeList) addTargets(completed []completedSearch) {
+	for _, completion := range completed {
+		if document, ok := completion.target(); ok {
+			l.add(document)
+		}
+	}
+}
+
+// rankPlaces 는 모은 결과를 길찾기 용도 순서로 합친다(docs/place-search.md 의 순서 규칙).
+func rankPlaces(search placeSearch) []kakaoPlaceDocument {
+	list := &placeList{seenID: map[string]bool{}, seenStation: map[string]bool{}}
+	if needsStationBoost(search.query, search.main) {
+		list.add(boostedStations(search)...)
+	}
+	main := search.main.Documents
+	leading, following := splitCompleted(search)
+	list.addTargets(leading)
+	if len(leading) > 0 && !matchesWordStart(search.query, main) {
+		documents := leading[0].result.Documents
+		list.add(documents[:min(completedMax, len(documents))]...)
+	}
+	list.add(search.shops...)
+	topCount := min(mainTopCount, len(main))
+	list.add(main[:topCount]...)
+	list.addTargets(following)
+	list.add(main[topCount:]...)
+	return list.documents[:min(placesMax, len(list.documents))]
+}
+
+// splitCompleted 는 완성한 장소를 카카오 결과보다 앞에 둘 것과 카카오 상위 결과 뒤에 둘 것으로 나눈다. 검색어 자체보다 잘 알려진
+// 곳이 앞이고, 검색어가 이미 1위 이름과 같으면("강남구청") 다 친 이름이므로 모두 뒤다. 1위의 업종 경로에 검색어가 있으면 가까운 곳을
+// 찾는 검색이다. 업종("은행" → 신한은행)이면 모두 빼고, 상표("타임" → 타임 롯데백화점본점)면 더 알려진 곳만 앞에 둔다.
+func splitCompleted(search placeSearch) (leading, following []completedSearch) {
+	count := 0
+	for count < len(search.completed) && search.completed[count].Score > search.exactScore {
+		count++
+	}
+	leading, following = search.completed[:count], search.completed[count:]
+	if len(search.main.Documents) == 0 {
+		return leading, following
+	}
+	first, key := search.main.Documents[0], shops.Key(search.query)
+	switch {
+	case shops.Key(first.PlaceName) == key:
+		return nil, search.completed
+	case !strings.Contains(shops.Key(first.CategoryPath), key):
+		return leading, following
+	case strings.HasPrefix(strings.ToLower(first.PlaceName), strings.ToLower(search.query)+" "):
+		return leading, nil
+	default:
+		return nil, nil
+	}
+}
+
+// boostedStations 는 맨 위로 올릴 역이다: 이름이 "<검색어>역" 인 역, 검색어가 지역 이름이면 이어서 검색어로 시작하는 역.
+func boostedStations(search placeSearch) []kakaoPlaceDocument {
+	var exact, prefixed []kakaoPlaceDocument
+	for _, document := range search.stations {
+		switch base := stationBase(document.PlaceName); {
+		case base == search.query+"역":
+			exact = append(exact, document)
+		case isRegionQuery(search.main) && strings.HasPrefix(base, search.query):
+			prefixed = append(prefixed, document)
+		}
+	}
+	return append(exact, prefixed...)
 }
