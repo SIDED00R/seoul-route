@@ -180,6 +180,22 @@ class ApiClient {
     ];
   }
 
+  /// 좌표에서 가까운 지하철역 지상의 지금 기압(hPa). 근처에 높이를 아는 역이 없으면 null.
+  Future<double?> fetchStationGroundPressure(
+    double latitude,
+    double longitude,
+  ) async {
+    final uri = Uri.parse('$baseUrl/subway/ground-pressure').replace(
+      queryParameters: {'latitude': '$latitude', 'longitude': '$longitude'},
+    );
+    final json = await _decode(
+      await http
+          .get(uri, headers: _headers)
+          .timeout(const Duration(seconds: 10)),
+    );
+    return (json['pressure_hpa'] as num?)?.toDouble();
+  }
+
   Future<List<FavoritePlace>> fetchFavoritePlaces() async {
     final json = await _decode(
       await http

@@ -19,6 +19,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/db"
 	"github.com/SIDED00R/seoul-route/backend/internal/fastexit"
 	"github.com/SIDED00R/seoul-route/backend/internal/gbfs"
+	"github.com/SIDED00R/seoul-route/backend/internal/groundpressure"
 	"github.com/SIDED00R/seoul-route/backend/internal/headway"
 	"github.com/SIDED00R/seoul-route/backend/internal/httpapi"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
@@ -78,6 +79,7 @@ func newServer(ctx context.Context, pool *pgxpool.Pool, settings config.Config, 
 	if subway != nil {
 		apiServer.ArrivalBoard = &realtime.ArrivalBoard{Subway: subway, Patterns: planner.RailPatterns}
 	}
+	apiServer.GroundPressure = &groundpressure.Estimator{HTTP: &http.Client{Timeout: realtimeTimeout}}
 	setPlaceSources(ctx, apiServer, planner, settings, log)
 	return apiServer
 }
@@ -201,7 +203,7 @@ func setRailPatterns(planner *route.Planner, settings config.Config, log *slog.L
 	}
 }
 
-// realtimeTimeout 은 실시간 도착정보 요청 하나의 상한이다.
+// realtimeTimeout 은 실시간 도착정보나 날씨 기압 요청 하나의 상한이다.
 const realtimeTimeout = 5 * time.Second
 
 // newSubwayClient 는 지하철 실시간 도착정보 클라이언트다. 키가 없으면 nil.

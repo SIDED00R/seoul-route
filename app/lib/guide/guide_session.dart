@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_activity_recognition/flutter_activity_recognition.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import '../api_client.dart';
 import '../failure_message.dart';
@@ -23,6 +24,7 @@ import 'leg_replanner.dart';
 import 'leg_tracker.dart';
 import 'next_train_board.dart';
 import 'route_deviation.dart';
+import 'station_ground_pressure.dart';
 import 'status_notification.dart';
 import 'step_tracker.dart';
 import 'stop_tracker.dart';
@@ -30,6 +32,7 @@ import 'trace_sample.dart';
 import 'trace_uploader.dart';
 import 'train_wait.dart';
 import 'turn_landmarks.dart';
+import 'underground_detector.dart';
 import 'vehicle_motion.dart';
 import 'via_stay_instruction.dart';
 import 'voice_catalog.dart';
@@ -97,6 +100,9 @@ class GuideSession extends ChangeNotifier {
   /// 위치가 아예 끊기는 지하에서도 시간표로 구간을 넘기려고 이 간격으로 한 번씩 본다.
   static const tickInterval = Duration(seconds: 10);
 
+  /// 기압 센서를 읽는 간격. 계단으로 내려가는 것을 보는 데는 이만큼이면 되고, 더 짧으면 배터리만 쓴다.
+  static const _pressureInterval = Duration(seconds: 1);
+
   static const _noVoiceStatus = '안내 중 · 음성 엔진 없음';
   static const _noPositionStatus = '위치를 받지 못하고 있습니다. 기기의 위치 설정을 확인하세요.';
 
@@ -133,6 +139,11 @@ class GuideSession extends ChangeNotifier {
   final GuideStatusNotification _statusNotification = GuideStatusNotification();
   final ActivityClassifier _activity = ActivityClassifier();
   final VehicleMotionDetector _motion = VehicleMotionDetector();
+  final UndergroundDetector _underground = UndergroundDetector();
+  late final StationGroundPressure _stationGround = StationGroundPressure(
+    api,
+    _readClock,
+  );
   final TrainWait _wait = TrainWait();
   late final NextTrainBoard _nextTrains = NextTrainBoard(api, _readClock);
   late final RouteDeviationDetector _deviation = RouteDeviationDetector(
@@ -162,6 +173,7 @@ class GuideSession extends ChangeNotifier {
   TraceUploader? _uploader;
   StreamSubscription<Position>? _positions;
   StreamSubscription<Activity>? _activities;
+  StreamSubscription<BarometerEvent>? _pressures;
   bool _activityOn = false;
   (String, String)? _rawActivity;
   LatLng? _here;
@@ -196,6 +208,9 @@ class GuideSession extends ChangeNotifier {
   /// 기다리거나 곧 탈 열차의 도착 문구("다음 열차 3분 뒤 …"). 없으면 빈 문자열.
   String get nextTrains => _nextTrains.describe();
   String get activity => _activity.current;
+
+  /// 폰이 지상에 있는지 지하에 있는지. 화면 표시에만 쓰고 구간 넘김에는 쓰지 않는다.
+  GroundLevel get groundLevel => _underground.level;
   TraceUploader? get uploader => _uploader;
 
   /// 구간 수단과 감지된 활동이 다르다(그 동안의 샘플은 속도 학습에서 빠진다).
@@ -228,7 +243,7 @@ class GuideSession extends ChangeNotifier {
     if (!_closed) unawaited(_statusNotification.cancel());
   }
 
-  /// 위치 권한·스트림·trip 발급·음성·활동 인식을 켠다. 실패하면 status 에 이유가 남고 세션은 끝난 상태(ended)가 된다.
+  /// 위치 권한·스트림·trip 발급·기압 센서·음성·활동 인식을 켠다. 실패하면 status 에 이유가 남고 세션은 끝난 상태(ended)가 된다.
   Future<void> start() async {
     if (!await _ensureLocationReady()) return;
     // 거부해도 안내는 계속한다(알림창에 안내 알림만 안 뜬다).
@@ -252,6 +267,7 @@ class GuideSession extends ChangeNotifier {
     // trip 발급을 기다리는 동안 위치 스트림이 실패했으면 그 이유를 남겨 둔다.
     if (_status != _noPositionStatus) _set(() => _status = '안내 중');
     _ticker = Timer.periodic(tickInterval, (_) => _onTick());
+    _startPressure();
     // 첫 발화부터 랜드마크를 쓰되 2초만 기다린다.
     // 늦게 도착한 결과는 진행 중인 안내에 비동기로 반영하고, 실패하면 거리 안내로 계속한다.
     final firstLandmarks = _landmarks.prefetch(tracker.current, _steps.index);
@@ -357,7 +373,8 @@ class GuideSession extends ChangeNotifier {
       }
       _speaker = speaker;
       if (_speaker == null) {
-        _set(() => _status = _noVoiceStatus);
+        // 위치를 못 받는 이유가 남아 있으면 그것이 먼저다.
+        if (_status != _noPositionStatus) _set(() => _status = _noVoiceStatus);
         return;
       }
       // 음성 엔진이 없던 안내에 읽을 목소리가 생겼다.
@@ -400,6 +417,16 @@ class GuideSession extends ChangeNotifier {
     }
   }
 
+  /// 기압 센서를 켠다. 센서가 없는 폰은 지상·지하 판정 없이 안내한다(샘플의 기압도 빠진다).
+  void _startPressure() {
+    _pressures = barometerEventStream(samplingPeriod: _pressureInterval).listen(
+      (event) => _underground.observePressure(event.pressure, _readClock()),
+      onError: (error) {
+        if (kDebugMode) debugPrint('pressure stream failed: $error');
+      },
+    );
+  }
+
   void _onPosition(Position position) {
     if (_closed || _ending) return;
     if (_status == _noPositionStatus) _status = '안내 중';
@@ -416,6 +443,8 @@ class GuideSession extends ChangeNotifier {
     }
     _activity.settle(at);
     final here = LatLng(position.latitude, position.longitude);
+    _underground.observePosition(here, position.accuracy, at);
+    unawaited(_refreshStationGround(here, position.accuracy));
     _checkStayOver(at);
     final refreshLandmarks = _advance(position, at);
     if (_wait.update(here, position.accuracy, at)) _stops.observeWaiting(at);
@@ -479,6 +508,7 @@ class GuideSession extends ChangeNotifier {
         activity: _activityOn ? _activity.current : null,
         activityRaw: _rawActivity?.$1,
         activityConfidence: _rawActivity?.$2,
+        pressureHpa: _underground.pressureHpa,
       ),
     );
   }
@@ -764,7 +794,7 @@ class GuideSession extends ChangeNotifier {
     unawaited(store.clear());
   }
 
-  /// 위치 스트림(포그라운드 서비스)·10초 점검·활동 인식을 끊는다. 화면이 닫힌 채 스스로 끝나면(목적지 도착)
+  /// 위치 스트림(포그라운드 서비스)·10초 점검·활동 인식·기압 센서를 끊는다. 화면이 닫힌 채 스스로 끝나면(목적지 도착)
   /// 아무도 dispose 를 부르지 않으므로 종료 경로가 여기서 끊는다.
   Future<void> _stopTracking() async {
     _ticker?.cancel();
@@ -773,6 +803,8 @@ class GuideSession extends ChangeNotifier {
     _positions = null;
     await _activities?.cancel();
     _activities = null;
+    await _pressures?.cancel();
+    _pressures = null;
   }
 
   /// 사용자가 손으로 앞뒤 구간을 맞춘다.
@@ -896,6 +928,12 @@ class GuideSession extends ChangeNotifier {
     _notify();
   }
 
+  Future<void> _refreshStationGround(LatLng here, double accuracyMeters) async {
+    if (!_underground.needsStationGround) return;
+    await _stationGround.refresh(here, accuracyMeters);
+    _underground.stationGroundHpa = _stationGround.hpa;
+  }
+
   /// 안내를 끝낸다. 남은 샘플을 보내고 trip 을 닫아 서버가 이번 안내의 속도를 프로파일에 반영하게 한다.
   /// 성공하면 종료 응답(요약용), 보낼 샘플이 남았거나 실패하면 null 이고 status 에 이유가 남는다.
   /// keepSpeech 가 참이면 읽던 문장(도착 안내)을 끊지 않고 새 문장만 막는다.
@@ -1012,6 +1050,7 @@ class GuideSession extends ChangeNotifier {
     unawaited(store.clear());
     _positions?.cancel();
     _activities?.cancel();
+    _pressures?.cancel();
     _uploader?.dispose();
     _voice.enabled = false;
     _ticker?.cancel();

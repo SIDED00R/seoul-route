@@ -18,6 +18,7 @@ import (
 
 	"github.com/SIDED00R/seoul-route/backend/internal/auth"
 	"github.com/SIDED00R/seoul-route/backend/internal/expirycache"
+	"github.com/SIDED00R/seoul-route/backend/internal/groundpressure"
 	"github.com/SIDED00R/seoul-route/backend/internal/popularplaces"
 	"github.com/SIDED00R/seoul-route/backend/internal/realtime"
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
@@ -64,6 +65,8 @@ type Server struct {
 	PopularPlaces *popularplaces.Index
 	// ArrivalBoard 는 역에서 기다리는 동안 보여 줄 다음 열차다. nil 이면 /subway/arrivals 는 503.
 	ArrivalBoard *realtime.ArrivalBoard
+	// GroundPressure 는 지하에서 안내를 처음 켠 앱이 지상 기준으로 쓸 기압이다.
+	GroundPressure *groundpressure.Estimator
 	// Now 는 랜드마크 캐시가 쓰는 현재 시각이다. 비면 time.Now(테스트에서만 바꾼다)
 	Now func() time.Time
 
@@ -94,6 +97,7 @@ func (s *Server) Router() http.Handler {
 		router.With(short).Get("/places/reverse", s.handlePlacesReverse)
 		router.With(short).Get("/places/landmark", s.handlePlacesLandmark)
 		router.With(short).Get("/subway/arrivals", s.handleSubwayArrivals)
+		router.With(short).Get("/subway/ground-pressure", s.handleSubwayGroundPressure)
 		router.With(short).Get(tilePattern, s.handleTile)
 		router.With(short).Get("/users/me/favorites", s.handleGetFavoritePlaces)
 		router.With(short).Post("/users/me/favorites", s.handleCreateFavoritePlace)
