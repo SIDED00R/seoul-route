@@ -1,7 +1,6 @@
 package realtime
 
 import (
-	"context"
 	"strings"
 	"time"
 
@@ -21,24 +20,4 @@ const (
 func endedDrops(leg otp.Leg, scheduled time.Time) bool {
 	hour := scheduled.Hour()
 	return (hour >= lastBusFromHour || hour < lastBusToHour) && !strings.HasPrefix(leg.Route, "N")
-}
-
-// firstBusEnded 는 첫 대중교통 탑승이 버스이고 endedDrops 조건에서 그 정류장이 실시간 "운행종료" 인지. 보정
-// 상한(maxItineraries) 밖 후보에 쓴다.
-func (c *Corrector) firstBusEnded(ctx context.Context, itinerary otp.Itinerary) bool {
-	for _, leg := range itinerary.Legs {
-		if !leg.TransitLeg {
-			continue
-		}
-		if leg.Mode != "BUS" || c.Bus == nil {
-			return false
-		}
-		scheduled, err := time.Parse(time.RFC3339, leg.Start)
-		if err != nil || !endedDrops(leg, scheduled) {
-			return false
-		}
-		_, ended := c.busETA(ctx, leg)
-		return ended
-	}
-	return false
 }

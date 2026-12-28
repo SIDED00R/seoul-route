@@ -259,7 +259,9 @@ class Itinerary {
   final double
   crossingWaitSeconds; // 도보·따릉이 구간 신호 횡단보도 기대 대기 합(초, durationSeconds 에 포함)
   final bool replanned; // 횡단보도 대기로 탑승을 놓쳐 그 지점부터 다시 탐색한 여정
-  final List<RouteLabel> labels; // 목록에 고른 기준. 모든 구간을 도보·따릉이로 고정한 요청에서는 빈다
+
+  /// 목록에 고른 기준. 모든 구간을 도보·따릉이로 고정하거나 열차 안에서 다시 찾은 요청에서는 빈다.
+  final List<RouteLabel> labels;
 
   /// 이 여정을 만든 서버 응답 그대로(Leg.raw 와 같은 쓰임).
   final Map<String, dynamic> raw;

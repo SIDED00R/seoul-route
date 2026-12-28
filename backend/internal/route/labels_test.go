@@ -22,6 +22,15 @@ func trip(name string, minutes, transfers int, walkMeters float64, modes ...stri
 	return itinerary
 }
 
+// tripAt 은 start 에 떠나는 trip 이다. 출발 시각을 지정한 요청에는 늦게 떠나 짧게 걸리는 여정이 섞인다.
+func tripAt(start, name string, minutes, transfers int, walkMeters float64, modes ...string) otp.Itinerary {
+	itinerary := trip(name, minutes, transfers, walkMeters, modes...)
+	departs, _ := time.Parse(time.RFC3339, start)
+	itinerary.Start = start
+	itinerary.End = departs.Add(time.Duration(minutes) * time.Minute).Format(time.RFC3339)
+	return itinerary
+}
+
 type chooseCase struct {
 	name       string
 	mode       SegmentMode
@@ -81,6 +90,49 @@ func TestChooseSingleVehicles(t *testing.T) {
 			trip("bus", 50, 1, 100, "BUS"),
 		}, map[string][]string{
 			"subway": {labelFastest, labelFewestTransfers, labelSubwayOnly}, "bus": {labelLeastWalking, labelBusOnly}}},
+	})
+}
+
+func TestChooseFewestTransfers(t *testing.T) {
+	runChooseCases(t, []chooseCase{
+		{"over_thirty_minutes_slower_dropped", ModeSubway, []otp.Itinerary{
+			trip("fast", 30, 1, 300, "SUBWAY"),
+			trip("direct", 61, 0, 900, "SUBWAY"),
+		}, map[string][]string{"fast": {labelFastest, labelFewestTransfers, labelLeastWalking}}},
+		{"slow_subway_dropped_when_listed_bus_is_direct", ModeAny, []otp.Itinerary{
+			trip("mixed", 20, 1, 300, "BUS", "SUBWAY"),
+			trip("subway", 25, 1, 300, "SUBWAY"),
+			trip("direct", 55, 0, 300, "SUBWAY"),
+			trip("bus", 70, 0, 300, "BUS"),
+		}, map[string][]string{"mixed": {labelFastest, labelLeastWalking}, "subway": {labelSubwayOnly},
+			"bus": {labelFewestTransfers, labelBusOnly}}},
+		{"slow_direct_does_not_hide_quick_direct", ModeTransit, []otp.Itinerary{
+			tripAt("2026-09-14T08:31:00+09:00", "fast", 35, 1, 100, "BUS", "SUBWAY"),
+			tripAt("2026-09-14T08:30:00+09:00", "slow", 70, 0, 300, "BUS", "SUBWAY"),
+			tripAt("2026-09-14T09:20:00+09:00", "late", 36, 0, 300, "BUS", "SUBWAY"),
+		}, map[string][]string{"fast": {labelFastest, labelLeastWalking}, "late": {labelFewestTransfers}}},
+		{"rental_bike_mix_when_no_other_transit", ModeAny, []otp.Itinerary{
+			trip("fast", 30, 1, 300, "BICYCLE", "SUBWAY"),
+			trip("direct", 35, 0, 100, "BICYCLE", "SUBWAY"),
+		}, map[string][]string{"fast": {labelFastest}, "direct": {labelFewestTransfers, labelLeastWalking}}},
+	})
+}
+
+func TestChooseTwice(t *testing.T) {
+	runChooseCases(t, []chooseCase{
+		{"quicker_subway_listed_later_takes_subway_only", ModeAny, []otp.Itinerary{
+			tripAt("2026-09-14T08:30:00+09:00", "early", 32, 1, 300, "SUBWAY"),
+			tripAt("2026-09-14T08:45:00+09:00", "direct", 28, 0, 200, "SUBWAY"),
+		}, map[string][]string{"direct": {labelFastest, labelFewestTransfers, labelLeastWalking, labelSubwayOnly}}},
+	})
+}
+
+func TestChooseWalkOnly(t *testing.T) {
+	t.Run("stay_not_counted_in_hour_walk", func(t *testing.T) {
+		walk := trip("walk", 70, 0, 800, "WALK", "WALK")
+		walk.Legs[0].StayVia, walk.Legs[0].StaySeconds = 1, 3600
+		got := choose([]otp.Itinerary{walk}, PlanRequest{Modes: []SegmentMode{ModeAny, ModeAny}})
+		checkLabels(t, got, map[string][]string{"walk": {labelFastest, labelWalkOnly}})
 	})
 }
 

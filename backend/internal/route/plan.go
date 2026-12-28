@@ -194,8 +194,8 @@ func (p *Planner) applyTimes(
 	}
 	addBuildingTimes(itineraries, originBuilding, destinationBuilding)
 	if p.Realtime != nil && departsNow {
-		// 앞에서부터 정해진 수만 보정하므로 목록에 나갈 여정을 앞에 둔다.
-		itineraries = p.Realtime.Adjust(ctx, chosenFirst(itineraries, request))
+		sortByScore(itineraries) // 도착정보를 기다리는 시간이 다 되면 뒤쪽은 보정하지 못한다
+		itineraries = p.Realtime.Adjust(ctx, itineraries)
 		setDepartIn(itineraries, now)
 	}
 	return itineraries, nil

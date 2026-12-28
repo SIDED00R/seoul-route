@@ -27,7 +27,7 @@ var labelOrder = []string{labelFastest, labelFewestTransfers, labelLeastWalking,
 const (
 	// maxLaterSeconds: 이름표마다 견주는 후보 가운데 가장 일찍 도착하는 것보다 이만큼 넘게 늦으면 고르지 않는다.
 	maxLaterSeconds = 600.0
-	// maxWalkOnlySeconds: 걷기만 하는 여정을 고르는 소요 시간의 상한.
+	// maxWalkOnlySeconds: 걷기만 하는 여정을 고르는 소요 시간(경유지 체류는 뺀다)의 상한.
 	maxWalkOnlySeconds = 3600.0
 )
 
@@ -54,7 +54,7 @@ func choose(itineraries []otp.Itinerary, request PlanRequest) []otp.Itinerary {
 		return dropSlow(itineraries)
 	}
 	picks := pickLabels(itineraries, request)
-	var chosen []otp.Itinerary
+	chosen := []otp.Itinerary{} // 비어도 응답이 null 이 아니라 [] 다
 	for i, itinerary := range itineraries {
 		itinerary.Labels = nil
 		for _, label := range labelOrder {
@@ -69,24 +69,6 @@ func choose(itineraries []otp.Itinerary, request PlanRequest) []otp.Itinerary {
 	return chosen
 }
 
-// chosenFirst 는 지금 시각대로면 choose 가 고를 여정을 앞에 두고 나머지를 뒤에 잇는다. 둘 다 점수순이다.
-func chosenFirst(itineraries []otp.Itinerary, request PlanRequest) []otp.Itinerary {
-	sortByScore(itineraries)
-	if !picksLabels(request) {
-		return itineraries
-	}
-	picker := labelPicker{itineraries, request.Arrive != nil, pickLabels(itineraries, request)}
-	var first, rest []otp.Itinerary
-	for i, itinerary := range itineraries {
-		if picker.picked(i) {
-			first = append(first, itinerary)
-		} else {
-			rest = append(rest, itinerary)
-		}
-	}
-	return append(first, rest...)
-}
-
 // labelPicker 는 점수순 후보에서 이름표마다 여정을 하나씩 고른다. picks 는 이름표별 후보 인덱스다.
 type labelPicker struct {
 	itineraries []otp.Itinerary
@@ -96,48 +78,59 @@ type labelPicker struct {
 
 type condition func(otp.Itinerary) bool
 
-// pickLabels 는 이름표마다 고른 후보의 인덱스다. 맞는 후보가 없는 이름표는 빠진다.
+// pickLabels 는 이름표마다 고른 후보의 인덱스다. 맞는 후보가 없는 이름표는 빠진다. 나중에 고른 여정이 앞서 붙인 이름표에
+// 더 맞을 수 있어 두 번 고른다. 두 번째에는 첫 번째에 고른 여정 가운데 목록에 남은 것을 모두 견준다.
 func pickLabels(itineraries []otp.Itinerary, request PlanRequest) map[string]int {
 	picker := labelPicker{itineraries, request.Arrive != nil, map[string]int{}}
-	limit := slowLimitSeconds(itineraries)
+	picker.pickAll(request)
+	picker.pickAll(request)
+	return picker.picks
+}
+
+func (p *labelPicker) pickAll(request PlanRequest) {
+	limit := slowLimitSeconds(p.itineraries)
 	notSlow := func(itinerary otp.Itinerary) bool { return total(itinerary) <= limit }
 	if slices.ContainsFunc(request.Modes, opensVehicle) {
 		bikes, walks := usesOnly("BICYCLE"), usesOnly("WALK")
-		picker.pick(labelSubwayOnly, usesOnly("SUBWAY"), shownMinutes)
-		picker.pick(labelBusOnly, usesOnly("BUS"), shownMinutes)
-		picker.pick(labelBikeOnly, func(itinerary otp.Itinerary) bool { return bikes(itinerary) && notSlow(itinerary) },
+		p.pick(labelSubwayOnly, usesOnly("SUBWAY"), shownMinutes)
+		p.pick(labelBusOnly, usesOnly("BUS"), shownMinutes)
+		p.pick(labelBikeOnly, func(itinerary otp.Itinerary) bool { return bikes(itinerary) && notSlow(itinerary) },
 			shownMinutes)
-		picker.pick(labelWalkOnly, func(itinerary otp.Itinerary) bool {
-			return walks(itinerary) && itinerary.DurationSeconds <= maxWalkOnlySeconds
+		p.pick(labelWalkOnly, func(itinerary otp.Itinerary) bool {
+			return walks(itinerary) && itinerary.DurationSeconds-staySeconds(itinerary) <= maxWalkOnlySeconds
 		}, shownMinutes)
 	}
 	rides := func(itinerary otp.Itinerary) bool {
 		return hasTransit(itinerary) && len(rentalRuns(itinerary.Legs)) == 0
 	}
-	if !slices.ContainsFunc(itineraries, rides) { // 따릉이로 고정한 구간이 있다
+	if !slices.ContainsFunc(p.itineraries, rides) { // 따릉이로 고정한 구간이 있다
 		rides = hasTransit
 	}
 	fewest := math.MaxInt
-	for i, itinerary := range itineraries {
-		if rides(itinerary) && (notSlow(itinerary) || picker.picked(i)) {
+	for i, itinerary := range p.itineraries {
+		if rides(itinerary) && (notSlow(itinerary) || p.picked(i)) {
 			fewest = min(fewest, itinerary.Transfers)
 		}
 	}
-	picker.pick(labelFewestTransfers, func(itinerary otp.Itinerary) bool {
-		return rides(itinerary) && itinerary.Transfers == fewest
-	}, shownMinutes)
-	picker.pick(labelLeastWalking, rides, func(itinerary otp.Itinerary) float64 { return itinerary.WalkDistanceMeters })
-	picker.pick(labelFastest, func(otp.Itinerary) bool { return true }, shownMinutes)
-	return picker.picks
+	hasFewest := func(itinerary otp.Itinerary) bool { return rides(itinerary) && itinerary.Transfers == fewest }
+	p.pickFresh(labelFewestTransfers, hasFewest,
+		func(itinerary otp.Itinerary) bool { return hasFewest(itinerary) && notSlow(itinerary) }, shownMinutes)
+	p.pick(labelLeastWalking, rides, func(itinerary otp.Itinerary) float64 { return itinerary.WalkDistanceMeters })
+	p.pick(labelFastest, func(otp.Itinerary) bool { return true }, shownMinutes)
 }
 
 // pick 은 pool 가운데 가장 이른 후보와 가까운(near) 것에서 value 가 가장 작은 것(같으면 점수가 좋은 것)을 고른다. 다른
 // 이름표로 이미 고른 후보는 멀어도 함께 견준다. 그래야 최소 도보보다 덜 걷는 여정이 목록에 나란히 나오지 않는다.
 func (p *labelPicker) pick(label string, pool condition, value func(otp.Itinerary) float64) {
-	near := p.near(pool)
+	p.pickFresh(label, pool, pool, value)
+}
+
+// pickFresh 는 pick 과 같되, 아직 고르지 않은 후보는 pool 가운데 fresh 에 맞는 것만 견준다.
+func (p *labelPicker) pickFresh(label string, pool, fresh condition, value func(otp.Itinerary) float64) {
+	near := p.near(fresh)
 	best := -1
 	for i, itinerary := range p.itineraries {
-		if pool(itinerary) && (near(itinerary) || p.picked(i)) &&
+		if pool(itinerary) && (fresh(itinerary) && near(itinerary) || p.picked(i)) &&
 			(best < 0 || value(itinerary) < value(p.itineraries[best])) {
 			best = i
 		}
@@ -193,4 +186,13 @@ func usesOnly(mode string) condition {
 		}
 		return uses
 	}
+}
+
+// staySeconds 는 경유지에 머무는 시간의 합이다.
+func staySeconds(itinerary otp.Itinerary) float64 {
+	var stay float64
+	for _, leg := range itinerary.Legs {
+		stay += leg.StaySeconds
+	}
+	return stay
 }

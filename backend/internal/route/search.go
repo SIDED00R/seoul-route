@@ -104,7 +104,7 @@ func (p *Planner) singleRequest(request PlanRequest) otp.Request {
 }
 
 // lowWalkReluctance 는 덜 걷는 여정을 찾는 탐색의 걷기 비용 배수(OTP 기본은 2)다. 더 올려도 나오는 여정은 거의 같고
-// 탐색만 느려진다(실측).
+// 탐색만 느려진다(실측). 바꾸면 otp/router-config.json 과 deploy/otp/router-config.json 의 transferCacheRequests 도 바꾼다.
 const lowWalkReluctance = 4.0
 
 // searchVariant 는 같은 요청을 수단·도착 시각·걷기 비용만 바꿔 보내는 탐색 하나와 그 결과에서 쓸 후보를 고르는 keep(nil 이면

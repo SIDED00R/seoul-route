@@ -70,7 +70,7 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 		"itineraries":    itineraries,
 		"walk_speed_mps": request.WalkSpeedMetersPerSecond,
 		"bike_speed_mps": request.BikeSpeedMetersPerSecond,
-		"note": "경유지가 있거나 구간별 수단을 고정하면 구간 제약을 순차 적용한 후보가 섞이며 전역 최적이 아니다. " +
+		"note": "경유지가 있으면 구간 제약을 순차 적용한 후보가 섞이며 전역 최적이 아니다. " +
 			"고정한 수단으로 경로가 없으면 빈 목록이다. 따릉이 잔여대수는 지금 출발일 때만 반영된다.",
 	})
 }
