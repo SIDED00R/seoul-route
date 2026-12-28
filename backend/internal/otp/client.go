@@ -9,9 +9,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 )
 
 const stationsQuery = `{ stations { gtfsId name lat lon } }`
+
+// noConnectionMessage 는 경유지 탐색에서 이어 탈 차가 없을 때 OTP 가 빈 결과 대신 돌려주는 오류 문구다(OTP 2.10 실측).
+const noConnectionMessage = "At least one connection must exist!"
 
 // ErrNoRoute 는 조건에 맞는 경로가 없다는 오류다.
 var ErrNoRoute = errors.New("경로 없음")
@@ -80,10 +84,14 @@ type graphQLErrors struct {
 }
 
 func (g graphQLErrors) asError() error {
-	if len(g.Errors) > 0 {
-		return fmt.Errorf("otp: %s", g.Errors[0].Message)
+	if len(g.Errors) == 0 {
+		return nil
 	}
-	return nil
+	message := g.Errors[0].Message
+	if strings.Contains(message, noConnectionMessage) {
+		return fmt.Errorf("%w: %s", ErrNoRoute, message)
+	}
+	return fmt.Errorf("otp: %s", message)
 }
 
 // query 는 GraphQL 한 번을 보내고 응답을 out 에 담는다. limit 은 읽을 본문 상한(바이트).

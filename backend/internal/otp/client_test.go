@@ -3,6 +3,7 @@ package otp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -135,6 +136,29 @@ func checkPlanViaStopIDsReplaceCoordinatesPerEntry(t *testing.T, stops map[strin
 	}
 	if !reflect.DeepEqual(stops["via"], want) {
 		t.Fatalf("via = %v, want %v", stops["via"], want)
+	}
+}
+
+func TestPlanError(t *testing.T) {
+	cases := []struct {
+		name, message string
+		wantNoRoute   bool
+	}{
+		{"via_without_connection_is_no_route",
+			"Exception while fetching data (/planConnection) : At least one connection must exist!", true},
+		{"other_engine_error_stays_error", "Exception while fetching data (/planConnection) : timeout", false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Write([]byte(`{"errors":[{"message":"` + testCase.message + `"}],"data":{"planConnection":null}}`))
+			}))
+			defer upstream.Close()
+			_, err := (&Client{URL: upstream.URL, HTTP: upstream.Client()}).Plan(context.Background(), Request{})
+			if err == nil || errors.Is(err, ErrNoRoute) != testCase.wantNoRoute {
+				t.Errorf("err = %v, want ErrNoRoute %v", err, testCase.wantNoRoute)
+			}
+		})
 	}
 }
 
