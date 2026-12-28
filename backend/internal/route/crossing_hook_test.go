@@ -456,12 +456,7 @@ func planTwoWaysToLine2(t *testing.T, nextStop, start, end string) []otp.Itinera
 	}}
 	depart := time.Date(2026, 10, 5, 8, 30, 0, 0, kst)
 	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
-	itineraries, err := planner.Plan(context.Background(),
-		PlanRequest{Origin: seoul, Destination: gangnam, Depart: &depart})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return itineraries
+	return planCandidates(t, planner, PlanRequest{Origin: seoul, Destination: gangnam, Depart: &depart})
 }
 
 func checkApplyCrossingsEarlierTrainThanKeptKept(t *testing.T) {
@@ -607,9 +602,9 @@ func checkApplyCrossingsOppositeDirectionsBothKept(t *testing.T) {
 	index, polylineByName := crossingIndex(map[string]int{"a": 3, "b": 3})
 	planner := &Planner{OTP: newTwoReplannedOTP(polylineByName, "을지로입구(2호선)", "충정로(2호선)"),
 		Crossings: index, CrossingSeconds: 38}
-	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
-	if err != nil || len(itineraries) != 2 || !itineraries[0].Replanned || !itineraries[1].Replanned {
-		t.Errorf("itineraries = %+v, err = %v, want both replans", itineraries, err)
+	itineraries := planCandidates(t, planner, PlanRequest{Origin: seoul, Destination: gangnam})
+	if len(itineraries) != 2 || !itineraries[0].Replanned || !itineraries[1].Replanned {
+		t.Errorf("itineraries = %+v, want both replans", itineraries)
 	}
 }
 
@@ -639,10 +634,7 @@ func checkApplyCrossingsSameTransitAsMissedUnreplannedKept(t *testing.T) {
 		}, nil
 	}}
 	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
-	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
-	if err != nil {
-		t.Fatal(err)
-	}
+	itineraries := planCandidates(t, planner, PlanRequest{Origin: seoul, Destination: gangnam})
 	if len(itineraries) != 4 || itineraries[0].Replanned || itineraries[0].Legs[1].Route != "472" ||
 		!itineraries[1].Replanned || itineraries[1].Legs[1].Route != "472" {
 		t.Errorf("itineraries = %+v, want the missed 472 first and the replanned 472 next", itineraries)

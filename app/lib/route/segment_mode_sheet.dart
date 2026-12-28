@@ -49,15 +49,17 @@ class _SegmentModeSheetState extends State<_SegmentModeSheet> {
     ),
   );
 
-  Widget _buildSelector(int i) => SegmentedButton<SegmentMode>(
-    segments: [
+  Widget _buildSelector(int i) => Wrap(
+    spacing: 8,
+    children: [
       for (final mode in SegmentMode.values)
-        ButtonSegment(value: mode, label: Text(mode.label)),
+        ChoiceChip(
+          label: Text(mode.label),
+          selected: _modes[i] == mode,
+          showCheckmark: false,
+          onSelected: (_) => setState(() => _modes[i] = mode),
+        ),
     ],
-    selected: {_modes[i]},
-    showSelectedIcon: false,
-    onSelectionChanged: (selection) =>
-        setState(() => _modes[i] = selection.first),
   );
 
   /// "서울역 → 여의도역". 구간 i 의 양 끝.

@@ -67,6 +67,7 @@ type Request struct {
 	ViaStops                    []string // Via 와 같은 길이. 비어 있지 않은 항목은 좌표 대신 그 역 ID 로 경유한다
 	Modes                       Modes
 	WalkSpeedMetersPerSecond    float64 // 0 이면 OTP 기본
+	WalkReluctance              float64 // 걷는 시간에 곱하는 비용. 클수록 덜 걷는 여정을 찾는다. 0 이면 OTP 기본
 	BikeSpeedMetersPerSecond    float64
 	Depart                      *time.Time // nil = 지금 출발
 	Arrive                      *time.Time // 이 시각까지 도착(latestArrival). 있으면 Depart 는 쓰지 않는다
@@ -84,8 +85,15 @@ func queryVariables(request Request) map[string]any {
 		variables["via"] = viaVisits(request)
 	}
 	preferences := map[string]any{"bicycle": bicyclePreferences(request.BikeSpeedMetersPerSecond)}
+	walk := map[string]any{}
 	if request.WalkSpeedMetersPerSecond > 0 {
-		preferences["walk"] = map[string]any{"speed": request.WalkSpeedMetersPerSecond}
+		walk["speed"] = request.WalkSpeedMetersPerSecond
+	}
+	if request.WalkReluctance > 0 {
+		walk["reluctance"] = request.WalkReluctance
+	}
+	if len(walk) > 0 {
+		preferences["walk"] = walk
 	}
 	variables["preferences"] = map[string]any{"street": preferences}
 	switch {

@@ -2,6 +2,7 @@
 
 import 'distance.dart';
 import 'leg_detail.dart';
+import 'route_label.dart';
 
 /// 서버 RFC3339 시각("2026-09-14T14:05:00+09:00")의 "14:05". 서버가 서울 시각으로 내려 주므로 기기 시간대와 무관하다.
 String _extractClock(String rfc) =>
@@ -241,6 +242,7 @@ class Itinerary {
     this.departInSeconds = 0,
     this.crossingWaitSeconds = 0,
     this.replanned = false,
+    this.labels = const [],
     this.raw = const {},
   });
 
@@ -257,6 +259,7 @@ class Itinerary {
   final double
   crossingWaitSeconds; // 도보·따릉이 구간 신호 횡단보도 기대 대기 합(초, durationSeconds 에 포함)
   final bool replanned; // 횡단보도 대기로 탑승을 놓쳐 그 지점부터 다시 탐색한 여정
+  final List<RouteLabel> labels; // 목록에 고른 기준. 모든 구간을 도보·따릉이로 고정한 요청에서는 빈다
 
   /// 이 여정을 만든 서버 응답 그대로(Leg.raw 와 같은 쓰임).
   final Map<String, dynamic> raw;
@@ -278,6 +281,7 @@ class Itinerary {
     crossingWaitSeconds:
         (json['crossing_wait_seconds'] as num?)?.toDouble() ?? 0,
     replanned: (json['replanned'] as bool?) ?? false,
+    labels: RouteLabel.parseAll(_readStrings(json, 'labels')),
   );
 
   /// "횡단보도 +2분" 배지 문구. 대기가 30초 미만이면 null.

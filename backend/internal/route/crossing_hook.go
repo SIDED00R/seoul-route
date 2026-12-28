@@ -219,13 +219,13 @@ func (p *Planner) replanFrom(ctx context.Context, itinerary otp.Itinerary, k int
 		return itinerary, false
 	}
 	depart := end.Add(time.Duration(wait * float64(time.Second)))
-	// 도보로 접근하는 대중교통만 찾는다. 출발은 놓친 탑승 정류장 ID(있으면)다.
+	// 도보로 접근하는 대중교통만, 버스나 지하철로 고정했으면 그 수단만 찾는다. 출발은 놓친 탑승 정류장 ID(있으면)다.
 	request := otp.Request{
 		Origin:                   otp.Coordinate{Latitude: walk.ToLatitude, Longitude: walk.ToLongitude},
 		OriginStop:               itinerary.Legs[k+1].FromStopID,
 		Destination:              otpCoordinate(planRequest.Destination),
 		DestinationStop:          p.anchor(planRequest.Destination),
-		Modes:                    modesFor(ModeTransit),
+		Modes:                    modesFor(transitModeOf(planRequest.Modes[0])),
 		WalkSpeedMetersPerSecond: planRequest.WalkSpeedMetersPerSecond,
 		BikeSpeedMetersPerSecond: planRequest.BikeSpeedMetersPerSecond,
 		Depart:                   &depart,
@@ -279,7 +279,7 @@ func joinReplanned(itinerary otp.Itinerary, k int, best otp.Itinerary, destinati
 	return out
 }
 
-// indexByScore 는 점수순 인덱스다. 순서는 호출자가 나중에 정하므로(rank) itineraries 는 그대로 둔다.
+// indexByScore 는 점수순 인덱스다. 순서는 호출자가 나중에 정하므로(choose) itineraries 는 그대로 둔다.
 func indexByScore(itineraries []otp.Itinerary) []int {
 	index := make([]int, len(itineraries))
 	for i := range index {
