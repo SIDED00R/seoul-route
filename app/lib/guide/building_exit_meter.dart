@@ -6,6 +6,9 @@ class BuildingExitMeter {
   /// plannedStart 는 여정의 출발 시각이다. 모르면 null.
   BuildingExitMeter({this._plannedStart});
 
+  /// 출발 시각 전에 내려오면 처음과 끝의 약 2m 씩은 재지 못한다. 잰 시간이 이보다 짧으면 낮은 층이라 거의 재지 못한 것으로 보고 버린다.
+  static const _shortestExit = Duration(seconds: 10);
+
   /// 나오는 데 이보다 오래 걸렸으면 건물 안에서 다른 일을 본 것으로 보고 버린다.
   static const _longestExit = Duration(minutes: 15);
 
@@ -38,13 +41,14 @@ class BuildingExitMeter {
   int? measureSeconds() {
     if (_samples.isEmpty || _watched > _longestWatch) return null;
     final groundHpa = _readSmoothed(_samples.length - 1);
-    if (groundHpa - _readSmoothed(0) < _oneFloorHpa) return null;
+    if (groundHpa - _readSmoothed(0) <= _oneFloorHpa) return null;
     var reached = 0;
     while (_readSmoothed(reached) < groundHpa - _sameLevelHpa) {
       reached++;
     }
     final exit = _samples[reached].$1.difference(_findSetOffAt(reached));
-    return exit > _longestExit ? null : exit.inSeconds;
+    if (exit < _shortestExit || exit > _longestExit) return null;
+    return exit.inSeconds;
   }
 
   /// 나서기 시작한 때. 여정의 출발 시각이 지난 뒤 안내를 켰으면 켠 때다. 남았으면 위층에서 기다린 시간이 들어가지 않게 출발 시각과

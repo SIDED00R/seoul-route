@@ -61,6 +61,16 @@ void _registerPlannedStartTests() {
 
     expect(trip.meter.measureSeconds(), closeTo(40, 5));
   });
+
+  test('BuildingExitMeter leaving a low floor before the planned start returns '
+      'null', () {
+    final trip = _Trip(height: 6, plannedStart: DateTime(2026, 12, 28, 9, 20))
+      ..stay(seconds: 300)
+      ..move(seconds: 24, toHeight: 0)
+      ..stay(seconds: 90);
+
+    expect(trip.meter.measureSeconds(), isNull);
+  });
 }
 
 void _registerUpperFloorTests() {
@@ -108,8 +118,8 @@ void _registerDisturbanceTests() {
 }
 
 void _registerOtherStartTests() {
-  test('BuildingExitMeter from a little below one floor up returns null', () {
-    final trip = _Trip(height: 2.8)
+  test('BuildingExitMeter from exactly one floor up returns null', () {
+    final trip = _Trip(height: 3)
       ..stay(seconds: 60)
       ..move(seconds: 20, toHeight: 0)
       ..stay(seconds: 60);

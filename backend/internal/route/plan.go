@@ -185,7 +185,8 @@ func (p *Planner) applyTimes(
 		itineraries = p.applyCrossings(ctx, itineraries, request, p.CrossingSeconds, destinationAnchored)
 	}
 	if request.Arrive != nil {
-		if itineraries = dedupe(byArrival(itineraries, *request.Arrive), true); len(itineraries) == 0 {
+		itineraries = dedupe(byArrival(itineraries, now.Add(originBuilding), *request.Arrive), true)
+		if len(itineraries) == 0 {
 			return nil, fmt.Errorf("%w: 그 시각까지 도착하는 경로가 없습니다", otp.ErrNoRoute)
 		}
 	}

@@ -53,7 +53,11 @@ class GuideSession extends ChangeNotifier {
   }) : _clock = clock,
        _resumedTripId = null,
        startedAt = (clock ?? DateTime.now)() {
-    tracker = LegTracker(itinerary.legs, now: _readClock());
+    // 첫 구간의 시각은 건물 밖에 나온 때라, 지금 나서면 밖에 나올 시각과 견줘 늦은 만큼을 잡는다.
+    tracker = LegTracker(
+      itinerary.legs,
+      now: _readClock().add(Duration(seconds: request.originBuildingSeconds)),
+    );
     _initializeTrackers();
   }
 
