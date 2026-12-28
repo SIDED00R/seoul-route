@@ -51,6 +51,8 @@ type traceSample struct {
 	// 길이만 본다. 속도 학습은 Activity 만 쓴다.
 	ActivityRaw        string `json:"activity_raw"`
 	ActivityConfidence string `json:"activity_confidence"`
+	// 폰 기압 센서 값(hPa). 센서가 없는 폰과 구버전 앱은 보내지 않는다.
+	PressureHpa *float32 `json:"pressure_hpa"`
 }
 
 // nullIfEmpty 는 빈 문자열을 NULL 로 넣는다(traces 의 선택 열은 NULL 이 "없음").
@@ -102,10 +104,12 @@ func traceInserts(tripID string, samples []traceSample, now time.Time) (*pgx.Bat
 			skipped++
 			continue
 		}
-		batch.Queue(`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity, activity_raw, activity_conf)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
+		batch.Queue(`INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode, activity, activity_raw, activity_conf,
+				pressure_hpa)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
 			tripID, sample.Timestamp, sample.Latitude, sample.Longitude, sample.AccuracyMeters, sample.Mode,
-			nullIfEmpty(sample.Activity), nullIfEmpty(sample.ActivityRaw), nullIfEmpty(sample.ActivityConfidence))
+			nullIfEmpty(sample.Activity), nullIfEmpty(sample.ActivityRaw), nullIfEmpty(sample.ActivityConfidence),
+			sample.PressureHpa)
 	}
 	return batch, skipped
 }

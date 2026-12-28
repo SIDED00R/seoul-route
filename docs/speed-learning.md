@@ -5,7 +5,7 @@
 ## 흐름
 
 1. `POST /trips`로 안내 trip을 만듭니다.
-2. 앱이 `POST /trips/{id}/traces`에 위치·정확도·수단·활동 표본을 보냅니다.
+2. 앱이 `POST /trips/{id}/traces`에 위치·정확도·수단·활동·기압 표본을 보냅니다. 기압은 속도 계산에 쓰지 않습니다([지상·지하 판정](guide-navigation.md#지상지하-판정)).
 3. `POST /trips/{id}/end`가 trip 속도를 계산하고 사용자 프로파일을 갱신합니다.
 4. `POST /routes/plan`이 프로파일을 OTP 요청 속도로 변환합니다.
 

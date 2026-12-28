@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import 'activity_classifier.dart';
 import 'geo.dart';
 import 'guide_session.dart';
+import 'underground_detector.dart';
 
 /// 안내 화면 아래 시트: 도착 시각과 남은 시간, 지금 구간, 다음 할 일, 구간 넘기기와 종료, 수집 상태.
 class GuidePanel extends StatelessWidget {
@@ -209,6 +210,8 @@ class GuidePanel extends StatelessWidget {
             if (session.activityOn)
               '활동 ${ActivityClassifier.describeActivity(session.activity)}',
             if (accuracyMeters != null) '정확도 ${accuracyMeters.round()}m',
+            if (session.groundLevel != GroundLevel.unknown)
+              session.groundLevel == GroundLevel.ground ? '지상' : '지하',
             if (uploader != null) '업로드 ${uploader.uploadedCount}',
             if (uploader != null) '대기 ${uploader.pendingCount}',
             if (uploader != null && uploader.failureCount > 0)

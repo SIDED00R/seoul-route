@@ -176,6 +176,7 @@ bash deploy/smoke.sh http://localhost:8081            # 스모크만 다시 돌�
 | `GET`, `POST`, `DELETE /routes/recent` | 예 | 최근 경로 조회, 저장, 모두 삭제 |
 | `GET /places/search`, `/places/reverse`, `/places/landmark` | 예 | 장소 검색, 역지오코딩, 회전점 랜드마크 |
 | `GET /subway/arrivals` | 예 | 탈 수 있는 다음 열차의 도착 시간 |
+| `GET /subway/ground-pressure` | 예 | 가까운 지하철역 지상의 지금 기압 |
 | `GET /tiles/{z}/{x}/{y}.png` | 예 | 지도 타일 |
 | `GET`, `DELETE /users/me` | 예 | 내 계정 조회와 탈퇴 |
 | `GET`, `POST /users/me/favorites` | 예 | 자주 가는 곳 조회와 추가 |
@@ -234,4 +235,4 @@ flutter test
 
 ## 라이선스
 
-작성한 소스 코드는 [MIT License](LICENSE)를 따릅니다. 지도와 교통 데이터, 스크린샷의 권리는 각 제공자에게 있습니다.
+작성한 소스 코드는 [MIT License](LICENSE)를 따릅니다. 지도와 교통 데이터, 스크린샷의 권리는 각 제공자에게 있습니다. 날씨 기압은 [Open-Meteo](https://open-meteo.com) 데이터([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))입니다.

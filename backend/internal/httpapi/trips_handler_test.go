@@ -131,17 +131,20 @@ func checkUploadTracesActivityFieldsStoredAsSent(t *testing.T, handler http.Hand
 	token, _ := login(t, handler, pool, "")
 	tripID := startTrip(t, handler, token)
 	body := `{"samples":[{"timestamp":"2026-09-13T09:00:00Z","latitude":37.55,"longitude":126.97,"accuracy_meters":5,` +
-		`"mode":"walk","activity":"vehicle","activity_raw":"IN_VEHICLE","activity_confidence":"HIGH"}]}`
+		`"mode":"walk","activity":"vehicle","activity_raw":"IN_VEHICLE","activity_confidence":"HIGH",` +
+		`"pressure_hpa":1020.87}]}`
 	if code, out := upload(t, handler, token, tripID, body); code != http.StatusOK {
 		t.Fatalf("code=%d body=%v, want 200", code, out)
 	}
 	var activity, raw, confidence string
-	if err := pool.QueryRow(context.Background(), `SELECT activity, activity_raw, activity_conf FROM traces
-			WHERE trip_id = $1`, tripID).Scan(&activity, &raw, &confidence); err != nil {
+	var pressure float32
+	if err := pool.QueryRow(context.Background(), `SELECT activity, activity_raw, activity_conf, pressure_hpa FROM traces
+			WHERE trip_id = $1`, tripID).Scan(&activity, &raw, &confidence, &pressure); err != nil {
 		t.Fatal(err)
 	}
-	if activity != "vehicle" || raw != "IN_VEHICLE" || confidence != "HIGH" {
-		t.Fatalf("activity=%q raw=%q conf=%q, want vehicle IN_VEHICLE HIGH", activity, raw, confidence)
+	if activity != "vehicle" || raw != "IN_VEHICLE" || confidence != "HIGH" || pressure != 1020.87 {
+		t.Fatalf("activity=%q raw=%q conf=%q pressure=%v, want vehicle IN_VEHICLE HIGH 1020.87", activity, raw,
+			confidence, pressure)
 	}
 }
 
