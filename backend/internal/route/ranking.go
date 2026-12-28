@@ -19,12 +19,9 @@ func sortByScore(itineraries []otp.Itinerary) {
 	sort.SliceStable(itineraries, func(i, j int) bool { return score(itineraries[i]) < score(itineraries[j]) })
 }
 
-func setDepartIn(itineraries []otp.Itinerary, depart *time.Time, now time.Time) {
+func setDepartIn(itineraries []otp.Itinerary, now time.Time) {
 	for i := range itineraries {
 		itineraries[i].DepartInSeconds = 0
-		if depart != nil {
-			continue
-		}
 		if start, err := time.Parse(time.RFC3339, itineraries[i].Start); err == nil && start.After(now) {
 			itineraries[i].DepartInSeconds = start.Sub(now).Seconds()
 		}

@@ -286,7 +286,7 @@ class ApiClient {
         .post(
           Uri.parse('$baseUrl/routes/recent'),
           headers: _headers,
-          body: jsonEncode(request.toJson()),
+          body: jsonEncode(request.toRecentJson()),
         )
         .timeout(const Duration(seconds: 10));
     await _decode(response);

@@ -30,7 +30,10 @@ class LegTimeline extends StatelessWidget {
       children: [
         for (var i = 0; i < legs.length; i++)
           _TimelineRow(
-            clock: legs[i].startClock,
+            // 첫 구간의 시각은 건물을 나온 뒤라, 언제 나서야 하는지 알 수 있게 여정의 출발 시각을 적는다.
+            clock: i == 0 && request.originBuildingSeconds > 0
+                ? itinerary.startClock
+                : legs[i].startClock,
             name: _resolveName(
               legs[i].fromName,
               legs[i].fromLatitude,
@@ -44,9 +47,22 @@ class LegTimeline extends StatelessWidget {
           clock: itinerary.endClock,
           name: _resolveName(last.toName, last.toLatitude, last.toLongitude),
           pointColor: AppColors.destination,
+          notes: _buildBuildingNote(
+            '건물에 들어가는',
+            request.destinationBuildingSeconds,
+          ),
         ),
       ],
     );
+  }
+
+  /// "건물에서 나오는 시간 3분 포함" / "건물에 들어가는 시간 3분 포함". 1분이 안 되면 적지 않는다.
+  List<Widget> _buildBuildingNote(String movement, int seconds) {
+    final minutes = (seconds / 60).round();
+    return [
+      if (minutes > 0)
+        Text('$movement 시간 $minutes분 포함', style: AppTextStyles.small),
+    ];
   }
 
   String _resolveName(String name, double latitude, double longitude) =>
@@ -60,6 +76,8 @@ class LegTimeline extends StatelessWidget {
     return [
       if (stayMinutes > 0)
         Text('${formatStay(stayMinutes)} 머무른 뒤 출발', style: AppTextStyles.small),
+      if (i == 0)
+        ..._buildBuildingNote('건물에서 나오는', request.originBuildingSeconds),
       Text(_describeMove(i)),
       if (leg.realtimeArrivalsLabel != null)
         Text(leg.realtimeArrivalsLabel!, style: AppTextStyles.smallAlert),

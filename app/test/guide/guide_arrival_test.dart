@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/route/itinerary.dart';
 
 import '../support/guide_harness.dart';
@@ -18,6 +19,28 @@ void main() {
   _registerRetryDeadlineTests();
   _registerGoBackAfterArrivalTests();
   _registerWalkStepTests();
+  _registerBuildingExitTests();
+}
+
+void _registerBuildingExitTests() {
+  // 08:55 에 나서 5분 뒤 밖에 나오고 09:05 에 닿는 여정을 08:59 에 켠다.
+  test('GuideSession started after the planned departure from a building '
+      'shifts the arrival by the delay', () {
+    final session = GuideSession(
+      api: api,
+      request: guideRequest.copyWithBuildingSeconds(
+        originSeconds: 300,
+        destinationSeconds: 0,
+      ),
+      itinerary: Itinerary.fromJson({
+        ...makeItineraryJson(oneLeg),
+        'start': '2026-09-20T08:55:00+09:00',
+      }),
+      clock: () => DateTime.parse('2026-09-20T08:59:00+09:00'),
+    );
+
+    expect(session.arrival, DateTime.parse('2026-09-20T09:09:00+09:00'));
+  });
 }
 
 void _registerAutomaticEndTests() {

@@ -121,6 +121,7 @@ class LegReplanner {
         destination: _request.destination,
         segmentModes: _request.segmentModes,
         bikeLimitMinutes: _request.bikeLimitMinutes,
+        destinationBuildingSeconds: _request.destinationBuildingSeconds,
       );
 
   /// 결과를 갈아 끼우고 새 여정의 첫 구간(받은 그대로)을 돌려준다. 쓸 여정이 없으면 null. missed 와 approach 는 내릴 역을

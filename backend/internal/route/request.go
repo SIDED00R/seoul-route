@@ -9,13 +9,23 @@ import (
 // Validate 는 좌표·경유지·수단이 탐색할 수 있는 요청인지 본다. 어긋나면 ErrBadRequest 다.
 func Validate(request PlanRequest) error { return validate(&request) }
 
-func validate(request *PlanRequest) error {
+func validateCoordinates(request PlanRequest) error {
 	points := append([]Point{request.Origin, request.Destination}, request.Via...)
 	for _, point := range points {
 		if point.Longitude < MinLongitude || point.Longitude > MaxLongitude || point.Latitude < MinLatitude ||
 			point.Latitude > MaxLatitude {
 			return fmt.Errorf("%w: 서울 범위를 벗어난 곳이 있습니다", ErrBadRequest)
 		}
+	}
+	return nil
+}
+
+func validate(request *PlanRequest) error {
+	if err := validateCoordinates(*request); err != nil {
+		return err
+	}
+	if err := validateBuildingSeconds(*request); err != nil {
+		return err
 	}
 	if len(request.Via) > 5 {
 		return fmt.Errorf("%w: 경유지는 5개까지", ErrBadRequest)

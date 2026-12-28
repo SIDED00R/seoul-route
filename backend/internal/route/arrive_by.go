@@ -63,11 +63,13 @@ func arriveCrossings(itinerary *otp.Itinerary, k int, waitSeconds float64, endBe
 	return departEarlier(itinerary, k, waitSeconds, time.Time{})
 }
 
-// byArrival 은 도착(End)이 arrive 보다 늦지 않은 여정만 남긴다.
-func byArrival(itineraries []otp.Itinerary, arrive time.Time) []otp.Itinerary {
+// byArrival 은 earliest 보다 일찍 떠나야 하거나 arrive 보다 늦게 도착하는 여정을 뺀다.
+func byArrival(itineraries []otp.Itinerary, earliest, arrive time.Time) []otp.Itinerary {
 	var kept []otp.Itinerary
 	for _, itinerary := range itineraries {
-		if end, err := time.Parse(time.RFC3339, itinerary.End); err == nil && !end.After(arrive) {
+		start, startErr := time.Parse(time.RFC3339, itinerary.Start)
+		end, endErr := time.Parse(time.RFC3339, itinerary.End)
+		if startErr == nil && endErr == nil && !start.Before(earliest) && !end.After(arrive) {
 			kept = append(kept, itinerary)
 		}
 	}

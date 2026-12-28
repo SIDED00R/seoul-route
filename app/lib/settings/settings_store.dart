@@ -3,6 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../build_environment.dart';
+import '../place/building_exit_store.dart';
 
 class Settings {
   const Settings({
@@ -217,6 +218,7 @@ class SettingsStore {
     final token = settings.token.trim();
     if (token.isEmpty) {
       await tokenStorage.delete();
+      await const BuildingExitStore().clear();
     } else {
       await tokenStorage.write(token);
     }

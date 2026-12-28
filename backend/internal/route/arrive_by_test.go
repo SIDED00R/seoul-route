@@ -61,6 +61,34 @@ func TestByArrival(t *testing.T) {
 			t.Errorf("itineraries = %+v, err = %v, want one starting 2026-10-05T08:20:00+09:00", itineraries, err)
 		}
 	})
+
+	t.Run("leaving_building_before_now_dropped_leaving_now_kept", checkByArrivalDropsPastDepartures)
+}
+
+// checkByArrivalDropsPastDepartures: 지금은 8시 30분이고 건물을 나오는 데 5분이 걸린다.
+func checkByArrivalDropsPastDepartures(t *testing.T) {
+	planner := &Planner{
+		OTP: &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
+			if request.Modes.TransitOnly {
+				return nil, otp.ErrNoRoute
+			}
+			return []otp.Itinerary{
+				itineraryBetween("2026-10-05T08:34:00+09:00", "2026-10-05T08:55:00+09:00",
+					ride("402", "2026-10-05T08:34:00+09:00", "2026-10-05T08:55:00+09:00")),
+				itineraryBetween("2026-10-05T08:35:00+09:00", "2026-10-05T08:58:00+09:00",
+					ride("740", "2026-10-05T08:35:00+09:00", "2026-10-05T08:58:00+09:00")),
+			}, nil
+		}},
+		Now: func() time.Time { return time.Date(2026, 10, 5, 8, 30, 0, 0, kst) },
+	}
+	origin := seoul
+	origin.BuildingSeconds = 300
+	arrive := time.Date(2026, 10, 5, 9, 0, 0, 0, kst)
+	request := PlanRequest{Origin: origin, Destination: gangnam, Arrive: &arrive}
+	itineraries, err := planner.Plan(context.Background(), request)
+	if err != nil || len(itineraries) != 1 || itineraries[0].Legs[0].Route != "740" {
+		t.Errorf("itineraries = %+v, err = %v, want only 740", itineraries, err)
+	}
 }
 
 func TestArriveCrossings(t *testing.T) {

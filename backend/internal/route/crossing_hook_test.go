@@ -338,10 +338,9 @@ func TestApplyCrossings(t *testing.T) {
 	t.Run("depart_now_departing_earlier_shortens_depart_in", checkApplyCrossingsDepartNowShortensDepartIn)
 }
 
-// planMissedBus 는 08:41 에 나서 6분 걷고 30초 뒤 470 을 타는 후보를, 걷는 동안 횡단보도 대기가 114초(3곳) 있을 때 depart
-// 출발로 찾는다. 정류장에서 다시 찾으면 750 이 나온다. departNow 면 depart 를 현재 시각으로 두고 "지금 출발"로 찾는다.
-func planMissedBus(t *testing.T, depart string, departNow bool) otp.Itinerary {
-	t.Helper()
+// newMissedBusPlanner 는 08:41 에 나서 6분 걷고 30초 뒤 470 을 타는 후보를 찾는다. 걷는 동안 횡단보도 대기가 114초(3곳)
+// 있고, 정류장에서 다시 찾으면 750 이 나온다.
+func newMissedBusPlanner() *Planner {
 	index, polylineByName := crossingIndex(map[string]int{"a": 3})
 	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
 		if request.OriginStop == "seoul:BS_1" {
@@ -353,11 +352,18 @@ func planMissedBus(t *testing.T, depart string, departNow bool) otp.Itinerary {
 		return []otp.Itinerary{itineraryBetween("2026-10-05T08:41:00+09:00", "2026-10-05T09:10:00+09:00",
 			walkLeg(polylineByName["a"], "2026-10-05T08:41:00+09:00", "2026-10-05T08:47:00+09:00", 37.55, 126.97), bus)}, nil
 	}}
+	return &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
+}
+
+// planMissedBus 는 newMissedBusPlanner 로 depart 출발을 찾는다. departNow 면 depart 를 현재 시각으로 두고 "지금 출발"로 찾는다.
+func planMissedBus(t *testing.T, depart string, departNow bool) otp.Itinerary {
+	t.Helper()
 	departAt, err := time.Parse(time.RFC3339, depart)
 	if err != nil {
 		t.Fatal(err)
 	}
-	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38, Now: func() time.Time { return departAt }}
+	planner := newMissedBusPlanner()
+	planner.Now = func() time.Time { return departAt }
 	request := PlanRequest{Origin: seoul, Destination: gangnam}
 	if !departNow {
 		request.Depart = &departAt
