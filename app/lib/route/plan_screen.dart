@@ -13,6 +13,7 @@ import '../settings/settings_store.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import 'building_seconds.dart';
 import 'clock.dart';
 import 'detail_screen.dart';
 import 'itinerary.dart';
@@ -135,15 +136,18 @@ class _PlanScreenState extends State<PlanScreen> {
       _searching = request != null && !isPast;
     });
     if (request == null || isPast) return;
+    final sent = await attachBuildingSeconds(widget.api, request);
+    if (!mounted || generation != _generation) return;
     PlanResult? result;
     var error = '';
     try {
-      result = await widget.api.plan(request);
+      result = await widget.api.plan(sent);
     } catch (e) {
       error = describeFailure(e);
     }
     if (!mounted || generation != _generation) return;
     setState(() {
+      _request = sent;
       _searching = false;
       _error = error;
       _result = result;

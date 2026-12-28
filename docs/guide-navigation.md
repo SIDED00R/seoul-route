@@ -31,6 +31,8 @@
 | `vehicle_motion.dart` | 위치만으로 탈것 속도인지 판정 |
 | `underground_detector.dart` | 기압과 위치 정확도로 지상·지하 판정 |
 | `station_ground_pressure.dart` | 지하에서 안내를 처음 켰을 때 쓸 가까운 역 지상의 기압 조회 |
+| `building_exit_recorder.dart` | 자주 가는 곳에서 켠 안내에서 [건물을 나오는 시간](building-time.md)을 한 번 재어 폰에 남기기 |
+| `building_exit_meter.dart` | 모아 둔 기압으로 건물을 나오는 데 걸린 시간 계산 |
 | `arrival_detector.dart` | 목적지 도착 판정 |
 | `trace_uploader.dart` | 위치 샘플 배치 업로드 |
 | `guide_store.dart` | 진행 중 안내 저장·복원 |

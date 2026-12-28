@@ -47,6 +47,9 @@ type Point struct {
 	StayMinutes int `json:"stay_minutes,omitempty"`
 	// OnBoard 는 출발지가 열차 안이라는 뜻이다(앱 안내가 열차로 계획과 다르게 간다고 볼 때). 출발지에만 쓴다.
 	OnBoard bool `json:"on_board,omitempty"`
+	// BuildingSeconds 는 건물 안에서 걸리는 초다. 출발지는 밖으로 나오기까지, 도착지는 들어가 올라가기까지이고 경유지와 열차 안
+	// 출발지의 값은 무시한다. 몇 층인지 짐작하게 하므로 저장하거나 로그에 남기지 않는다.
+	BuildingSeconds int `json:"building_seconds,omitempty"`
 }
 
 type PlanRequest struct {
@@ -114,11 +117,12 @@ func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerar
 		request.Modes = request.Modes[:len(request.Via)+1]
 	}
 
+	request, departsNow := toOutdoorTimes(request, p.now())
 	itineraries, err := p.search(ctx, request)
 	if err != nil {
 		return nil, err
 	}
-	if itineraries, err = p.applyTimes(ctx, itineraries, request); err != nil {
+	if itineraries, err = p.applyTimes(ctx, itineraries, request, departsNow); err != nil {
 		return nil, err
 	}
 	itineraries = rank(itineraries)
@@ -153,10 +157,10 @@ func (p *Planner) search(ctx context.Context, request PlanRequest) ([]otp.Itiner
 	}
 }
 
-// applyTimes 는 찾은 후보에 역 진입·이탈 시간, 횡단보도 대기, 도착 시각 거르기, 첫 탑승 실시간 보정(지금 출발만)을
-// 적용한다.
+// applyTimes 는 찾은 후보에 역 진입·이탈 시간, 횡단보도 대기, 도착 시각 거르기, 건물 안 시간, 첫 탑승 실시간 보정(지금
+// 출발만)을 적용한다. request 와 departsNow 는 toOutdoorTimes 가 돌려준 값이다.
 func (p *Planner) applyTimes(
-	ctx context.Context, itineraries []otp.Itinerary, request PlanRequest,
+	ctx context.Context, itineraries []otp.Itinerary, request PlanRequest, departsNow bool,
 ) ([]otp.Itinerary, error) {
 	if request.Arrive == nil { // 도착 시각 요청은 대기를 더하고 지정 시각으로 거른 뒤에 합친다
 		itineraries = dedupe(itineraries, false)
@@ -173,11 +177,10 @@ func (p *Planner) applyTimes(
 	}
 	originAnchored := anchorsSegment(request.Modes[0]) && p.anchor(request.Origin) != "" && entersStation(request.Origin)
 	applyStationSlack(itineraries, originAnchored, destinationAnchored, base)
-	timed := request.Depart
-	if request.Arrive != nil {
-		timed = request.Arrive
+	originBuilding, destinationBuilding := buildingTimes(request)
+	if departsNow {
+		setDepartIn(itineraries, now.Add(originBuilding)) // Start 는 아직 건물 밖에 나온 때다
 	}
-	setDepartIn(itineraries, timed, now)
 	if p.Crossings != nil {
 		itineraries = p.applyCrossings(ctx, itineraries, request, p.CrossingSeconds, destinationAnchored)
 	}
@@ -186,10 +189,11 @@ func (p *Planner) applyTimes(
 			return nil, fmt.Errorf("%w: 그 시각까지 도착하는 경로가 없습니다", otp.ErrNoRoute)
 		}
 	}
-	if p.Realtime != nil && timed == nil {
+	addBuildingTimes(itineraries, originBuilding, destinationBuilding)
+	if p.Realtime != nil && departsNow {
 		sortByScore(itineraries)
 		itineraries = p.Realtime.Adjust(ctx, itineraries)
-		setDepartIn(itineraries, nil, now)
+		setDepartIn(itineraries, now)
 	}
 	return itineraries, nil
 }

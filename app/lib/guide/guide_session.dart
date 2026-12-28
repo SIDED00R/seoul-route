@@ -15,6 +15,7 @@ import '../settings/settings_store.dart';
 import 'activity_classifier.dart';
 import 'arrival_detector.dart';
 import 'background_location.dart';
+import 'building_exit_recorder.dart';
 import 'geo.dart' as geo;
 import 'guide_overlay.dart';
 import 'guide_store.dart';
@@ -144,6 +145,15 @@ class GuideSession extends ChangeNotifier {
     api,
     _readClock,
   );
+
+  /// 이어받은 안내는 건물을 나온 뒤일 수 있어 재지 않는다.
+  late final BuildingExitRecorder? _buildingExit = _resumedTripId == null
+      ? BuildingExitRecorder(
+          api,
+          request.origin,
+          plannedStart: DateTime.tryParse(itinerary.start),
+        )
+      : null;
   final TrainWait _wait = TrainWait();
   late final NextTrainBoard _nextTrains = NextTrainBoard(api, _readClock);
   late final RouteDeviationDetector _deviation = RouteDeviationDetector(
@@ -420,7 +430,11 @@ class GuideSession extends ChangeNotifier {
   /// 기압 센서를 켠다. 센서가 없는 폰은 지상·지하 판정 없이 안내한다(샘플의 기압도 빠진다).
   void _startPressure() {
     _pressures = barometerEventStream(samplingPeriod: _pressureInterval).listen(
-      (event) => _underground.observePressure(event.pressure, _readClock()),
+      (event) {
+        final at = _readClock();
+        _underground.observePressure(event.pressure, at);
+        _buildingExit?.observePressure(event.pressure, at);
+      },
       onError: (error) {
         if (kDebugMode) debugPrint('pressure stream failed: $error');
       },
@@ -443,8 +457,7 @@ class GuideSession extends ChangeNotifier {
     }
     _activity.settle(at);
     final here = LatLng(position.latitude, position.longitude);
-    _underground.observePosition(here, position.accuracy, at);
-    unawaited(_refreshStationGround(here, position.accuracy));
+    _observeGroundLevel(here, position.accuracy, at);
     _checkStayOver(at);
     final refreshLandmarks = _advance(position, at);
     if (_wait.update(here, position.accuracy, at)) _stops.observeWaiting(at);
@@ -926,6 +939,12 @@ class GuideSession extends ChangeNotifier {
     if (!await _nextTrains.refresh(_boardingLeg) || _closed || _ending) return;
     _instruction = _buildInstruction();
     _notify();
+  }
+
+  void _observeGroundLevel(LatLng here, double accuracyMeters, DateTime at) {
+    _underground.observePosition(here, accuracyMeters, at);
+    _buildingExit?.observePosition(here, accuracyMeters, _underground.level);
+    unawaited(_refreshStationGround(here, accuracyMeters));
   }
 
   Future<void> _refreshStationGround(LatLng here, double accuracyMeters) async {

@@ -26,6 +26,42 @@ void main() {
   _registerToJsonOptionalKeyTests();
   _registerFromJsonFullBodyTests();
   _registerFromJsonDefaultTests();
+  _registerBuildingTimeTests();
+}
+
+void _registerBuildingTimeTests() {
+  const json = {
+    'origin': {
+      'latitude': 37.55,
+      'longitude': 126.97,
+      'name': 'A역',
+      'building_seconds': 180,
+    },
+    'destination': {
+      'latitude': 37.50,
+      'longitude': 127.03,
+      'name': 'B역',
+      'building_seconds': 90,
+    },
+  };
+
+  test('PlanRequest toJson with building times writes them on both ends', () {
+    const request = PlanRequest(
+      origin: _first,
+      destination: _second,
+      originBuildingSeconds: 180,
+      destinationBuildingSeconds: 90,
+    );
+
+    expect(request.toJson(), json);
+  });
+
+  test('PlanRequest fromJson with building times restores them', () {
+    final request = PlanRequest.fromJson(json);
+
+    expect(request.originBuildingSeconds, 180);
+    expect(request.destinationBuildingSeconds, 90);
+  });
 }
 
 void _registerToJsonFullBodyTests() {

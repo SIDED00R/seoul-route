@@ -64,6 +64,9 @@ func TestSaveRecentRoute(t *testing.T) {
 	t.Run("different_via_modes_or_destination_keep_separate_rows", func(t *testing.T) {
 		checkSaveRecentRouteDifferentViaModesOrDestinationKeepSeparateRows(t, handler, pool)
 	})
+	t.Run("building_seconds_not_saved_and_not_part_of_key", func(t *testing.T) {
+		checkSaveRecentRouteBuildingSecondsNotSaved(t, handler, pool)
+	})
 	t.Run("invalid_request_rejected", func(t *testing.T) {
 		checkSaveRecentRouteInvalidRequestRejected(t, handler, pool)
 	})
@@ -120,6 +123,23 @@ func checkSaveRecentRouteDifferentViaModesOrDestinationKeepSeparateRows(
 	saveRecent(t, handler, token, `{`+seoulOrigin+`,"destination":{"latitude":37.4979,"longitude":127.0299}}`)
 	if list := recentRoutes(t, handler, token); len(list) != 4 {
 		t.Fatalf("routes=%v, want 4줄", list)
+	}
+}
+
+func checkSaveRecentRouteBuildingSecondsNotSaved(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, userID := login(t, handler, pool, "")
+	saveRecent(t, handler, token, `{`+seoulOrigin+`,`+gangnamDestination+`,"via":[{"latitude":37.52,"longitude":126.92}]}`)
+	saveRecent(t, handler, token, `{"origin":{"latitude":37.5547,"longitude":126.9707,"building_seconds":100},`+
+		`"destination":{"latitude":37.4979,"longitude":127.0276,"building_seconds":200},`+
+		`"via":[{"latitude":37.52,"longitude":126.92,"building_seconds":300}]}`)
+	var count, withBuildingSeconds int
+	const countQuery = `SELECT count(*), count(*) FILTER (WHERE request::text LIKE '%building_seconds%')
+		FROM recent_routes WHERE user_id = $1`
+	if err := pool.QueryRow(context.Background(), countQuery, userID).Scan(&count, &withBuildingSeconds); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 || withBuildingSeconds != 0 {
+		t.Fatalf("줄=%d building_seconds 가 남은 줄=%d, want 1 0", count, withBuildingSeconds)
 	}
 }
 

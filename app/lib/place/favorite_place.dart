@@ -1,4 +1,8 @@
+import '../guide/geo.dart' as geo;
 import 'place.dart';
+
+/// 이 안이면 같은 곳으로 본다. 서버가 현재 위치에 자주 가는 곳 이름을 붙이는 거리(/places/reverse)와 같다.
+const _sameSpotMeters = 50.0;
 
 enum FavoriteKind {
   home('home', '집'),
@@ -47,4 +51,22 @@ class FavoritePlace {
       'longitude': place.longitude,
     },
   };
+}
+
+/// point 가 자주 가는 곳이면 그곳(여럿이면 가장 가까운 곳), 아니면 null.
+FavoritePlace? findFavoriteAt(List<FavoritePlace> favorites, Place point) {
+  FavoritePlace? nearest;
+  var nearestMeters = _sameSpotMeters;
+  for (final favorite in favorites) {
+    final meters = geo.measureDistanceMeters(
+      favorite.place.latitude,
+      favorite.place.longitude,
+      point.latitude,
+      point.longitude,
+    );
+    if (meters > nearestMeters) continue;
+    nearest = favorite;
+    nearestMeters = meters;
+  }
+  return nearest;
 }

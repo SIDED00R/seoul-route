@@ -118,7 +118,7 @@ func accessSeconds(itinerary otp.Itinerary, k int) float64 {
 	for _, leg := range itinerary.Legs[:k] {
 		access += leg.DurationSeconds + leg.StaySeconds + leg.ViaTransferSeconds
 	}
-	// 역 앵커링이 여정 Start 앞에 벌려 둔 역 진입 틈(route.applyStationSlack)도 접근시간이다.
+	// 첫 leg 앞에 벌려 둔 역 진입(route.applyStationSlack)과 건물을 나오는(route.addBuildingTimes) 틈도 접근시간이다.
 	if startTime, err1 := time.Parse(time.RFC3339, itinerary.Start); err1 == nil {
 		if firstStart, err2 := time.Parse(time.RFC3339, itinerary.Legs[0].Start); err2 == nil && firstStart.After(startTime) {
 			access += firstStart.Sub(startTime).Seconds()

@@ -17,7 +17,8 @@ import (
 // recentRoutesKept: 사용자마다 남기는 최근 경로 수.
 const recentRoutesKept = 20
 
-// recentRoute 는 목록 한 줄. Request 는 저장한 출발지, 도착지, 경유지(체류 포함), 구간 수단이다. 시각과 따릉이 한도는 없다.
+// recentRoute 는 목록 한 줄. Request 는 저장한 출발지, 도착지, 경유지(체류 포함), 구간 수단이다. 시각, 따릉이 한도, 건물 안에서
+// 걸리는 시간은 없다.
 type recentRoute struct {
 	Request    json.RawMessage `json:"request"`
 	SearchedAt string          `json:"searched_at"`
@@ -85,6 +86,10 @@ func (s *Server) handleSaveRecentRoute(w http.ResponseWriter, r *http.Request) {
 
 // saveRecentRoute 는 검색 조건을 기록한다. 같은 조건이면 그 줄을 이번 요청으로 덮어쓰고, 오래된 것은 지운다.
 func (s *Server) saveRecentRoute(ctx context.Context, userID string, request route.PlanRequest) error {
+	request.Origin.BuildingSeconds, request.Destination.BuildingSeconds = 0, 0
+	for i := range request.Via {
+		request.Via[i].BuildingSeconds = 0
+	}
 	body, err := json.Marshal(map[string]any{
 		"origin": request.Origin, "destination": request.Destination, "via": request.Via, "segment_modes": request.Modes,
 	})
