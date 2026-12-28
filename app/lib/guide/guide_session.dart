@@ -249,7 +249,8 @@ class GuideSession extends ChangeNotifier {
         );
     if (!await _openTrip()) return;
     _persist();
-    _set(() => _status = '안내 중');
+    // trip 발급을 기다리는 동안 위치 스트림이 실패했으면 그 이유를 남겨 둔다.
+    if (_status != _noPositionStatus) _set(() => _status = '안내 중');
     _ticker = Timer.periodic(tickInterval, (_) => _onTick());
     // 첫 발화부터 랜드마크를 쓰되 2초만 기다린다.
     // 늦게 도착한 결과는 진행 중인 안내에 비동기로 반영하고, 실패하면 거리 안내로 계속한다.
