@@ -140,6 +140,13 @@ abstract final class AppTextStyles {
     fontFeatures: _numbers,
   );
 
+  /// 경로 목록의 "최소 시간, 최소 환승".
+  static const smallPrimary = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w700,
+    color: AppColors.primary,
+  );
+
   static const smallAlert = TextStyle(
     fontSize: 13,
     fontWeight: FontWeight.w700,

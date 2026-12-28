@@ -3,6 +3,7 @@ package route
 import (
 	"context"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
@@ -24,6 +25,23 @@ func (f *fakeOTP) Plan(_ context.Context, request otp.Request) ([]otp.Itinerary,
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 	return f.answer(request)
+}
+
+// planCandidates 는 목록에 보여 줄 여정을 고르기(choose) 전의 후보를 점수순으로 돌려준다.
+func planCandidates(t *testing.T, planner *Planner, request PlanRequest) []otp.Itinerary {
+	t.Helper()
+	if err := validate(&request); err != nil {
+		t.Fatal(err)
+	}
+	itineraries, err := planner.search(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if itineraries, err = planner.applyTimes(context.Background(), itineraries, request, false); err != nil {
+		t.Fatal(err)
+	}
+	sortByScore(itineraries)
+	return itineraries
 }
 
 // itineraryBetween 은 start~end 여정이다. Duration 은 두 시각의 차다.

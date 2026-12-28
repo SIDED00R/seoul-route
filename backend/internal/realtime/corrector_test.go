@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -99,6 +100,21 @@ func TestCorrectorAdjust(t *testing.T) {
 	t.Run("via_transfer_slack_counts_as_access", func(t *testing.T) {
 		checkAdjustViaTransferSlackCountsAsAccess(t, line4)
 	})
+	t.Run("ninth_candidate_corrected", func(t *testing.T) { checkAdjustNinthCandidateCorrected(t, bus) })
+}
+
+func checkAdjustNinthCandidateCorrected(t *testing.T, bus otp.Leg) {
+	var calls int32
+	upstream := fakeBus(t, &calls)
+	defer upstream.Close()
+	corrector := &Corrector{
+		Bus: &BusClient{Key: "k", HTTP: upstream.Client(), Base: upstream.URL},
+		Now: func() time.Time { return now },
+	}
+	got := corrector.Adjust(context.Background(), slices.Repeat([]otp.Itinerary{itinerary(300, bus)}, 9))
+	if len(got) != 9 || !got[8].Realtime {
+		t.Fatalf("itineraries = %+v, want the ninth corrected", got)
+	}
 }
 
 // 정류장까지 5분 → 2분 뒤 차는 놓치고 11분 뒤 차를 탄다. 시간표(14분)보다 3분 빠르므로 delta = -180.

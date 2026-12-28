@@ -135,6 +135,7 @@ test/support/   여러 테스트가 쓰는 대역과 픽스처
 |---|---|
 | 홈 | `docs/app/44-home-map.png` |
 | 경로 목록 | `docs/app/45-route-list.png` |
+| 이동 수단 고르기 | `docs/app/50-segment-modes.png` |
 | 경유지와 구간 수단을 정한 목록 | `docs/app/46-route-list-via.png` |
 | 경로 상세 | `docs/app/47-route-detail.png` |
 | 안내 | `docs/app/48-guide.png` |

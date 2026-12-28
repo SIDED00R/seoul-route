@@ -1,11 +1,13 @@
 import '../place/place.dart';
 
-/// 구간별 수단 고정. 값은 backend/internal/route/plan.go 의 SegmentMode 와 같다.
+/// 구간별 수단 고정. 값은 backend/internal/route/plan.go 의 SegmentMode 와 같고, 고르는 창에 이 순서로 놓인다.
 enum SegmentMode {
   any('any', '전체'),
-  walk('walk', '도보'),
+  transit('transit', '대중교통'),
+  subway('subway', '지하철만'),
+  bus('bus', '버스만'),
   bike('bike', '따릉이'),
-  transit('transit', '대중교통');
+  walk('walk', '도보');
 
   const SegmentMode(this.value, this.label);
   final String value;

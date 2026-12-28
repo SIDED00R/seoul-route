@@ -2,6 +2,7 @@ package route
 
 import (
 	"context"
+	"maps"
 	"testing"
 	"time"
 
@@ -9,33 +10,52 @@ import (
 )
 
 func TestPlanSingle(t *testing.T) {
-	t.Run("depart_variant_results_merged", checkPlanSingleDepartVariantsMerged)
+	t.Run("each_label_found_by_its_own_search", checkPlanSingleEachLabelFoundByItsOwnSearch)
 
 	t.Run("arrive_by_anchored_destination_candidates_reach_exit_on_time", checkPlanSingleArriveByAnchoredDestination)
 }
 
-func checkPlanSingleDepartVariantsMerged(t *testing.T) {
-	fake := &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
-		switch {
-		case !request.Modes.TransitOnly:
-			return []otp.Itinerary{itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:30:00+09:00",
-				otp.Leg{Mode: "BUS", Route: "402", TransitLeg: true})}, nil
-		case request.Modes.Transit.Modes[0].Mode == "SUBWAY":
-			return []otp.Itinerary{itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:35:00+09:00",
-				otp.Leg{Mode: "SUBWAY", Route: "서울4호선", TransitLeg: true})}, nil
-		default:
-			return []otp.Itinerary{itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:40:00+09:00",
-				otp.Leg{Mode: "BUS", Route: "401", TransitLeg: true})}, nil
-		}
-	}}
-	itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(),
-		PlanRequest{Origin: seoul, Destination: gangnam})
+// answerByVariant 는 singleVariants 의 탐색마다 다른 여정 하나를 돌려준다.
+func answerByVariant(request otp.Request) ([]otp.Itinerary, error) {
+	bus := otp.Leg{Mode: "BUS", Route: "402", TransitLeg: true}
+	subway := otp.Leg{Mode: "SUBWAY", Route: "서울4호선", TransitLeg: true}
+	if request.WalkReluctance > 0 {
+		return []otp.Itinerary{itineraryLasting(36*60, 1, bus, subway, bus)}, nil
+	}
+	var answer otp.Itinerary
+	switch modes := request.Modes; {
+	case modes.Only && len(modes.Direct) == 1:
+		answer = itineraryLasting(50*60, 0, otp.Leg{Mode: "WALK"})
+	case modes.Only:
+		answer = itineraryLasting(45*60, 0, otp.Leg{Mode: "BICYCLE", RentedBike: true})
+	case !modes.TransitOnly:
+		answer = itineraryLasting(30*60, 1, bus, subway)
+	case modes.Transit.Modes[0].Mode == "SUBWAY":
+		answer = itineraryLasting(38*60, 0, subway)
+	default:
+		answer = itineraryLasting(44*60, 0, bus)
+	}
+	answer.WalkDistanceMeters = 500
+	return []otp.Itinerary{answer}, nil
+}
+
+func checkPlanSingleEachLabelFoundByItsOwnSearch(t *testing.T) {
+	near := Point{Latitude: seoul.Latitude + 0.02, Longitude: seoul.Longitude} // 약 2.2km
+	itineraries, err := (&Planner{OTP: &fakeOTP{answer: answerByVariant}}).Plan(context.Background(),
+		PlanRequest{Origin: seoul, Destination: near})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(itineraries) != 3 || itineraries[0].Legs[0].Route != "402" ||
-		itineraries[1].Legs[0].Route != "서울4호선" || itineraries[2].Legs[0].Route != "401" {
-		t.Errorf("itineraries = %+v, want routes 402, 서울4호선, 401", itineraries)
+	got := map[string]float64{}
+	for _, itinerary := range itineraries {
+		for _, label := range itinerary.Labels {
+			got[label] = itinerary.DurationSeconds / 60
+		}
+	}
+	want := map[string]float64{labelFastest: 30, labelLeastWalking: 36, labelFewestTransfers: 38, labelSubwayOnly: 38,
+		labelBusOnly: 44, labelBikeOnly: 45, labelWalkOnly: 50}
+	if !maps.Equal(got, want) {
+		t.Errorf("label minutes = %v, want %v", got, want)
 	}
 }
 
@@ -49,6 +69,8 @@ func checkPlanSingleArriveByAnchoredDestination(t *testing.T) {
 		subway := itineraryBetween(start, end,
 			otp.Leg{Mode: "SUBWAY", Route: "서울4호선", TransitLeg: true, Start: start, End: end})
 		switch {
+		case request.Modes.Only || request.WalkReluctance > 0:
+			return nil, otp.ErrNoRoute
 		case request.Modes.TransitOnly && request.Modes.Transit.Modes[0].Mode == "SUBWAY":
 			return []otp.Itinerary{subway}, nil
 		case request.Modes.TransitOnly:

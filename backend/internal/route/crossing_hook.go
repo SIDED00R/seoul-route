@@ -9,9 +9,6 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// replanMax 는 신호 횡단보도 대기로 탑승을 놓치는 후보 중 다시 찾는 수의 상한이다(점수순).
-const replanMax = 3
-
 // Crossings 는 폴리라인이 건너는 횡단보도를 지나는 순서로 찾는다(crossing.Index).
 type Crossings interface {
 	Find(polyline string) []crossing.Crossing
@@ -101,8 +98,8 @@ func departEarlier(itinerary *otp.Itinerary, k int, waitSeconds float64, earlies
 }
 
 // applyCrossings 는 전 후보에 대기를 더하고, 첫 탑승을 놓치는 후보는 요청 시각 안에서 일찍 출발시킨다. 그래도 탑승을
-// 놓치는 후보(일찍 출발해도 환승을 놓치는 것 포함) 중 점수순 상위 replanMax 개는 놓친 지점부터 다시 찾은 것으로 바꾼다(실패하면
-// 그대로 둔다). 다시 찾은 결과가 다른 후보의 열등 복제면 뺀다. destinationAnchored 는 applyStationSlack 에 준 값과 같아야 한다.
+// 놓치는 후보(일찍 출발해도 환승을 놓치는 것 포함)는 놓친 지점부터 다시 찾은 것으로 바꾼다(실패하면 그대로 둔다). 다시 찾은
+// 결과가 다른 후보의 열등 복제면 뺀다. destinationAnchored 는 applyStationSlack 에 준 값과 같아야 한다.
 func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerary, request PlanRequest,
 	waitSecondsPerCrossing float64, destinationAnchored bool) []otp.Itinerary {
 	replanAt := make([]int, len(itineraries))
@@ -128,7 +125,10 @@ func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerar
 		}
 	}
 	var group sync.WaitGroup
-	for _, i := range selectReplans(itineraries, replanAt) {
+	for i := range itineraries {
+		if replanAt[i] < 0 {
+			continue
+		}
 		group.Add(1)
 		go func() { // 후보마다 제 자리(i)만 읽고 쓴다
 			defer group.Done()
@@ -142,25 +142,18 @@ func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerar
 	return dropInferiorReplans(itineraries, replanAt)
 }
 
-// selectReplans 는 탑승을 놓치는 후보 중 점수순 상위 replanMax 개의 인덱스다.
-func selectReplans(itineraries []otp.Itinerary, replanAt []int) []int {
-	var selected []int
-	for _, i := range indexByScore(itineraries) {
-		if replanAt[i] >= 0 && len(selected) < replanMax {
-			selected = append(selected, i)
-		}
-	}
-	return selected
-}
-
 // dropInferiorReplans 는 재탐색 후보 중 탑승을 놓치지 않는 후보와 같은 노선을 같은 정류장에서 타고도 더 일찍 도착하지 않는
 // 것을 빼고, 남은 것 중 같은 노선을 같은 정류장에서 같은 방향으로 타는 것끼리는 점수가 가장 좋은 하나만 남긴다. replanAt 은
 // 놓치는 탑승의 직전 leg 인덱스(놓치지 않으면 −1)다.
 func dropInferiorReplans(itineraries []otp.Itinerary, replanAt []int) []otp.Itinerary {
 	keptEnd := map[string]string{} // 대중교통 열 → 그렇게 타며 탑승을 놓치지 않는 후보의 가장 이른 도착
 	for i, itinerary := range itineraries {
+		// 따릉이로 갈아타는 후보 때문에 지하철만, 버스만 타는 여정이 빠지면 안 된다.
+		if itinerary.Replanned || replanAt[i] >= 0 || len(rentalRuns(itinerary.Legs)) > 0 {
+			continue
+		}
 		signature := transitSignature(itinerary.Legs)
-		if end, ok := keptEnd[signature]; !itinerary.Replanned && replanAt[i] < 0 && (!ok || itinerary.End < end) {
+		if end, ok := keptEnd[signature]; !ok || itinerary.End < end {
 			keptEnd[signature] = itinerary.End
 		}
 	}
@@ -225,7 +218,7 @@ func (p *Planner) replanFrom(ctx context.Context, itinerary otp.Itinerary, k int
 		OriginStop:               itinerary.Legs[k+1].FromStopID,
 		Destination:              otpCoordinate(planRequest.Destination),
 		DestinationStop:          p.anchor(planRequest.Destination),
-		Modes:                    modesFor(ModeTransit),
+		Modes:                    modesFor(replanMode(itinerary)),
 		WalkSpeedMetersPerSecond: planRequest.WalkSpeedMetersPerSecond,
 		BikeSpeedMetersPerSecond: planRequest.BikeSpeedMetersPerSecond,
 		Depart:                   &depart,
@@ -244,6 +237,18 @@ func (p *Planner) replanFrom(ctx context.Context, itinerary otp.Itinerary, k int
 	// 뒤 구간 도보 leg 의 대기도 더한다(재탐색은 다시 하지 않는다).
 	addCrossingWaits(&best, p.Crossings, waitSecondsPerCrossing)
 	return joinReplanned(itinerary, k, best, destinationAnchored), true
+}
+
+// replanMode 는 버스만이나 지하철만 타는 여정이면 그 수단, 섞어 타면 대중교통 전체다.
+func replanMode(itinerary otp.Itinerary) SegmentMode {
+	switch {
+	case usesOnly("BUS")(itinerary):
+		return ModeBus
+	case usesOnly("SUBWAY")(itinerary):
+		return ModeSubway
+	default:
+		return ModeTransit
+	}
 }
 
 // joinReplanned 는 itinerary 의 leg k 까지에 재탐색 결과 best 를 이어 붙이고 도착 시각·소요·대기·도보 거리·환승을 다시 센다.
@@ -277,16 +282,4 @@ func joinReplanned(itinerary otp.Itinerary, k int, best otp.Itinerary, destinati
 	}
 	out.Replanned = true
 	return out
-}
-
-// indexByScore 는 점수순 인덱스다. 순서는 호출자가 나중에 정하므로(rank) itineraries 는 그대로 둔다.
-func indexByScore(itineraries []otp.Itinerary) []int {
-	index := make([]int, len(itineraries))
-	for i := range index {
-		index[i] = i
-		for j := i; j > 0 && score(itineraries[index[j]]) < score(itineraries[index[j-1]]); j-- {
-			index[j], index[j-1] = index[j-1], index[j]
-		}
-	}
-	return index
 }

@@ -34,6 +34,8 @@ const (
 	ModeWalk    SegmentMode = "walk"
 	ModeBike    SegmentMode = "bike"
 	ModeTransit SegmentMode = "transit"
+	ModeBus     SegmentMode = "bus"
+	ModeSubway  SegmentMode = "subway"
 )
 
 func WalkOTPSpeed(average float64) float64 { return average / walkEffective }
@@ -125,7 +127,7 @@ func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerar
 	if itineraries, err = p.applyTimes(ctx, itineraries, request, departsNow); err != nil {
 		return nil, err
 	}
-	itineraries = rank(itineraries)
+	itineraries = choose(itineraries, request)
 	p.annotateTransitMetadata(itineraries)
 	p.annotateBikeStations(itineraries)
 	p.annotateFastExits(itineraries)
@@ -143,13 +145,13 @@ func hasLockedMode(modes []SegmentMode) bool {
 	return false
 }
 
-// search 는 요청 형태(수단 고정·경유지·체류)에 맞는 탐색을 고른다.
+// search 는 요청 형태(경유지·수단 고정·체류)에 맞는 탐색을 고른다.
 func (p *Planner) search(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
 	switch {
+	case len(request.Via) == 0 && anchorsSegment(request.Modes[0]):
+		return p.planSingle(ctx, request)
 	case hasLockedMode(request.Modes):
 		return p.planSegmented(ctx, request)
-	case len(request.Via) == 0:
-		return p.planSingle(ctx, request)
 	case hasStay(request.Via): // OTP via 의 minimumWaitTime 은 기다림을 경유지가 아니라 다음 탑승 정류장에 둔다(실측)
 		return p.planSegmented(ctx, request)
 	default:
@@ -192,7 +194,7 @@ func (p *Planner) applyTimes(
 	}
 	addBuildingTimes(itineraries, originBuilding, destinationBuilding)
 	if p.Realtime != nil && departsNow {
-		sortByScore(itineraries)
+		sortByScore(itineraries) // 도착정보를 기다리는 시간이 다 되면 뒤쪽은 보정하지 못한다
 		itineraries = p.Realtime.Adjust(ctx, itineraries)
 		setDepartIn(itineraries, now)
 	}

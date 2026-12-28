@@ -20,9 +20,10 @@
     "numItineraries": 10
   },
   "transit": {
-    // OTP 는 정류장 사이 환승 표를 걷기 속도(0.05 m/s 단위로 반올림)마다 따로 만들고, 없는 속도가 오면 그 요청이 표를 다
-    // 만들 때까지 기다린다. 백엔드가 보내는 학습 속도가 들 만한 범위를 켜질 때 만들어 둔다. 범위 밖이면 첫 요청만 느리다.
-    // 이 목록을 적으면 routingDefaults 기준 표는 따로 만들지 않는다. 1.25 가 기본 속도(1.23)의 표다.
+    // OTP 는 정류장 사이 환승 표를 걷기 속도(0.05 m/s 단위로 반올림)와 걷기 비용(reluctance)마다 따로 만들고, 없는 값이
+    // 오면 그 요청이 표를 다 만들 때까지 기다린다. 백엔드가 보내는 학습 속도가 들 만한 범위를 켜질 때 만들어 둔다. 범위
+    // 밖이면 첫 요청만 느리다. 이 목록을 적으면 routingDefaults 기준 표는 따로 만들지 않는다. 1.25 가 기본 속도(1.23)의 표다.
+    // reluctance 4 는 덜 걷는 여정을 찾는 탐색의 값(backend/internal/route/search.go 의 lowWalkReluctance)과 같아야 한다.
     "transferCacheRequests": [
       { "modes": "WALK", "walk": { "speed": 1.15 } },
       { "modes": "WALK", "walk": { "speed": 1.20 } },
@@ -32,7 +33,16 @@
       { "modes": "WALK", "walk": { "speed": 1.40 } },
       { "modes": "WALK", "walk": { "speed": 1.45 } },
       { "modes": "WALK", "walk": { "speed": 1.50 } },
-      { "modes": "WALK", "walk": { "speed": 1.55 } }
+      { "modes": "WALK", "walk": { "speed": 1.55 } },
+      { "modes": "WALK", "walk": { "speed": 1.15, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.20, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.25, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.30, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.35, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.40, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.45, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.50, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.55, "reluctance": 4 } }
     ]
   },
   "updaters": [

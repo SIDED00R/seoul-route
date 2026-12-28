@@ -1,6 +1,7 @@
 package route
 
 import (
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -28,24 +29,24 @@ func setDepartIn(itineraries []otp.Itinerary, now time.Time) {
 	}
 }
 
-func rank(itineraries []otp.Itinerary) []otp.Itinerary {
-	if len(itineraries) == 0 {
-		return itineraries
-	}
-	best := total(itineraries[0])
-	for _, itinerary := range itineraries[1:] {
-		if total(itinerary) < best {
-			best = total(itinerary)
-		}
-	}
+// dropSlow 는 가장 빠른 여정보다 maxSlowerSeconds 넘게 느린 여정을 뺀다.
+func dropSlow(itineraries []otp.Itinerary) []otp.Itinerary {
+	limit := slowLimitSeconds(itineraries)
 	kept := itineraries[:0:0]
 	for _, itinerary := range itineraries {
-		if total(itinerary) <= best+maxSlowerSeconds {
+		if total(itinerary) <= limit {
 			kept = append(kept, itinerary)
 		}
 	}
-	sortByScore(kept)
 	return kept
+}
+
+func slowLimitSeconds(itineraries []otp.Itinerary) float64 {
+	best := math.Inf(1)
+	for _, itinerary := range itineraries {
+		best = min(best, total(itinerary))
+	}
+	return best + maxSlowerSeconds
 }
 
 func total(itinerary otp.Itinerary) float64 {

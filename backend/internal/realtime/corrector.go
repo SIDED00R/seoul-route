@@ -10,11 +10,6 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// maxItineraries: 검색당 실시간 보정(탑승·도착 시각 이동)을 거는 상위 후보 수. 그 밖의 후보도 첫 탑승 버스가
-// endedDrops 조건(막차대, 심야버스 제외)이면 운행종료를 보려고 노선 도착정보를 조회하므로(firstBusEnded, 노선 캐시 공유)
-// 검색당 콜 수의 상한은 아니다.
-const maxItineraries = 8
-
 // adjustTimeout 은 검색 하나가 실시간 도착정보를 기다리는 시간의 상한이다. 넘으면 도착정보를 받지 못한 후보는 시간표 값 그대로다.
 const adjustTimeout = 10 * time.Second
 
@@ -26,8 +21,9 @@ type Corrector struct {
 	Now    func() time.Time // 테스트용. nil 이면 time.Now
 }
 
-// Adjust 는 "지금 출발" 후보들의 상위 maxItineraries 개의 첫 탑승을 보정한 사본을 돌려준다. 실패한 후보는 시간표 값
-// 그대로. 모든 후보 중 첫 탑승 버스가 그 정류장에서 실시간 "운행종료" 인 후보는 뺀다(막차대·심야버스 조건 endedDrops).
+// Adjust 는 "지금 출발" 후보들의 첫 탑승을 보정한 사본을 돌려준다. 일부만 보정하면 시간표 값 그대로인 후보가 더 빨라 보여
+// 목록에 뽑히므로 모두 보정한다. 실패한 후보는 시간표 값 그대로다. 첫 탑승 버스가 그 정류장에서 실시간 "운행종료" 인 후보는
+// 뺀다(막차대·심야버스 조건 endedDrops).
 func (c *Corrector) Adjust(ctx context.Context, itineraries []otp.Itinerary) []otp.Itinerary {
 	ctx, cancel := context.WithTimeout(ctx, adjustTimeout)
 	defer cancel()
@@ -36,17 +32,10 @@ func (c *Corrector) Adjust(ctx context.Context, itineraries []otp.Itinerary) []o
 		now = c.Now()
 	}
 	out := make([]otp.Itinerary, 0, len(itineraries))
-	for i, itinerary := range itineraries {
-		var ended bool
-		if i < maxItineraries {
-			itinerary, ended = c.adjustOne(ctx, now, itinerary)
-		} else {
-			ended = c.firstBusEnded(ctx, itinerary)
+	for _, itinerary := range itineraries {
+		if adjusted, ended := c.adjustOne(ctx, now, itinerary); !ended {
+			out = append(out, adjusted)
 		}
-		if ended {
-			continue
-		}
-		out = append(out, itinerary)
 	}
 	return out
 }

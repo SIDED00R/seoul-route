@@ -7,7 +7,7 @@ import 'itinerary.dart';
 import 'itinerary_facts.dart';
 import 'leg_bar.dart';
 
-/// 경로 목록의 한 줄: 소요 시간, 출발과 도착, 환승과 걷기, 실시간 여부, 구간 막대.
+/// 경로 목록의 한 줄: 고른 기준, 소요 시간, 출발과 도착, 환승과 걷기, 실시간 여부, 구간 막대.
 /// 처음 누르면 고르고(위 지도에 그 경로가 나온다), 고른 줄을 누르면 상세를 연다.
 class ItineraryTile extends StatelessWidget {
   const ItineraryTile({
@@ -45,6 +45,7 @@ class ItineraryTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (itinerary.labels.isNotEmpty) _buildLabels(),
               _buildTimes(),
               const SizedBox(height: 1),
               _buildSummary(),
@@ -56,6 +57,11 @@ class ItineraryTile extends StatelessWidget {
         ),
       ),
     ),
+  );
+
+  Widget _buildLabels() => Text(
+    itinerary.labels.map((label) => label.text).join(', '),
+    style: AppTextStyles.smallPrimary,
   );
 
   Widget _buildTimes() => Row(

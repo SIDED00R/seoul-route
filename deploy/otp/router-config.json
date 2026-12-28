@@ -23,7 +23,16 @@
       { "modes": "WALK", "walk": { "speed": 1.40 } },
       { "modes": "WALK", "walk": { "speed": 1.45 } },
       { "modes": "WALK", "walk": { "speed": 1.50 } },
-      { "modes": "WALK", "walk": { "speed": 1.55 } }
+      { "modes": "WALK", "walk": { "speed": 1.55 } },
+      { "modes": "WALK", "walk": { "speed": 1.15, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.20, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.25, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.30, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.35, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.40, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.45, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.50, "reluctance": 4 } },
+      { "modes": "WALK", "walk": { "speed": 1.55, "reluctance": 4 } }
     ]
   },
   "updaters": [
