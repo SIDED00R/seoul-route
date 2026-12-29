@@ -4,8 +4,8 @@ import '../place/place.dart';
 enum SegmentMode {
   any('any', '전체'),
   transit('transit', '대중교통'),
-  subway('subway', '지하철만'),
-  bus('bus', '버스만'),
+  subway('subway', '지하철'),
+  bus('bus', '버스'),
   bike('bike', '따릉이'),
   walk('walk', '도보');
 

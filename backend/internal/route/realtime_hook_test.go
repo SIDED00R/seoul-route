@@ -25,17 +25,19 @@ func busCorrector(t *testing.T, now time.Time, body string) *realtime.Corrector 
 		Now: func() time.Time { return now }}
 }
 
-// bus402AndSubway 는 14:00 에 정류장 1 에서 타는 38분 402번 버스와 subwayEnd 에 도착하는 4호선 여정이다.
-func bus402AndSubway(subwayEnd string) *fakeOTP {
+// bus402AndSubway 는 14:00 에 정류장 1 에서 타고 busTransfers 번 갈아타는 38분 402번 버스와, 더 걷고 subwayEnd 에 도착하는
+// 4호선 여정이다.
+func bus402AndSubway(subwayEnd string, busTransfers int) *fakeOTP {
 	return &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
-		return []otp.Itinerary{
-			itineraryBetween("2026-09-15T14:00:00+09:00", "2026-09-15T14:38:00+09:00",
-				otp.Leg{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_1",
-					TransitLeg: true, Start: "2026-09-15T14:00:00+09:00", End: "2026-09-15T14:38:00+09:00"}),
-			itineraryBetween("2026-09-15T14:00:00+09:00", subwayEnd,
-				otp.Leg{Mode: "SUBWAY", Route: "서울4호선", TransitLeg: true, Start: "2026-09-15T14:00:00+09:00",
-					End: subwayEnd}),
-		}, nil
+		bus := itineraryBetween("2026-09-15T14:00:00+09:00", "2026-09-15T14:38:00+09:00",
+			otp.Leg{Mode: "BUS", Route: "402", RouteID: "seoul:B_100100063", FromStopID: "seoul:BS_1",
+				TransitLeg: true, Start: "2026-09-15T14:00:00+09:00", End: "2026-09-15T14:38:00+09:00"})
+		bus.Transfers = busTransfers
+		subway := itineraryBetween("2026-09-15T14:00:00+09:00", subwayEnd,
+			otp.Leg{Mode: "SUBWAY", Route: "서울4호선", TransitLeg: true, Start: "2026-09-15T14:00:00+09:00",
+				End: subwayEnd})
+		subway.WalkDistanceMeters = 500
+		return []otp.Itinerary{bus, subway}, nil
 	}}
 }
 
@@ -69,7 +71,7 @@ func TestPlan(t *testing.T) {
 }
 
 func checkPlanRealtimeDelayReranksCandidates(t *testing.T, now time.Time, fixedNow func() time.Time) {
-	planner := &Planner{OTP: bus402AndSubway("2026-09-15T14:40:00+09:00"),
+	planner := &Planner{OTP: bus402AndSubway("2026-09-15T14:40:00+09:00", 0),
 		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: fixedNow}
 	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 	if err != nil {
@@ -83,7 +85,7 @@ func checkPlanRealtimeDelayReranksCandidates(t *testing.T, now time.Time, fixedN
 }
 
 func checkPlanFutureDepartSkipsRealtime(t *testing.T, now time.Time, fixedNow func() time.Time) {
-	planner := &Planner{OTP: bus402AndSubway("2026-09-15T14:40:00+09:00"),
+	planner := &Planner{OTP: bus402AndSubway("2026-09-15T14:40:00+09:00", 0),
 		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: fixedNow}
 	depart := time.Date(2026, 9, 15, 15, 0, 0, 0, kst)
 	itineraries, err := planner.Plan(context.Background(),
@@ -97,7 +99,7 @@ func checkPlanFutureDepartSkipsRealtime(t *testing.T, now time.Time, fixedNow fu
 }
 
 func checkPlanArriveBySkipsRealtime(t *testing.T, now time.Time, fixedNow func() time.Time) {
-	planner := &Planner{OTP: bus402AndSubway("2026-09-15T14:40:00+09:00"),
+	planner := &Planner{OTP: bus402AndSubway("2026-09-15T14:40:00+09:00", 0),
 		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: fixedNow}
 	arrive := time.Date(2026, 9, 15, 15, 0, 0, 0, kst)
 	itineraries, err := planner.Plan(context.Background(),
@@ -112,7 +114,7 @@ func checkPlanArriveBySkipsRealtime(t *testing.T, now time.Time, fixedNow func()
 
 func checkPlanCutoffAppliedAfterRealtimeDelay(t *testing.T, now time.Time, fixedNow func() time.Time) {
 	// 4호선 70분은 시간표 최선(402, 38분)보다 32분 느려 컷 밖이지만, 402 가 10분 늦어지면 22분 차이라 남는다.
-	planner := &Planner{OTP: bus402AndSubway("2026-09-15T15:10:00+09:00"),
+	planner := &Planner{OTP: bus402AndSubway("2026-09-15T15:10:00+09:00", 1),
 		Realtime: busCorrector(t, now, bus402InTenMinutes), Now: fixedNow}
 	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 	if err != nil || len(itineraries) != 2 || itineraries[1].Legs[0].Route != "서울4호선" {
@@ -181,6 +183,7 @@ func checkPlanEarlyFirstBusKeepsTimetabledArrival(t *testing.T, now time.Time, f
 	subway := itineraryBetween(after(0), after(5700),
 		otp.Leg{Mode: "SUBWAY", Route: "2호선", RouteID: "seoul:RR_2", TransitLeg: true, Start: after(300),
 			End: after(5400)})
+	subway.WalkDistanceMeters = 500
 	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
 		return []otp.Itinerary{threeBuses, subway}, nil
 	}}

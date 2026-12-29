@@ -35,7 +35,7 @@ void _registerItineraryFieldTests() {
           'depart_in_seconds': 90,
           'crossing_wait_seconds': 45.5,
           'replanned': true,
-          'labels': ['fastest', 'subway_only', 'later_added'],
+          'labels': ['fastest', 'least_walking', 'later_added'],
           'legs': [_walkLeg],
         },
       ],
@@ -53,7 +53,7 @@ void _registerItineraryFieldTests() {
     expect(itinerary.departInSeconds, 90);
     expect(itinerary.crossingWaitSeconds, 45.5);
     expect(itinerary.replanned, isTrue);
-    expect(itinerary.labels, [RouteLabel.fastest, RouteLabel.subwayOnly]);
+    expect(itinerary.labels, [RouteLabel.fastest, RouteLabel.leastWalking]);
     expect(itinerary.minutes, 32);
     expect(itinerary.legs.single.mode, 'WALK');
     expect(result.note, 'n');

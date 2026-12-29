@@ -2,11 +2,7 @@
 enum RouteLabel {
   fastest('fastest', '최소 시간'),
   fewestTransfers('fewest_transfers', '최소 환승'),
-  leastWalking('least_walking', '최소 도보'),
-  subwayOnly('subway_only', '지하철만'),
-  busOnly('bus_only', '버스만'),
-  bikeOnly('bike_only', '따릉이만'),
-  walkOnly('walk_only', '도보만');
+  leastWalking('least_walking', '최소 도보');
 
   const RouteLabel(this.value, this.text);
   final String value;

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
@@ -131,7 +132,7 @@ func (p *Planner) singleVariants(request PlanRequest, base otp.Request) []search
 		variants[0].keep = func(itinerary otp.Itinerary) bool { return !alightsStationLast(itinerary) }
 		variants = append(variants, searchVariant{modes: modes, arrive: railArrive, keep: alightsStationLast})
 	}
-	if opensVehicle(mode) {
+	if mode == ModeAny || mode == ModeTransit {
 		variants = append(variants, searchVariant{modes: modesFor(ModeSubway), arrive: railArrive},
 			searchVariant{modes: modesFor(ModeBus), arrive: base.Arrive})
 	}
@@ -140,15 +141,27 @@ func (p *Planner) singleVariants(request PlanRequest, base otp.Request) []search
 	}
 	variants = append(variants, searchVariant{
 		modes: modesFor(transitModeOf(mode)), arrive: railArrive, walkReluctance: lowWalkReluctance})
+	// 첫 탐색은 걷기와 따릉이 중 비용이 싼 하나만 주고, 둘 다 가장 싼 대중교통보다 훨씬 비싸면 버린다(OTP
+	// nonTransitGeneralizedCostLimit). 심야에는 그 기준이 첫차라 걸어갈 수 있는 곳도 경로 없음이 된다.
 	if mode == ModeAny {
 		if p.canRentBetween(request.Origin, request.Destination) {
 			variants = append(variants, searchVariant{modes: modesFor(ModeBike), arrive: base.Arrive})
 		}
-		if canWalkOnly(request) {
+		if canWalkBetween(request) {
 			variants = append(variants, searchVariant{modes: modesFor(ModeWalk), arrive: base.Arrive})
 		}
 	}
 	return variants
+}
+
+// maxWalkOnlySeconds 는 걷기만 하는 길을 따로 찾는 직선거리의 상한을 걷는 시간으로 나타낸 값이다. 초기 제품값이다.
+const maxWalkOnlySeconds = 3600.0
+
+// canWalkBetween 은 직선거리로 보아 maxWalkOnlySeconds 안에 걸어갈 수도 있는지다.
+func canWalkBetween(request PlanRequest) bool {
+	meters := geo.DistanceMeters(request.Origin.Latitude, request.Origin.Longitude,
+		request.Destination.Latitude, request.Destination.Longitude)
+	return meters <= request.WalkSpeedMetersPerSecond*maxWalkOnlySeconds
 }
 
 // planVariants 는 변형을 한꺼번에 탐색해 keep 이 고른 후보를 합친다. 경로 없음이 아닌 오류가 하나라도 있으면 err 이고,
