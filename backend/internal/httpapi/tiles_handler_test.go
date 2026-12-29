@@ -37,6 +37,12 @@ func TestHandleTile(t *testing.T) {
 			t.Fatalf("code=%d logs=%q, want 404 without warning", recorder.Code, logs)
 		}
 	})
+	t.Run("document_without_exception_code_is_failure", func(t *testing.T) {
+		recorder, logs := requestTileAnsweredWith(t, base, token, "<html><body></body></html>")
+		if recorder.Code != http.StatusBadGateway || !strings.Contains(logs, "not png") {
+			t.Fatalf("code=%d logs=%q, want 502 with not png", recorder.Code, logs)
+		}
+	})
 }
 
 // tileException 은 VWorld 가 타일 대신 200 으로 주는 오류 문서다.
@@ -82,12 +88,12 @@ func checkTileUnreachableVWorldKeepsKeyOutOfLogs(t *testing.T, base *Server, tok
 
 func checkTileTruncatedTileRetried(t *testing.T, base *Server, token string) {
 	calls := 0
-	tile := pngSignature + "FULLTILE"
+	tile := "\x89PNG\r\n\x1a\nFULLTILE"
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		w.Header().Set("Content-Length", strconv.Itoa(len(tile)))
 		if calls == 1 { // 온전한 길이를 알리고 중간에서 끊는다
-			w.Write([]byte(pngSignature))
+			w.Write([]byte(tile[:8]))
 			return
 		}
 		w.Write([]byte(tile))
@@ -103,7 +109,7 @@ func checkTileTruncatedTileRetried(t *testing.T, base *Server, token string) {
 
 func checkTileResponseWithRenewedTokenIsPrivate(t *testing.T, base *Server, pool *pgxpool.Pool) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(pngSignature))
+		w.Write([]byte("\x89PNG\r\n\x1a\n"))
 	}))
 	t.Cleanup(upstream.Close)
 	server := freshServer(base)

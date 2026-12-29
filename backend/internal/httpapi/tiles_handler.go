@@ -75,7 +75,7 @@ func (s *Server) handleTile(w http.ResponseWriter, r *http.Request) {
 }
 
 // fetchTile 은 타일 본문과 실제 상류 요청 횟수를 돌려준다. 연결 오류·시간 초과·중간에 끊긴 본문·상류 5xx 면 한 번 더 보내고,
-// 끝내 실패하면 kind 가 실패 종류("timeout"·"canceled"·"status 404"·VWorld 오류 코드 …)다. 4xx 와 VWorld 오류 문서는 다시
+// 끝내 실패하면 kind 가 실패 종류("timeout"·"canceled"·"status 404"·VWorld 오류 코드 …)다. 4xx 와 PNG 가 아닌 200 은 다시
 // 보내지 않는다. 시도마다 tileAttemptTimeout 을 따로 주되, 요청 전체가 끝났으면(앱이 거뒀거나 라우트 데드라인) 그만둔다.
 func (s *Server) fetchTile(ctx context.Context, endpoint string) (tile []byte, kind string, attempts int) {
 	for attempts < tileAttempts {
