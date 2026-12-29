@@ -43,12 +43,17 @@ class PlatformWaitDetector {
     _fixes.add((at, here));
   }
 
+  /// station 에 고가 승강장이 있을 수 있는지. 깊이를 모르는 승강장도 고가일 수 있다.
+  static bool mayBeElevated(NearbyStation station) =>
+      !station.allDepthsKnown || _findElevated(station).isNotEmpty;
+
+  static Iterable<double> _findElevated(NearbyStation station) => station
+      .platformDepthsMeters
+      .where((meters) => meters <= -_elevatedMeters);
+
   /// station 의 고가 승강장에서 기다리고 있는지.
   bool isWaitingAbove(NearbyStation station, DateTime at) =>
-      station.platformDepthsMeters.any(
-        (meters) => meters <= -_elevatedMeters && _isAt(meters),
-      ) &&
-      _isStanding(at);
+      _findElevated(station).any(_isAt) && _isStanding(at);
 
   /// station 의 지하 승강장에서 기다리고 있는지. canStand 가 거짓이면 한자리에 서 있는 것으로는 판정하지 않는다.
   bool isWaiting(NearbyStation station, DateTime at, {required bool canStand}) {

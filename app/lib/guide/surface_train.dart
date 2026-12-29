@@ -41,7 +41,7 @@ class SurfaceTrainDetector {
   bool get isRiding => _confirmedAt != null;
 
   /// 위치 표본을 넣는다. 지상 열차를 타고 가는 것으로 확인돼 이 자리에서 다시 찾을 때면 true. paused 면(재탐색·종료·도착 중)
-  /// 위치만 모은다.
+  /// 확인은 하되 다시 찾으라고 하지 않는다.
   bool update(
     LatLng here,
     double accuracyMeters,
@@ -70,10 +70,8 @@ class SurfaceTrainDetector {
     return true;
   }
 
-  /// 다시 찾은 여정으로 갈아 끼웠다. 열차로 확인하기 전에 도보 경로만 바꾼 것이면 모으던 위치를 그대로 둔다.
-  void markReplanned() {
-    if (isRiding) _reset();
-  }
+  /// 열차 안에서 다시 찾은 여정으로 갈아 끼웠다.
+  void markReplanned() => _reset();
 
   void _observe(_Fix fix) {
     if (fix.accuracyMeters > _maxAccuracyMeters) return;

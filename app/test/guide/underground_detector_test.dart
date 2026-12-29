@@ -51,6 +51,7 @@ void main() {
   _registerSlopeTests();
   _registerStartedUndergroundTests();
   _registerClimbTests();
+  _registerNotClimbingTests();
 }
 
 void _registerClimbTests() {
@@ -75,9 +76,34 @@ void _registerClimbTests() {
     expect(trip.detector.climbFootHpa, isNull);
   });
 
+  test('UndergroundDetector up the stairs with imprecise positions drifting '
+      'away climbs', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(
+      seconds: 40,
+      toHeight: 14,
+      accuracyMeters: 60,
+      metersPerSecond: 20,
+    );
+    expect(trip.detector.climbFootHpa, isNotNull);
+  });
+}
+
+void _registerNotClimbingTests() {
   test('UndergroundDetector walking up a gentle slope does not climb', () {
     final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
     trip.move(seconds: 400, toHeight: 20, accuracyMeters: 5);
+    expect(trip.detector.climbFootHpa, isNull);
+  });
+
+  test('UndergroundDetector riding a bus up a hill does not climb', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(
+      seconds: 50,
+      toHeight: 16,
+      accuracyMeters: 5,
+      metersPerSecond: 8.3,
+    );
     expect(trip.detector.climbFootHpa, isNull);
   });
 

@@ -51,6 +51,12 @@ const _elevatedStation = NearbyStation(
   platformDepthsMeters: [-14],
   allDepthsKnown: true,
 );
+const _unknownStation = NearbyStation(
+  name: '가',
+  position: LatLng(_stationLatitude, 127.0),
+  platformDepthsMeters: [],
+  allDepthsKnown: false,
+);
 
 /// 값을 테스트가 밀어 넣는 기압 센서.
 class _FakeBarometer extends SensorsPlatform {
@@ -196,7 +202,9 @@ void main() {
   _registerLeftStationTests();
   _registerBoardedTests();
   _registerElevatedStationTests();
+  _registerClimbElsewhereTests();
   _registerSurfaceTrainTests();
+  _registerPendingWalkReplanTests();
 }
 
 /// 안내를 켜고 지상에서 가역 입구까지 걷는다.
@@ -533,6 +541,37 @@ void _registerElevatedStationTests() {
   });
 }
 
+void _registerClimbElsewhereTests() {
+  testWidgets('GuideSession waiting on a deep platform just after stairs up to '
+      'the street switches to the itinerary boarding there', (tester) async {
+    api.reply = PlanResult(itineraries: [_railFirst]);
+    final walker = await _start(tester);
+    await walker.move(60, north: 120, toDepth: 5, accuracyMeters: 5);
+    await walker.move(25, north: 30, toDepth: 0, accuracyMeters: 5);
+    await walker.move(60, north: 72, accuracyMeters: 5);
+    await walker.move(60, toDepth: 18);
+    await walker.move(30);
+
+    expect(api.plans.single.originOnBoard, isTrue);
+    await walker.close();
+  });
+
+  testWidgets('GuideSession back on the street from an elevated platform of '
+      'unknown height keeps the planned route', (tester) async {
+    api
+      ..station = _unknownStation
+      ..reply = PlanResult(itineraries: [_railFirst]);
+    final walker = await _startAtEntrance(tester);
+    await walker.move(30, toDepth: -10, accuracyMeters: 5);
+    await walker.move(40, north: 40, accuracyMeters: 5);
+    await walker.move(30, toDepth: 0);
+    await walker.move(90);
+
+    expect(api.plans, isEmpty);
+    await walker.close();
+  });
+}
+
 void _registerSurfaceTrainTests() {
   testWidgets('GuideSession leaving the bus stop on a surface train replans on '
       'board until a station is near', (tester) async {
@@ -562,4 +601,24 @@ void _registerSurfaceTrainTests() {
     expect(onBoard.skip(onBoard.indexOf(true)), everyElement(isTrue));
     await walker.close();
   });
+}
+
+void _registerPendingWalkReplanTests() {
+  testWidgets(
+    'GuideSession confirmed on a surface train while a walk replan is '
+    'pending replans on board right after it',
+    (tester) async {
+      api.onSurfaceTrack = true;
+      final pending = api.held = Completer<PlanResult>();
+      final walker = await _startAtEntrance(tester);
+      await walker.move(70, north: -1200, accuracyMeters: 12);
+      expect(api.plans.single.originOnBoard, isFalse);
+
+      api.held = null;
+      pending.complete(PlanResult(itineraries: [_walkFirst]));
+      await walker.move(4, north: -70, accuracyMeters: 12);
+      expect(api.plans.last.originOnBoard, isTrue);
+      await walker.close();
+    },
+  );
 }

@@ -80,6 +80,7 @@ class StationEntryDetector {
 
   /// 열차를 타러 들어간 계획에 없는 역. 아니면 null. riding 은 아직 탈것 안이라는 뜻이다.
   NearbyStation? findEntered(DateTime at, {required bool riding}) {
+    _forgetClimbElsewhere();
     final footHpa = _underground.climbFootHpa;
     if (!(_underground.staysBelow || footHpa != null) ||
         riding ||
@@ -113,6 +114,14 @@ class StationEntryDetector {
     _enteredAt = at;
     _enteredFootHpa = footHpa;
     return station;
+  }
+
+  /// 가까운 역의 답이 왔는데 고가 승강장이 있을 역이 아니면 육교를 올랐거나 지하도에서 길로 올라온 것이다.
+  void _forgetClimbElsewhere() {
+    if (_underground.climbFootHpa == null || _askedFrom == null) return;
+    final station = _station;
+    if (station != null && PlatformWaitDetector.mayBeElevated(station)) return;
+    _underground.forgetClimb();
   }
 
   /// 역에 들어가 갈아 끼운 구간 boarding 의 열차를 기다리다 타지 않고 지상으로 나왔는지. waiting 은 아직 그 역에서 기다리는

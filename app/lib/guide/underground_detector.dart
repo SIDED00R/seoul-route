@@ -99,7 +99,7 @@ class UndergroundDetector {
   /// 위치 표본을 넣는다. 지상 GNSS 가 이어지며 밖에서 움직인 것이 확인되면 지금 기압을 지상 기준으로 삼는다.
   void observePosition(LatLng here, double accuracyMeters, DateTime at) {
     if (accuracyMeters <= _roughAccuracyMeters) {
-      _climb.observePosition(here);
+      _climb.observePosition(here, accuracyMeters);
       if (_isBeyond(_groundAt, here, _groundValidMeters)) {
         _groundHpa = null;
         _groundAt = null;
@@ -143,6 +143,9 @@ class UndergroundDetector {
     _deepestHpa = null;
     _climb.reset();
   }
+
+  /// 올라온 곳이 고가 승강장이 아니다. 남겨 두면 그 옆 역으로 내려갈 때 지하 판정이 막힌다.
+  void forgetClimb() => _climb.reset();
 
   static bool _isBeyond(LatLng? from, LatLng here, double meters) =>
       from != null &&

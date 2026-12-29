@@ -753,7 +753,7 @@ class GuideSession extends ChangeNotifier {
       return;
     }
     _deviation.markReplanned(approach: replan.approach);
-    _surfaceTrain?.markReplanned();
+    if (replan.plan.originOnBoard) _surfaceTrain?.markReplanned();
     await _voice.say(
       notice.utterance,
       cueKey: 'reroute:${_readClock().millisecondsSinceEpoch}',
