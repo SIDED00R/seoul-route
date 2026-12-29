@@ -4,8 +4,10 @@ import '../place/place.dart';
 import '../route/itinerary.dart';
 import '../route/leg_endpoint_name.dart';
 import '../route/plan_request.dart';
+import '../route/station_name.dart';
 import 'leg_tracker.dart';
 import 'missed_stop.dart';
+import 'nearby_station.dart';
 import 'voice_guide.dart';
 
 /// 다시 찾은 뒤 알릴 것. status 는 상태줄 문구, utterance 는 읽는 문장이다. staysOnTrain 은 새 첫 구간이 지금 탄 열차로
@@ -61,12 +63,15 @@ class LegReplanner {
   /// 남은 여정을 통째로 다시 찾았으면 그 여정의 도착 시각(밀린 시간 더하기 전).
   DateTime? replannedEnd;
 
+  /// 계획에 없는 역에 들어가 갈아 끼운 탑승 구간. 그런 적이 없으면 null.
+  Leg? enteredBoarding;
+
   /// 지하철에서 내려 걷고 있을 때, 남은 여정을 지금 자리에서 목적지까지 다시 찾은 여정으로 갈아 끼우는 Replan 을 만든다.
   /// 지금 구간은 마친 것으로 남기고 그 뒤를 갈아 끼운다.
   Replan buildAlightedReplan(LatLng from) => Replan(
     plan: _buildTripRequest(from, onBoard: false),
     searching: '지하철에서 내린 것 같아 다시 찾는 중…',
-    apply: (result) => _applyTrip(result, onBoard: false) == null
+    apply: (result) => _applyTrip(_findFirst(result), keepCurrent: true) == null
         ? null
         : const ReplanNotice(
             status: '내린 곳에서 다시 찾았습니다',
@@ -92,8 +97,8 @@ class LegReplanner {
       approach: approach,
       apply: (result) {
         final first = _applyTrip(
-          result,
-          onBoard: true,
+          _findStartingOnRail(result) ?? _findFirst(result),
+          keepCurrent: false,
           missed: missed,
           approach: approach,
         );
@@ -114,34 +119,78 @@ class LegReplanner {
     );
   }
 
-  PlanRequest _buildTripRequest(LatLng from, {required bool onBoard}) =>
-      PlanRequest(
-        origin: _buildHere(from),
-        originOnBoard: onBoard,
-        destination: _request.destination,
-        segmentModes: _request.segmentModes,
-        bikeLimitMinutes: _request.bikeLimitMinutes,
-        destinationBuildingSeconds: _request.destinationBuildingSeconds,
-      );
+  /// 계획에 없는 역 station 에 열차를 타러 들어갔을 때, 지금 구간부터 그 역에서 지하철·철도를 바로 타는 여정으로 갈아 끼우는
+  /// Replan 을 만든다. 그런 여정이 없으면 원래 경로를 둔다. 버스나 도보, 따릉이만으로 찾은 안내면 대중교통으로 찾는다.
+  Replan buildEnteredStationReplan(NearbyStation station) {
+    final mode = _request.segmentModes.firstOrNull;
+    final name = formatStation(station.name);
+    final text = '$name에서 지하철을 타는 경로로 바꿨습니다';
+    return Replan(
+      plan: _buildTripRequest(
+        station.position,
+        onBoard: true,
+        segmentModes: switch (mode) {
+          SegmentMode.bus ||
+          SegmentMode.walk ||
+          SegmentMode.bike => const [SegmentMode.transit],
+          _ => null,
+        },
+      ),
+      searching: '$name에서 지하철을 타는 경로를 찾는 중…',
+      apply: (result) {
+        if (_applyTrip(_findStartingOnRail(result), keepCurrent: false) ==
+            null) {
+          return null;
+        }
+        enteredBoarding = _tracker.current;
+        return ReplanNotice(status: text, utterance: text);
+      },
+    );
+  }
 
-  /// 결과를 갈아 끼우고 새 여정의 첫 구간(받은 그대로)을 돌려준다. 쓸 여정이 없으면 null. missed 와 approach 는 내릴 역을
-  /// 지나쳤을 때 다음에 설 역과 거기까지의 선로다.
-  Leg? _applyTrip(
-    PlanResult result, {
+  /// 계획에 없는 역에 들어갔다가 타지 않고 나왔을 때, 지금 구간부터 지금 자리에서 다시 찾은 여정으로 갈아 끼우는 Replan 을 만든다.
+  Replan buildLeftStationReplan(LatLng from) => Replan(
+    plan: _buildTripRequest(from, onBoard: false),
+    searching: '역에서 나와 다시 찾는 중…',
+    apply: (result) =>
+        _applyTrip(_findFirst(result), keepCurrent: false) == null
+        ? null
+        : const ReplanNotice(
+            status: '역에서 나온 곳에서 다시 찾았습니다',
+            utterance: '역에서 나온 것 같아 지금 위치에서 경로를 다시 찾았습니다',
+          ),
+  );
+
+  PlanRequest _buildTripRequest(
+    LatLng from, {
     required bool onBoard,
+    List<SegmentMode>? segmentModes,
+  }) => PlanRequest(
+    origin: _buildHere(from),
+    originOnBoard: onBoard,
+    destination: _request.destination,
+    segmentModes: segmentModes ?? _request.segmentModes,
+    bikeLimitMinutes: _request.bikeLimitMinutes,
+    destinationBuildingSeconds: _request.destinationBuildingSeconds,
+  );
+
+  static Itinerary? _findFirst(PlanResult result) => result.itineraries
+      .where((itinerary) => itinerary.legs.isNotEmpty)
+      .firstOrNull;
+
+  static Itinerary? _findStartingOnRail(PlanResult result) => result.itineraries
+      .where((itinerary) => itinerary.legs.firstOrNull?.ridesRail ?? false)
+      .firstOrNull;
+
+  /// 고른 여정을 갈아 끼우고 그 첫 구간(받은 그대로)을 돌려준다. chosen 이 null 이면 null. keepCurrent 는 LegTracker.replaceRest
+  /// 와 같다. missed 와 approach 는 내릴 역을 지나쳤을 때 다음에 설 역과 거기까지의 선로다.
+  Leg? _applyTrip(
+    Itinerary? chosen, {
+    required bool keepCurrent,
     MissedStop? missed,
     List<LatLng> approach = const [],
   }) {
-    final itineraries = result.itineraries
-        .where((itinerary) => itinerary.legs.isNotEmpty)
-        .toList();
-    if (itineraries.isEmpty) return null;
-    final chosen = onBoard
-        ? itineraries.firstWhere(
-            (itinerary) => itinerary.legs.first.ridesRail,
-            orElse: () => itineraries.first,
-          )
-        : itineraries.first;
+    if (chosen == null) return null;
     final first = chosen.legs.first;
     final staysOnTrain = missed != null && missed.staysOnTrain(first);
     final before = _tracker.legs.length;
@@ -150,7 +199,7 @@ class LegReplanner {
           ? [missed.prependNextStop(first), ...chosen.legs.skip(1)]
           : _renameOriginToHere(chosen.legs),
       _readClock(),
-      keepCurrent: !onBoard,
+      keepCurrent: keepCurrent,
       approach: staysOnTrain ? approach : const [],
     );
     replannedEnd = DateTime.tryParse(chosen.end);

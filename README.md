@@ -179,6 +179,7 @@ bash deploy/smoke.sh http://localhost:8081            # 스모크만 다시 돌�
 | `GET /places/search`, `/places/reverse`, `/places/landmark` | 예 | 장소 검색, 역지오코딩, 회전점 랜드마크 |
 | `GET /subway/arrivals` | 예 | 탈 수 있는 다음 열차의 도착 시간 |
 | `GET /subway/ground-pressure` | 예 | 가까운 지하철역 지상의 지금 기압 |
+| `GET /subway/nearest-station` | 예 | 가까운 지하철역과 승강장 깊이 |
 | `GET /tiles/{z}/{x}/{y}.png` | 예 | 지도 타일 |
 | `GET`, `DELETE /users/me` | 예 | 내 계정 조회와 탈퇴 |
 | `GET`, `POST /users/me/favorites` | 예 | 자주 가는 곳 조회와 추가 |

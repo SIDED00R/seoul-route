@@ -98,6 +98,7 @@ func (s *Server) Router() http.Handler {
 		router.With(short).Get("/places/landmark", s.handlePlacesLandmark)
 		router.With(short).Get("/subway/arrivals", s.handleSubwayArrivals)
 		router.With(short).Get("/subway/ground-pressure", s.handleSubwayGroundPressure)
+		router.With(short).Get("/subway/nearest-station", s.handleSubwayNearestStation)
 		router.With(short).Get(tilePattern, s.handleTile)
 		router.With(short).Get("/users/me/favorites", s.handleGetFavoritePlaces)
 		router.With(short).Post("/users/me/favorites", s.handleCreateFavoritePlace)

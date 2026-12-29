@@ -75,13 +75,15 @@ class RouteDeviationDetector {
   }
 
   /// 표본 하나를 넣는다. paused 면(재탐색·종료·도착·체류 중) 판정하지 않는다. riding 은 아직 탈것 안(LegTracker.isRiding)이라는
-  /// 뜻이다. 도보와 열차 판정이 나면 부르는 쪽이 바로 다시 찾는 것으로 보고 _rerouteMinGap 동안 도보 판정을 막는다. 열차 판정은
-  /// 앞선 열차 판정만 막는다. 따릉이 반납은 이 제한을 걸지도 받지도 않는다.
+  /// 뜻이고, below 는 지상에서 내려와 있다(UndergroundDetector.staysBelow)는 뜻이다. 도보와 열차 판정이 나면 부르는 쪽이 바로 다시
+  /// 찾는 것으로 보고 _rerouteMinGap 동안 도보 판정을 막는다. 열차 판정은 앞선 열차 판정만 막는다. 따릉이 반납은 이 제한을 걸지도
+  /// 받지도 않는다.
   RouteDeviation update(
     Position position,
     DateTime at, {
     required bool paused,
     required bool riding,
+    required bool below,
   }) {
     // 열차로 가는 중이면 걷는 사람 기준의 도보 이탈보다 먼저 판정한다.
     final transit = _checkTransitDeviation(position, at, paused, riding);
@@ -90,7 +92,7 @@ class RouteDeviationDetector {
           ? RouteDeviation.otherTrain
           : RouteDeviation.walkedAway;
     }
-    if (_checkOffRoute(position, at, paused, riding)) {
+    if (_checkOffRoute(position, at, paused, riding || below)) {
       return RouteDeviation.offWalkRoute;
     }
     if (_checkBikeReturned(position, at, paused)) {
@@ -110,19 +112,19 @@ class RouteDeviationDetector {
 
   /// 도보 구간에서 경로선을 벗어났는지 판정한다. 대중교통은 노선을, 자전거는 양끝 대여소를 따르므로 보지 않는다.
   /// 역 안 환승 통로도 보지 않는다 — 지하 위치는 서 있어도 이탈 기준보다 크게 흔들린다(실측). 거기서 다른 열차를 타거나
-  /// 역 밖으로 나오는 것은 _checkTransitDeviation 이 맡는다.
+  /// 역 밖으로 나오는 것은 _checkTransitDeviation 이 맡는다. onHold 면(탈것 안이거나 지하) 셈을 지우고 기다린다.
   bool _checkOffRoute(
     Position position,
     DateTime at,
     bool paused,
-    bool riding,
+    bool onHold,
   ) {
     if (paused ||
         _tracker.current.mode != 'WALK' ||
         _tracker.current.inStation) {
       return false;
     }
-    if (riding) {
+    if (onHold) {
       _offRoute.reset();
       return false;
     }

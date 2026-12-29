@@ -25,6 +25,7 @@ import 'leg_replanner.dart';
 import 'leg_tracker.dart';
 import 'next_train_board.dart';
 import 'route_deviation.dart';
+import 'station_entry.dart';
 import 'station_ground_pressure.dart';
 import 'status_notification.dart';
 import 'step_tracker.dart';
@@ -150,6 +151,19 @@ class GuideSession extends ChangeNotifier {
     _readClock,
   );
 
+  /// 경유지가 있는 안내는 지금이 어느 경유지 앞인지 알 수 없어 남은 여정을 다시 찾지 못하므로 보지 않는다.
+  late final StationEntryDetector? _stationEntry = request.via.isEmpty
+      ? StationEntryDetector(
+          api,
+          tracker,
+          _underground,
+          destination: LatLng(
+            request.destination.latitude,
+            request.destination.longitude,
+          ),
+        )
+      : null;
+
   /// 이어받은 안내는 건물을 나온 뒤일 수 있어 재지 않는다.
   late final BuildingExitRecorder? _buildingExit = _resumedTripId == null
       ? BuildingExitRecorder(
@@ -223,8 +237,6 @@ class GuideSession extends ChangeNotifier {
   String get nextTrains => _nextTrains.describe();
   String get activity => _activity.current;
 
-  /// 폰이 지상에 있는지 지하에 있는지. 화면 표시에만 쓰고 구간 넘김에는 쓰지 않는다.
-  GroundLevel get groundLevel => _underground.level;
   TraceUploader? get uploader => _uploader;
 
   /// 구간 수단과 감지된 활동이 다르다(그 동안의 샘플은 속도 학습에서 빠진다).
@@ -437,6 +449,7 @@ class GuideSession extends ChangeNotifier {
       (event) {
         final at = _readClock();
         _underground.observePressure(event.pressure, at);
+        _stationEntry?.observePressure(event.pressure, at);
         _buildingExit?.observePressure(event.pressure, at);
       },
       onError: (error) {
@@ -465,6 +478,8 @@ class GuideSession extends ChangeNotifier {
     _checkStayOver(at);
     final refreshLandmarks = _advance(position, at);
     if (_wait.update(here, position.accuracy, at)) _stops.observeWaiting(at);
+    _replanOnStationEntry(at);
+    _replanOnStationExit(here, position.accuracy, at);
     _remainingStopCount = tracker.current.transitLeg
         ? _stops.countRemainingStops(
             position.latitude,
@@ -592,6 +607,7 @@ class GuideSession extends ChangeNotifier {
       _remainingStopCount = _stops.countRemainingStops(null, null, 0, at);
     }
     _wait.tick(at, tracker.shift);
+    _replanOnStationEntry(at);
     unawaited(_refreshNextTrains());
     _instruction = _buildInstruction();
     _announce();
@@ -603,10 +619,11 @@ class GuideSession extends ChangeNotifier {
     final deviation = _deviation.update(
       position,
       at,
-      paused: _rerouting || _ending || _arrivedAt != null || _stayUntil != null,
+      paused: _replanPaused,
       riding:
           _wait.approaching ||
           tracker.isRiding(_activity.resolveRidingActivity(at)),
+      below: _underground.staysBelow,
     );
     final from = LatLng(position.latitude, position.longitude);
     switch (deviation) {
@@ -621,6 +638,33 @@ class GuideSession extends ChangeNotifier {
       case RouteDeviation.bikeReturned:
         unawaited(_replan(_replanner.buildBikeReturnReplan(from)));
     }
+  }
+
+  bool get _replanPaused =>
+      _rerouting || _ending || _arrivedAt != null || _stayUntil != null;
+
+  /// 계획에 없는 역에 열차를 타러 들어갔으면 그 역에서 타는 경로로 다시 찾는다.
+  void _replanOnStationEntry(DateTime at) {
+    if (_replanPaused) return;
+    final station = _stationEntry?.findEntered(
+      at,
+      riding: tracker.isRiding(_activity.resolveRidingActivity(at)),
+    );
+    if (station == null) return;
+    unawaited(_replan(_replanner.buildEnteredStationReplan(station)));
+  }
+
+  /// 그렇게 바꾼 뒤 타지 않고 지상으로 나왔으면 그 자리에서 다시 찾는다.
+  void _replanOnStationExit(LatLng here, double accuracyMeters, DateTime at) {
+    if (_replanPaused) return;
+    final left = _stationEntry?.hasLeftUnboarded(
+      _replanner.enteredBoarding,
+      accuracyMeters,
+      at,
+      waiting: _wait.waiting,
+    );
+    if (left != true) return;
+    unawaited(_replan(_replanner.buildLeftStationReplan(here)));
   }
 
   /// 따릉이 구간에서 "다른 대여소에 반납" 을 누를 수 있다. 재탐색·체류·종료 중에는 못 누른다.
@@ -726,6 +770,9 @@ class GuideSession extends ChangeNotifier {
       mustArrive: ridesToStation,
     );
     _deviation.startLeg(_readClock(), here: here, trustBoard: !manual);
+    if (tracker.index > 0 && tracker.legs[tracker.index - 1].ridesRail) {
+      _underground.forgetGround();
+    }
     unawaited(_refreshNextTrains()); // 앞 구간의 다음 열차를 지운 뒤에 문구를 만든다
     _instruction = _buildInstruction();
     unawaited(_refreshLandmarks());
@@ -947,6 +994,7 @@ class GuideSession extends ChangeNotifier {
 
   void _observeGroundLevel(LatLng here, double accuracyMeters, DateTime at) {
     _underground.observePosition(here, accuracyMeters, at);
+    _stationEntry?.observePosition(here, accuracyMeters, at);
     _buildingExit?.observePosition(here, accuracyMeters, _underground.level);
     unawaited(_refreshStationGround(here, accuracyMeters));
   }

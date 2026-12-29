@@ -32,7 +32,7 @@ class StationGroundPressure {
         here.longitude,
       );
     } catch (e) {
-      // 화면 표시에만 쓰는 값이라 못 받으면 판정하지 않는다.
+      // 못 받으면 지상·지하를 모르는 채로 안내한다.
       if (kDebugMode) debugPrint('station ground pressure failed: $e');
       hpa = null;
     }
