@@ -132,7 +132,7 @@ def find_outdated_transfer_overrides(fetch_log: str) -> list[str]:
 
 
 def count_failed_bus_lookups(fetch_log: str) -> int:
-    """gtfsgen fetch 가 끝까지 실패한 조회마다 남기는 "  <노선>(<id>): …", "  <노선>(<id>) 경로: …" 줄 수."""
+    """gtfsgen fetch -budget 이 끝까지 실패한 조회마다 남기는 "  <노선>(<id>): …", "  <노선>(<id>) 경로: …" 줄 수."""
     return sum(1 for line in fetch_log.splitlines() if re.search(r"\(\d+\)( 경로)?: ", line))
 
 

@@ -75,22 +75,25 @@ def _restore(record: RunRecord, backup_directory: Path) -> bool:
     """백업을 제자리에 복사한다. 하나라도 되돌리지 못하면 실패로 남기고 False 를 돌려준다."""
     failures = backup.restore(backup_directory)
     if failures:
-        record.log(f"실패: 되돌리지 못한 파일 {', '.join(failures)} — {backup_directory} 에서 손으로 복사한다")
+        record.log(
+            f"실패: 되돌리지 못한 파일 {', '.join(failures)} — 파일을 연 프로그램을 닫고 refresh_data.py --recover 를 실행한다"
+            f"(백업 {backup_directory})"
+        )
     return not failures
 
 
 def _recover(record: RunRecord, unfinished_run: Path) -> bool:
     """끝나지 못한 실행의 백업으로 되돌린다. 재부팅으로 컨테이너가 새 데이터를 읽었을 수 있어 둘 다 다시 띄운다.
 
-    되돌리지 못한 파일이 있으면 끝 표시를 남기지 않아 다음 실행이 다시 되돌린다.
+    되돌리지 못한 파일이 있으면 끝 표시를 남기지 않아 다음 실행이 다시 되돌린다. 그동안 컨테이너는 다시 띄우지 않는다.
     """
     record.warn(f"이전 실행이 끝나지 못했다({unfinished_run}) — 그 실행의 백업으로 되돌린다")
-    restored = _restore(record, unfinished_run / "backup")
-    if restored:
-        mark_run_done(unfinished_run, "recovered")
+    if not _restore(record, unfinished_run / "backup"):
+        return False  # 지금 다시 띄우면 이전 그래프로 돌던 운영까지 검사받지 않은 그래프를 읽을 수 있다
+    mark_run_done(unfinished_run, "recovered")
     if not is_docker_running():
         raise RefreshError("Docker 가 꺼져 있다")  # 컨테이너는 다음에 뜰 때 되돌린 파일을 읽는다
-    return restart_with_restored_data(record, [DEVELOPMENT, PRODUCTION]) and restored
+    return restart_with_restored_data(record, [DEVELOPMENT, PRODUCTION])
 
 
 def _refresh(record: RunRecord, arguments: argparse.Namespace, touched_stacks: list[Stack]) -> checks.BuildCounts:

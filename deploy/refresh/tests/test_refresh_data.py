@@ -119,13 +119,21 @@ class RefreshTest(unittest.TestCase):
         self.overwrite_live_files()
         with self.block_graph_restore():
             self.assertEqual(self.run_main("--recover"), 1)
-        self.restart.assert_called_once_with(mock.ANY, [DEVELOPMENT, PRODUCTION])
+        self.restart.assert_not_called()
         self.assertIn("실패: 되돌리지 못한 파일", self.show_notification.call_args.args[1][0])
         self.assertEqual(self.run_main("--recover"), 3)
         self.assertEqual(self.read_live_files(), ["이전", "이전"])
+        self.restart.assert_called_once_with(mock.ANY, [DEVELOPMENT, PRODUCTION])
+
+    def test_main_unchanged_file_locked_leaves_nothing_to_recover(self):
+        self.patch(refresh_data.steps, "download_osm", mock.Mock(side_effect=RefreshError("받기")))
+        with self.block_graph_restore():
+            self.assertEqual(self.run_main(), 1)
+        self.assertEqual(self.run_main("--recover"), 0)
 
     def test_main_recovery_fails_starts_no_refresh_and_keeps_backup(self):
         run_directory = self.make_run("20260101-000000", "backup.ok")
+        self.overwrite_live_files()
         download = mock.Mock()
         self.patch(refresh_data.steps, "download_osm", download)
         with self.block_graph_restore():

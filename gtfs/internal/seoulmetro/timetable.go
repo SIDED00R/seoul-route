@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -36,9 +37,10 @@ type Train struct {
 }
 
 type Timetable struct {
-	Trains       []Train // (Line, Day, Code) 순으로 정렬
-	PassingCount int     // 급행 통과역 행(한쪽 시각만 "00:00:00")으로 뺀 정차
-	NoTimeCount  int     // 도착·출발이 모두 결측("00:00:00" 포함)이라 뺀 정차
+	Trains        []Train // (Line, Day, Code) 순으로 정렬
+	PassingCount  int     // 급행 통과역 행(한쪽 시각만 "00:00:00")으로 뺀 정차
+	NoTimeCount   int     // 도착·출발이 모두 결측("00:00:00" 포함)이라 뺀 정차
+	DeadheadCount int     // 손님을 태우지 않는 회송으로 보고 뺀 열차
 }
 
 func blankZero(text string) string {
@@ -48,7 +50,13 @@ func blankZero(text string) string {
 	return text
 }
 
-// Load 는 CSV를 열차별로 묶고 정차 시각순으로 정렬한다.
+// isDeadhead 는 급행이 아닌데 기점과 종점만 적힌 열차인지다. 원본은 회송을 따로 표시하지 않는다. 5호선 평일의 59로 시작하는
+// 열차코드가 모두 이 모양이고, 강동에서 되짚어야 갈 수 있는 둔촌동→상일동도 들어 있다.
+func isDeadhead(train Train) bool {
+	return !train.Express && len(train.Stops) == 2
+}
+
+// Load 는 CSV를 열차별로 묶고 정차 시각순으로 정렬한다. 회송은 뺀다.
 func Load(path string) (*Timetable, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -69,6 +77,9 @@ func Load(path string) (*Timetable, error) {
 	if err != nil {
 		return nil, err
 	}
+	trainCount := len(out.Trains)
+	out.Trains = slices.DeleteFunc(out.Trains, isDeadhead)
+	out.DeadheadCount = trainCount - len(out.Trains)
 	sort.Slice(out.Trains, func(i, j int) bool {
 		first, second := out.Trains[i], out.Trains[j]
 		if first.Line != second.Line {

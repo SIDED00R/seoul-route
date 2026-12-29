@@ -282,15 +282,15 @@ func printReport(report *build.Report, out string) {
 	}
 	fmt.Printf(
 		"버스 노선 %d (제외 %d), 정류장 %d | 도시철도 파일럿 trip %d(시각표로 대체 %d), 시각표 trip %d(빠진 정차 %d, "+
-			"빠진 열차 %d, 이름으로 찾은 정차 %d, 시각 역행으로 뺀 열차 %d, 급행 통과역 %d, 시각 없는 정차 %d), 역 %d, "+
-			"출입구 %d(OSM 출입구 붙은 역 %d, 승강장 좌표 폴백 %d, 출입구 통로 없는 승강장 %d, OSM 역 노드를 중심으로 쓴 승강장 %d), "+
+			"빠진 열차 %d, 이름으로 찾은 정차 %d, 시각 역행으로 뺀 열차 %d, 급행 통과역 %d, 시각 없는 정차 %d, "+
+			"회송 열차 %d), 역 %d, 출입구 %d(OSM 출입구 붙은 역 %d, 승강장 좌표 폴백 %d, 출입구 통로 없는 승강장 %d, OSM 역 노드를 중심으로 쓴 승강장 %d), "+
 			"통로 %d(부모역이 갈려 빠진 환승 %d, 거리 상한으로 뺀 쌍 %d) | 레일포털 노선 %d, trip %d(빠진 정차 %d, 빠진 열차 %d, "+
 			"좌표로 붙인 역 %d, 시각 역행으로 뺀 열차 %d, 중복 행 %d, 급행 통과역 %d) | shape 버스 %d(없는 방향 %d), 도시철도 %d(선로를 못 찾은 "+
 			"역 간 구간 %d, shape 없는 trip %d) → %s\n",
 		report.BusRouteCount, skipped, report.BusStopCount, report.SubwayTripCount, report.PilotTripsReplacedCount,
 		report.MetroTripCount, report.MetroSkippedStopCount, report.MetroSkippedTripCount,
 		report.MetroNameMatchedCount, report.MetroNonMonotonicCount, report.MetroPassingCount,
-		report.MetroNoTimeCount, report.SubwayStopCount,
+		report.MetroNoTimeCount, report.MetroDeadheadCount, report.SubwayStopCount,
 		report.EntranceCount, report.RealEntranceStationCount, report.FallbackEntranceStationCount,
 		report.NoEntrancePlatformCount, report.StationCenterCount,
 		report.PathwayCount, report.UnpairedTransferCount, report.FarPairCount,
