@@ -1,5 +1,5 @@
 // Package railpattern 은 지하철·철도 열차가 서는 역의 순서, 역 사이 소요 시간, 승강장 번호를 찾는다.
-// 자료는 otp/rail_patterns.py 가 GTFS 와 OSM 으로 만든 JSON 파일이다.
+// 자료는 otp/rail/rail_patterns.py 가 GTFS 와 OSM 으로 만든 JSON 파일이다.
 package railpattern
 
 import (
@@ -29,7 +29,7 @@ type Index struct {
 	byTrip map[string]pattern
 }
 
-// Load 는 otp/rail_patterns.py 가 저장한 JSON 을 읽는다.
+// Load 는 otp/rail/rail_patterns.py 가 저장한 JSON 을 읽는다.
 func Load(path string) (*Index, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

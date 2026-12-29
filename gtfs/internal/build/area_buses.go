@@ -34,7 +34,7 @@ var intercityRouteIDs = map[string]bool{
 	"241000820": true, "241000830": true, "241003280": true, "241006190": true, "241006200": true,
 }
 
-// LoadBusRoutes 는 한 줄에 노선 하나씩 담긴 JSON 파일(otp/bus_routes.py 산출)을 읽는다.
+// LoadBusRoutes 는 한 줄에 노선 하나씩 담긴 JSON 파일(otp/bus/bus_routes.py 산출)을 읽는다.
 func LoadBusRoutes(path string) ([]BusRoute, error) {
 	file, err := os.Open(path)
 	if err != nil {

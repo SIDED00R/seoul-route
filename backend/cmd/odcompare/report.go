@@ -19,13 +19,15 @@ func mark(matched bool) string {
 	return "top3✗"
 }
 
-// write 는 docs/eval/<시각>.md·.json 을 쓴다(레포 루트는 .env.example 로 찾는다).
-func write(rows []row, started time.Time, depart *time.Time, reference string) error {
-	root, err := config.FindRepositoryRoot()
-	if err != nil {
-		return err
+// write 는 directory 에 <시각>.md·.json 을 쓴다. directory 가 비면 레포의 docs/eval 이다.
+func write(rows []row, directory string, started time.Time, depart *time.Time, reference string) error {
+	if directory == "" {
+		root, err := config.FindRepositoryRoot()
+		if err != nil {
+			return err
+		}
+		directory = filepath.Join(root, "docs", "eval")
 	}
-	directory := filepath.Join(root, "docs", "eval")
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		return err
 	}

@@ -14,8 +14,8 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/routestyle"
 )
 
-// 받는 좌표의 범위(서울, 경기도, 인천을 담는 사각형. otp/extract_seoul.py 와 같은 값)와 OTP 요청 기본값이다. walkEffective·
-// bikeEffective 는 OTP 실효 속도 ÷ 요청 속도라, 학습한 평균 속도를 이 값으로 나눠 요청한다. 다시 재는 방법은
+// 받는 좌표의 범위(서울, 경기도, 인천을 담는 사각형. otp/osm/extract_seoul.py 와 같은 값)와 OTP 요청 기본값이다.
+// walkEffective·bikeEffective 는 OTP 실효 속도 ÷ 요청 속도라, 학습한 평균 속도를 이 값으로 나눠 요청한다. 다시 재는 방법은
 // docs/speed-learning.md 에 있다.
 const (
 	MinLongitude, MinLatitude, MaxLongitude, MaxLatitude = 126.20, 36.88, 127.86, 38.30

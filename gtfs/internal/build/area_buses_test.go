@@ -11,7 +11,7 @@ import (
 
 func TestLoadBusRoutes(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "buses.jsonl")
-	// otp/bus_routes.py 가 쓰는 열 이름이다.
+	// otp/bus/bus_routes.py 가 쓰는 열 이름이다.
 	line := `{"route":{"busRouteId":"200000085","busRouteNm":"98","routeType":"8","stStationNm":"가","edStationNm":"나",` +
 		`"firstBusTm":"20260101050000","lastBusTm":"20260101230000","term":"10"},` +
 		`"stops":[{"seq":"1","station":"203000395","stationNm":"가","gpsX":"127.0","gpsY":"37.3","fullSectDist":"0",` +

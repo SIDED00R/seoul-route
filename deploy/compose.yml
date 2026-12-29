@@ -46,15 +46,15 @@ services:
       VWORLD_API_KEY: ${VWORLD_API_KEY:-}         # 비면 /tiles 503
       DATA_GO_KR_KEY: ${DATA_GO_KR_KEY:-}                     # 비면 버스 첫 탑승 실시간 보정 없음
       SEOUL_SUBWAY_REALTIME_KEY: ${SEOUL_SUBWAY_REALTIME_KEY:-} # 비면 지하철 첫 탑승 실시간 보정 없음
-      GTFS_ZIP: /data/seoul-gtfs.zip                          # 버스 배차간격과 노선 색 표시용(아래 마운트)
-      CROSSINGS_CSV: /data/crossings.csv                      # 횡단보도 안내·신호 대기용(아래 마운트, 없으면 미반영)
-      FAST_EXIT_JSON: /data/fast-exit.json                    # 지하철 하차 칸 표시용(아래 마운트, cmd/fastexit 산출)
-      ESCALATOR_JSON: /data/escalator.json                    # 에스컬레이터 운행방향(아래 마운트, 없으면 계단만)
-      RAIL_PATTERNS_JSON: /data/rail-patterns.json            # 승강장 번호와 다음 열차용(아래 마운트, 없으면 승강장 번호 없음)
-      FAST_TRANSFER_JSON: /data/fast-transfer.json            # 갈아탈 때 가까운 칸 표시용(아래 마운트, 없으면 1~8호선 일부만)
-      RAIL_WAYS_CSV: /data/rail-ways.csv                      # 지상 열차를 탔는지 보는 선로(아래 마운트, 없으면 판정 안 함)
-      SHOPS_CSV: /data/shop-places-seoul.csv                # 장소 검색 부분 일치용 상가(아래 마운트, 없으면 카카오만)
-      POPULAR_PLACES_CSV: /data/popular-places.csv            # 입력 중인 장소 이름 완성용(아래 마운트, 없으면 완성 안 함)
+      GTFS_ZIP: /data/seoul-gtfs.zip                          # 버스 배차간격과 노선 색 표시용
+      CROSSINGS_CSV: /data/crossings.csv                      # 횡단보도 안내·신호 대기용(없으면 미반영)
+      FAST_EXIT_JSON: /data/fast-exit.json                    # 지하철 하차 칸 표시용(cmd/fastexit 산출)
+      ESCALATOR_JSON: /data/escalator.json                    # 에스컬레이터 운행방향(없으면 계단만)
+      RAIL_PATTERNS_JSON: /data/rail-patterns.json            # 승강장 번호와 다음 열차용(없으면 승강장 번호 없음)
+      FAST_TRANSFER_JSON: /data/fast-transfer.json            # 갈아탈 때 가까운 칸 표시용(없으면 1~8호선 일부만)
+      RAIL_WAYS_CSV: /data/rail-ways.csv                      # 지상 열차를 탔는지 보는 선로(없으면 판정 안 함)
+      SHOPS_CSV: /data/shop-places-seoul.csv                # 장소 검색 부분 일치용 상가(없으면 카카오만)
+      POPULAR_PLACES_CSV: /data/popular-places.csv            # 입력 중인 장소 이름 완성용(없으면 완성 안 함)
       PUBLIC_URL: http://api:8081               # OTP 컨테이너가 GBFS 하위 feed URL 을 이 주소로 받는다
       PORT: "8081"
     volumes:

@@ -4,15 +4,16 @@ OTP 는 OSM 을 보행망으로 쓴다(큰길만 [양쪽 보행선으로 나눈�
 
 ## 절차
 
-세 도구를 1 → 3 → 2 순서로 돌리고, 확실한 것만 `otp/osm-overrides.json` 에 넣은 뒤 다시 3 → 2 를 돈다. 하나를 고치면 그 뒤에 숨어 있던 다음 결함이 드러나기 때문이다.
+세 도구를 1 → 3 → 2 순서로 돌리고, 확실한 것만 `otp/osm/osm-overrides.json` 에 넣은 뒤 다시 3 → 2 를 돈다. 하나를 고치면 그 뒤에 숨어 있던 다음 결함이 드러나기 때문이다.
 
 ```powershell
-python otp/walk_audit/scan_closed_ways.py   # 1. 폐쇄 표시 조사 → docs/eval/osm-closed-ways-<날짜>.md
+Set-Location otp
+python -m walk_audit.scan_closed_ways   # 1. 폐쇄 표시 조사 → docs/eval/osm-closed-ways-<날짜>.md
 # 3. 도보 우회 선별(개발 OTP 8083, 개발 API 8082) → docs/eval/walk-detour-<날짜>.md, otp/data/walk-detour-flagged.json
-python otp/walk_audit/walk_detour_scan.py --gbfs http://127.0.0.1:8082/gbfs/station_information.json
-python otp/walk_audit/find_walk_gaps.py     # 2. 걸린 쌍의 원인 후보 순위 → docs/eval/walk-gaps-<날짜>.md, otp/data/walk-gaps.json
-# 반영: osm-overrides.json 편집 → python otp/patch_osm.py → python otp/split_sidewalks.py → 그래프 재빌드 → otp 컨테이너 --force-recreate → 3·2 다시
-python -m pytest                            # otp/ 에서
+python -m walk_audit.walk_detour_scan --gbfs http://127.0.0.1:8082/gbfs/station_information.json
+python -m walk_audit.find_walk_gaps     # 2. 걸린 쌍의 원인 후보 순위 → docs/eval/walk-gaps-<날짜>.md, otp/data/walk-gaps.json
+# 반영: osm-overrides.json 편집 → python -m osm.patch_osm → python -m osm.split_sidewalks → 그래프 재빌드 → otp 컨테이너 --force-recreate → 3·2 다시
+python -m pytest
 ```
 
 - **1. 폐쇄 표시 조사** (`scan_closed_ways.py`): 길 성격 way 의 `foot=no`·`access=no`, `highway=construction`, 이름·메모의 공사·폐쇄·통제·임시·철거·closed·construction 을 편집일과 함께 목록화한다. 이것만으로는 무엇이 실제로 경로를 막는지 모른다.
@@ -27,7 +28,7 @@ python -m pytest                            # otp/ 에서
 | A 10~20m, B | 그 밖의 잇기(큰길 가로지름 포함) | TMap 근거(아래)가 있거나 현장 확인 뒤 |
 | R | 막힌 way·자전거길 다시 열기 | TMap 근거가 있거나 사람이 판단. `highway=construction` 은 TMap 근거가 있어도 열지 않는다(TMap 지도가 늦을 수 있다). 이름이 보행 통로를 뜻하는 자전거길은 규칙으로 일괄 |
 
-TMap 근거: 그 후보를 쓰는 걸린 쌍마다 TMap 경로가 후보를 지나고(잇기는 양끝이 TMap 선에서 25m 안, 길은 5m 간격 점 중 TMap 선 25m 안인 길이가 min(30m, 길 절반) 이상 — `find_walk_gaps.is_on_tmap`), 그 후보를 지나지 않는 TMap 경로가 하나도 없고, 그 쌍들 모두 우리 OTP 가 TMap 의 1.3배 이상이며 후보를 넣은 거리가 TMap 의 0.8~1.35배다. 반영 전에 위성사진에 TMap 선을 겹쳐 본다.
+TMap 근거: 그 후보를 쓰는 걸린 쌍마다 TMap 경로가 후보를 지나고(잇기는 양끝이 TMap 선에서 25m 안, 길은 5m 간격 점 중 TMap 선 25m 안인 길이가 min(30m, 길 절반) 이상 — `tmap.is_on_tmap`), 그 후보를 지나지 않는 TMap 경로가 하나도 없고, 그 쌍들 모두 우리 OTP 가 TMap 의 1.3배 이상이며 후보를 넣은 거리가 TMap 의 0.8~1.35배다. 반영 전에 위성사진에 TMap 선을 겹쳐 본다.
 
 ### osm-overrides.json 항목 형식
 

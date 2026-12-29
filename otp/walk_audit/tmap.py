@@ -1,41 +1,26 @@
 """TMap 보행자 경로로 도보 우회 쌍의 거리와 경로선을 대조한다."""
 
 import json
+import math
 import os
 import sys
 import time
 import urllib.request
 
-_DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # otp/
+from environment_file import read_environment_file
+
+from walk_audit import foot_graph
+
 _TMAP_URL = "https://apis.openapi.sk.com/tmap/routes/pedestrian?version=1&format=json"
-
-
-def _read_dotenv_value(path: str, key: str) -> str:
-    """.env 에서 key 값. 백엔드 config.readEnvironmentFile 과 같게 첫 '=' 에서 나누고 양끝 같은 따옴표를 벗긴다. 없으면 빈 값."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            lines = f.readlines()
-    except OSError:
-        return ""
-    for line in lines:
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#") or "=" not in stripped:
-            continue
-        name, value = stripped.split("=", 1)
-        if name.strip() != key:
-            continue
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-            value = value[1:-1]
-        return value
-    return ""
+_NEAR_METERS = 25.0  # 후보가 TMap 경로선에서 이 거리 안이면 TMap 도 그 길로 간다고 본다
+_SAMPLE_METERS = 5.0  # 막힌 way 를 TMap 선과 대조할 때 way 위에 찍는 점 간격(m)
+# 막힌 way 중 TMap 선에 _NEAR_METERS 안으로 겹치는 길이가 이것(또는 way 길이의 절반) 이상이면 지난다고 본다.
+_MIN_OVERLAP_METERS = 30.0
 
 
 def _read_tmap_key() -> str:
     """환경변수가 비어 있지 않으면 그 값, 아니면 레포 루트 .env 의 값(백엔드 config.Load 와 같은 순서)."""
-    return os.environ.get("TMAP_APP_KEY", "") or _read_dotenv_value(
-        os.path.join(os.path.dirname(_DIRECTORY), ".env"), "TMAP_APP_KEY"
-    )
+    return os.environ.get("TMAP_APP_KEY", "") or read_environment_file().get("TMAP_APP_KEY", "")
 
 
 def parse_tmap(body: dict) -> tuple[float, list[tuple[float, float]]]:
@@ -84,3 +69,53 @@ def add_tmap_walks(flagged: list[dict], limit: int) -> None:
         except (OSError, ValueError, KeyError) as e:
             print(f"TMap 실패: {e}", file=sys.stderr)
         time.sleep(0.2)
+
+
+def measure_point_line_meters(latitude: float, longitude: float, line: list[tuple[float, float]]) -> float:
+    """(lat, lon) 에서 경로선(꼭짓점 목록)까지 최소 거리(m). TMap 선은 직선 구간에 꼭짓점이 드물어(실측) 선분까지 잰다."""
+    if not line:
+        return math.inf
+    meters_per_longitude = 111_320 * math.cos(math.radians(latitude))  # 위경도 → 이 점 기준 평면 m
+    meters_per_latitude = 110_540
+    best = math.inf
+    points = [
+        ((vertex_longitude - longitude) * meters_per_longitude, (vertex_latitude - latitude) * meters_per_latitude)
+        for vertex_latitude, vertex_longitude in line
+    ]
+    if len(points) == 1:
+        return math.hypot(*points[0])
+    for (start_x, start_y), (end_x, end_y) in zip(points, points[1:], strict=False):
+        delta_x, delta_y = end_x - start_x, end_y - start_y
+        fraction = (
+            0.0
+            if delta_x == delta_y == 0
+            else max(0.0, min(1.0, -(start_x * delta_x + start_y * delta_y) / (delta_x * delta_x + delta_y * delta_y)))
+        )
+        best = min(best, math.hypot(start_x + fraction * delta_x, start_y + fraction * delta_y))
+    return best
+
+
+def is_on_tmap(graph: foot_graph.FootGraph, key: tuple, line: list[tuple[float, float]]) -> bool:
+    """find_walk_gaps 의 후보 key 가 TMap 경로선 위에 있는지.
+
+    L 은 양끝이 모두 _NEAR_METERS 안, R 은 way 를 _SAMPLE_METERS 간격으로 찍은 점 중 _NEAR_METERS 안인 점의 길이 합이
+    min(_MIN_OVERLAP_METERS, way 길이 절반) 이상이어야 한다.
+    """
+    if key[0] == "L":
+        return all(measure_point_line_meters(*graph.coordinates[node_id], line) <= _NEAR_METERS for node_id in key[1:])
+    way = graph.ways[key[1]]
+    near_meters = 0.0
+    for start_node, end_node in zip(way.nodes, way.nodes[1:], strict=False):
+        start_latitude, start_longitude = graph.coordinates[start_node]
+        end_latitude, end_longitude = graph.coordinates[end_node]
+        segment_meters = foot_graph.measure_haversine_meters(
+            start_latitude, start_longitude, end_latitude, end_longitude
+        )
+        sample_count = max(1, int(segment_meters / _SAMPLE_METERS))
+        for i in range(sample_count):
+            fraction = (i + 0.5) / sample_count
+            sample_latitude = start_latitude + (end_latitude - start_latitude) * fraction
+            sample_longitude = start_longitude + (end_longitude - start_longitude) * fraction
+            if measure_point_line_meters(sample_latitude, sample_longitude, line) <= _NEAR_METERS:
+                near_meters += segment_meters / sample_count
+    return near_meters >= min(_MIN_OVERLAP_METERS, way.length_meters / 2)

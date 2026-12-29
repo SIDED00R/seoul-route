@@ -89,22 +89,23 @@ Copy-Item .env.example .env
 
 ```powershell
 pip install osmium openpyxl certifi pytest   # OSM 전처리, 인천 버스 노선현황 엑셀, 레일포털 접속, otp 테스트용
-python otp/extract_seoul.py
-python otp/patch_osm.py           # otp/osm-overrides.json 적용(낡은 OSM 태그, 끊긴 길, 출입구 번호 보정). 추출 뒤 매번
-python otp/extract_entrances.py
-python otp/extract_stations.py    # 출입구 통로 거리를 잴 승강장 중심(OSM 역 노드)
-python otp/fetch_seoul_crosswalks.py   # 서울시 횡단보도. 아래 스크립트가 OSM 과 합친다
-python otp/extract_crossings.py
-python otp/split_sidewalks.py     # 큰길을 양쪽 보행선으로 나눈 그래프 빌드용 OSM
-python otp/extract_rail.py
-python otp/fetch_metro_timetable.py
-python otp/fetch_kric_timetable.py
-python otp/fetch_gyeonggi_buses.py   # 경기도 버스 노선(날마다 갱신)
-python otp/fetch_incheon_buses.py    # 인천 버스 노선
-python otp/fetch_shop_places.py   # 장소 검색 부분 일치용 상가(분기 갱신, 없으면 카카오 결과만)
-python otp/extract_popular_places.py   # 입력 중인 장소 이름 완성용. OSM 과 상가 목록에서 뽑는다
+Set-Location otp
+python -m osm.extract_seoul
+python -m osm.patch_osm           # otp/osm/osm-overrides.json 적용(낡은 OSM 태그, 끊긴 길, 출입구 번호 보정). 추출 뒤 매번
+python -m osm.extract_entrances
+python -m osm.extract_stations    # 출입구 통로 거리를 잴 승강장 중심(OSM 역 노드)
+python -m osm.fetch_seoul_crosswalks   # 서울시 횡단보도. 아래 스크립트가 OSM 과 합친다
+python -m osm.extract_crossings
+python -m osm.split_sidewalks     # 큰길을 양쪽 보행선으로 나눈 그래프 빌드용 OSM
+python -m osm.extract_rail
+python -m rail.fetch_metro_timetable
+python -m rail.fetch_kric_timetable
+python -m bus.fetch_gyeonggi_buses   # 경기도 버스 노선(날마다 갱신)
+python -m bus.fetch_incheon_buses    # 인천 버스 노선
+python -m places.fetch_shop_places   # 장소 검색 부분 일치용 상가(분기 갱신, 없으면 카카오 결과만)
+python -m places.extract_popular_places   # 입력 중인 장소 이름 완성용. OSM 과 상가 목록에서 뽑는다
 
-Set-Location gtfs
+Set-Location ../gtfs
 go run ./cmd/gtfsgen fetch
 go run ./cmd/gtfsgen build
 Copy-Item out/seoul-gtfs.zip ../otp/data/seoul-gtfs.zip
@@ -112,9 +113,10 @@ Copy-Item out/seoul-gtfs.zip ../otp/data/seoul-gtfs.zip
 Set-Location ../backend
 go run ./cmd/fastexit             # 지하철 빠른 하차와 에스컬레이터(없으면 하차 칸 표시만 빠짐)
 
+Set-Location ../otp
+python -m rail.rail_patterns       # 열차 정차 순서와 승강장 번호. 위의 GTFS 와 OSM 을 읽는다
+python -m rail.fetch_fast_transfers   # 빠른 환승(없으면 갈아탈 때의 칸 표시가 1~8호선 일부에만 나옴)
 Set-Location ..
-python otp/rail_patterns.py       # 열차 정차 순서와 승강장 번호. 위의 GTFS 와 OSM 을 읽는다
-python otp/fetch_fast_transfers.py   # 빠른 환승(없으면 갈아탈 때의 칸 표시가 1~8호선 일부에만 나옴)
 ```
 
 원천 파일과 폴백 규칙은 [GTFS 생성기](docs/gtfs-generator.md)에 정리되어 있습니다.

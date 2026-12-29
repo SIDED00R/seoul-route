@@ -125,15 +125,15 @@ class FootGraph:
         """(lat, lon) 에서 radius_meters 안의 걷는 그래프 노드를 가까운 순으로."""
         reach_cells = int(radius_meters / 80) + 1  # 경도 칸은 서울에서 약 88m
         center_row, center_column = int(latitude / CELL_DEGREES), int(longitude / CELL_DEGREES)
-        out = []
+        nearby = []
         for i in range(center_row - reach_cells, center_row + reach_cells + 1):
             for j in range(center_column - reach_cells, center_column + reach_cells + 1):
                 for node_id in self.grid.get((i, j), ()):
                     meters = measure_haversine_meters(latitude, longitude, *self.coordinates[node_id])
                     if meters <= radius_meters:
-                        out.append((meters, node_id))
-        out.sort()
-        return out
+                        nearby.append((meters, node_id))
+        nearby.sort()
+        return nearby
 
     def is_dead_end(self, node_id: int) -> bool:
         """걷는 way 하나의 끝점이고 다른 way(blocked·cycle 포함)와 만나지 않는 노드."""
@@ -164,13 +164,13 @@ def load(pbf: str) -> FootGraph:
             locations.append((node_reference.location.lat, node_reference.location.lon))
         if len(nodes) < 2:
             continue
-        length = sum(
+        length_meters = sum(
             measure_haversine_meters(*start, *end) for start, end in zip(locations, locations[1:], strict=False)
         )
         timestamp = (
             osm_object.timestamp.date().isoformat() if osm_object.timestamp and osm_object.timestamp.year > 1970 else ""
         )
-        graph.add_way(Way(osm_object.id, walk_class, nodes, tags, timestamp, length), locations)
+        graph.add_way(Way(osm_object.id, walk_class, nodes, tags, timestamp, length_meters), locations)
     graph.build_grid()
     return graph
 

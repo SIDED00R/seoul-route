@@ -1,4 +1,4 @@
-// Package shops 는 상가 목록(otp/fetch_shop_places.py 산출)을 메모리에 올려 이름 부분 일치로 찾는다.
+// Package shops 는 상가 목록(otp/places/fetch_shop_places.py 산출)을 메모리에 올려 이름 부분 일치로 찾는다.
 // 카카오 키워드 검색이 찾지 못하는 입력 중인 단어("무교동북" → 무교동북어국집, "스타벅" → 스타벅스)를 메운다.
 package shops
 

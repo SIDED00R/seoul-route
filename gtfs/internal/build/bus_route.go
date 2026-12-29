@@ -16,7 +16,7 @@ const (
 	dwellBranchSeconds = 30 // routeType 4 지선. 미측정 유형(순환·인천·경기·심야 등)도 정류장 간격이 비슷해 이 값을 쓴다
 )
 
-// ServiceBoundingBox 는 서울, 경기도, 인천을 담는 OSM 추출 bbox 다(otp/extract_seoul.py, backend route.MinLongitude 등과
+// ServiceBoundingBox 는 서울, 경기도, 인천을 담는 OSM 추출 bbox 다(otp/osm/extract_seoul.py, backend route.MinLongitude 등과
 // 같은 값). 밖의 버스 정류장은 도로망이 없어 OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
 var ServiceBoundingBox = ktdb.BoundingBox{
 	MinLongitude: 126.20,

@@ -52,13 +52,14 @@ func loadBuses(cache string) ([]build.BusRoute, error) {
 	return buses, nil
 }
 
-// addAreaBuses 는 경기도와 인천의 버스 노선(otp/fetch_gyeonggi_buses.py, otp/fetch_incheon_buses.py 산출)을 더한다.
+// addAreaBuses 는 경기도와 인천의 버스 노선(otp/bus/fetch_gyeonggi_buses.py, otp/bus/fetch_incheon_buses.py 산출)을 더한다.
 func addAreaBuses(data string, seoulBuses []build.BusRoute) ([]build.BusRoute, error) {
 	var areaBuses []build.BusRoute
 	for _, name := range []string{"gyeonggi", "incheon"} {
 		routes, err := build.LoadBusRoutes(filepath.Join(data, name+"-buses.jsonl"))
 		if errors.Is(err, os.ErrNotExist) {
-			fmt.Printf("경고: otp/data/%s-buses.jsonl 없음 — 그 지역 버스 없이 생성 (python otp/fetch_%s_buses.py)\n", name, name)
+			fmt.Printf("경고: otp/data/%s-buses.jsonl 없음 — 그 지역 버스 없이 생성 (cd otp && python -m bus.fetch_%s_buses)\n",
+				name, name)
 		} else if err != nil {
 			return nil, err
 		}
@@ -88,26 +89,26 @@ func loadPilot(data string) (*ktdb.Subway, error) {
 	return subway, nil
 }
 
-// loadStationNodes 는 OSM 출입구(otp/extract_entrances.py 산출)와 역 노드(otp/extract_stations.py 산출)를 읽는다.
+// loadStationNodes 는 OSM 출입구(otp/osm/extract_entrances.py 산출)와 역 노드(otp/osm/extract_stations.py 산출)를 읽는다.
 // 출입구가 없으면 승강장 좌표 출입구로 폴백하고, 역 노드가 없으면 출입구 통로 거리를 승강장 좌표에서 잰다.
 func loadStationNodes(data string) ([]osm.Entrance, []osm.Station, error) {
 	entrances, err := osm.LoadEntrances(filepath.Join(data, "subway-entrances.csv"))
 	if errors.Is(err, os.ErrNotExist) {
-		fmt.Println("경고: otp/data/subway-entrances.csv 없음 — 승강장 좌표 출입구로 생성 (python otp/extract_entrances.py)")
+		fmt.Println("경고: otp/data/subway-entrances.csv 없음 — 승강장 좌표 출입구로 생성 (cd otp && python -m osm.extract_entrances)")
 	} else if err != nil {
 		return nil, nil, err
 	}
 	stations, err := osm.LoadStations(filepath.Join(data, "subway-stations.csv"))
 	if errors.Is(err, os.ErrNotExist) {
-		fmt.Println("경고: otp/data/subway-stations.csv 없음 — 출입구 통로 거리를 승강장 좌표에서 잼 (python otp/extract_stations.py)")
+		fmt.Println("경고: otp/data/subway-stations.csv 없음 — 출입구 통로 거리를 승강장 좌표에서 잼 (cd otp && python -m osm.extract_stations)")
 	} else if err != nil {
 		return nil, nil, err
 	}
 	return entrances, stations, nil
 }
 
-// loadTimetables 는 서울교통공사 열차운행시각표(otp/fetch_metro_timetable.py 산출)와 레일포털 시각표
-// (otp/fetch_kric_timetable.py 산출)를 읽는다. 없는 쪽은 nil 이고 그 노선은 파일럿 trip 그대로다.
+// loadTimetables 는 서울교통공사 열차운행시각표(otp/rail/fetch_metro_timetable.py 산출)와 레일포털 시각표
+// (otp/rail/fetch_kric_timetable.py 산출)를 읽는다. 없는 쪽은 nil 이고 그 노선은 파일럿 trip 그대로다.
 func loadTimetables(data string) (*seoulmetro.Timetable, *kric.Timetable, error) {
 	var metro *seoulmetro.Timetable
 	metroCSV := filepath.Join(data, "seoul-metro-timetable.csv")
@@ -118,7 +119,8 @@ func loadTimetables(data string) (*seoulmetro.Timetable, *kric.Timetable, error)
 			return nil, nil, err
 		}
 	} else if errors.Is(err, os.ErrNotExist) {
-		fmt.Println("경고: otp/data/seoul-metro-timetable.csv 없음 — 1~9호선은 파일럿 시간표 (python otp/fetch_metro_timetable.py)")
+		fmt.Println("경고: otp/data/seoul-metro-timetable.csv 없음 — 1~9호선은 파일럿 시간표 " +
+			"(cd otp && python -m rail.fetch_metro_timetable)")
 	} else {
 		return nil, nil, err
 	}
@@ -131,7 +133,7 @@ func loadTimetables(data string) (*seoulmetro.Timetable, *kric.Timetable, error)
 			return nil, nil, err
 		}
 	} else if errors.Is(err, os.ErrNotExist) {
-		fmt.Println("경고: otp/data/kric-timetable.csv 없음 — 코레일·민자 노선은 파일럿 시간표 (python otp/fetch_kric_timetable.py)")
+		fmt.Println("경고: otp/data/kric-timetable.csv 없음 — 코레일·민자 노선은 파일럿 시간표 (cd otp && python -m rail.fetch_kric_timetable)")
 	} else {
 		return nil, nil, err
 	}

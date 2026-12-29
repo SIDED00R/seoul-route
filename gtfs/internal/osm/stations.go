@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Station 은 OSM 도시철도·철도 역 노드(railway=station·halt) 하나(otp/extract_stations.py 산출).
+// Station 은 OSM 도시철도·철도 역 노드(railway=station·halt) 하나(otp/osm/extract_stations.py 산출).
 type Station struct {
 	Latitude, Longitude float64
 	Name                string

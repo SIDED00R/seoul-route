@@ -70,17 +70,20 @@ class AccuracyTest(unittest.TestCase):
         with self.assertRaises(RefreshError):
             checks.parse_accuracy("OD 20쌍, 유효 20.")
 
-    def test_has_odsay_errors_only_for_odsay_failures(self):
+    def test_has_odsay_errors_odsay_failure_true(self):
         self.assertTrue(checks.has_odsay_errors("| 가→나 | 오류:  odsay: HTTP 429 | | | | |\n"))
+
+    def test_has_odsay_errors_our_failure_false(self):
         self.assertFalse(
             checks.has_odsay_errors("| 가→나 | 오류: ours: 시간 초과 | | | | |\nODsay 값은 a.json 재사용\n")
         )
 
-    def test_check_accuracy_loss_stops_only_beyond_limit(self):
-        previous = checks.Accuracy(20, 20, 15)
-        checks.check_accuracy_loss(checks.Accuracy(20, 20, 13), previous)
+    def test_check_accuracy_loss_at_limit_passes(self):
+        checks.check_accuracy_loss(checks.Accuracy(20, 20, 13), checks.Accuracy(20, 20, 15))
+
+    def test_check_accuracy_loss_beyond_limit_raises(self):
         with self.assertRaises(RefreshError):
-            checks.check_accuracy_loss(checks.Accuracy(20, 20, 12), previous)
+            checks.check_accuracy_loss(checks.Accuracy(20, 20, 12), checks.Accuracy(20, 20, 15))
 
 
 class FindNewMismatchesTest(unittest.TestCase):
@@ -114,10 +117,11 @@ class LogLineTest(unittest.TestCase):
         log_text = "빠른 환승 733행\n  제외: 4호선 사당\n  건너뜀(원본이 바뀜): 7호선 대림 신풍 2호선: 원본 ['1-1']\n"
         self.assertEqual(checks.find_outdated_transfer_overrides(log_text), ["7호선 대림 신풍 2호선: 원본 ['1-1']"])
 
-    def test_find_comparison_date_skips_today_and_holidays(self):
-        wednesday = date(2026, 12, 23)
-        self.assertEqual(checks.find_comparison_date(wednesday, set()), date(2026, 12, 30))
-        self.assertEqual(checks.find_comparison_date(wednesday, {"20261230"}), date(2027, 1, 6))
+    def test_find_comparison_date_on_wednesday_returns_next_wednesday(self):
+        self.assertEqual(checks.find_comparison_date(date(2026, 12, 23), set()), date(2026, 12, 30))
+
+    def test_find_comparison_date_holiday_skipped(self):
+        self.assertEqual(checks.find_comparison_date(date(2026, 12, 23), {"20261230"}), date(2027, 1, 6))
 
 
 if __name__ == "__main__":
