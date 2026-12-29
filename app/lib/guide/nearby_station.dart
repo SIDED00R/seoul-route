@@ -6,7 +6,8 @@ class NearbyStation {
     required this.name,
     required this.position,
     required this.platformDepthsMeters,
-    required this.allDepthsKnown,
+    required this.unknownUnderground,
+    required this.unknownSurface,
   });
 
   factory NearbyStation.fromJson(Map<String, dynamic> json) => NearbyStation(
@@ -19,15 +20,19 @@ class NearbyStation {
       for (final meters in json['platform_depths_meters'] as List<dynamic>)
         (meters as num).toDouble(),
     ],
-    allDepthsKnown: json['all_depths_known'] as bool,
+    unknownUnderground: json['unknown_underground'] as bool,
+    unknownSurface: json['unknown_surface'] as bool,
   );
 
   final String name;
   final LatLng position;
 
-  /// 노선마다의 승강장 깊이(m). 지상보다 높은 승강장은 음수다.
+  /// 승강장들의 깊이(m). 지상보다 높은 승강장은 음수다. 노선마다 지면 높이가 크게 다른 역은 승강장 하나에 값이 여럿이다.
   final List<double> platformDepthsMeters;
 
-  /// 거짓이면 platformDepthsMeters 에 없는 노선의 승강장이 더 있다.
-  final bool allDepthsKnown;
+  /// platformDepthsMeters 에 없는 지하 승강장이 더 있는지.
+  final bool unknownUnderground;
+
+  /// platformDepthsMeters 에 없는 지상이나 고가 승강장이 더 있는지.
+  final bool unknownSurface;
 }

@@ -43,19 +43,22 @@ const _deepStation = NearbyStation(
   name: '가',
   position: LatLng(_stationLatitude, 127.0),
   platformDepthsMeters: [18],
-  allDepthsKnown: true,
+  unknownUnderground: false,
+  unknownSurface: false,
 );
 const _elevatedStation = NearbyStation(
   name: '가',
   position: LatLng(_stationLatitude, 127.0),
   platformDepthsMeters: [-14],
-  allDepthsKnown: true,
+  unknownUnderground: false,
+  unknownSurface: false,
 );
 const _unknownStation = NearbyStation(
   name: '가',
   position: LatLng(_stationLatitude, 127.0),
   platformDepthsMeters: [],
-  allDepthsKnown: false,
+  unknownUnderground: true,
+  unknownSurface: true,
 );
 
 /// 값을 테스트가 밀어 넣는 기압 센서.

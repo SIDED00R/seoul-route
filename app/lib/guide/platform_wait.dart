@@ -3,8 +3,8 @@ import 'package:latlong2/latlong.dart';
 import 'geo.dart' as geo;
 import 'nearby_station.dart';
 
-/// 지상에서 내려오거나 올라온 뒤 역 승강장에서 열차를 기다리는지 판정한다. 승강장과 같은 깊이에 머무는지로 보고, 승강장 깊이를
-/// 모르거나 지하도와 구분되지 않을 만큼 얕게 내려왔거나 고가 승강장이면 한자리에 서 있는지로 본다. 임계값의 근거는
+/// 지상에서 내려오거나 올라온 뒤 역 승강장에서 열차를 기다리는지 판정한다. 승강장과 같은 깊이에 머무는지로 보고, 깊이를 모르는 지하
+/// 승강장이 있거나 지하도와 구분되지 않을 만큼 얕게 내려왔거나 고가 승강장이면 한자리에 서 있는지로 본다. 임계값의 근거는
 /// docs/guide-navigation.md "계획에 없는 역에 들어갔을 때" 에 있다.
 class PlatformWaitDetector {
   PlatformWaitDetector({required this._groundHpa});
@@ -43,9 +43,9 @@ class PlatformWaitDetector {
     _fixes.add((at, here));
   }
 
-  /// station 에 고가 승강장이 있을 수 있는지. 깊이를 모르는 승강장도 고가일 수 있다.
+  /// station 에 고가 승강장이 있을 수 있는지. 높이를 모르는 지상 승강장도 고가일 수 있다.
   static bool mayBeElevated(NearbyStation station) =>
-      !station.allDepthsKnown || _findElevated(station).isNotEmpty;
+      station.unknownSurface || _findElevated(station).isNotEmpty;
 
   static Iterable<double> _findElevated(NearbyStation station) => station
       .platformDepthsMeters
@@ -61,7 +61,7 @@ class PlatformWaitDetector {
     if (depths.any((meters) => _staysAt(meters, at))) return true;
     if (!canStand) return false;
     final onPlatform = depths.any((meters) => meters > 0 && _isAt(meters));
-    return (onPlatform || !station.allDepthsKnown) && _isStanding(at);
+    return (onPlatform || station.unknownUnderground) && _isStanding(at);
   }
 
   bool _isAt(double meters) =>

@@ -5,13 +5,17 @@ import 'package:seoul_route/guide/platform_wait.dart';
 
 const _groundHpa = 1015.0;
 
-NearbyStation _makeStation(List<double> depths, {bool allKnown = true}) =>
-    NearbyStation(
-      name: '가역',
-      position: const LatLng(37.5, 127.0),
-      platformDepthsMeters: depths,
-      allDepthsKnown: allKnown,
-    );
+NearbyStation _makeStation(
+  List<double> depths, {
+  bool unknownUnderground = false,
+  bool unknownSurface = false,
+}) => NearbyStation(
+  name: '가역',
+  position: const LatLng(37.5, 127.0),
+  platformDepthsMeters: depths,
+  unknownUnderground: unknownUnderground,
+  unknownSurface: unknownSurface,
+);
 
 /// 지상 기압이 _groundHpa 인 곳에서 depthMeters 아래에 seconds 초 있는다. 1초마다 기압을, 5초마다 위치를 넣는다.
 class _Visit {
@@ -40,7 +44,8 @@ class _Visit {
 
 void main() {
   _registerDeepPlatformTests();
-  _registerStandingTests();
+  _registerUnknownPlatformTests();
+  _registerShallowPlatformTests();
   _registerElevatedPlatformTests();
 }
 
@@ -67,6 +72,14 @@ void _registerElevatedPlatformTests() {
       'barely above it does not wait above', () {
     final visit = _Visit()..stay(61, -1);
     expect(visit.isWaitingAbove(_makeStation([-3])), isFalse);
+  });
+
+  test('PlatformWaitDetector takes only surface platforms of unknown height '
+      'for elevated', () {
+    final below = _makeStation([18], unknownUnderground: true);
+    final above = _makeStation([18], unknownSurface: true);
+    expect(PlatformWaitDetector.mayBeElevated(below), isFalse);
+    expect(PlatformWaitDetector.mayBeElevated(above), isTrue);
   });
 }
 
@@ -109,32 +122,44 @@ void _registerDeepPlatformTests() {
   });
 }
 
-void _registerStandingTests() {
+void _registerUnknownPlatformTests() {
   test('PlatformWaitDetector standing a minute with an unknown platform '
       'waits', () {
     final visit = _Visit()..stay(61, 9);
-    expect(visit.isWaiting(_makeStation([18], allKnown: false)), isTrue);
+    final station = _makeStation([18], unknownUnderground: true);
+    expect(visit.isWaiting(station), isTrue);
+  });
+
+  test('PlatformWaitDetector standing a minute in an arcade by a station with '
+      'only surface platforms does not wait', () {
+    final visit = _Visit()..stay(61, 9);
+    final station = _makeStation([], unknownSurface: true);
+    expect(visit.isWaiting(station), isFalse);
   });
 
   test('PlatformWaitDetector standing half a minute with an unknown platform '
       'does not wait', () {
     final visit = _Visit()..stay(35, 9);
-    expect(visit.isWaiting(_makeStation([], allKnown: false)), isFalse);
+    final station = _makeStation([], unknownUnderground: true);
+    expect(visit.isWaiting(station), isFalse);
   });
 
   test('PlatformWaitDetector walking a minute with an unknown platform does '
       'not wait', () {
     final visit = _Visit()..stay(61, 9, metersPerSecond: 1);
-    expect(visit.isWaiting(_makeStation([], allKnown: false)), isFalse);
+    final station = _makeStation([], unknownUnderground: true);
+    expect(visit.isWaiting(station), isFalse);
   });
 
   test('PlatformWaitDetector standing a minute where standing does not count '
       'does not wait', () {
     final visit = _Visit()..stay(61, 9);
-    final station = _makeStation([], allKnown: false);
+    final station = _makeStation([], unknownUnderground: true);
     expect(visit.isWaiting(station, canStand: false), isFalse);
   });
+}
 
+void _registerShallowPlatformTests() {
   test('PlatformWaitDetector passing 20 s at the depth of a shallow platform '
       'does not wait', () {
     final visit = _Visit()..stay(21, 7, metersPerSecond: 1.2);
