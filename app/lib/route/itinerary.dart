@@ -310,6 +310,10 @@ class Itinerary {
   /// 지금부터 도착까지(출발 대기 포함). 카카오맵의 "총 소요"와 같은 기준.
   int get minutes => ((departInSeconds + durationSeconds) / 60).round();
 
+  /// 소요 시간에 든 경유지 체류 합(분). 출발지나 도착지와 같은 곳인 경유지의 체류는 들어 있지 않다.
+  int get stayMinutes =>
+      (legs.fold(0.0, (total, leg) => total + leg.staySeconds) / 60).round();
+
   /// "3분 후 출발" 문구. 1분 미만이면 null.
   String? get departLabel {
     final minutes = (departInSeconds / 60).round();

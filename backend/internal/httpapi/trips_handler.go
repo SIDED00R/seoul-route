@@ -214,7 +214,7 @@ func tripSummary(estimates map[string]speed.Estimate) map[string]any {
 	return out
 }
 
-// closeTrip 은 한 트랜잭션에서 프로파일 반영과 종료를 한다. 이미 닫힌 trip 이면 false 다.
+// closeTrip 은 한 트랜잭션에서 프로파일 반영과 종료를 한다. 이미 닫힌 trip 이거나 탈퇴한 사용자면 false 다.
 func (s *Server) closeTrip(ctx context.Context, id, userID string, estimates map[string]speed.Estimate) (bool, error) {
 	transaction, err := s.DB.Begin(ctx)
 	if err != nil {

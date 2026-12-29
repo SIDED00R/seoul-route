@@ -102,7 +102,7 @@ class _PlanScreenState extends State<PlanScreen> {
       if (!mounted) return;
       if (identical(_draft.origin, before)) {
         _draft.origin = place;
-      } else if (_draft.destination == null) {
+      } else if (before == null && _draft.destination == null) {
         _draft.destination = place;
       } else {
         return;
@@ -348,7 +348,7 @@ class _PlanScreenState extends State<PlanScreen> {
   );
 
   Widget _buildList(PlanRequest request, List<Itinerary> itineraries) {
-    final stayMinutes = request.totalStayMinutes;
+    final stayMinutes = itineraries.first.stayMinutes;
     return ListView(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       children: [

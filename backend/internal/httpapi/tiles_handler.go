@@ -90,7 +90,7 @@ func (s *Server) fetchTile(ctx context.Context, endpoint string) (tile []byte, k
 	return nil, kind, attempts
 }
 
-// requestTile 은 타일을 한 번 요청해 본문까지 다 읽는다.
+// requestTile 은 타일을 한 번 요청해, 200 이면 본문까지 다 읽는다.
 func (s *Server) requestTile(ctx context.Context, endpoint string) (status int, body []byte, err error) {
 	ctx, cancel := context.WithTimeout(ctx, tileAttemptTimeout)
 	defer cancel()
@@ -103,6 +103,9 @@ func (s *Server) requestTile(ctx context.Context, endpoint string) (status int, 
 		return 0, nil, err
 	}
 	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return response.StatusCode, nil, nil
+	}
 	body, err = io.ReadAll(io.LimitReader(response.Body, 2<<20))
 	return response.StatusCode, body, err
 }

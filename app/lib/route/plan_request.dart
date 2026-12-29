@@ -68,11 +68,6 @@ class PlanRequest {
   int readStayMinutes(int i) =>
       i < viaStayMinutes.length ? viaStayMinutes[i] : 0;
 
-  /// 경유지 체류 합(분).
-  int get totalStayMinutes =>
-      [for (var i = 0; i < via.length; i++) readStayMinutes(i)]
-          .fold(0, (total, minutes) => total + minutes);
-
   // name 은 서버가 "…역" 이면 근처 같은 이름 역(GTFS 부모역)으로 앵커링하는 데 쓴다.
   static Map<String, dynamic> _encodePoint(Place place) => {
     'latitude': place.latitude,

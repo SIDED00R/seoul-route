@@ -33,14 +33,13 @@ type legStay struct {
 	seconds float64
 }
 
-// planRepeated 는 14:00 에 origin 에서 강남으로 가는 첫 여정의 출발 시각과 leg 마다의 체류다.
-func planRepeated(t *testing.T, origin Point, via []Point, modes []SegmentMode) (start string, stays []legStay) {
+// planRepeated 는 14:00 에 찾은 첫 여정의 출발 시각과 leg 마다의 체류다.
+func planRepeated(t *testing.T, request PlanRequest) (start string, stays []legStay) {
 	t.Helper()
 	now := time.Date(2026, 9, 14, 14, 0, 0, 0, kst)
 	planner := &Planner{OTP: sameEndsNoRouteOTP(), Now: func() time.Time { return now }}
 	planner.SetStations([]otp.Station{seoulStation})
-	itineraries, err := planner.Plan(context.Background(),
-		PlanRequest{Origin: origin, Destination: gangnam, Via: via, Modes: modes})
+	itineraries, err := planner.Plan(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +74,8 @@ func TestPlanDropsRepeatedVia(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			start, stays := planRepeated(t, test.origin, test.via, test.modes)
+			start, stays := planRepeated(t,
+				PlanRequest{Origin: test.origin, Destination: gangnam, Via: test.via, Modes: test.modes})
 			if start != "14:00" || !reflect.DeepEqual(stays, make([]legStay, test.wantSegments)) {
 				t.Errorf("start = %s, stays = %v; want 14:00, 체류 없는 구간 %d개", start, stays, test.wantSegments)
 			}
@@ -97,9 +97,31 @@ func TestPlanKeepsStayOfRepeatedVia(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			start, stays := planRepeated(t, yeouido, test.via, nil)
+			start, stays := planRepeated(t, PlanRequest{Origin: yeouido, Destination: gangnam, Via: test.via})
 			if start != test.wantStart || !reflect.DeepEqual(stays, test.wantStays) {
 				t.Errorf("start = %s, stays = %v; want %s, %v", start, stays, test.wantStart, test.wantStays)
+			}
+		})
+	}
+}
+
+func TestPlanKeepsWalkLockedWithinStation(t *testing.T) {
+	station := Point{Latitude: 37.5547, Longitude: 126.9707, Name: "서울역"}
+	nearby := Point{Latitude: 37.5600, Longitude: 126.9720, Name: "서울역 맛집"}
+	tests := []struct {
+		name      string
+		request   PlanRequest
+		wantStays []legStay
+	}{
+		{"walk_from_origin_kept", PlanRequest{Origin: station, Destination: gangnam,
+			Via: []Point{withStay(nearby, 30)}, Modes: []SegmentMode{ModeWalk, ModeAny}}, []legStay{{1, 1800}, {}}},
+		{"walk_to_destination_kept", PlanRequest{Origin: yeouido, Destination: nearby,
+			Via: []Point{station}, Modes: []SegmentMode{ModeAny, ModeWalk}}, []legStay{{}, {}}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, stays := planRepeated(t, test.request); !reflect.DeepEqual(stays, test.wantStays) {
+				t.Errorf("stays = %v, want %v", stays, test.wantStays)
 			}
 		})
 	}
