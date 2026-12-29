@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:seoul_route/api_client.dart';
-import 'package:seoul_route/guide/nearby_station.dart';
-import 'package:seoul_route/route/itinerary.dart';
-import 'package:seoul_route/route/plan_request.dart';
+import 'package:seoul_route/guide/deviation/nearby_station.dart';
+import 'package:seoul_route/itinerary/itinerary.dart';
+import 'package:seoul_route/plan/plan_request.dart';
 
 /// 위치 스트림에 테스트가 표본을 밀어 넣는 가짜 위치 제공자.
 class FakeGeolocator extends GeolocatorPlatform {
@@ -91,19 +91,19 @@ class ReplanApi extends ApiClient {
 Position makePosition(
   double latitude,
   double longitude, {
-  double accuracy = 8,
-  double speed = 0,
+  double accuracyMeters = 8,
+  double speedMetersPerSecond = 0,
   DateTime? timestamp,
 }) => Position(
   latitude: latitude,
   longitude: longitude,
   timestamp: timestamp ?? DateTime.now(),
-  accuracy: accuracy,
+  accuracy: accuracyMeters,
   altitude: 0,
   altitudeAccuracy: 0,
   heading: 0,
   headingAccuracy: 0,
-  speed: speed,
+  speed: speedMetersPerSecond,
   speedAccuracy: 0,
 );
 

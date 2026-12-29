@@ -24,7 +24,7 @@ func fetchBoardableTrains(
 	if id == "" {
 		return nil, nil
 	}
-	trains, err := subway.Trains(ctx, apiStationName(id, baseName(ride.station)))
+	trains, err := subway.FetchTrains(ctx, apiStationName(id, baseName(ride.station)))
 	if err != nil {
 		return nil, err
 	}

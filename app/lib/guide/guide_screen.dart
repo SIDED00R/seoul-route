@@ -3,22 +3,22 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api_client.dart';
+import '../itinerary/itinerary.dart';
+import '../itinerary/leg_polyline.dart';
 import '../map/app_map.dart';
 import '../map/app_map_controller.dart';
 import '../map/map_layers.dart';
 import '../map/map_markers.dart';
 import '../map/map_overlays.dart';
-import '../route/itinerary.dart';
-import '../route/leg_polyline.dart';
-import '../route/plan_request.dart';
+import '../plan/plan_request.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import 'active_guide.dart';
 import 'guide_banner.dart';
 import 'guide_panel.dart';
 import 'guide_session.dart';
-import 'speed_profile.dart';
-import 'voice_guide.dart';
+import 'trace/speed_profile.dart';
+import 'voice/voice_speaker.dart';
 
 /// 안내 화면. 진행 중인 안내(GuideSession)를 지도 위의 띠와 시트로 보여 준다.
 class GuideScreen extends StatefulWidget {

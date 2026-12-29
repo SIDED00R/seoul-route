@@ -53,9 +53,9 @@ func writeRows(t *testing.T, path string, rows any) {
 }
 
 // 에스컬레이터 행에는 승강기번호를 붙인다 — 그 번호로 운행방향을 찾는다.
-func row(line, station, side, toward, door, fac string) apiRow {
-	row := apiRow{Line: line, Station: station, Side: side, Toward: toward, Door: door, Facility: fac}
-	if fac == "에스컬레이터" {
+func row(line, station, side, toward, door, facility string) apiRow {
+	row := apiRow{Line: line, Station: station, Side: side, Toward: toward, Door: door, Facility: facility}
+	if facility == "에스컬레이터" {
 		row.ElevatorNumber = "UP-" + station + door // sample() 의 방향표에서 전부 상행으로 둔다
 	}
 	return row
@@ -98,7 +98,7 @@ func sample(t *testing.T) *Index {
 func TestIndexLookup(t *testing.T) {
 	index := sample(t)
 
-	t.Run("prev_stop_on_down_side_returns_up_side_facilities_in_order", func(t *testing.T) {
+	t.Run("previous_stop_on_down_side_returns_up_side_facilities_in_order", func(t *testing.T) {
 		checkIndexLookupPreviousStopOnDownSideReturnsUpSideFacilitiesInOrder(t, index)
 	})
 	t.Run("between_doors_notation_sorted_by_first_door", func(t *testing.T) {
@@ -107,10 +107,10 @@ func TestIndexLookup(t *testing.T) {
 	t.Run("station_suffix_yeok_matches_gtfs_name", func(t *testing.T) {
 		checkIndexLookupStationSuffixYeokMatchesGTFSName(t, index)
 	})
-	t.Run("renamed_station_matches_old_gtfs_name", func(t *testing.T) {
-		checkIndexLookupRenamedStationMatchesOldGTFSName(t, index)
+	t.Run("renamed_station_matches_old_name", func(t *testing.T) {
+		checkIndexLookupRenamedStationMatchesOldName(t, index)
 	})
-	t.Run("prev_stop_matching_no_direction_returns_nil", func(t *testing.T) {
+	t.Run("previous_stop_matching_no_direction_returns_nil", func(t *testing.T) {
 		checkIndexLookupPreviousStopMatchingNoDirectionReturnsNil(t, index)
 	})
 	t.Run("down_and_unknown_escalators_dropped", checkIndexLookupDownAndUnknownEscalatorsDropped)
@@ -141,8 +141,8 @@ func checkIndexLookupStationSuffixYeokMatchesGTFSName(t *testing.T, index *Index
 	}
 }
 
-// API 는 새 이름 "자양", GTFS 는 옛 이름 "뚝섬유원지".
-func checkIndexLookupRenamedStationMatchesOldGTFSName(t *testing.T, index *Index) {
+// 자료는 새 이름 "자양" 을 쓰고, 옛 이름 "뚝섬유원지" 로 물어도 같은 역이다.
+func checkIndexLookupRenamedStationMatchesOldName(t *testing.T, index *Index) {
 	want := []Facility{{"계단", []string{"6-1"}}}
 	if got := index.Lookup("7호선", "건대입구(7호선)", "뚝섬유원지"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)

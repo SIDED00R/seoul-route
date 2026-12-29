@@ -108,8 +108,12 @@ func (g graphQLErrors) asError() error {
 	return fmt.Errorf("otp: %s", message)
 }
 
-// query 는 GraphQL 한 번을 보내고 응답을 out 에 담는다. limit 은 읽을 본문 상한(바이트).
-func (c *Client) query(ctx context.Context, body map[string]any, limit int64, out interface{ asError() error }) error {
+// query 는 GraphQL 한 번을 보내고 응답을 out 에 담는다. 응답 본문은 limitBytes 까지만 읽는다.
+func (c *Client) query(
+	ctx context.Context, body map[string]any, limitBytes int64, out interface{ asError() error },
+) error {
+	// body 는 문자열과 유한한 수뿐이라 인코딩 오류가 나지 않는다. 좌표는 route 가 범위를 확인한 요청 값이거나 OTP 와 대여소
+	// 응답에서 읽은 값이고, 속도는 speed 가 범위 안의 표본으로 낸 값이나 기본값에서 나온다.
 	raw, _ := json.Marshal(body)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+"/otp/gtfs/v1", bytes.NewReader(raw))
 	if err != nil {
@@ -121,7 +125,7 @@ func (c *Client) query(ctx context.Context, body map[string]any, limit int64, ou
 		return fmt.Errorf("otp: %w", err)
 	}
 	defer response.Body.Close()
-	if err := json.NewDecoder(io.LimitReader(response.Body, limit)).Decode(out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, limitBytes)).Decode(out); err != nil {
 		return fmt.Errorf("otp: 응답 파싱 실패 (HTTP %d): %w", response.StatusCode, err)
 	}
 	return out.asError()

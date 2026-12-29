@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:seoul_route/route/itinerary.dart';
+import 'package:seoul_route/itinerary/itinerary.dart';
 import 'package:seoul_route/route/result_sort.dart';
 
 /// 서버 응답 형식의 여정. 버스 한 구간의 노선 이름([route])으로 구분한다.

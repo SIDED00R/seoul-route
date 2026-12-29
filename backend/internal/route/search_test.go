@@ -2,7 +2,6 @@ package route
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -53,15 +52,18 @@ func checkPlanSingleEachLabelFoundByItsOwnSearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]float64{}
-	for _, itinerary := range itineraries {
-		for _, label := range itinerary.Labels {
-			got[label] = itinerary.DurationSeconds / 60
-		}
+	if len(itineraries) != 3 {
+		t.Fatalf("itineraries = %+v, want 3", itineraries)
 	}
-	want := map[string]float64{labelFastest: 30, labelLeastWalking: 36, labelFewestTransfers: 38}
-	if !maps.Equal(got, want) {
-		t.Errorf("label minutes = %v, want %v", got, want)
+	for i, want := range []struct {
+		label           string
+		durationSeconds float64
+	}{{"fastest", 1800}, {"fewest_transfers", 2280}, {"least_walking", 2160}} {
+		got := itineraries[i]
+		if !slices.Equal(got.Labels, []string{want.label}) || got.DurationSeconds != want.durationSeconds {
+			t.Errorf("itineraries[%d] labels, duration = %v, %v, want %s, %v",
+				i, got.Labels, got.DurationSeconds, want.label, want.durationSeconds)
+		}
 	}
 }
 
@@ -80,7 +82,7 @@ func checkPlanSingleWalkFasterThanBike(t *testing.T) {
 	}}
 	itineraries, err := (&Planner{OTP: fake}).Plan(context.Background(), PlanRequest{Origin: seoul, Destination: walkable})
 	if err != nil || len(itineraries) != 1 || itineraries[0].Legs[0].Mode != "WALK" ||
-		!slices.Equal(itineraries[0].Labels, []string{labelFastest}) {
+		!slices.Equal(itineraries[0].Labels, []string{"fastest"}) {
 		t.Errorf("itineraries = %+v, err = %v, want only the walk labeled fastest", itineraries, err)
 	}
 }

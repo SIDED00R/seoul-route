@@ -79,12 +79,8 @@ func (w *writer) writeTable(name string, header []string, rows [][]string) {
 		return
 	}
 	writer := csv.NewWriter(entry)
-	writer.UseCRLF = false
 	if w.err = writer.Write(header); w.err != nil {
 		return
 	}
-	if w.err = writer.WriteAll(rows); w.err != nil {
-		return
-	}
-	w.err = writer.Error()
+	w.err = writer.WriteAll(rows)
 }

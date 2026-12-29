@@ -12,11 +12,15 @@ import (
 // Validate 는 좌표·경유지·수단이 탐색할 수 있는 요청인지 본다. 어긋나면 ErrBadRequest 다.
 func Validate(request PlanRequest) error { return validate(&request) }
 
+// InServiceArea 는 좌표가 받는 범위(서울, 경기도, 인천을 담는 사각형) 안인지다. NaN 이면 거짓이다.
+func InServiceArea(latitude, longitude float64) bool {
+	return latitude >= MinLatitude && latitude <= MaxLatitude && longitude >= MinLongitude && longitude <= MaxLongitude
+}
+
 func validateCoordinates(request PlanRequest) error {
 	points := append([]Point{request.Origin, request.Destination}, request.Via...)
 	for _, point := range points {
-		if point.Longitude < MinLongitude || point.Longitude > MaxLongitude || point.Latitude < MinLatitude ||
-			point.Latitude > MaxLatitude {
+		if !InServiceArea(point.Latitude, point.Longitude) {
 			return fmt.Errorf("%w: 서울·경기·인천을 벗어난 곳이 있습니다", ErrBadRequest)
 		}
 	}

@@ -198,8 +198,7 @@ func searchLocation(values url.Values) (searchPoint, bool) {
 	if errLatitude != nil || errLongitude != nil || math.IsNaN(latitude) || math.IsNaN(longitude) {
 		return searchPoint{}, false
 	}
-	if latitude < route.MinLatitude || latitude > route.MaxLatitude || longitude < route.MinLongitude ||
-		longitude > route.MaxLongitude {
+	if !route.InServiceArea(latitude, longitude) {
 		return searchPoint{}, true
 	}
 	return searchPoint{latitude: latitude, longitude: longitude, ok: true}, true

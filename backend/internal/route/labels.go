@@ -8,7 +8,8 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// 목록에 여정을 고른 기준이다. 앱이 이름표로 바꿔 보여 준다(app/lib/route/route_label.dart). 규칙은 docs/routing-accuracy.md.
+// 목록에 여정을 고른 기준이다. 앱이 이름표로 바꿔 보여 준다(app/lib/itinerary/route_label.dart).
+// 규칙은 docs/routing-accuracy.md.
 const (
 	labelFastest         = "fastest"
 	labelFewestTransfers = "fewest_transfers"
@@ -22,7 +23,7 @@ var labelOrder = []string{labelFastest, labelFewestTransfers, labelLeastWalking}
 const maxLaterSeconds = 600.0
 
 // picksLabels 는 후보에서 이름표가 붙는 여정만 고를 요청인지다. 대중교통을 타지 않게 고정한 요청은 견줄 후보가 없고, 열차
-// 안에서 다시 찾는 요청은 앱이 지하철로 시작하는 여정을 고르므로 후보를 모두 돌려준다.
+// 안에서 다시 찾는 요청은 앱이 지하철로 시작하는 여정을 고르므로 너무 느린 후보만 빼고 돌려준다.
 func picksLabels(request PlanRequest) bool {
 	return !request.Origin.OnBoard && slices.ContainsFunc(request.Modes, anchorsSegment)
 }
@@ -68,8 +69,8 @@ func pickLabels(itineraries []otp.Itinerary, request PlanRequest) map[string]int
 }
 
 func (p *labelPicker) pickAll() {
-	limit := slowLimitSeconds(p.itineraries)
-	notSlow := func(itinerary otp.Itinerary) bool { return total(itinerary) <= limit }
+	limitSeconds := slowLimitSeconds(p.itineraries)
+	notSlow := func(itinerary otp.Itinerary) bool { return totalSeconds(itinerary) <= limitSeconds }
 	rides := func(itinerary otp.Itinerary) bool {
 		return hasTransit(itinerary) && len(rentalRuns(itinerary.Legs)) == 0
 	}
@@ -122,17 +123,18 @@ func (p *labelPicker) picked(i int) bool {
 // near 는 pool 에서 가장 일찍 도착하는 후보보다 maxLaterSeconds 넘게 늦지 않은지다. 도착 시각 요청에서는 가장 늦게 떠나는
 // 후보보다 그만큼 넘게 일찍 떠나지 않는지다.
 func (p *labelPicker) near(pool condition) condition {
-	best := math.Inf(1)
+	bestSeconds := math.Inf(1)
 	for _, itinerary := range p.itineraries {
 		if pool(itinerary) {
-			best = min(best, p.lateness(itinerary))
+			bestSeconds = min(bestSeconds, p.latenessSeconds(itinerary))
 		}
 	}
-	return func(itinerary otp.Itinerary) bool { return p.lateness(itinerary) <= best+maxLaterSeconds }
+	return func(itinerary otp.Itinerary) bool { return p.latenessSeconds(itinerary) <= bestSeconds+maxLaterSeconds }
 }
 
-// lateness 는 늦게 도착할수록(도착 시각 요청은 일찍 떠나야 할수록) 큰 초다.
-func (p *labelPicker) lateness(itinerary otp.Itinerary) float64 {
+// latenessSeconds 는 늦게 도착할수록(도착 시각 요청은 일찍 떠나야 할수록) 큰 초다. Start·End 는 OTP 와 이 서버가 RFC3339 로만
+// 적으므로 읽기 오류를 버린다.
+func (p *labelPicker) latenessSeconds(itinerary otp.Itinerary) float64 {
 	if p.arriveBy {
 		start, _ := time.Parse(time.RFC3339, itinerary.Start)
 		return -float64(start.Unix())
@@ -142,4 +144,4 @@ func (p *labelPicker) lateness(itinerary otp.Itinerary) float64 {
 }
 
 // shownMinutes 는 앱에 보이는 소요 분이다. 같은 분으로 보이는 여정은 점수로 가른다.
-func shownMinutes(itinerary otp.Itinerary) float64 { return math.Round(total(itinerary) / 60) }
+func shownMinutes(itinerary otp.Itinerary) float64 { return math.Round(totalSeconds(itinerary) / 60) }

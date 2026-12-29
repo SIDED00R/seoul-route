@@ -14,7 +14,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/speed"
 )
 
-// maxTraceBatch: 한 업로드의 샘플 상한. 앱이 실패분을 모아 다시 보낼 때의 크기(app/lib/guide/trace_uploader.dart)와 같아야 한다.
+// maxTraceBatch: 한 업로드의 샘플 상한. 앱이 실패분을 다시 보낼 때의 크기(app/lib/guide/trace/trace_uploader.dart)와 같아야 한다.
 // maxClockSkew: 샘플 ts 가 서버 시각보다 이만큼 넘게 미래면 저장하지 않는다. 휴대폰 시계 오차는 받아 주되, 오래된 궤적
 // 삭제(speed.PurgeOldTraces)가 ts 기준이라 먼 미래 ts 는 그만큼 오래 남기 때문이다.
 const (
@@ -105,8 +105,7 @@ func traceInserts(tripID string, samples []traceSample, now time.Time) (*pgx.Bat
 	batch := &pgx.Batch{}
 	skipped := 0
 	for _, sample := range samples {
-		if sample.Timestamp.After(latest) || sample.Latitude < route.MinLatitude || sample.Latitude > route.MaxLatitude ||
-			sample.Longitude < route.MinLongitude || sample.Longitude > route.MaxLongitude {
+		if sample.Timestamp.After(latest) || !route.InServiceArea(sample.Latitude, sample.Longitude) {
 			skipped++
 			continue
 		}
@@ -223,7 +222,7 @@ func (s *Server) closeTrip(ctx context.Context, id, userID string, estimates map
 	defer transaction.Rollback(ctx)
 	// 같은 trip 의 /end 가 겹치면(앱 타임아웃 뒤 재시도) 뒤진 쪽은 speed.Apply 에서 false 를 받고 프로파일 갱신까지
 	// 롤백된다. findOwnTrip 의 사전 검사는 트랜잭션 밖이라 이를 막지 못한다.
-	closed, err := speed.Apply(ctx, transaction, id, userID, estimates, speed.PriorSpeedMetersPerSecond)
+	closed, err := speed.Apply(ctx, transaction, id, userID, estimates)
 	if err != nil || !closed {
 		return false, err
 	}

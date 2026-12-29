@@ -12,11 +12,11 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
 )
 
-// 서울역 4호선 회현방면 열차 하나가 eta 초 뒤에 온다.
-func line4Arrival(t *testing.T, eta int) *Corrector {
+// 서울역 4호선 회현방면 열차 하나가 etaSeconds 뒤에 온다.
+func line4Arrival(t *testing.T, etaSeconds int) *Corrector {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"errorMessage":{"status":200,"code":"INFO-000","message":"ok"},"realtimeArrivalList":[
-		 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"%d","arvlCd":"99"}]}`, eta)
+		 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"%d","arvlCd":"99"}]}`, etaSeconds)
 	}))
 	t.Cleanup(upstream.Close)
 	return &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
@@ -25,23 +25,25 @@ func line4Arrival(t *testing.T, eta int) *Corrector {
 }
 
 // 서울역에서 회현방면으로 타는 4호선 leg. 실시간 도착은 line4Arrival 이 준다.
-func line4Leg(start, end int) otp.Leg {
+func line4Leg(startSeconds, endSeconds int) otp.Leg {
 	return otp.Leg{Mode: "SUBWAY", Route: "서울4호선", RouteID: "seoul:RR_4", FromName: "서울(4호선)",
-		NextStop: "회현(4호선)", TransitLeg: true, Start: at(start), End: at(end), NextDepartures: []string{at(900)}}
+		NextStop: "회현(4호선)", TransitLeg: true, Start: at(startSeconds), End: at(endSeconds),
+		NextDepartures: []string{at(900)}}
 }
 
-// 실시간 정보가 없는 환승 뒤 지하철 leg. next 는 시간표상 다음 출발들.
-func laterSubwayLeg(start, end int, next ...int) otp.Leg {
+// 실시간 정보가 없는 환승 뒤 지하철 leg. nextSeconds 는 시간표상 다음 출발들.
+func laterSubwayLeg(startSeconds, endSeconds int, nextSeconds ...int) otp.Leg {
 	leg := otp.Leg{Mode: "SUBWAY", Route: "서울3호선", RouteID: "seoul:RR_3", FromName: "충무로(3호선)", TransitLeg: true,
-		Start: at(start), End: at(end)}
-	for _, seconds := range next {
+		Start: at(startSeconds), End: at(endSeconds)}
+	for _, seconds := range nextSeconds {
 		leg.NextDepartures = append(leg.NextDepartures, at(seconds))
 	}
 	return leg
 }
 
-func walkLeg(start, end int) otp.Leg {
-	return otp.Leg{Mode: "WALK", DurationSeconds: float64(end - start), Start: at(start), End: at(end)}
+func walkLeg(startSeconds, endSeconds int) otp.Leg {
+	return otp.Leg{Mode: "WALK", DurationSeconds: float64(endSeconds - startSeconds), Start: at(startSeconds),
+		End: at(endSeconds)}
 }
 
 // 도보(540~600) → 4호선(600~1200) → 환승 도보(1200~1320) → 3호선(1500~2100, 여유 180초) → 도보(2100~2160).

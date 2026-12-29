@@ -2,7 +2,6 @@ package route
 
 import (
 	"context"
-	"slices"
 	"testing"
 	"time"
 
@@ -231,12 +230,12 @@ func checkPruneLaterCandidateWithFewerTransfersKept(t *testing.T, walkLocked Pla
 		t.Fatal(err)
 	}
 	// 가장 늦게 도착해도 환승이 적은 few 가 한 자리를 차지하고, 남은 자리는 빠른 순서로 채워 r7 과 r8 이 빠진다.
-	var routes []string
-	for _, itinerary := range itineraries {
-		routes = append(routes, itinerary.Legs[0].Route)
+	if len(itineraries) != 8 {
+		t.Fatalf("itineraries = %+v, want 8", itineraries)
 	}
-	want := []string{"r0", "r1", "r2", "r3", "r4", "r5", "r6", "few"}
-	if !slices.Equal(routes, want) {
-		t.Errorf("routes = %v, want %v", routes, want)
+	for i, want := range []string{"r0", "r1", "r2", "r3", "r4", "r5", "r6", "few"} {
+		if got := itineraries[i].Legs[0].Route; got != want {
+			t.Errorf("itineraries[%d] route = %s, want %s", i, got, want)
+		}
 	}
 }

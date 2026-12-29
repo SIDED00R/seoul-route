@@ -69,7 +69,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8082:8081" # 앱 dev flavor 기본 주소(에뮬레이터 http://10.0.2.2:8082)
+      - "127.0.0.1:8082:8081" # 앱 dev flavor 가 붙는 주소(에뮬레이터는 http://10.0.2.2:8082)
 
 volumes:
   pgdata-dev:

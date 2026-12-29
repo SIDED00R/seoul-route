@@ -27,20 +27,28 @@ func (f *fakeOTP) Plan(_ context.Context, request otp.Request) ([]otp.Itinerary,
 	return f.answer(request)
 }
 
-// planCandidates 는 목록에 보여 줄 여정을 고르기(choose) 전의 후보를 점수순으로 돌려준다.
+// trainStop 은 planCandidates 가 출발지에 두는 역이다.
+const trainStop = "seoul:ST_열차"
+
+// planCandidates 는 이름표로 고르지 않은 후보를 점수순으로 돌려준다. 열차 안에서 떠나는 요청이면 Plan 이 고르지 않고 가장
+// 빠른 것보다 너무 느린 것만 빼므로(choose) 출발지를 역에 선 열차 안으로 둔다. planner 의 가짜 OTP 에는 출발 역이 없는
+// 요청으로 넘긴다.
 func planCandidates(t *testing.T, planner *Planner, request PlanRequest) []otp.Itinerary {
 	t.Helper()
-	if err := validate(&request); err != nil {
-		t.Fatal(err)
-	}
-	itineraries, err := planner.search(context.Background(), request)
+	request.Origin.OnBoard = true
+	planner.SetStations([]otp.Station{
+		{ID: trainStop, Latitude: request.Origin.Latitude, Longitude: request.Origin.Longitude}})
+	inner := planner.OTP
+	planner.OTP = &fakeOTP{answer: func(request otp.Request) ([]otp.Itinerary, error) {
+		if request.OriginStop == trainStop {
+			request.OriginStop = ""
+		}
+		return inner.Plan(context.Background(), request)
+	}}
+	itineraries, err := planner.Plan(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if itineraries, err = planner.applyTimes(context.Background(), itineraries, request, false); err != nil {
-		t.Fatal(err)
-	}
-	sortByScore(itineraries)
 	return itineraries
 }
 

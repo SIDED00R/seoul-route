@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../display_format.dart';
+import '../geometry.dart';
+import '../itinerary/itinerary.dart';
+import '../itinerary/leg_bar.dart';
+import '../itinerary/leg_endpoint_name.dart';
 import '../map/map_overlays.dart';
-import '../route/clock.dart';
-import '../route/distance.dart';
-import '../route/itinerary.dart';
-import '../route/leg_bar.dart';
-import '../route/leg_endpoint_name.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import 'activity_classifier.dart';
-import 'geo.dart';
 import 'guide_session.dart';
+import 'sensing/activity_classifier.dart';
 
 /// 안내 화면 아래 시트: 도착 시각과 남은 시간, 지금 구간, 다음 할 일, 구간 넘기기와 종료, 수집 상태.
 class GuidePanel extends StatelessWidget {

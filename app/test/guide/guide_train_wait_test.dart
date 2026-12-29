@@ -36,11 +36,11 @@ void main() {
     var clock = _departure;
     final session = await startSession([_fourStops], clock: () => clock);
     clock = _departure.add(const Duration(minutes: 5));
-    await push(makePosition(37.5, 127.0, accuracy: 70));
+    await push(makePosition(37.5, 127.0, accuracyMeters: 70));
     expect(session.waitingForTrain, isTrue);
 
     clock = _departure.add(const Duration(minutes: 5, seconds: 30));
-    await push(makePosition(37.504, 127.0, accuracy: 70));
+    await push(makePosition(37.504, 127.0, accuracyMeters: 70));
     expect(session.waitingForTrain, isFalse);
     expect(session.instruction.headline, contains('4정거장'));
   });

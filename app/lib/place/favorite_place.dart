@@ -1,4 +1,4 @@
-import '../guide/geo.dart' as geo;
+import '../geometry.dart';
 import 'place.dart';
 
 /// 이 안이면 같은 곳으로 본다. 서버가 현재 위치에 자주 가는 곳 이름을 붙이는 거리(/places/reverse)와 같다.
@@ -58,7 +58,7 @@ FavoritePlace? findFavoriteAt(List<FavoritePlace> favorites, Place point) {
   FavoritePlace? nearest;
   var nearestMeters = _sameSpotMeters;
   for (final favorite in favorites) {
-    final meters = geo.measureDistanceMeters(
+    final meters = measureDistanceMeters(
       favorite.place.latitude,
       favorite.place.longitude,
       point.latitude,

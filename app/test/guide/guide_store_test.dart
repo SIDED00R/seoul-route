@@ -2,9 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/guide/guide_store.dart';
+import 'package:seoul_route/itinerary/itinerary.dart';
 import 'package:seoul_route/place/place.dart';
-import 'package:seoul_route/route/itinerary.dart';
-import 'package:seoul_route/route/plan_request.dart';
+import 'package:seoul_route/plan/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final _request = PlanRequest(
@@ -116,7 +116,7 @@ void _registerSaveLoadTests(GuideStore store, DateTime now) {
     expect(got.legs.length, 2);
     expect(got.legs[1].toName, '도착지');
     expect(got.legs[1].polyline, 'abc');
-    expect(got.legs[1].crossings, 2);
+    expect(got.legs[1].crossingCount, 2);
     expect(got.legs[1].steps.single.street, '테헤란로');
     expect(got.itinerary.legs.length, 2);
     expect(got.itinerary.durationSeconds, 300);

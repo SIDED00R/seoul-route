@@ -63,13 +63,20 @@ func checkAddCrossingWaitsWithoutSignalNoWait(t *testing.T) {
 	polyline := geo.EncodePolyline([]geo.Point{{Latitude: 37.5, Longitude: 127.0}, {Latitude: 37.5, Longitude: 127.01}})
 	leg := walkLeg(polyline, "2026-09-14T14:00:00+09:00", "2026-09-14T14:05:00+09:00", 37.5, 127.01)
 	leg.Steps = []otp.Step{{Direction: "DEPART", DistanceMeters: 880, Latitude: 37.5, Longitude: 127.0}}
-	itinerary := itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:05:00+09:00", leg)
+	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
+		return []otp.Itinerary{itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:05:00+09:00", leg)}, nil
+	}}
 	index := crossing.New([]crossing.Crosswalk{withoutSignal, crosswalkAt(37.5, 127.005)})
-	addCrossingWaits(&itinerary, index, 38)
-	got := itinerary.Legs[0]
-	if got.Crossings != 2 || got.CrossingWaitSeconds != 38 || itinerary.DurationSeconds != 338 || len(got.Steps) != 3 {
+	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
+	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
+	if err != nil || len(itineraries) != 1 {
+		t.Fatalf("itineraries = %d, err = %v, want 1", len(itineraries), err)
+	}
+	got := itineraries[0].Legs[0]
+	if got.Crossings != 2 || got.CrossingWaitSeconds != 38 || itineraries[0].DurationSeconds != 338 ||
+		len(got.Steps) != 3 {
 		t.Errorf("Crossings, CrossingWaitSeconds, itinerary duration, steps = %d, %v, %v, %+v, want 2, 38, 338, 3 steps",
-			got.Crossings, got.CrossingWaitSeconds, itinerary.DurationSeconds, got.Steps)
+			got.Crossings, got.CrossingWaitSeconds, itineraries[0].DurationSeconds, got.Steps)
 	}
 }
 

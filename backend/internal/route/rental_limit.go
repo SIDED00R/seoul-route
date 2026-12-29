@@ -264,9 +264,9 @@ func joinItineraries(first, second otp.Itinerary, station string) otp.Itinerary 
 		Legs:               append(append([]otp.Leg(nil), first.Legs...), second.Legs...),
 	}
 	out.Legs[len(first.Legs)-1].ToName, out.Legs[len(first.Legs)].FromName = station, station
-	start, err1 := time.Parse(time.RFC3339, first.Start)
-	end, err2 := time.Parse(time.RFC3339, second.End)
-	if err1 == nil && err2 == nil {
+	start, errStart := time.Parse(time.RFC3339, first.Start)
+	end, errEnd := time.Parse(time.RFC3339, second.End)
+	if errStart == nil && errEnd == nil {
 		out.DurationSeconds = end.Sub(start).Seconds()
 	}
 	return out

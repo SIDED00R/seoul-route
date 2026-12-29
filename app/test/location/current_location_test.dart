@@ -4,7 +4,7 @@ import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/location/current_location.dart';
 
 /// 위치 권한·서비스는 켜진 것으로 보고 고정 좌표를 돌려준다.
-class FakeGeolocator extends GeolocatorPlatform {
+class _FakeGeolocator extends GeolocatorPlatform {
   @override
   Future<bool> isLocationServiceEnabled() async => true;
 
@@ -30,8 +30,8 @@ class FakeGeolocator extends GeolocatorPlatform {
 }
 
 /// 좌표 → 이름 조회에 역 이름을 돌려주는 서버.
-class StationNamingApi extends ApiClient {
-  StationNamingApi() : super(baseUrl: 'http://x', token: 't');
+class _StationNamingApi extends ApiClient {
+  _StationNamingApi() : super(baseUrl: 'http://x', token: 't');
 
   @override
   Future<({String address, String name})> reversePlace(
@@ -44,8 +44,8 @@ void main() {
   // 서버는 첫 낱말이 "…역" 인 출발지 이름만 근처 역으로 앵커링한다. 현재 위치는 좌표 출발이어야 한다.
   test('locateCurrentPlace with a station building name keeps the coordinates '
       'and puts the station after the first word', () async {
-    GeolocatorPlatform.instance = FakeGeolocator();
-    final place = await locateCurrentPlace(StationNamingApi());
+    GeolocatorPlatform.instance = _FakeGeolocator();
+    final place = await locateCurrentPlace(_StationNamingApi());
 
     expect(place.name, '현재 위치 · 서울역');
     expect(place.latitude, 37.5547);

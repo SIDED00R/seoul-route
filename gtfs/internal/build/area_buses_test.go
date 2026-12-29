@@ -34,6 +34,11 @@ func TestLoadBusRoutes(t *testing.T) {
 }
 
 func TestMergeBusRoutes(t *testing.T) {
+	t.Run("route_in_both_sources_uses_area_data_only_without_seoul_service", checkMergeBusRoutesPicksSource)
+	t.Run("unboardable_routes_dropped", checkMergeBusRoutesUnboardableDropped)
+}
+
+func checkMergeBusRoutesPicksSource(t *testing.T) {
 	seoulStop := seoulbus.Stop{StationID: "100000001", Latitude: "37.500000", Longitude: "127.000000"}
 	knownIncheonStop := seoulbus.Stop{
 		StationID: "165000001", Number: "미정차", Latitude: "37.400000", Longitude: "126.700000"}
@@ -71,7 +76,7 @@ func TestMergeBusRoutes(t *testing.T) {
 	}
 }
 
-func TestMergeBusRoutesDropsUnboardable(t *testing.T) {
+func checkMergeBusRoutesUnboardableDropped(t *testing.T) {
 	route := func(id, name string) BusRoute { return BusRoute{Route: seoulbus.Route{ID: id, Name: name}} }
 	seoulRoutes := []BusRoute{route("100100001", "271"), route("200000001", "M4102(예약)성남"), route("241000820", "8147고양")}
 	areaRoutes := []BusRoute{route("200000002", "P9401(출근)광주"), route("200000003", "시흥광역콜버스"),

@@ -1,4 +1,4 @@
-import 'package:seoul_route/settings/settings_store.dart';
+import 'package:seoul_route/auth/token_storage.dart';
 
 class MemoryTokenStorage implements TokenStorage {
   String? token;

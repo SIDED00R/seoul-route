@@ -66,9 +66,8 @@ func TestIndexFindAlong(t *testing.T) {
 	t.Run("distances_measured_from_path_start", func(t *testing.T) {
 		index := New([]Crosswalk{crosswalkBetween(37.5, 127.0310, 37.5, 127.0312, true)})
 		found := index.FindAlong(eastPath)
-		// 횡단보도는 경로 시작에서 88.3~106.0m 이고, 30%와 70% 지점은 93.6m 와 100.7m 다. 표본 간격만큼 어긋난다.
-		if len(found) != 1 || math.Abs(found[0].StartMeters-93.6) > sampleMeters ||
-			math.Abs(found[0].EndMeters-100.7) > sampleMeters {
+		// 횡단보도는 경로 시작에서 88.3~106.0m 이고, 30%와 70% 지점은 93.6m 와 100.7m 다. 표본 간격(2m)만큼 어긋난다.
+		if len(found) != 1 || math.Abs(found[0].StartMeters-93.6) > 2.0 || math.Abs(found[0].EndMeters-100.7) > 2.0 {
 			t.Errorf("found = %+v, want one crossing from 93.6 m to 100.7 m", found)
 		}
 	})

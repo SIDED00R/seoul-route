@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// 서울시 버스 API는 HTTP 엔드포인트를 사용한다.
+// https 로 바꾸지 않는다. 서버가 443 포트를 열지 않는다(실측).
 const baseURL = "http://ws.bus.go.kr/api/rest/busRouteInfo"
 
 // ErrQuota 는 공공데이터포털 일일 한도 초과(reason 22) 또는 키 거부다. 호출자는 중단하고 다음 날 재개한다.
@@ -33,7 +33,7 @@ const listAttempts = 3
 type Route struct {
 	ID          string `json:"busRouteId"`
 	Name        string `json:"busRouteNm"`
-	Type        string `json:"routeType"` // 1 공항 2 마을 3 간선 4 지선 5 순환 6 광역 7 인천 8 경기 (API 코드)
+	Type        string `json:"routeType"` // 0 공용 1 공항 2 마을 3 간선 4 지선 5 순환 6 광역 7 인천 8 경기 10 관광 13 동행 14 한강 15 심야 (API 코드)
 	StartName   string `json:"stStationNm"`
 	EndName     string `json:"edStationNm"`
 	FirstBus    string `json:"firstBusTm"` // yyyyMMddHHmmss

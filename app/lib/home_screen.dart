@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -20,9 +21,9 @@ import 'map/map_overlays.dart';
 import 'place/favorite_chips.dart';
 import 'place/place.dart';
 import 'place/place_search_screen.dart';
-import 'route/plan_draft.dart';
+import 'plan/plan_draft.dart';
+import 'plan/recent_routes_section.dart';
 import 'route/plan_screen.dart';
-import 'route/recent_routes_section.dart';
 import 'settings/settings_screen.dart';
 import 'settings/settings_store.dart';
 import 'theme/app_colors.dart';
@@ -75,7 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final AppLifecycleListener _lifecycle;
 
   /// 다른 화면에서 돌아온 횟수. 돌아올 때마다 최근 경로를 새로 받게 하는 신호다.
-  int _returns = 0;
+  int _returnCount = 0;
 
   @override
   void initState() {
@@ -118,8 +119,9 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(_moveToLastKnown());
     try {
       _showHere(await locate(_api));
-    } catch (_) {
+    } catch (e) {
       // 지도는 있던 자리에 그대로 둔다
+      if (kDebugMode) debugPrint('home locate failed: ${e.runtimeType}');
     }
   }
 
@@ -207,7 +209,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
-    if (mounted) setState(() => _returns++);
+    if (mounted) setState(() => _returnCount++);
   }
 
   @override
@@ -295,7 +297,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (_settings.ready)
             RecentRoutesSection(
               api: _api,
-              refreshKey: _returns,
+              refreshKey: _returnCount,
               onPick: (request) => _openPlan(PlanDraft.fromRequest(request)),
             )
           else
