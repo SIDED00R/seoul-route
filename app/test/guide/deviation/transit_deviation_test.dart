@@ -6,7 +6,7 @@ import 'package:seoul_route/guide/deviation/transit_deviation.dart';
 // 합성 좌표. 위도 37.5 에서 경도 0.001도 ≈ 88m, 위도 0.001도 ≈ 111m.
 const _boardLatitude = 37.5, _boardLongitude = 127.0;
 const _alightLatitude = 37.5, _alightLongitude = 127.05; // 탑승역에서 동쪽으로 약 4.4km
-const _step = 0.000085; // 경도 약 7.5m — 6초마다면 1.25m/s 걸음
+const _stepLongitudeDegrees = 0.000085; // 경도 약 7.5m — 6초마다면 1.25m/s 걸음
 const _metersPerLongitude = 88220.0;
 
 final _start = DateTime(2026, 11, 4, 14);
@@ -27,14 +27,14 @@ class _Feed {
     int seconds,
     double latitude,
     double longitude, {
-    double accuracy = 5,
+    double accuracyMeters = 5,
     double pathMeters = 0,
     bool riding = false,
     bool watchWalk = true,
   }) => detector.update(
     latitude: latitude,
     longitude: longitude,
-    accuracyMeters: accuracy,
+    accuracyMeters: accuracyMeters,
     at: _start.add(Duration(seconds: seconds)),
     pathMeters: pathMeters,
     boardMeters: measureDistanceMeters(
@@ -53,21 +53,21 @@ class _Feed {
     watchWalk: watchWalk,
   );
 
-  /// start 초부터 6초마다 동쪽으로 걷는 표본 count 개. 각 결과를 돌려준다.
+  /// startSeconds 초부터 6초마다 동쪽으로 걷는 표본 count 개. 각 결과를 돌려준다.
   List<TransitDeviation> walk(
-    int start,
+    int startSeconds,
     int count, {
     double originLongitude = 127.02,
-    double accuracy = 5,
+    double accuracyMeters = 5,
     bool riding = false,
     bool watchWalk = true,
   }) => [
     for (var i = 0; i < count; i++)
       updateAt(
-        start + i * 6,
+        startSeconds + i * 6,
         37.5,
-        originLongitude + i * _step,
-        accuracy: accuracy,
+        originLongitude + i * _stepLongitudeDegrees,
+        accuracyMeters: accuracyMeters,
         riding: riding,
         watchWalk: watchWalk,
       ),
@@ -77,30 +77,33 @@ class _Feed {
   List<TransitDeviation> stand(
     int untilSeconds,
     int gapSeconds, {
-    double accuracy = 5,
+    double accuracyMeters = 5,
   }) => [
     for (var seconds = 0; seconds <= untilSeconds; seconds += gapSeconds)
-      updateAt(seconds, 37.5, 127.02, accuracy: accuracy),
+      updateAt(seconds, 37.5, 127.02, accuracyMeters: accuracyMeters),
   ];
 
-  /// start 초 뒤부터 6초마다, 서 있던 자리에서 동쪽으로 movedMeters 만큼 간 표본.
-  List<TransitDeviation> depart(int start, List<double> movedMeters) => [
+  /// startSeconds 초 뒤부터 6초마다, 서 있던 자리에서 동쪽으로 movedMeters 만큼 간 표본.
+  List<TransitDeviation> depart(int startSeconds, List<double> movedMeters) => [
     for (var j = 0; j < movedMeters.length; j++)
       updateAt(
-        start + (j + 1) * 6,
+        startSeconds + (j + 1) * 6,
         37.5,
         127.02 + movedMeters[j] / _metersPerLongitude,
       ),
   ];
 
-  /// start 초 뒤부터 2초마다 40초 동안, 서 있던 자리에서 0.5m/s² 로 출발하는 표본.
-  List<TransitDeviation> accelerate(int start, {required double accuracy}) => [
+  /// startSeconds 초 뒤부터 2초마다 40초 동안, 서 있던 자리에서 0.5m/s² 로 출발하는 표본.
+  List<TransitDeviation> accelerate(
+    int startSeconds, {
+    required double accuracyMeters,
+  }) => [
     for (var seconds = 2; seconds <= 40; seconds += 2)
       updateAt(
-        start + seconds,
+        startSeconds + seconds,
         37.5,
         127.02 + 0.25 * seconds * seconds / _metersPerLongitude,
-        accuracy: accuracy,
+        accuracyMeters: accuracyMeters,
       ),
   ];
 
@@ -161,9 +164,12 @@ void _registerWalkedAwayTests() {
   test('with samples every 2 seconds from a train departing at 0.5m/s² '
       'returns none', () {
     final feed = _Feed();
-    expect(feed.stand(60, 2, accuracy: 8), everyElement(TransitDeviation.none));
     expect(
-      feed.accelerate(60, accuracy: 8),
+      feed.stand(60, 2, accuracyMeters: 8),
+      everyElement(TransitDeviation.none),
+    );
+    expect(
+      feed.accelerate(60, accuracyMeters: 8),
       everyElement(TransitDeviation.none),
     );
   });
@@ -201,7 +207,7 @@ void _registerWalkingExclusionTests() {
 
   test('walking with accuracy over 8m returns none', () {
     expect(
-      _Feed().walk(0, 30, accuracy: 9),
+      _Feed().walk(0, 30, accuracyMeters: 9),
       everyElement(TransitDeviation.none),
     );
   });
@@ -219,16 +225,16 @@ void _registerOffPathTests() {
       'returns otherTrain', () {
     final feed = _Feed();
     expect(
-      feed.updateAt(60, 37.5, 127.01, accuracy: 15),
+      feed.updateAt(60, 37.5, 127.01, accuracyMeters: 15),
       TransitDeviation.none,
     ); // 계획 경로 위
     // 2분 뒤 북동쪽 1.2km 역, 경로에서 600m. 같은 역에서 6초 뒤 한 번 더 찍히면 판정한다.
     expect(
-      feed.updateAt(180, 37.507, 127.02, accuracy: 15, pathMeters: 600),
+      feed.updateAt(180, 37.507, 127.02, accuracyMeters: 15, pathMeters: 600),
       TransitDeviation.none,
     );
     expect(
-      feed.updateAt(186, 37.507, 127.02, accuracy: 15, pathMeters: 600),
+      feed.updateAt(186, 37.507, 127.02, accuracyMeters: 15, pathMeters: 600),
       TransitDeviation.otherTrain,
     );
   });
@@ -248,20 +254,20 @@ void _registerRestartCountTests() {
       'restarts the count', () {
     final feed = _Feed();
     expect(
-      feed.updateAt(60, 37.5, 127.01, accuracy: 15),
+      feed.updateAt(60, 37.5, 127.01, accuracyMeters: 15),
       TransitDeviation.none,
     );
     expect(
-      feed.updateAt(180, 37.507, 127.02, accuracy: 15, pathMeters: 600),
+      feed.updateAt(180, 37.507, 127.02, accuracyMeters: 15, pathMeters: 600),
       TransitDeviation.none,
     );
     // 지난 역 자리가 다시 찍히는 튐
     expect(
-      feed.updateAt(186, 37.5, 127.01, accuracy: 20),
+      feed.updateAt(186, 37.5, 127.01, accuracyMeters: 20),
       TransitDeviation.none,
     );
     expect(
-      feed.updateAt(300, 37.507, 127.03, accuracy: 15, pathMeters: 600),
+      feed.updateAt(300, 37.507, 127.03, accuracyMeters: 15, pathMeters: 600),
       TransitDeviation.none,
     );
   });
@@ -274,11 +280,11 @@ void _registerMissingBoardingStationTests() {
     TransitDeviation updateOffPath(
       int seconds,
       double longitude, {
-      double accuracy = 20,
+      double accuracyMeters = 20,
     }) => freshDetector.update(
       latitude: 37.507,
       longitude: longitude,
-      accuracyMeters: accuracy,
+      accuracyMeters: accuracyMeters,
       at: _start.add(Duration(seconds: seconds)),
       pathMeters: 600,
       boardMeters: 1950,
@@ -287,7 +293,7 @@ void _registerMissingBoardingStationTests() {
       watchWalk: false,
     );
     expect(
-      updateOffPath(1, 126.9, accuracy: 51),
+      updateOffPath(1, 126.9, accuracyMeters: 51),
       TransitDeviation.none,
     ); // 정확도가 나쁜 표본은 기준점이 되지 않는다
     expect(updateOffPath(2, 127.02), TransitDeviation.none); // 기준점
@@ -326,11 +332,11 @@ void _registerReferenceTests() {
     final feed = _Feed();
     // 들어온 지 3분 뒤 탑승역에서 1.9km — 열차 속도
     expect(
-      feed.updateAt(180, 37.507, 127.02, accuracy: 20, pathMeters: 600),
+      feed.updateAt(180, 37.507, 127.02, accuracyMeters: 20, pathMeters: 600),
       TransitDeviation.none,
     );
     expect(
-      feed.updateAt(186, 37.507, 127.02, accuracy: 20, pathMeters: 600),
+      feed.updateAt(186, 37.507, 127.02, accuracyMeters: 20, pathMeters: 600),
       TransitDeviation.otherTrain,
     );
   });

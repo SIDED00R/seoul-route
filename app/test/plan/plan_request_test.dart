@@ -74,10 +74,16 @@ void _registerToJsonFullBodyTests() {
       viaStayMinutes: const [30, 0],
       bikeLimitMinutes: 120,
       depart: DateTime.fromMillisecondsSinceEpoch(1791158400000),
+      originOnBoard: true,
     );
 
     expect(request.toJson(), {
-      'origin': {'latitude': 37.55, 'longitude': 126.97, 'name': 'A역'},
+      'origin': {
+        'latitude': 37.55,
+        'longitude': 126.97,
+        'name': 'A역',
+        'on_board': true,
+      },
       'destination': {'latitude': 37.50, 'longitude': 127.03, 'name': 'B역'},
       'via': [
         {

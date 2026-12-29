@@ -48,6 +48,7 @@ void _registerPreviousAccountHidingTests() {
       _buildSection(_Api(routes: [_makeRow('서울역', '강남역')])),
     );
     await tester.pumpAndSettle();
+    expect(find.text('서울역 → 강남역'), findsOneWidget);
     await tester.pumpWidget(
       _buildSection(
         _Api(

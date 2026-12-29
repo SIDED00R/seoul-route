@@ -6,13 +6,13 @@ import 'package:seoul_route/guide/deviation/platform_wait.dart';
 const _groundHpa = 1015.0;
 
 NearbyStation _makeStation(
-  List<double> depths, {
+  List<double> depthsMeters, {
   bool unknownUnderground = false,
   bool unknownSurface = false,
 }) => NearbyStation(
   name: '가역',
   position: const LatLng(37.5, 127.0),
-  platformDepthsMeters: depths,
+  platformDepthsMeters: depthsMeters,
   unknownUnderground: unknownUnderground,
   unknownSurface: unknownSurface,
 );
@@ -74,12 +74,16 @@ void _registerElevatedPlatformTests() {
     expect(visit.isWaitingAbove(_makeStation([-3])), isFalse);
   });
 
-  test('PlatformWaitDetector takes only surface platforms of unknown height '
-      'for elevated', () {
-    final below = _makeStation([18], unknownUnderground: true);
-    final above = _makeStation([18], unknownSurface: true);
-    expect(PlatformWaitDetector.mayBeElevated(below), isFalse);
-    expect(PlatformWaitDetector.mayBeElevated(above), isTrue);
+  test('PlatformWaitDetector mayBeElevated with an underground platform of '
+      'unknown depth is false', () {
+    final station = _makeStation([18], unknownUnderground: true);
+    expect(PlatformWaitDetector.mayBeElevated(station), isFalse);
+  });
+
+  test('PlatformWaitDetector mayBeElevated with a surface platform of unknown '
+      'height is true', () {
+    final station = _makeStation([18], unknownSurface: true);
+    expect(PlatformWaitDetector.mayBeElevated(station), isTrue);
   });
 }
 

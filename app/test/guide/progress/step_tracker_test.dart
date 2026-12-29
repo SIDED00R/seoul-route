@@ -4,7 +4,7 @@ import 'package:seoul_route/guide/progress/step_tracker.dart';
 import 'package:seoul_route/itinerary/leg_detail.dart';
 
 // 경도 0.0001도 ≈ 8.8m(위도 37.5), 위도 0.0001도 ≈ 11.1m.
-WalkStep makeStep(
+WalkStep _makeStep(
   String direction,
   double latitude,
   double longitude,
@@ -23,9 +23,9 @@ WalkStep makeStep(
 void main() {
   // 북쪽으로 222m 가서 우회전, 동쪽으로 88m 가서 다시 우회전, 남쪽으로 111m 가서 도착.
   final steps = [
-    makeStep('DEPART', 37.5, 127.0, 222, street: '테헤란로'),
-    makeStep('RIGHT', 37.502, 127.0, 88),
-    makeStep('RIGHT', 37.502, 127.001, 111),
+    _makeStep('DEPART', 37.5, 127.0, 222, street: '테헤란로'),
+    _makeStep('RIGHT', 37.502, 127.0, 88),
+    _makeStep('RIGHT', 37.502, 127.001, 111),
   ];
   StepTracker createTracker() =>
       StepTracker(steps, endLatitude: 37.501, endLongitude: 127.001);
@@ -39,9 +39,9 @@ void _registerCrosswalkTests() {
   test('StepTracker update past a crosswalk 18m aside advances one step', () {
     final tracker = StepTracker(
       [
-        makeStep('DEPART', 37.5, 127.0, 111),
-        makeStep('CONTINUE', 37.501, 127.0, 111, crosswalk: true),
-        makeStep('RIGHT', 37.502, 127.0, 88),
+        _makeStep('DEPART', 37.5, 127.0, 111),
+        _makeStep('CONTINUE', 37.501, 127.0, 111, crosswalk: true),
+        _makeStep('RIGHT', 37.502, 127.0, 88),
       ],
       endLatitude: 37.502,
       endLongitude: 127.001,
@@ -55,9 +55,9 @@ void _registerCrosswalkTests() {
       'keeps the step', () {
     final tracker = StepTracker(
       [
-        makeStep('DEPART', 37.5, 127.0, 111),
-        makeStep('CONTINUE', 37.501, 127.0, 89, crosswalk: true),
-        makeStep('RIGHT', 37.5002, 127.00003, 86),
+        _makeStep('DEPART', 37.5, 127.0, 111),
+        _makeStep('CONTINUE', 37.501, 127.0, 89, crosswalk: true),
+        _makeStep('RIGHT', 37.5002, 127.00003, 86),
       ],
       endLatitude: 37.5002,
       endLongitude: 127.001,

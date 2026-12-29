@@ -17,11 +17,11 @@ class _Feed {
     int seconds,
     double alongMeters, {
     double lineMeters = 0,
-    double accuracy = 15,
+    double accuracyMeters = 15,
   }) => detector.update(
     latitude: _latitude + lineMeters / 111195,
     longitude: _boardLongitude + alongMeters / _metersPerLongitude,
-    accuracyMeters: accuracy,
+    accuracyMeters: accuracyMeters,
     at: _start.add(Duration(seconds: seconds)),
     lineMeters: lineMeters,
     alongMeters: alongMeters,
@@ -48,10 +48,13 @@ void _registerSpeedTests() {
       'station returns false', () {
     final feed = _Feed();
     // 경로선 바로 위 길을 1.4m/s 로 걸어 탑승역 400m 를 지난다.
-    expect(feed.updateAt(0, 390, lineMeters: 10, accuracy: 5), isFalse);
-    expect(feed.updateAt(10, 404, lineMeters: 10, accuracy: 5), isFalse);
-    expect(feed.updateAt(300, 810, lineMeters: 10, accuracy: 5), isFalse);
-    expect(feed.updateAt(302, 812.8, lineMeters: 10, accuracy: 5), isFalse);
+    expect(feed.updateAt(0, 390, lineMeters: 10, accuracyMeters: 5), isFalse);
+    expect(feed.updateAt(10, 404, lineMeters: 10, accuracyMeters: 5), isFalse);
+    expect(feed.updateAt(300, 810, lineMeters: 10, accuracyMeters: 5), isFalse);
+    expect(
+      feed.updateAt(302, 812.8, lineMeters: 10, accuracyMeters: 5),
+      isFalse,
+    );
   });
 }
 
@@ -68,9 +71,9 @@ void _registerFilterTests() {
       'neither counts nor moves the reference', () {
     final feed = _Feed();
     expect(feed.updateAt(0, 0), isFalse);
-    expect(feed.updateAt(100, 30, accuracy: 51), isFalse); // 기준점을 옮기지 않는다
-    expect(feed.updateAt(120, 1400, accuracy: 51), isFalse);
-    expect(feed.updateAt(122, 1400, accuracy: 51), isFalse);
+    expect(feed.updateAt(100, 30, accuracyMeters: 51), isFalse); // 기준점을 옮기지 않는다
+    expect(feed.updateAt(120, 1400, accuracyMeters: 51), isFalse);
+    expect(feed.updateAt(122, 1400, accuracyMeters: 51), isFalse);
     expect(feed.updateAt(124, 1400), isFalse);
     expect(feed.updateAt(126, 1400), isTrue);
   });

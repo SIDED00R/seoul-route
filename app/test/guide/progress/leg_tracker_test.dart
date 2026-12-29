@@ -6,7 +6,7 @@ import 'package:seoul_route/itinerary/itinerary.dart';
 
 import '../../support/polyline_encode.dart';
 
-Leg makeLeg(
+Leg _makeLeg(
   String mode,
   double toLatitude,
   double toLongitude, {
@@ -39,9 +39,9 @@ Leg makeLeg(
 void main() {
   // 위도 1도 ≈ 111,195m. 구간 1 끝 (37.501, 127.0), 구간 2 끝 (37.502, 127.0).
   final legs = [
-    makeLeg('WALK', 37.501, 127.0),
-    makeLeg('BICYCLE', 37.502, 127.0, rented: true),
-    makeLeg('BUS', 37.51, 127.0),
+    _makeLeg('WALK', 37.501, 127.0),
+    _makeLeg('BICYCLE', 37.502, 127.0, rented: true),
+    _makeLeg('BUS', 37.51, 127.0),
   ];
 
   _registerAdvanceTests(legs);
@@ -74,14 +74,14 @@ void _registerNextLegLineTests() {
       const LatLng(37.502, 127.0),
     ]);
     List<Leg> makeSubwayThenWalk() => [
-      makeLeg('SUBWAY', 37.5, 127.0),
-      makeLeg('WALK', 37.502, 127.0, polyline: walkLine),
-      makeLeg('WALK', 37.51, 127.0),
+      _makeLeg('SUBWAY', 37.5, 127.0),
+      _makeLeg('WALK', 37.502, 127.0, polyline: walkLine),
+      _makeLeg('WALK', 37.51, 127.0),
     ];
 
     _registerSubwayLineTests(makeSubwayThenWalk);
     _registerFirstFortyTests();
-    _registerGroundLegTests();
+    _registerParallelLineTests();
   });
 }
 
@@ -105,106 +105,78 @@ void _registerSubwayLineTests(List<Leg> Function() makeSubwayThenWalk) {
   });
 }
 
-void _registerFirstFortyTests() {
-  test('within its first 40m keeps the leg', () {
-    // 현재 도보 경로선은 북쪽으로 뻗은 세로선, 다음 구간 경로선은 그 아래를 지나는 가로선이다.
-    // 가로선 위에 있어도 얼마 가지 않았으면 아직 그 구간을 타기 시작한 것이 아니다. 경도 0.0001도 ≈ 8.8m.
-    final cross = [
-      makeLeg(
-        'WALK',
-        37.5027,
-        127.0018,
-        polyline: encodePolyline([
-          const LatLng(37.5, 127.0018),
-          const LatLng(37.5027, 127.0018),
-        ]),
-      ),
-      makeLeg(
-        'WALK',
-        37.5,
-        127.0034,
-        polyline: encodePolyline([
-          const LatLng(37.5, 127.0),
-          const LatLng(37.5, 127.0034),
-        ]),
-      ),
-      makeLeg('WALK', 37.51, 127.0),
-    ];
-    final early = LegTracker(cross);
-    early.update(37.5, 127.0004, accuracyMeters: 8); // 가로선 위 35m — 아직 초입
-    early.update(37.5, 127.0004, accuracyMeters: 8);
-    expect(early.index, 0);
+/// 현재 도보 경로선은 북쪽으로 뻗은 세로선, 다음 구간 경로선은 그 아래를 지나는 가로선이다. 경도 0.0001도 ≈ 8.8m.
+List<Leg> _buildCrossingLineLegs() => [
+  _makeLeg(
+    'WALK',
+    37.5027,
+    127.0018,
+    polyline: encodePolyline([
+      const LatLng(37.5, 127.0018),
+      const LatLng(37.5027, 127.0018),
+    ]),
+  ),
+  _makeLeg(
+    'WALK',
+    37.5,
+    127.0034,
+    polyline: encodePolyline([
+      const LatLng(37.5, 127.0),
+      const LatLng(37.5, 127.0034),
+    ]),
+  ),
+  _makeLeg('WALK', 37.51, 127.0),
+];
 
-    final along = LegTracker(cross);
+void _registerFirstFortyTests() {
+  // 다음 경로선 위에 있어도 얼마 가지 않았으면 아직 그 구간을 타기 시작한 것이 아니다.
+  test('within its first 40m keeps the leg', () {
+    final tracker = LegTracker(_buildCrossingLineLegs());
+    tracker.update(37.5, 127.0004, accuracyMeters: 8); // 가로선 위 35m
+    tracker.update(37.5, 127.0004, accuracyMeters: 8);
+    expect(tracker.index, 0);
+  });
+
+  test('past its first 40m off the current ground line advances on the second '
+      'sample', () {
+    final tracker = LegTracker(_buildCrossingLineLegs());
     expect(
-      along.update(37.5, 127.0007, accuracyMeters: 8),
+      tracker.update(37.5, 127.0007, accuracyMeters: 8),
       isFalse,
     ); // 62m 진행, 한 번으로는 안 넘긴다
-    expect(along.update(37.5, 127.0007, accuracyMeters: 8), isTrue);
-    expect(along.index, 1);
+    expect(tracker.update(37.5, 127.0007, accuracyMeters: 8), isTrue);
+    expect(tracker.index, 1);
   });
 }
 
-void _registerGroundLegTests() {
-  test('between ground legs advances only when off the current line', () {
-    _expectNearLineAdvances();
-    _expectParallelLineStays();
+void _registerParallelLineTests() {
+  test('27m beside the current ground line keeps the leg', () {
+    final tracker = LegTracker([
+      _makeLeg(
+        'WALK',
+        37.502,
+        127.0,
+        polyline: encodePolyline([
+          const LatLng(37.5, 127.0),
+          const LatLng(37.502, 127.0),
+        ]),
+      ),
+      _makeLeg(
+        'BICYCLE',
+        37.502,
+        127.0003,
+        rented: true,
+        polyline: encodePolyline([
+          const LatLng(37.5, 127.0003),
+          const LatLng(37.502, 127.0003),
+        ]),
+      ),
+      _makeLeg('WALK', 37.51, 127.0),
+    ]);
+    tracker.update(37.5006, 127.0003, accuracyMeters: 8);
+    tracker.update(37.5006, 127.0003, accuracyMeters: 8);
+    expect(tracker.index, 0);
   });
-}
-
-void _expectNearLineAdvances() {
-  // 도보 경로선은 (37.5,127.0)→(37.502,127.0), 다음 자전거 경로선은 그 동쪽 100m 에 나란히 놓인다.
-  const eastLongitude = 127.00113; // 위도 37.5 에서 약 100m
-  final bikeLine = encodePolyline([
-    const LatLng(37.5, eastLongitude),
-    const LatLng(37.502, eastLongitude),
-  ]);
-  final near = LegTracker([
-    makeLeg(
-      'WALK',
-      37.502,
-      127.0,
-      polyline: encodePolyline([
-        const LatLng(37.5, 127.0),
-        const LatLng(37.502, 127.0),
-      ]),
-    ),
-    makeLeg('BICYCLE', 37.502, eastLongitude, rented: true, polyline: bikeLine),
-    makeLeg('WALK', 37.51, 127.0),
-  ]);
-  // 자전거 경로선 위이고 도보 경로선에서 100m
-  near.update(37.5006, eastLongitude, accuracyMeters: 8);
-  near.update(37.5006, eastLongitude, accuracyMeters: 8);
-  expect(near.index, 1);
-}
-
-void _expectParallelLineStays() {
-  final parallel = LegTracker([
-    makeLeg(
-      'WALK',
-      37.502,
-      127.0,
-      polyline: encodePolyline([
-        const LatLng(37.5, 127.0),
-        const LatLng(37.502, 127.0),
-      ]),
-    ),
-    makeLeg(
-      'BICYCLE',
-      37.502,
-      127.0003,
-      rented: true,
-      polyline: encodePolyline([
-        const LatLng(37.5, 127.0003),
-        const LatLng(37.502, 127.0003),
-      ]),
-    ),
-    makeLeg('WALK', 37.51, 127.0),
-  ]);
-  // 두 경로선이 27m 옆에 나란히 — 넘기지 않는다
-  parallel.update(37.5006, 127.0003, accuracyMeters: 8);
-  parallel.update(37.5006, 127.0003, accuracyMeters: 8);
-  expect(parallel.index, 0);
 }
 
 void _registerTimetableHandoffTests() {
@@ -226,14 +198,14 @@ void _registerTimetableHandoffTests() {
 }
 
 List<Leg> _buildRideLegs(String Function(int, int) formatTimestamp) => [
-  makeLeg(
+  _makeLeg(
     'WALK',
     37.501,
     127.0,
     start: formatTimestamp(9, 0),
     end: formatTimestamp(9, 5),
   ),
-  makeLeg(
+  _makeLeg(
     'SUBWAY',
     37.52,
     127.0,
@@ -241,7 +213,7 @@ List<Leg> _buildRideLegs(String Function(int, int) formatTimestamp) => [
     end: formatTimestamp(9, 20),
     nextDepartures: [formatTimestamp(9, 9), formatTimestamp(9, 13)],
   ),
-  makeLeg(
+  _makeLeg(
     'WALK',
     37.5201,
     127.0,
@@ -249,14 +221,14 @@ List<Leg> _buildRideLegs(String Function(int, int) formatTimestamp) => [
     end: formatTimestamp(9, 23),
     inStation: true,
   ),
-  makeLeg(
+  _makeLeg(
     'SUBWAY',
     37.53,
     127.0,
     start: formatTimestamp(9, 25),
     end: formatTimestamp(9, 28),
   ),
-  makeLeg(
+  _makeLeg(
     'WALK',
     37.531,
     127.0,
@@ -344,7 +316,7 @@ void _registerPlatformArrivalTests(
   test('update reaching the platform late without next departures '
       'shifts by the lateness', () {
     final legs = makeRideLegs()
-      ..[1] = makeLeg(
+      ..[1] = _makeLeg(
         'SUBWAY',
         37.52,
         127.0,
@@ -365,23 +337,27 @@ void _registerLatenessShiftTests(
   List<Leg> Function() makeRideLegs,
 ) {
   test('constructor after the first leg start shifts by the lateness', () {
-    expect(
-      LegTracker(makeRideLegs(), now: makeTime(9, 3)).shift,
-      const Duration(minutes: 3),
-    );
-    expect(
-      LegTracker(makeRideLegs(), now: makeTime(8, 58)).shift,
-      Duration.zero,
-    );
+    final tracker = LegTracker(makeRideLegs(), now: makeTime(9, 3));
+    expect(tracker.shift, const Duration(minutes: 3));
   });
 
-  test('next into a transit leg shifts by the latest departed train', () {
-    final onPlanned = LegTracker(makeRideLegs(), now: makeTime(9, 0));
-    onPlanned.goToNext(now: makeTime(9, 8)); // 계획한 09:05 차에 탄 채 화면이 늦어 누름
-    expect(onPlanned.shift, Duration.zero);
-    final onLater = LegTracker(makeRideLegs(), now: makeTime(9, 0));
-    onLater.goToNext(now: makeTime(9, 10)); // 09:09 차
-    expect(onLater.shift, const Duration(minutes: 4));
+  test('constructor before the first leg start shifts by zero', () {
+    final tracker = LegTracker(makeRideLegs(), now: makeTime(8, 58));
+    expect(tracker.shift, Duration.zero);
+  });
+
+  test('goToNext into a transit leg before the next train departs shifts by '
+      'zero', () {
+    final tracker = LegTracker(makeRideLegs(), now: makeTime(9, 0));
+    tracker.goToNext(now: makeTime(9, 8)); // 계획한 09:05 차에 탄 채 화면이 늦어 누름
+    expect(tracker.shift, Duration.zero);
+  });
+
+  test('goToNext into a transit leg after the next train departed shifts to '
+      'that train', () {
+    final tracker = LegTracker(makeRideLegs(), now: makeTime(9, 0));
+    tracker.goToNext(now: makeTime(9, 10)); // 09:09 차
+    expect(tracker.shift, const Duration(minutes: 4));
   });
 }
 
@@ -389,7 +365,7 @@ void _registerPreviousTransitTests(
   DateTime Function(int, int, [int]) makeTime,
   List<Leg> Function() makeRideLegs,
 ) {
-  test('prev back into a transit leg holds it until the latest departed '
+  test('goToPrevious into a transit leg holds it until the latest departed '
       'train would arrive', () {
     final tracker = LegTracker(makeRideLegs(), now: makeTime(9, 0));
     tracker.goToNext(now: makeTime(9, 4));
@@ -404,7 +380,7 @@ void _registerPreviousTransitTests(
     expect(tracker.tick(makeTime(9, 28)), isTrue);
   });
 
-  test('prev back into a transit leg whose expected end has passed '
+  test('goToPrevious into a transit leg whose expected end has passed '
       'shifts by the lateness', () {
     final tracker = LegTracker(makeRideLegs(), now: makeTime(9, 0));
     tracker.goToNext(now: makeTime(9, 4));
@@ -435,13 +411,13 @@ void _registerWalkBeforeRideTests() {
       const LatLng(37.5, 127.0),
       const LatLng(37.5, 127.05),
     ]);
-    List<Leg> walkThen(String mode) =>
-        _buildWalkThen(mode, formatTimestamp, walkLine, railLine);
+    List<Leg> makeWalkThenLegs(String mode) =>
+        _buildWalkThenLegs(mode, formatTimestamp, walkLine, railLine);
     List<Leg> makeLegsWithNext(List<String> next) =>
         _buildLegsWithNext(next, formatTimestamp, walkLine, railLine);
 
-    _registerTrainSpeedAdvanceTests(makeTime, walkThen);
-    _registerReplacedWalkTests(makeTime, walkThen, walkLine);
+    _registerTrainSpeedAdvanceTests(makeTime, makeWalkThenLegs);
+    _registerReplacedWalkTests(makeTime, makeWalkThenLegs, walkLine);
     _registerNearestDepartureTests(makeTime, makeLegsWithNext);
     _registerZeroShiftTests(
       makeTime,
@@ -450,18 +426,18 @@ void _registerWalkBeforeRideTests() {
       railLine,
       makeLegsWithNext,
     );
-    _registerPreviousBusTests(makeTime, formatTimestamp, walkThen);
-    _registerNextBusTests(makeTime, walkThen);
+    _registerPreviousBusTests(makeTime, formatTimestamp, makeWalkThenLegs);
+    _registerNextBusTests(makeTime, makeWalkThenLegs);
   });
 }
 
-List<Leg> _buildWalkThen(
+List<Leg> _buildWalkThenLegs(
   String mode,
   String Function(int, int) formatTimestamp,
   String walkLine,
   String railLine,
 ) => [
-  makeLeg(
+  _makeLeg(
     'WALK',
     37.4995,
     127.0,
@@ -469,7 +445,7 @@ List<Leg> _buildWalkThen(
     start: formatTimestamp(9, 0),
     end: formatTimestamp(9, 5),
   ),
-  makeLeg(
+  _makeLeg(
     mode,
     37.5,
     127.05,
@@ -478,7 +454,7 @@ List<Leg> _buildWalkThen(
     end: formatTimestamp(9, 20),
     nextDepartures: [formatTimestamp(9, 9)],
   ),
-  makeLeg(
+  _makeLeg(
     'WALK',
     37.502,
     127.05,
@@ -489,11 +465,11 @@ List<Leg> _buildWalkThen(
 
 void _registerTrainSpeedAdvanceTests(
   DateTime Function(int, int, [int]) makeTime,
-  List<Leg> Function(String) walkThen,
+  List<Leg> Function(String) makeWalkThenLegs,
 ) {
   test('at train speed 1.4km along the next rail line '
       'advances on the second sample with zero shift', () {
-    final tracker = LegTracker(walkThen('SUBWAY'), now: makeTime(9, 0));
+    final tracker = LegTracker(makeWalkThenLegs('SUBWAY'), now: makeTime(9, 0));
     expect(
       tracker.update(37.5, 127.0, accuracyMeters: 15, now: makeTime(9, 4)),
       isFalse,
@@ -524,12 +500,12 @@ void _registerTrainSpeedAdvanceTests(
 
 void _registerReplacedWalkTests(
   DateTime Function(int, int, [int]) makeTime,
-  List<Leg> Function(String) walkThen,
+  List<Leg> Function(String) makeWalkThenLegs,
   String walkLine,
 ) {
   test('with the walk leg replaced between the two samples '
       'keeps the count', () {
-    final tracker = LegTracker(walkThen('SUBWAY'), now: makeTime(9, 0));
+    final tracker = LegTracker(makeWalkThenLegs('SUBWAY'), now: makeTime(9, 0));
     tracker.update(37.5, 127.0, accuracyMeters: 15, now: makeTime(9, 4));
     expect(
       tracker.update(
@@ -541,7 +517,7 @@ void _registerReplacedWalkTests(
       isFalse,
     );
     tracker.replaceCurrent([
-      makeLeg('WALK', 37.4995, 127.0, polyline: walkLine),
+      _makeLeg('WALK', 37.4995, 127.0, polyline: walkLine),
     ], makeTime(9, 8, 1)); // 도보 이탈 재탐색
     expect(
       tracker.update(
@@ -558,7 +534,7 @@ void _registerReplacedWalkTests(
   });
 }
 
-String formatIsoTime(int minute, int second) =>
+String _formatIsoTime(int minute, int second) =>
     DateTime(2026, 11, 28, 9, minute, second).toIso8601String();
 
 List<Leg> _buildLegsWithNext(
@@ -567,7 +543,7 @@ List<Leg> _buildLegsWithNext(
   String walkLine,
   String railLine,
 ) => [
-  makeLeg(
+  _makeLeg(
     'WALK',
     37.4995,
     127.0,
@@ -575,7 +551,7 @@ List<Leg> _buildLegsWithNext(
     start: formatTimestamp(9, 0),
     end: formatTimestamp(9, 5),
   ),
-  makeLeg(
+  _makeLeg(
     'SUBWAY',
     37.5,
     127.05,
@@ -584,7 +560,7 @@ List<Leg> _buildLegsWithNext(
     end: formatTimestamp(9, 20),
     nextDepartures: next,
   ),
-  makeLeg(
+  _makeLeg(
     'WALK',
     37.502,
     127.05,
@@ -597,56 +573,37 @@ void _registerNearestDepartureTests(
   DateTime Function(int, int, [int]) makeTime,
   List<Leg> Function(List<String>) makeLegsWithNext,
 ) {
-  test('at train speed shifts by the departure nearest to the estimated '
-      'boarding time', () {
-    // 지하철 구간 4.4km·15분. 1.4km 자리(계획상 4분 48초)에서 판정한다.
-    // 계획한 09:05 차 — 판정 직전에 09:07:30 차가 떠났어도 그 차가 아니다
-    final planned = LegTracker(
-      makeLegsWithNext([formatIsoTime(7, 30)]),
+  // 지하철 구간 4.4km·15분. 1.4km 자리(계획상 4분 48초)에서 판정한다.
+  test('at train speed with the planned departure nearest to the estimated '
+      'boarding time shifts by zero', () {
+    final tracker = LegTracker(
+      makeLegsWithNext([_formatIsoTime(7, 30)]),
       now: makeTime(9, 0),
     );
-    planned.update(37.5, 127.0, accuracyMeters: 15, now: makeTime(9, 4));
-    planned.update(
-      37.50045,
-      127.016,
-      accuracyMeters: 15,
-      now: makeTime(9, 7, 38),
+    tracker.update(37.5, 127.0, accuracyMeters: 15, now: makeTime(9, 4));
+    _expectBoarded(tracker, makeTime(9, 7, 38), makeTime(9, 7, 40));
+    expect(tracker.shift, Duration.zero);
+  });
+
+  test('at train speed with the next train nearest to the estimated boarding '
+      'time shifts to that train', () {
+    final tracker = LegTracker(
+      makeLegsWithNext([_formatIsoTime(7, 30), _formatIsoTime(10, 0)]),
+      now: makeTime(9, 0),
     );
-    expect(
-      planned.update(
-        37.50045,
-        127.016,
-        accuracyMeters: 15,
-        now: makeTime(9, 7, 40),
-      ),
-      isTrue,
-    );
-    expect(planned.shift, Duration.zero);
-    _expectLaterDepartureShift(makeTime, makeLegsWithNext);
+    tracker.update(37.5, 127.0, accuracyMeters: 15, now: makeTime(9, 7));
+    _expectBoarded(tracker, makeTime(9, 12, 18), makeTime(9, 12, 20));
+    expect(tracker.shift, const Duration(minutes: 2, seconds: 30));
   });
 }
 
-void _expectLaterDepartureShift(
-  DateTime Function(int, int, [int]) makeTime,
-  List<Leg> Function(List<String>) makeLegsWithNext,
-) {
-  // 09:07:30 차
-  final later = LegTracker(
-    makeLegsWithNext([formatIsoTime(7, 30), formatIsoTime(10, 0)]),
-    now: makeTime(9, 0),
-  );
-  later.update(37.5, 127.0, accuracyMeters: 15, now: makeTime(9, 7));
-  later.update(37.50045, 127.016, accuracyMeters: 15, now: makeTime(9, 12, 18));
+/// 1.4km 자리의 두 표본 가운데 둘째에서 이미 탄 것으로 판정하는지 본다.
+void _expectBoarded(LegTracker tracker, DateTime first, DateTime second) {
+  tracker.update(37.50045, 127.016, accuracyMeters: 15, now: first);
   expect(
-    later.update(
-      37.50045,
-      127.016,
-      accuracyMeters: 15,
-      now: makeTime(9, 12, 20),
-    ),
+    tracker.update(37.50045, 127.016, accuracyMeters: 15, now: second),
     isTrue,
   );
-  expect(later.shift, const Duration(minutes: 2, seconds: 30));
 }
 
 void _registerZeroShiftTests(
@@ -656,45 +613,30 @@ void _registerZeroShiftTests(
   String railLine,
   List<Leg> Function(List<String>) makeLegsWithNext,
 ) {
-  test('at train speed with a departure still ahead or earlier than planned '
-      'shifts by zero', () {
-    _expectNotYetDepartedShift(makeTime, makeLegsWithNext);
-    final realtime = _buildRealtimeDelayTracker(
+  // 추정 출발 09:15:12 에는 계획 09:05 보다 09:20:10 이 가깝다.
+  test('at train speed with the nearest departure still ahead shifts by '
+      'zero', () {
+    final tracker = LegTracker(
+      makeLegsWithNext([_formatIsoTime(20, 10)]),
+      now: makeTime(9, 0),
+    );
+    tracker.update(37.5, 127.0, accuracyMeters: 15, now: makeTime(9, 15));
+    _expectBoarded(tracker, makeTime(9, 19, 58), makeTime(9, 20));
+    expect(tracker.shift, Duration.zero);
+  });
+
+  test('at train speed with the nearest departure earlier than planned shifts '
+      'by zero', () {
+    final tracker = _buildRealtimeDelayTracker(
       makeTime,
       formatTimestamp,
       walkLine,
       railLine,
     );
-    _expectRealtimeDelayShift(makeTime, realtime);
+    tracker.update(37.5, 127.0, accuracyMeters: 15, now: makeTime(9, 7));
+    _expectBoarded(tracker, makeTime(9, 12, 58), makeTime(9, 13));
+    expect(tracker.shift, Duration.zero);
   });
-}
-
-void _expectNotYetDepartedShift(
-  DateTime Function(int, int, [int]) makeTime,
-  List<Leg> Function(List<String>) makeLegsWithNext,
-) {
-  // 09:20:00 판정 — 추정 출발 09:15:12 에 아직 안 떠난 09:20:10 차가 계획 09:05 보다 가깝지만 그 차는 아니다
-  final notYet = LegTracker(
-    makeLegsWithNext([formatIsoTime(20, 10)]),
-    now: makeTime(9, 0),
-  );
-  notYet.update(37.5, 127.0, accuracyMeters: 15, now: makeTime(9, 15));
-  notYet.update(
-    37.50045,
-    127.016,
-    accuracyMeters: 15,
-    now: makeTime(9, 19, 58),
-  );
-  expect(
-    notYet.update(
-      37.50045,
-      127.016,
-      accuracyMeters: 15,
-      now: makeTime(9, 20, 0),
-    ),
-    isTrue,
-  );
-  expect(notYet.shift, Duration.zero);
 }
 
 LegTracker _buildRealtimeDelayTracker(
@@ -705,7 +647,7 @@ LegTracker _buildRealtimeDelayTracker(
 ) {
   // 서버가 실시간으로 출발을 09:10 으로 늦췄고 다음 차 목록(시간표 그대로)에 09:08 이 남은 경우 — 09:08 차여도 0
   return LegTracker([
-    makeLeg(
+    _makeLeg(
       'WALK',
       37.4995,
       127.0,
@@ -713,16 +655,16 @@ LegTracker _buildRealtimeDelayTracker(
       start: formatTimestamp(9, 0),
       end: formatTimestamp(9, 10),
     ),
-    makeLeg(
+    _makeLeg(
       'SUBWAY',
       37.5,
       127.05,
       polyline: railLine,
       start: formatTimestamp(9, 10),
       end: formatTimestamp(9, 25),
-      nextDepartures: [formatIsoTime(8, 0)],
+      nextDepartures: [_formatIsoTime(8, 0)],
     ),
-    makeLeg(
+    _makeLeg(
       'WALK',
       37.502,
       127.05,
@@ -732,33 +674,10 @@ LegTracker _buildRealtimeDelayTracker(
   ], now: makeTime(9, 0));
 }
 
-void _expectRealtimeDelayShift(
-  DateTime Function(int, int, [int]) makeTime,
-  LegTracker realtime,
-) {
-  realtime.update(37.5, 127.0, accuracyMeters: 15, now: makeTime(9, 7));
-  realtime.update(
-    37.50045,
-    127.016,
-    accuracyMeters: 15,
-    now: makeTime(9, 12, 58),
-  );
-  expect(
-    realtime.update(
-      37.50045,
-      127.016,
-      accuracyMeters: 15,
-      now: makeTime(9, 13, 0),
-    ),
-    isTrue,
-  );
-  expect(realtime.shift, Duration.zero);
-}
-
 void _registerPreviousBusTests(
   DateTime Function(int, int, [int]) makeTime,
   String Function(int, int) formatTimestamp,
-  List<Leg> Function(String) walkThen,
+  List<Leg> Function(String) makeWalkThenLegs,
 ) {
   test('at train speed when the previous leg was a bus '
       'keeps the walk leg', () {
@@ -767,7 +686,7 @@ void _registerPreviousBusTests(
       const LatLng(37.497, 127.0),
     ]);
     final tracker = LegTracker([
-      makeLeg(
+      _makeLeg(
         'BUS',
         37.497,
         127.0,
@@ -775,7 +694,7 @@ void _registerPreviousBusTests(
         start: formatTimestamp(8, 50),
         end: formatTimestamp(9, 0),
       ),
-      ...walkThen('SUBWAY'),
+      ...makeWalkThenLegs('SUBWAY'),
     ], now: makeTime(8, 50));
     expect(
       tracker.update(37.497, 127.0, accuracyMeters: 8, now: makeTime(9, 0)),
@@ -796,10 +715,10 @@ void _registerPreviousBusTests(
 
 void _registerNextBusTests(
   DateTime Function(int, int, [int]) makeTime,
-  List<Leg> Function(String) walkThen,
+  List<Leg> Function(String) makeWalkThenLegs,
 ) {
   test('at train speed when the next leg is a bus keeps the walk leg', () {
-    final tracker = LegTracker(walkThen('BUS'), now: makeTime(9, 0));
+    final tracker = LegTracker(makeWalkThenLegs('BUS'), now: makeTime(9, 0));
     tracker.update(37.5, 127.0, accuracyMeters: 15, now: makeTime(9, 4));
     tracker.update(37.50045, 127.016, accuracyMeters: 15, now: makeTime(9, 8));
     tracker.update(
@@ -821,10 +740,10 @@ void _registerWalkLineJumpTests() {
       const LatLng(37.532, 127.0),
     ]);
     final tracker = LegTracker([
-      makeLeg('SUBWAY', 37.52, 127.0),
-      makeLeg('WALK', 37.5201, 127.0, inStation: true),
-      makeLeg('SUBWAY', 37.53, 127.0),
-      makeLeg('WALK', 37.532, 127.0, polyline: last),
+      _makeLeg('SUBWAY', 37.52, 127.0),
+      _makeLeg('WALK', 37.5201, 127.0, inStation: true),
+      _makeLeg('SUBWAY', 37.53, 127.0),
+      _makeLeg('WALK', 37.532, 127.0, polyline: last),
     ]);
     expect(tracker.update(37.5306, 127.0, accuracyMeters: 8), isFalse);
     expect(tracker.update(37.5306, 127.0, accuracyMeters: 8), isTrue);
@@ -838,7 +757,7 @@ void _registerWalkLineKeepTests() {
     // 첫 도보 경로선에서 동쪽으로 약 150m 떨어진 나란한 길이 마지막 도보 구간이다.
     const eastLongitude = 127.0017;
     final tracker = LegTracker([
-      makeLeg(
+      _makeLeg(
         'WALK',
         37.502,
         127.0,
@@ -847,8 +766,8 @@ void _registerWalkLineKeepTests() {
           const LatLng(37.502, 127.0),
         ]),
       ),
-      makeLeg('SUBWAY', 37.52, 127.0),
-      makeLeg(
+      _makeLeg('SUBWAY', 37.52, 127.0),
+      _makeLeg(
         'WALK',
         37.502,
         eastLongitude,

@@ -74,9 +74,9 @@ const _request = PlanRequest(
   ),
 );
 
-late DateTime clock;
-late FakeGeolocator geolocator;
-late ReplanApi api;
+late DateTime _clock;
+late FakeGeolocator _geolocator;
+late ReplanApi _api;
 
 String _formatMinuteText(int minutes) =>
     _base.add(Duration(minutes: minutes)).toIso8601String();
@@ -87,13 +87,13 @@ Leg _makeLeg(
   String to,
   double fromLatitude,
   double toLatitude,
-  int start,
-  int end, {
+  int startMinutes,
+  int endMinutes, {
   bool rented = false,
   bool transit = false,
 }) => Leg.fromJson({
   'mode': mode,
-  'duration_seconds': (end - start) * 60.0,
+  'duration_seconds': (endMinutes - startMinutes) * 60.0,
   'distance_meters': (toLatitude - fromLatitude) * 111195,
   'from_name': from,
   'to_name': to,
@@ -108,8 +108,8 @@ Leg _makeLeg(
     LatLng(fromLatitude, 127.0),
     LatLng(toLatitude, 127.0),
   ]),
-  'start': _formatMinuteText(start),
-  'end': _formatMinuteText(end),
+  'start': _formatMinuteText(startMinutes),
+  'end': _formatMinuteText(endMinutes),
 });
 
 void main() {
@@ -120,10 +120,10 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async => true);
-    geolocator = FakeGeolocator();
-    GeolocatorPlatform.instance = geolocator;
-    api = ReplanApi();
-    clock = _base;
+    _geolocator = FakeGeolocator();
+    GeolocatorPlatform.instance = _geolocator;
+    _api = ReplanApi();
+    _clock = _base;
   });
 
   tearDown(() {
@@ -137,32 +137,32 @@ void main() {
   _registerNoReplanTests();
 }
 
-Future<void> push(WidgetTester tester, Position position) async {
-  clock = clock.add(const Duration(seconds: 2));
-  geolocator.controller.add(position);
+Future<void> _push(WidgetTester tester, Position position) async {
+  _clock = _clock.add(const Duration(seconds: 2));
+  _geolocator.controller.add(position);
   await settle(tester);
 }
 
 /// 안내를 띄우고 따릉이 구간(index 1)까지 간다.
-Future<GuideSession> pumpOnBike(WidgetTester tester) async {
+Future<GuideSession> _pumpOnBike(WidgetTester tester) async {
   await tester.pumpWidget(
     MaterialApp(
       home: GuideScreen(
-        api: api,
+        api: _api,
         request: _request,
         itinerary: _itinerary,
         speak: (_) async {},
-        clock: () => clock,
+        clock: () => _clock,
       ),
     ),
   );
   await settle(tester);
-  await push(tester, makePosition(37.5, 127.0));
-  await push(tester, makePosition(37.501, 127.0));
+  await _push(tester, makePosition(37.5, 127.0));
+  await _push(tester, makePosition(37.501, 127.0));
   return ActiveGuide.instance.current!;
 }
 
-Future<void> leave(WidgetTester tester) async {
+Future<void> _leave(WidgetTester tester) async {
   ActiveGuide.instance.clear();
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 10));
@@ -170,16 +170,20 @@ Future<void> leave(WidgetTester tester) async {
 
 /// 경로선에서 동쪽으로 176m, 대여소B 에서 330m 넘게 떨어진 자리에서 북쪽으로 초속 1.2m 로 걷는 표본을 count 개(2초 간격)
 /// 넣는다.
-Future<void> walkAway(
+Future<void> _walkAway(
   WidgetTester tester,
   int count, {
   double longitude = 127.002,
   double originLatitude = 37.502,
 }) async {
   for (var i = 0; i < count; i++) {
-    await push(
+    await _push(
       tester,
-      makePosition(originLatitude + i * 2.4 / 111195, longitude, speed: 1.2),
+      makePosition(
+        originLatitude + i * 2.4 / 111195,
+        longitude,
+        speedMetersPerSecond: 1.2,
+      ),
     );
   }
 }
@@ -187,13 +191,13 @@ Future<void> walkAway(
 void _registerManualReturnTests() {
   testWidgets('GuideSession returnBikeElsewhere on a bike leg replaces the '
       'bike leg and the walk after it with a walk from here', (tester) async {
-    api.reply = _freshReply;
-    final session = await pumpOnBike(tester);
-    await push(tester, makePosition(37.502, 127.002));
+    _api.reply = _freshReply;
+    final session = await _pumpOnBike(tester);
+    await _push(tester, makePosition(37.502, 127.002));
     await session.returnBikeElsewhere();
     await tester.pumpAndSettle();
 
-    final sent = api.plans.single;
+    final sent = _api.plans.single;
     expect(sent.origin.latitude, 37.502);
     expect(sent.origin.longitude, 127.002);
     expect(sent.destination.name, '정류장');
@@ -208,7 +212,7 @@ void _registerManualReturnTests() {
     expect(session.tracker.index, 1);
     expect(session.tracker.current.polyline, _fresh);
 
-    await leave(tester);
+    await _leave(tester);
   });
 }
 
@@ -217,19 +221,19 @@ void _registerAutomaticReplanTests() {
       'and the station for over 90 seconds replaces the legs by itself', (
     tester,
   ) async {
-    api.reply = _freshReply;
-    final session = await pumpOnBike(tester);
-    await walkAway(tester, 47); // 92초
+    _api.reply = _freshReply;
+    final session = await _pumpOnBike(tester);
+    await _walkAway(tester, 47); // 92초
     await tester.pumpAndSettle();
 
-    expect(api.plans.single.destination.name, '정류장');
+    expect(_api.plans.single.destination.name, '정류장');
     expect(session.tracker.legs.map((leg) => leg.mode), [
       'WALK',
       'WALK',
       'BUS',
     ]);
 
-    await leave(tester);
+    await _leave(tester);
   });
 }
 
@@ -237,26 +241,26 @@ void _registerNoReplanTests() {
   // 끌고 가는 경우.
   testWidgets('GuideSession on a bike leg while moving slowly on the route '
       'line does not replace the legs', (tester) async {
-    api.reply = _freshReply;
-    await pumpOnBike(tester);
-    await walkAway(tester, 60, longitude: 127.0);
+    _api.reply = _freshReply;
+    await _pumpOnBike(tester);
+    await _walkAway(tester, 60, longitude: 127.0);
     await tester.pumpAndSettle();
 
-    expect(api.plans, isEmpty);
+    expect(_api.plans, isEmpty);
 
-    await leave(tester);
+    await _leave(tester);
   });
 
   // 대여소B 150m 안(경로선에서는 88m).
   testWidgets('GuideSession on a bike leg while walking near the planned '
       'return station does not replace the legs', (tester) async {
-    api.reply = _freshReply;
-    await pumpOnBike(tester);
-    await walkAway(tester, 60, longitude: 127.001, originLatitude: 37.5045);
+    _api.reply = _freshReply;
+    await _pumpOnBike(tester);
+    await _walkAway(tester, 60, longitude: 127.001, originLatitude: 37.5045);
     await tester.pumpAndSettle();
 
-    expect(api.plans, isEmpty);
+    expect(_api.plans, isEmpty);
 
-    await leave(tester);
+    await _leave(tester);
   });
 }

@@ -40,9 +40,9 @@ const _request = PlanRequest(
   ),
 );
 
-late FakeGeolocator geolocator;
-late ReplanApi api;
-late DateTime clock;
+late FakeGeolocator _geolocator;
+late ReplanApi _api;
+late DateTime _clock;
 
 String _formatMinuteText(int minutes) =>
     _base.add(Duration(minutes: minutes)).toIso8601String();
@@ -111,10 +111,10 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async => true);
-    geolocator = FakeGeolocator();
-    GeolocatorPlatform.instance = geolocator;
-    api = ReplanApi();
-    clock = _base;
+    _geolocator = FakeGeolocator();
+    GeolocatorPlatform.instance = _geolocator;
+    _api = ReplanApi();
+    _clock = _base;
   });
 
   tearDown(() {
@@ -131,37 +131,37 @@ void main() {
 }
 
 /// count 번 같은 자리 표본을 넣는다.
-Future<void> push(
+Future<void> _push(
   WidgetTester tester,
   Position position, {
   int count = 1,
 }) async {
   for (var i = 0; i < count; i++) {
-    geolocator.controller.add(position);
+    _geolocator.controller.add(position);
     await settle(tester);
   }
 }
 
 /// 안내를 시작하고 출발지 표본 하나를 넣는다.
-Future<GuideSession> start(WidgetTester tester, Itinerary itinerary) async {
+Future<GuideSession> _start(WidgetTester tester, Itinerary itinerary) async {
   await tester.pumpWidget(
     MaterialApp(
       home: GuideScreen(
-        api: api,
+        api: _api,
         request: _request,
         itinerary: itinerary,
         speak: (_) async {},
-        clock: () => clock,
+        clock: () => _clock,
       ),
     ),
   );
   await settle(tester);
-  await push(tester, makePosition(37.5, 127.0));
+  await _push(tester, makePosition(37.5, 127.0));
   return ActiveGuide.instance.current!;
 }
 
 /// 안내는 화면과 별개로 살아 있어(10초 타이머) 테스트 끝에 치운다.
-Future<void> finish(WidgetTester tester) async {
+Future<void> _finish(WidgetTester tester) async {
   await tester.pumpAndSettle();
   ActiveGuide.instance.clear();
   await tester.pumpWidget(const SizedBox());
@@ -169,28 +169,28 @@ Future<void> finish(WidgetTester tester) async {
 }
 
 /// 첫 구간에서 벗어나 다시 찾는 응답을 기다리는 사이 둘째 구간으로 넘기고, 그 뒤에 응답을 준다.
-Future<GuideSession> answerAfterLegChange(WidgetTester tester) async {
+Future<GuideSession> _answerAfterLegChange(WidgetTester tester) async {
   final hold = Completer<PlanResult>();
-  api.held = hold;
-  final session = await start(tester, _makeTwoWalks());
-  await push(tester, _makePositionOffFirstLeg(), count: 5);
+  _api.held = hold;
+  final session = await _start(tester, _makeTwoWalks());
+  await _push(tester, _makePositionOffFirstLeg(), count: 5);
   session.goToNextLeg();
   await settle(tester);
   hold.complete(_makeDetour('중간'));
   await tester.pumpAndSettle();
-  api.held = null;
+  _api.held = null;
   return session;
 }
 
 void _registerWalkReplanTests() {
   testWidgets('GuideSession on a walk leg after 5 samples off the route '
       'replans on foot to the leg end and swaps the leg', (tester) async {
-    api.reply = _makeDetour('도착지');
-    final session = await start(tester, _makeOneWalk());
-    await push(tester, _makePositionOffFirstLeg(), count: 5);
+    _api.reply = _makeDetour('도착지');
+    final session = await _start(tester, _makeOneWalk());
+    await _push(tester, _makePositionOffFirstLeg(), count: 5);
     await tester.pumpAndSettle();
 
-    final sent = api.plans.single;
+    final sent = _api.plans.single;
     expect(sent.origin.latitude, 37.501);
     expect(sent.origin.longitude, 127.002);
     expect(sent.destination.name, '도착지');
@@ -199,18 +199,22 @@ void _registerWalkReplanTests() {
     expect(sent.segmentModes, [SegmentMode.walk]);
     expect(session.tracker.current.polyline, _fresh);
 
-    await finish(tester);
+    await _finish(tester);
   });
 
   testWidgets('GuideSession on a walk leg with 51 m accuracy samples off the '
       'route does not replan', (tester) async {
-    await start(tester, _makeOneWalk());
-    await push(tester, makePosition(37.501, 127.002, accuracy: 51), count: 8);
+    await _start(tester, _makeOneWalk());
+    await _push(
+      tester,
+      makePosition(37.501, 127.002, accuracyMeters: 51),
+      count: 8,
+    );
     await tester.pumpAndSettle();
 
-    expect(api.plans, isEmpty);
+    expect(_api.plans, isEmpty);
 
-    await finish(tester);
+    await _finish(tester);
   });
 }
 
@@ -218,115 +222,115 @@ void _registerDiscardedReplanTests() {
   // 재탐색을 기다리는 동안 구간이 넘어가면 그 결과는 남의 구간 것이다.
   testWidgets('GuideSession on a walk leg when the leg changes while the '
       'replan is pending discards the result', (tester) async {
-    final session = await answerAfterLegChange(tester);
+    final session = await _answerAfterLegChange(tester);
 
     expect(session.tracker.index, 1);
     expect(session.tracker.current.toName, '도착지');
     expect(session.tracker.legs.first.polyline, _planned);
 
-    await finish(tester);
+    await _finish(tester);
   });
 
   testWidgets('GuideSession on a walk leg after a discarded replan replans on '
       'a deviation from the next leg', (tester) async {
-    await answerAfterLegChange(tester);
-    clock = _base.add(const Duration(minutes: 1));
-    await push(tester, _makePositionOffSecondLeg(), count: 5);
+    await _answerAfterLegChange(tester);
+    _clock = _base.add(const Duration(minutes: 1));
+    await _push(tester, _makePositionOffSecondLeg(), count: 5);
     await tester.pumpAndSettle();
 
-    expect(api.plans.length, 2);
+    expect(_api.plans.length, 2);
 
-    await finish(tester);
+    await _finish(tester);
   });
 }
 
 void _registerEmptyOrFailedReplanTests() {
   testWidgets('GuideSession on a walk leg after an empty replan result '
       'replans on a deviation a minute later', (tester) async {
-    final session = await start(tester, _makeOneWalk());
-    await push(tester, _makePositionOffFirstLeg(), count: 5);
+    final session = await _start(tester, _makeOneWalk());
+    await _push(tester, _makePositionOffFirstLeg(), count: 5);
     await tester.pumpAndSettle();
-    api.reply = _makeDetour('도착지');
-    clock = _base.add(const Duration(minutes: 1));
-    await push(tester, _makePositionOffFirstLeg(), count: 5);
+    _api.reply = _makeDetour('도착지');
+    _clock = _base.add(const Duration(minutes: 1));
+    await _push(tester, _makePositionOffFirstLeg(), count: 5);
     await tester.pumpAndSettle();
 
-    expect(api.plans.length, 2);
+    expect(_api.plans.length, 2);
     expect(session.tracker.current.polyline, _fresh);
 
-    await finish(tester);
+    await _finish(tester);
   });
 
   testWidgets('GuideSession on a walk leg after the replan call throws '
       'replans on a deviation a minute later', (tester) async {
-    api.fail = true;
-    final session = await start(tester, _makeOneWalk());
-    await push(tester, _makePositionOffFirstLeg(), count: 5);
+    _api.fail = true;
+    final session = await _start(tester, _makeOneWalk());
+    await _push(tester, _makePositionOffFirstLeg(), count: 5);
     await tester.pumpAndSettle();
-    api.fail = false;
-    api.reply = _makeDetour('도착지');
-    clock = _base.add(const Duration(minutes: 1));
-    await push(tester, _makePositionOffFirstLeg(), count: 5);
+    _api.fail = false;
+    _api.reply = _makeDetour('도착지');
+    _clock = _base.add(const Duration(minutes: 1));
+    await _push(tester, _makePositionOffFirstLeg(), count: 5);
     await tester.pumpAndSettle();
 
-    expect(api.plans.length, 2);
+    expect(_api.plans.length, 2);
     expect(session.tracker.current.polyline, _fresh);
 
-    await finish(tester);
+    await _finish(tester);
   });
 }
 
 void _registerRateLimitTests() {
   testWidgets('GuideSession on a walk leg 59 seconds after a replan does not '
       'replan again', (tester) async {
-    api.reply = _makeDetour('도착지');
-    await start(tester, _makeOneWalk());
-    await push(tester, _makePositionOffFirstLeg(), count: 5);
+    _api.reply = _makeDetour('도착지');
+    await _start(tester, _makeOneWalk());
+    await _push(tester, _makePositionOffFirstLeg(), count: 5);
     await tester.pumpAndSettle();
-    clock = _base.add(const Duration(seconds: 59));
-    await push(
+    _clock = _base.add(const Duration(seconds: 59));
+    await _push(
       tester,
       makePosition(37.501, 127.0),
       count: 5,
     ); // 다시 찾은 경로에서도 벗어난다
     await tester.pumpAndSettle();
 
-    expect(api.plans.length, 1);
+    expect(_api.plans.length, 1);
 
-    await finish(tester);
+    await _finish(tester);
   });
 
   // 1분 제한에 걸려 버린 신호가 셈을 소비한 채로 남으면 안 된다.
   testWidgets('GuideSession on a walk leg after a rate-limited deviation '
       'replans on a deviation a minute after the last replan', (tester) async {
-    api.reply = _makeDetour('도착지');
-    await start(tester, _makeOneWalk());
-    await push(tester, _makePositionOffFirstLeg(), count: 5);
+    _api.reply = _makeDetour('도착지');
+    await _start(tester, _makeOneWalk());
+    await _push(tester, _makePositionOffFirstLeg(), count: 5);
     await tester.pumpAndSettle();
-    await push(tester, makePosition(37.501, 127.0), count: 5);
+    await _push(tester, makePosition(37.501, 127.0), count: 5);
     await tester.pumpAndSettle();
-    clock = _base.add(const Duration(minutes: 1));
-    await push(tester, makePosition(37.501, 127.0), count: 5);
+    _clock = _base.add(const Duration(minutes: 1));
+    await _push(tester, makePosition(37.501, 127.0), count: 5);
     await tester.pumpAndSettle();
 
-    expect(api.plans.length, 2);
+    expect(_api.plans.length, 2);
 
-    await finish(tester);
+    await _finish(tester);
   });
 }
 
 void _registerLegAdvanceTests() {
   testWidgets('GuideSession on a walk leg after the leg advances by position '
       'restarts the off-route count', (tester) async {
-    final session = await start(tester, _makeTwoWalks());
-    await push(tester, _makePositionOffFirstLeg(), count: 4);
-    await push(tester, makePosition(37.502, 127.0)); // 첫 구간 끝 → 자동 인계
-    await push(tester, _makePositionOffSecondLeg(), count: 4);
+    final session = await _start(tester, _makeTwoWalks());
+    await _push(tester, _makePositionOffFirstLeg(), count: 4);
+    await _push(tester, makePosition(37.502, 127.0)); // 첫 구간 끝 → 자동 인계
+    await _push(tester, _makePositionOffSecondLeg(), count: 4);
     await tester.pumpAndSettle();
 
     expect(session.tracker.index, 1);
-    expect(api.plans, isEmpty);
+    expect(_api.plans, isEmpty);
 
-    await finish(tester);
+    await _finish(tester);
   });
 }

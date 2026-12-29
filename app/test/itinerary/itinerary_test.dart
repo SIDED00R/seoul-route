@@ -71,51 +71,59 @@ void _registerReasonTests() {
   });
 }
 
-Map<String, dynamic> _buildSubwayLegJson() {
-  return {
-    'mode': 'SUBWAY',
-    'duration_seconds': 720,
-    'distance_meters': 5000,
-    'from_name': '왕십리(2호선)',
-    'to_name': '을지로입구',
-    'from_latitude': 37.561,
-    'from_longitude': 127.037,
-    'to_latitude': 37.566,
-    'to_longitude': 126.982,
-    'route': '2호선',
-    'transit_leg': true,
-    'polyline': '_p~iF~ps|U',
-    'start': '2026-09-29T14:05:00+09:00',
-    'end': '2026-09-29T14:17:00+09:00',
-    'previous_departures': ['2026-09-29T14:01:00+09:00'],
-    'next_departures': ['2026-09-29T14:09:00+09:00'],
-    'headway_seconds': 240,
-    'realtime_arrivals_seconds': [95, 410],
-    'color': '00A84D',
-    'text_color': 'FFFFFF',
-    'fast_exit': [
-      {
-        'facility': '계단',
-        'doors': ['2-4', '4-3'],
-      },
-    ],
-    'headsign': '외선순환',
-    'stops': [
-      {
-        'name': '신당',
-        'latitude': 37.5657,
-        'longitude': 127.0196,
-        'offset_seconds': 180,
-      },
-    ],
-    'stay_via': 1,
-    'stay_seconds': 600,
-  };
-}
+const _subwayLeg = <String, dynamic>{
+  'mode': 'SUBWAY',
+  'duration_seconds': 720,
+  'distance_meters': 5000,
+  'from_name': '왕십리(2호선)',
+  'to_name': '을지로입구',
+  'from_latitude': 37.561,
+  'from_longitude': 127.037,
+  'to_latitude': 37.566,
+  'to_longitude': 126.982,
+  'route': '2호선',
+  'transit_leg': true,
+  'polyline': '_p~iF~ps|U',
+  'start': '2026-09-29T14:05:00+09:00',
+  'end': '2026-09-29T14:17:00+09:00',
+  'previous_departures': ['2026-09-29T14:01:00+09:00'],
+  'next_departures': ['2026-09-29T14:09:00+09:00'],
+  'headway_seconds': 240,
+  'realtime_arrivals_seconds': [95, 410],
+  'color': '00A84D',
+  'text_color': 'FFFFFF',
+  'fast_exit': [
+    {
+      'facility': '계단',
+      'doors': ['2-4', '4-3'],
+    },
+  ],
+  'headsign': '외선순환',
+  'stops': [
+    {
+      'name': '신당',
+      'latitude': 37.5657,
+      'longitude': 127.0196,
+      'offset_seconds': 180,
+    },
+  ],
+  'next_stop': '신당',
+  'platform': '1',
+  'later_stops': [
+    {
+      'name': '시청',
+      'latitude': 37.5637,
+      'longitude': 126.977,
+      'offset_seconds': 840,
+    },
+  ],
+  'stay_via': 1,
+  'stay_seconds': 600,
+};
 
 void _registerTransitLegTests() {
   test('Leg fromJson with a subway leg reads every transit field', () {
-    final leg = Leg.fromJson(_buildSubwayLegJson());
+    final leg = Leg.fromJson(_subwayLeg);
 
     expect(leg.mode, 'SUBWAY');
     expect(leg.durationSeconds, 720);
@@ -144,6 +152,12 @@ void _registerTransitLegTests() {
     expect(leg.stops.single.latitude, 37.5657);
     expect(leg.stops.single.longitude, 127.0196);
     expect(leg.stops.single.offsetSeconds, 180);
+    expect(leg.nextStop, '신당');
+    expect(leg.platform, '1');
+    expect(leg.laterStops.single.name, '시청');
+    expect(leg.laterStops.single.latitude, 37.5637);
+    expect(leg.laterStops.single.longitude, 126.977);
+    expect(leg.laterStops.single.offsetSeconds, 840);
     expect(leg.stayVia, 1);
     expect(leg.staySeconds, 600);
   });

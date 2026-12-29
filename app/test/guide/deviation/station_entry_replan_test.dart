@@ -75,12 +75,12 @@ Leg _makeLeg(
   String mode,
   LatLng from,
   LatLng to, {
-  required int start,
-  required int end,
+  required int startMinutes,
+  required int endMinutes,
   String fromName = '출발',
 }) => Leg.fromJson({
   'mode': mode,
-  'duration_seconds': (end - start) * 60.0,
+  'duration_seconds': (endMinutes - startMinutes) * 60.0,
   'distance_meters': 0,
   'from_name': fromName,
   'to_name': 'Destination',
@@ -91,8 +91,8 @@ Leg _makeLeg(
   'route': mode == 'WALK' ? '' : '2호선',
   'transit_leg': mode != 'WALK',
   'polyline': encodePolyline([from, to]),
-  'start': _base.add(Duration(minutes: start)).toIso8601String(),
-  'end': _base.add(Duration(minutes: end)).toIso8601String(),
+  'start': _base.add(Duration(minutes: startMinutes)).toIso8601String(),
+  'end': _base.add(Duration(minutes: endMinutes)).toIso8601String(),
 });
 
 Itinerary _makeItinerary(List<Leg> legs) => Itinerary(
@@ -111,15 +111,15 @@ Itinerary _makePlanned(String boardingMode, {String boardName = '나'}) =>
         'WALK',
         const LatLng(37.5, 127),
         const LatLng(37.506, 127),
-        start: 0,
-        end: 12,
+        startMinutes: 0,
+        endMinutes: 12,
       ),
       _makeLeg(
         boardingMode,
         const LatLng(37.506, 127),
         const LatLng(37.502, 127.05),
-        start: 12,
-        end: 30,
+        startMinutes: 12,
+        endMinutes: 30,
         fromName: boardName,
       ),
     ]);
@@ -130,8 +130,8 @@ final _plannedAfterRail = _makeItinerary([
     'SUBWAY',
     const LatLng(37.48, 127),
     const LatLng(37.5, 127),
-    start: -6,
-    end: 0,
+    startMinutes: -6,
+    endMinutes: 0,
   ),
   ..._makePlanned('BUS').legs,
 ]);
@@ -142,8 +142,8 @@ final _plannedOnBus = _makeItinerary([
     'BUS',
     const LatLng(37.48, 127),
     const LatLng(37.52, 127),
-    start: 0,
-    end: 20,
+    startMinutes: 0,
+    endMinutes: 20,
   ),
 ]);
 final _walkFirst = _makeItinerary([
@@ -151,8 +151,8 @@ final _walkFirst = _makeItinerary([
     'WALK',
     const LatLng(_stationLatitude, 127),
     const LatLng(37.502, 127.05),
-    start: 4,
-    end: 60,
+    startMinutes: 4,
+    endMinutes: 60,
   ),
 ]);
 final _railFirst = _makeItinerary([
@@ -160,16 +160,16 @@ final _railFirst = _makeItinerary([
     'SUBWAY',
     const LatLng(_stationLatitude, 127),
     const LatLng(37.502, 127.05),
-    start: 10,
-    end: 22,
+    startMinutes: 10,
+    endMinutes: 22,
     fromName: '가(2호선)',
   ),
 ]);
 
-late FakeGeolocator geolocator;
+late FakeGeolocator _geolocator;
 late _FakeBarometer _barometer;
-late ReplanApi api;
-late DateTime clock;
+late ReplanApi _api;
+late DateTime _clock;
 
 void main() {
   const channel = MethodChannel('seoul_route/notification_permission');
@@ -179,14 +179,14 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async => true);
-    geolocator = FakeGeolocator();
-    GeolocatorPlatform.instance = geolocator;
+    _geolocator = FakeGeolocator();
+    GeolocatorPlatform.instance = _geolocator;
     final silent = SensorsPlatform.instance;
     _barometer = _FakeBarometer();
     SensorsPlatform.instance = _barometer;
     addTearDown(() => SensorsPlatform.instance = silent);
-    api = ReplanApi()..station = _deepStation;
-    clock = _base;
+    _api = ReplanApi()..station = _deepStation;
+    _clock = _base;
   });
 
   tearDown(() {
@@ -203,6 +203,7 @@ void main() {
   _registerLeftStationTests();
   _registerBoardedTests();
   _registerElevatedStationTests();
+  _registerUnderElevatedStationTests();
   _registerClimbElsewhereTests();
   _registerSurfaceTrainTests();
   _registerPendingWalkReplanTests();
@@ -214,7 +215,7 @@ Future<_Walker> _startAtEntrance(
   Itinerary? planned,
 }) async {
   final walker = await _start(tester, planned: planned);
-  await walker.move(180, north: 222, accuracyMeters: 5);
+  await walker.move(180, northMeters: 222, accuracyMeters: 5);
   return walker;
 }
 
@@ -226,11 +227,11 @@ Future<_Walker> _start(
   await tester.pumpWidget(
     MaterialApp(
       home: GuideScreen(
-        api: api,
+        api: _api,
         request: request,
         itinerary: planned ?? _makePlanned('BUS'),
         speak: (_) async {},
-        clock: () => clock,
+        clock: () => _clock,
       ),
     ),
   );
@@ -238,39 +239,41 @@ Future<_Walker> _start(
   return _Walker(tester);
 }
 
-/// 1초마다 기압을, positionGap 초마다 위치를 넣는다. 깊이는 8.3m 에 1hPa 로 바꾼다.
+/// 1초마다 기압을, positionGapSeconds 초마다 위치를 넣는다. 깊이는 8.3m 에 1hPa 로 바꾼다.
 class _Walker {
   _Walker(this._tester);
 
   final WidgetTester _tester;
-  double _north = 0, _east = 0, _depth = 0;
+  double _northMeters = 0, _eastMeters = 0, _depthMeters = 0;
 
   GuideSession get session => ActiveGuide.instance.current!;
 
   Future<void> move(
     int seconds, {
-    double north = 0,
-    double east = 0,
-    double? toDepth,
+    double northMeters = 0,
+    double eastMeters = 0,
+    double? toDepthMeters,
     double accuracyMeters = 25,
-    int positionGap = 2,
+    int positionGapSeconds = 2,
   }) async {
-    final fromNorth = _north, fromEast = _east, fromDepth = _depth;
+    final fromNorthMeters = _northMeters, fromEastMeters = _eastMeters;
+    final fromDepthMeters = _depthMeters;
+    final downMeters = (toDepthMeters ?? fromDepthMeters) - fromDepthMeters;
     for (var i = 1; i <= seconds; i++) {
       final ratio = i / seconds;
-      clock = clock.add(const Duration(seconds: 1));
-      _north = fromNorth + north * ratio;
-      _east = fromEast + east * ratio;
-      _depth = fromDepth + ((toDepth ?? fromDepth) - fromDepth) * ratio;
+      _clock = _clock.add(const Duration(seconds: 1));
+      _northMeters = fromNorthMeters + northMeters * ratio;
+      _eastMeters = fromEastMeters + eastMeters * ratio;
+      _depthMeters = fromDepthMeters + downMeters * ratio;
       _barometer.controller.add(
-        BarometerEvent(_groundHpa + _depth / 8.3, clock),
+        BarometerEvent(_groundHpa + _depthMeters / 8.3, _clock),
       );
-      if (i % positionGap == 0) {
-        geolocator.controller.add(
+      if (i % positionGapSeconds == 0) {
+        _geolocator.controller.add(
           makePosition(
-            37.5 + _north / 111320,
-            127 + _east / 88300,
-            accuracy: accuracyMeters,
+            37.5 + _northMeters / 111320,
+            127 + _eastMeters / 88300,
+            accuracyMeters: accuracyMeters,
           ),
         );
       }
@@ -288,12 +291,12 @@ class _Walker {
 void _registerEnteredStationTests() {
   testWidgets('GuideSession waiting on the platform of an unplanned station '
       'switches to the itinerary boarding there', (tester) async {
-    api.reply = PlanResult(itineraries: [_walkFirst, _railFirst]);
+    _api.reply = PlanResult(itineraries: [_walkFirst, _railFirst]);
     final walker = await _startAtEntrance(tester);
-    await walker.move(60, toDepth: 18);
+    await walker.move(60, toDepthMeters: 18);
     await walker.move(30);
 
-    final sent = api.plans.single;
+    final sent = _api.plans.single;
     expect(sent.originOnBoard, isTrue);
     expect(sent.origin.latitude, _stationLatitude);
     expect(sent.segmentModes, [SegmentMode.transit]);
@@ -304,14 +307,14 @@ void _registerEnteredStationTests() {
 
   testWidgets('GuideSession on another train after the switch replans in '
       'transit although the request was bus only', (tester) async {
-    api.reply = PlanResult(itineraries: [_railFirst]);
+    _api.reply = PlanResult(itineraries: [_railFirst]);
     final walker = await _startAtEntrance(tester);
-    await walker.move(60, toDepth: 18);
+    await walker.move(60, toDepthMeters: 18);
     await walker.move(30);
-    await walker.move(120, north: 2000);
+    await walker.move(120, northMeters: 2000);
 
-    expect(api.plans.length, greaterThan(1));
-    final sent = api.plans.last;
+    expect(_api.plans.length, greaterThan(1));
+    final sent = _api.plans.last;
     expect(sent.originOnBoard, isTrue);
     expect(sent.segmentModes, [SegmentMode.transit]);
     await walker.close();
@@ -321,24 +324,24 @@ void _registerEnteredStationTests() {
 void _registerDownhillTests() {
   testWidgets('GuideSession on a bus stopping downhill near a station keeps '
       'the planned route', (tester) async {
-    api.reply = PlanResult(itineraries: [_railFirst]);
+    _api.reply = PlanResult(itineraries: [_railFirst]);
     final walker = await _start(tester, planned: _plannedOnBus);
-    await walker.move(20, north: -400, accuracyMeters: 5);
-    await walker.move(60, north: 600, toDepth: 18);
+    await walker.move(20, northMeters: -400, accuracyMeters: 5);
+    await walker.move(60, northMeters: 600, toDepthMeters: 18);
     await walker.move(40);
 
-    expect(api.plans, isEmpty);
+    expect(_api.plans, isEmpty);
     await walker.close();
   });
 
   testWidgets('GuideSession walking with GNSS after a steep descent near a '
       'station keeps the planned route', (tester) async {
-    api.reply = PlanResult(itineraries: [_railFirst]);
+    _api.reply = PlanResult(itineraries: [_railFirst]);
     final walker = await _startAtEntrance(tester);
-    await walker.move(40, north: 40, toDepth: 18);
-    await walker.move(50, north: 60, accuracyMeters: 5);
+    await walker.move(40, northMeters: 40, toDepthMeters: 18);
+    await walker.move(50, northMeters: 60, accuracyMeters: 5);
 
-    expect(api.plans, isEmpty);
+    expect(_api.plans, isEmpty);
     await walker.close();
   });
 }
@@ -346,38 +349,45 @@ void _registerDownhillTests() {
 void _registerOffRouteBelowGroundTests() {
   testWidgets('GuideSession walking off the route after a steep descent '
       'without a station nearby replans the walk', (tester) async {
-    api.station = null;
+    _api.station = null;
     final walker = await _startAtEntrance(tester);
-    await walker.move(60, toDepth: 9);
-    await walker.move(120, east: 130);
+    await walker.move(60, toDepthMeters: 9);
+    await walker.move(120, eastMeters: 130);
 
-    expect(api.plans, isNotEmpty);
-    expect(api.plans.first.originOnBoard, isFalse);
+    expect(_api.plans, isNotEmpty);
+    expect(_api.plans.first.originOnBoard, isFalse);
     await walker.close();
   });
 
   testWidgets('GuideSession walking off the route far below the station ground '
       'without a station nearby replans the walk', (tester) async {
-    api
+    _api
       ..station = null
       ..stationGroundHpa = _groundHpa - 2;
     final walker = await _start(tester);
-    await walker.move(180, east: 200);
+    await walker.move(180, eastMeters: 200);
 
-    expect(api.plans, isNotEmpty);
+    _expectWalkReplanned();
     await walker.close();
   });
+}
+
+/// 첫 요청이 열차 안에서 찾는 것이 아니라 지금 자리에서 걷는 경로를 찾는 것인지 본다.
+void _expectWalkReplanned() {
+  expect(_api.plans, isNotEmpty);
+  expect(_api.plans.first.originOnBoard, isFalse);
+  expect(_api.plans.first.segmentModes, [SegmentMode.walk]);
 }
 
 void _registerKeptRouteTests() {
   testWidgets('GuideSession waiting on the platform without an itinerary '
       'boarding there keeps the planned route', (tester) async {
-    api.reply = PlanResult(itineraries: [_walkFirst]);
+    _api.reply = PlanResult(itineraries: [_walkFirst]);
     final walker = await _startAtEntrance(tester);
-    await walker.move(60, toDepth: 18);
+    await walker.move(60, toDepthMeters: 18);
     await walker.move(30);
 
-    expect(api.plans, hasLength(1));
+    expect(_api.plans, hasLength(1));
     expect(walker.session.tracker.legs.map((leg) => leg.mode), ['WALK', 'BUS']);
     await walker.close();
   });
@@ -385,10 +395,10 @@ void _registerKeptRouteTests() {
   testWidgets('GuideSession walking off the route in an arcade above the '
       'platform does not replan', (tester) async {
     final walker = await _startAtEntrance(tester);
-    await walker.move(20, toDepth: 6);
-    await walker.move(120, east: 130);
+    await walker.move(20, toDepthMeters: 6);
+    await walker.move(120, eastMeters: 130);
 
-    expect(api.plans, isEmpty);
+    expect(_api.plans, isEmpty);
     await walker.close();
   });
 
@@ -398,10 +408,10 @@ void _registerKeptRouteTests() {
       tester,
       planned: _makePlanned('SUBWAY', boardName: '가(2호선)'),
     );
-    await walker.move(60, toDepth: 18);
+    await walker.move(60, toDepthMeters: 18);
     await walker.move(60);
 
-    expect(api.plans, isEmpty);
+    expect(_api.plans, isEmpty);
     await walker.close();
   });
 }
@@ -410,35 +420,35 @@ void _registerOffRouteNearStationTests() {
   testWidgets('GuideSession walking off the route with GNSS after a steep '
       'descent near a station replans the walk', (tester) async {
     final walker = await _startAtEntrance(tester);
-    await walker.move(60, toDepth: 9);
-    await walker.move(75, east: 80, accuracyMeters: 5);
+    await walker.move(60, toDepthMeters: 9);
+    await walker.move(75, eastMeters: 80, accuracyMeters: 5);
 
-    expect(api.plans, isNotEmpty);
+    _expectWalkReplanned();
     await walker.close();
   });
 
   testWidgets('GuideSession with a via place walking off the route after a '
       'steep descent replans the walk', (tester) async {
     final walker = await _start(tester, request: _requestWithVia);
-    await walker.move(180, north: 222, accuracyMeters: 5);
-    await walker.move(60, toDepth: 9);
-    await walker.move(120, east: 130);
+    await walker.move(180, northMeters: 222, accuracyMeters: 5);
+    await walker.move(60, toDepthMeters: 9);
+    await walker.move(120, eastMeters: 130);
 
-    expect(api.plans, isNotEmpty);
+    _expectWalkReplanned();
     await walker.close();
   });
 
   testWidgets('GuideSession walking off the route after a train ride does not '
       'compare with the ground of the boarding station', (tester) async {
-    api.stationGroundHpa = _groundHpa - 3;
+    _api.stationGroundHpa = _groundHpa - 3;
     final walker = await _start(tester, planned: _plannedAfterRail);
-    await walker.move(2, north: -600);
+    await walker.move(2, northMeters: -600);
     walker.session.goToNextLeg();
-    api.stationGroundHpa = _groundHpa;
-    await walker.move(60, north: 600);
-    await walker.move(120, east: 130);
+    _api.stationGroundHpa = _groundHpa;
+    await walker.move(60, northMeters: 600);
+    await walker.move(120, eastMeters: 130);
 
-    expect(api.plans, isNotEmpty);
+    _expectWalkReplanned();
     await walker.close();
   });
 }
@@ -446,15 +456,15 @@ void _registerOffRouteNearStationTests() {
 void _registerLeftStationTests() {
   testWidgets('GuideSession back outside without boarding at the unplanned '
       'station replans from there in the requested mode', (tester) async {
-    api.reply = PlanResult(itineraries: [_railFirst]);
+    _api.reply = PlanResult(itineraries: [_railFirst]);
     final walker = await _startAtEntrance(tester);
-    await walker.move(60, toDepth: 18);
+    await walker.move(60, toDepthMeters: 18);
     await walker.move(30);
-    api.reply = PlanResult(itineraries: [_walkFirst]);
-    await walker.move(60, toDepth: 0);
+    _api.reply = PlanResult(itineraries: [_walkFirst]);
+    await walker.move(60, toDepthMeters: 0);
 
-    expect(api.plans, hasLength(2));
-    final sent = api.plans.last;
+    expect(_api.plans, hasLength(2));
+    final sent = _api.plans.last;
     expect(sent.originOnBoard, isFalse);
     expect(sent.segmentModes, [SegmentMode.bus]);
     expect(walker.session.tracker.legs.map((leg) => leg.mode), ['WALK']);
@@ -463,17 +473,17 @@ void _registerLeftStationTests() {
 
   testWidgets('GuideSession back outside without boarding after an earlier '
       'train ride replans from there', (tester) async {
-    api.reply = PlanResult(itineraries: [_railFirst]);
+    _api.reply = PlanResult(itineraries: [_railFirst]);
     final walker = await _start(tester, planned: _plannedAfterRail);
     walker.session.goToNextLeg();
-    await walker.move(180, north: 222, accuracyMeters: 5);
-    await walker.move(60, toDepth: 18);
+    await walker.move(180, northMeters: 222, accuracyMeters: 5);
+    await walker.move(60, toDepthMeters: 18);
     await walker.move(30);
-    expect(api.plans, hasLength(1));
-    await walker.move(60, toDepth: 0);
+    expect(_api.plans, hasLength(1));
+    await walker.move(60, toDepthMeters: 0);
 
-    expect(api.plans, hasLength(2));
-    expect(api.plans.last.originOnBoard, isFalse);
+    expect(_api.plans, hasLength(2));
+    expect(_api.plans.last.originOnBoard, isFalse);
     await walker.close();
   });
 }
@@ -481,17 +491,17 @@ void _registerLeftStationTests() {
 void _registerBoardedTests() {
   testWidgets('GuideSession on the train with one position back at the '
       'boarding station does not replan', (tester) async {
-    api.reply = PlanResult(itineraries: [_railFirst]);
+    _api.reply = PlanResult(itineraries: [_railFirst]);
     final walker = await _startAtEntrance(tester);
-    await walker.move(60, toDepth: 18);
+    await walker.move(60, toDepthMeters: 18);
     await walker.move(30);
-    await walker.move(20, east: 400);
-    await walker.move(40, east: 800, toDepth: 0, accuracyMeters: 5);
-    await walker.move(2, east: -1200);
-    await walker.move(2, east: 1200);
-    await walker.move(20, east: 400);
+    await walker.move(20, eastMeters: 400);
+    await walker.move(40, eastMeters: 800, toDepthMeters: 0, accuracyMeters: 5);
+    await walker.move(2, eastMeters: -1200);
+    await walker.move(2, eastMeters: 1200);
+    await walker.move(20, eastMeters: 400);
 
-    expect(api.plans, hasLength(1));
+    expect(_api.plans, hasLength(1));
     await walker.close();
   });
 }
@@ -499,45 +509,47 @@ void _registerBoardedTests() {
 void _registerElevatedStationTests() {
   testWidgets('GuideSession standing a minute on an elevated platform switches '
       'to the itinerary boarding there', (tester) async {
-    api
+    _api
       ..station = _elevatedStation
       ..reply = PlanResult(itineraries: [_walkFirst, _railFirst]);
     final walker = await _startAtEntrance(tester);
-    await walker.move(40, toDepth: -14, accuracyMeters: 5);
+    await walker.move(40, toDepthMeters: -14, accuracyMeters: 5);
     await walker.move(40, accuracyMeters: 5);
-    expect(api.plans, isEmpty);
+    expect(_api.plans, isEmpty);
     await walker.move(30, accuracyMeters: 5);
 
-    expect(api.plans.single.originOnBoard, isTrue);
+    expect(_api.plans.single.originOnBoard, isTrue);
     expect(walker.session.tracker.legs.map((leg) => leg.mode), ['SUBWAY']);
     await walker.close();
   });
 
   testWidgets('GuideSession back on the street without boarding at the '
       'elevated station replans from there', (tester) async {
-    api
+    _api
       ..station = _elevatedStation
       ..reply = PlanResult(itineraries: [_railFirst]);
     final walker = await _startAtEntrance(tester);
-    await walker.move(40, toDepth: -14, accuracyMeters: 5);
+    await walker.move(40, toDepthMeters: -14, accuracyMeters: 5);
     await walker.move(120, accuracyMeters: 5);
-    expect(api.plans, hasLength(1));
-    await walker.move(60, toDepth: 0, accuracyMeters: 5);
+    expect(_api.plans, hasLength(1));
+    await walker.move(60, toDepthMeters: 0, accuracyMeters: 5);
 
-    expect(api.plans, hasLength(2));
-    expect(api.plans.last.originOnBoard, isFalse);
+    expect(_api.plans, hasLength(2));
+    expect(_api.plans.last.originOnBoard, isFalse);
     await walker.close();
   });
+}
 
+void _registerUnderElevatedStationTests() {
   testWidgets('GuideSession standing a minute on the street under an elevated '
       'platform keeps the planned route', (tester) async {
-    api
+    _api
       ..station = _elevatedStation
       ..reply = PlanResult(itineraries: [_railFirst]);
     final walker = await _startAtEntrance(tester);
     await walker.move(120, accuracyMeters: 5);
 
-    expect(api.plans, isEmpty);
+    expect(_api.plans, isEmpty);
     await walker.close();
   });
 }
@@ -545,30 +557,35 @@ void _registerElevatedStationTests() {
 void _registerClimbElsewhereTests() {
   testWidgets('GuideSession waiting on a deep platform just after stairs up to '
       'the street switches to the itinerary boarding there', (tester) async {
-    api.reply = PlanResult(itineraries: [_railFirst]);
+    _api.reply = PlanResult(itineraries: [_railFirst]);
     final walker = await _start(tester);
-    await walker.move(60, north: 120, toDepth: 5, accuracyMeters: 5);
-    await walker.move(25, north: 30, toDepth: 0, accuracyMeters: 5);
-    await walker.move(60, north: 72, accuracyMeters: 5);
-    await walker.move(60, toDepth: 18);
+    await walker.move(
+      60,
+      northMeters: 120,
+      toDepthMeters: 5,
+      accuracyMeters: 5,
+    );
+    await walker.move(25, northMeters: 30, toDepthMeters: 0, accuracyMeters: 5);
+    await walker.move(60, northMeters: 72, accuracyMeters: 5);
+    await walker.move(60, toDepthMeters: 18);
     await walker.move(30);
 
-    expect(api.plans.single.originOnBoard, isTrue);
+    expect(_api.plans.single.originOnBoard, isTrue);
     await walker.close();
   });
 
   testWidgets('GuideSession back on the street from an elevated platform of '
       'unknown height keeps the planned route', (tester) async {
-    api
+    _api
       ..station = _unknownStation
       ..reply = PlanResult(itineraries: [_railFirst]);
     final walker = await _startAtEntrance(tester);
-    await walker.move(30, toDepth: -10, accuracyMeters: 5);
-    await walker.move(40, north: 40, accuracyMeters: 5);
-    await walker.move(30, toDepth: 0);
+    await walker.move(30, toDepthMeters: -10, accuracyMeters: 5);
+    await walker.move(40, northMeters: 40, accuracyMeters: 5);
+    await walker.move(30, toDepthMeters: 0);
     await walker.move(90);
 
-    expect(api.plans, isEmpty);
+    expect(_api.plans, isEmpty);
     await walker.close();
   });
 }
@@ -576,30 +593,37 @@ void _registerClimbElsewhereTests() {
 void _registerSurfaceTrainTests() {
   testWidgets('GuideSession leaving the bus stop on a surface train replans on '
       'board until a station is near', (tester) async {
-    api.onSurfaceTrack = true;
+    _api.onSurfaceTrack = true;
     final walker = await _startAtEntrance(tester);
     walker.session.goToNextLeg();
-    await walker.move(90, north: 1500, accuracyMeters: 12);
-    expect(api.plans, isNotEmpty);
-    expect(api.plans.every((plan) => plan.originOnBoard), isTrue);
+    await walker.move(90, northMeters: 1500, accuracyMeters: 12);
+    expect(_api.plans, isNotEmpty);
+    expect(_api.plans.map((plan) => plan.originOnBoard), everyElement(isTrue));
     expect(walker.session.tracker.legs.map((leg) => leg.mode), ['WALK', 'BUS']);
 
-    api.reply = PlanResult(itineraries: [_railFirst]);
-    await walker.move(20, north: 300, accuracyMeters: 12);
+    _api.reply = PlanResult(itineraries: [_railFirst]);
+    await walker.move(20, northMeters: 300, accuracyMeters: 12);
     expect(walker.session.tracker.current.mode, 'SUBWAY');
     await walker.close();
   });
 
   testWidgets('GuideSession on a surface train instead of walking to the bus '
       'stop replans only on board once it is confirmed', (tester) async {
-    api.onSurfaceTrack = true;
+    _api.onSurfaceTrack = true;
     final walker = await _startAtEntrance(tester);
     // 북쪽으로 가면 정류장에 닿아 버스 구간으로 넘어간다.
-    await walker.move(180, north: -3000, accuracyMeters: 12, positionGap: 1);
+    await walker.move(
+      180,
+      northMeters: -3000,
+      accuracyMeters: 12,
+      positionGapSeconds: 1,
+    );
 
-    final onBoard = [for (final plan in api.plans) plan.originOnBoard];
-    expect(onBoard, contains(true));
-    expect(onBoard.skip(onBoard.indexOf(true)), everyElement(isTrue));
+    // 첫 요청만 열차로 확정되기 전의 도보 재탐색이고, 그 뒤 15번은 모두 열차 안에서 찾는다.
+    expect(
+      [for (final plan in _api.plans) plan.originOnBoard],
+      [false, ...List.filled(15, true)],
+    );
     await walker.close();
   });
 }
@@ -609,16 +633,16 @@ void _registerPendingWalkReplanTests() {
     'GuideSession confirmed on a surface train while a walk replan is '
     'pending replans on board right after it',
     (tester) async {
-      api.onSurfaceTrack = true;
-      final pending = api.held = Completer<PlanResult>();
+      _api.onSurfaceTrack = true;
+      final pending = _api.held = Completer<PlanResult>();
       final walker = await _startAtEntrance(tester);
-      await walker.move(70, north: -1200, accuracyMeters: 12);
-      expect(api.plans.single.originOnBoard, isFalse);
+      await walker.move(70, northMeters: -1200, accuracyMeters: 12);
+      expect(_api.plans.single.originOnBoard, isFalse);
 
-      api.held = null;
+      _api.held = null;
       pending.complete(PlanResult(itineraries: [_walkFirst]));
-      await walker.move(4, north: -70, accuracyMeters: 12);
-      expect(api.plans.last.originOnBoard, isTrue);
+      await walker.move(4, northMeters: -70, accuracyMeters: 12);
+      expect(_api.plans.last.originOnBoard, isTrue);
       await walker.close();
     },
   );

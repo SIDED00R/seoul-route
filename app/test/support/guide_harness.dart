@@ -91,19 +91,19 @@ class ReplanApi extends ApiClient {
 Position makePosition(
   double latitude,
   double longitude, {
-  double accuracy = 8,
-  double speed = 0,
+  double accuracyMeters = 8,
+  double speedMetersPerSecond = 0,
   DateTime? timestamp,
 }) => Position(
   latitude: latitude,
   longitude: longitude,
   timestamp: timestamp ?? DateTime.now(),
-  accuracy: accuracy,
+  accuracy: accuracyMeters,
   altitude: 0,
   altitudeAccuracy: 0,
   heading: 0,
   headingAccuracy: 0,
-  speed: speed,
+  speed: speedMetersPerSecond,
   speedAccuracy: 0,
 );
 
