@@ -5,7 +5,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
@@ -14,32 +13,13 @@ const (
 	labelFastest         = "fastest"
 	labelFewestTransfers = "fewest_transfers"
 	labelLeastWalking    = "least_walking"
-	labelSubwayOnly      = "subway_only"
-	labelBusOnly         = "bus_only"
-	labelBikeOnly        = "bike_only"
-	labelWalkOnly        = "walk_only"
 )
 
 // labelOrder 는 한 여정에 이름표가 여럿일 때 싣는 순서다.
-var labelOrder = []string{labelFastest, labelFewestTransfers, labelLeastWalking, labelSubwayOnly, labelBusOnly,
-	labelBikeOnly, labelWalkOnly}
+var labelOrder = []string{labelFastest, labelFewestTransfers, labelLeastWalking}
 
-const (
-	// maxLaterSeconds: 이름표마다 견주는 후보 가운데 가장 일찍 도착하는 것보다 이만큼 넘게 늦으면 고르지 않는다.
-	maxLaterSeconds = 600.0
-	// maxWalkOnlySeconds: 걷기만 하는 여정을 고르는 소요 시간(경유지 체류는 뺀다)의 상한.
-	maxWalkOnlySeconds = 3600.0
-)
-
-// opensVehicle 은 버스와 지하철을 모두 탈 수 있는 수단인지다.
-func opensVehicle(mode SegmentMode) bool { return mode == ModeAny || mode == ModeTransit }
-
-// canWalkOnly 는 직선거리로 보아 maxWalkOnlySeconds 안에 걸어갈 수도 있는지다.
-func canWalkOnly(request PlanRequest) bool {
-	meters := geo.DistanceMeters(request.Origin.Latitude, request.Origin.Longitude,
-		request.Destination.Latitude, request.Destination.Longitude)
-	return meters <= request.WalkSpeedMetersPerSecond*maxWalkOnlySeconds
-}
+// maxLaterSeconds: 이름표마다 견주는 후보 가운데 가장 일찍 도착하는 것보다 이만큼 넘게 늦으면 고르지 않는다.
+const maxLaterSeconds = 600.0
 
 // picksLabels 는 후보에서 이름표가 붙는 여정만 고를 요청인지다. 대중교통을 타지 않게 고정한 요청은 견줄 후보가 없고, 열차
 // 안에서 다시 찾는 요청은 앱이 지하철로 시작하는 여정을 고르므로 후보를 모두 돌려준다.
@@ -82,24 +62,14 @@ type condition func(otp.Itinerary) bool
 // 더 맞을 수 있어 두 번 고른다. 두 번째에는 첫 번째에 고른 여정 가운데 목록에 남은 것을 모두 견준다.
 func pickLabels(itineraries []otp.Itinerary, request PlanRequest) map[string]int {
 	picker := labelPicker{itineraries, request.Arrive != nil, map[string]int{}}
-	picker.pickAll(request)
-	picker.pickAll(request)
+	picker.pickAll()
+	picker.pickAll()
 	return picker.picks
 }
 
-func (p *labelPicker) pickAll(request PlanRequest) {
+func (p *labelPicker) pickAll() {
 	limit := slowLimitSeconds(p.itineraries)
 	notSlow := func(itinerary otp.Itinerary) bool { return total(itinerary) <= limit }
-	if slices.ContainsFunc(request.Modes, opensVehicle) {
-		bikes, walks := usesOnly("BICYCLE"), usesOnly("WALK")
-		p.pick(labelSubwayOnly, usesOnly("SUBWAY"), shownMinutes)
-		p.pick(labelBusOnly, usesOnly("BUS"), shownMinutes)
-		p.pick(labelBikeOnly, func(itinerary otp.Itinerary) bool { return bikes(itinerary) && notSlow(itinerary) },
-			shownMinutes)
-		p.pick(labelWalkOnly, func(itinerary otp.Itinerary) bool {
-			return walks(itinerary) && itinerary.DurationSeconds-staySeconds(itinerary) <= maxWalkOnlySeconds
-		}, shownMinutes)
-	}
 	rides := func(itinerary otp.Itinerary) bool {
 		return hasTransit(itinerary) && len(rentalRuns(itinerary.Legs)) == 0
 	}
@@ -173,26 +143,3 @@ func (p *labelPicker) lateness(itinerary otp.Itinerary) float64 {
 
 // shownMinutes 는 앱에 보이는 소요 분이다. 같은 분으로 보이는 여정은 점수로 가른다.
 func shownMinutes(itinerary otp.Itinerary) float64 { return math.Round(total(itinerary) / 60) }
-
-// usesOnly 는 걷기 말고는 mode 만 쓰는 여정인지다. mode 가 WALK 면 걷기만 하는 여정이다.
-func usesOnly(mode string) condition {
-	return func(itinerary otp.Itinerary) bool {
-		uses := mode == "WALK"
-		for _, leg := range itinerary.Legs {
-			if leg.Mode != "WALK" && leg.Mode != mode {
-				return false
-			}
-			uses = uses || leg.Mode == mode
-		}
-		return uses
-	}
-}
-
-// staySeconds 는 경유지에 머무는 시간의 합이다.
-func staySeconds(itinerary otp.Itinerary) float64 {
-	var stay float64
-	for _, leg := range itinerary.Legs {
-		stay += leg.StaySeconds
-	}
-	return stay
-}

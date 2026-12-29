@@ -148,7 +148,7 @@ func (p *Planner) applyCrossings(ctx context.Context, itineraries []otp.Itinerar
 func dropInferiorReplans(itineraries []otp.Itinerary, replanAt []int) []otp.Itinerary {
 	keptEnd := map[string]string{} // 대중교통 열 → 그렇게 타며 탑승을 놓치지 않는 후보의 가장 이른 도착
 	for i, itinerary := range itineraries {
-		// 따릉이로 갈아타는 후보 때문에 지하철만, 버스만 타는 여정이 빠지면 안 된다.
+		// 최소 환승과 최소 도보는 따릉이 없는 여정에서 고르므로, 따릉이가 섞인 후보 때문에 그런 여정이 빠지면 안 된다.
 		if itinerary.Replanned || replanAt[i] >= 0 || len(rentalRuns(itinerary.Legs)) > 0 {
 			continue
 		}
@@ -239,16 +239,29 @@ func (p *Planner) replanFrom(ctx context.Context, itinerary otp.Itinerary, k int
 	return joinReplanned(itinerary, k, best, destinationAnchored), true
 }
 
-// replanMode 는 버스만이나 지하철만 타는 여정이면 그 수단, 섞어 타면 대중교통 전체다.
+// replanMode 는 버스만이나 지하철만 타는 여정이면 그 수단, 섞어 타면 대중교통 전체다. 모든 수단에서 가장 일찍 도착하는
+// 것을 고르면 환승이 늘어 최소 환승 후보를 잃을 수 있다.
 func replanMode(itinerary otp.Itinerary) SegmentMode {
 	switch {
-	case usesOnly("BUS")(itinerary):
+	case ridesOnly("BUS", itinerary):
 		return ModeBus
-	case usesOnly("SUBWAY")(itinerary):
+	case ridesOnly("SUBWAY", itinerary):
 		return ModeSubway
 	default:
 		return ModeTransit
 	}
+}
+
+// ridesOnly 는 걷기 말고는 mode 만 쓰는 여정인지다.
+func ridesOnly(mode string, itinerary otp.Itinerary) bool {
+	rides := false
+	for _, leg := range itinerary.Legs {
+		if leg.Mode != "WALK" && leg.Mode != mode {
+			return false
+		}
+		rides = rides || leg.Mode == mode
+	}
+	return rides
 }
 
 // joinReplanned 는 itinerary 의 leg k 까지에 재탐색 결과 best 를 이어 붙이고 도착 시각·소요·대기·도보 거리·환승을 다시 센다.
