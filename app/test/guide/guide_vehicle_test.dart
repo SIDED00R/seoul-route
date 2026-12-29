@@ -7,7 +7,7 @@ import 'package:seoul_route/guide/guide_session.dart';
 import '../support/guide_harness.dart';
 import '../support/guide_lifecycle_fixture.dart';
 
-// 관측 시각은 기기 시계, 확정·감쇠 시각은 세션 시계다. 세션 시계를 기기 시계(start)보다 앞으로 옮겨 가며 잰다.
+// 안내는 start 에 시작하고, 세션 시계(clock)를 앞으로 옮겨 가며 잰다.
 late DateTime start;
 late DateTime clock;
 
@@ -22,7 +22,7 @@ void _registerVehicleTests() {
   group('In a vehicle before getting off transit', () {
     setUp(() {
       start = DateTime.now();
-      clock = start.add(const Duration(minutes: 1));
+      clock = start;
     });
 
     _registerDecayedPositionTests();
@@ -59,16 +59,19 @@ void Function(String type) mockActivity() {
       events!.success(jsonEncode({'type': type, 'confidence': 'HIGH'}));
 }
 
-/// 탈것 안으로 확정된 안내. 활동 판정은 20초 이어져야 확정되므로 세션 시계가 1분 앞이라 첫 표본에서 확정된다.
+/// 탈것 안으로 확정될 안내. 활동 판정은 20초 이어져야 확정되므로 시작하고 1분 뒤로 옮겨 첫 표본에서 확정되게 한다.
 Future<GuideSession> ride(List<Map<String, dynamic>> legs) async {
   mockActivity();
-  return startSession(legs, clock: () => clock);
+  final session = await startSession(legs, clock: () => clock);
+  clock = start.add(const Duration(minutes: 1));
+  return session;
 }
 
 /// 지하철 구간 중간에서 탈것 안으로 확정된 뒤 정지가 2분 이어져 start+3분에 확정 활동이 미상으로 감쇠한 안내.
 Future<GuideSession> rideUntilDecayed() async {
   final emit = mockActivity();
   final session = await startSession(subwayThenWalk, clock: () => clock);
+  clock = start.add(const Duration(minutes: 1));
   await push(makePosition(37.5005, 127.0));
   emit('STILL');
   await pumpEventQueue();
@@ -88,6 +91,7 @@ Future<GuideSession> tickUntilDecayed(WidgetTester tester) async {
     },
     {...makeLegJson(to: '도착지', toLatitude: 37.502), 'from_latitude': 37.501},
   ], () => clock);
+  clock = start.add(const Duration(minutes: 1));
   await tick(tester);
   emit('STILL');
   await settle(tester);

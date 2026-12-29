@@ -219,6 +219,7 @@ class GuideSession extends ChangeNotifier {
   bool _rerouting = false;
   bool _ended = false;
   bool _closed = false;
+  bool _trackingStopped = false;
   bool _overlayEnabled = false;
   late final TurnLandmarks _landmarks = TurnLandmarks(api);
 
@@ -231,6 +232,9 @@ class GuideSession extends ChangeNotifier {
 
   /// 안내가 끝났거나 시작하지 못했다. 홈의 현재 안내는 이때 사라진다.
   bool get ended => _ended;
+
+  /// 앞뒤 구간으로 옮길 수 있다. 종료 중이거나, 도착 뒤 종료가 거듭 실패해 위치를 끊은 뒤에는 옮겨도 안내가 이어지지 않는다.
+  bool get canChangeLeg => !_ending && !_ended && !_trackingStopped;
 
   /// 경유지에서 머무는 중이다. 안내 화면은 이때 "지금 출발" 버튼을 보여 준다.
   bool get staying => _stayUntil != null;
@@ -436,7 +440,7 @@ class GuideSession extends ChangeNotifier {
           _activity.observe(
             activity.type.name,
             activity.confidence.name,
-            DateTime.now(),
+            _readClock(),
           );
         },
         onError: (error) {
@@ -592,6 +596,7 @@ class GuideSession extends ChangeNotifier {
       return;
     }
     await _stopTracking();
+    _notify(); // 구간 넘기기 버튼을 막는다
   }
 
   /// 위치가 끊긴 동안에도 시간표로 구간·남은 정거장을 따라간다(지하).
@@ -733,7 +738,7 @@ class GuideSession extends ChangeNotifier {
         _set(() => _status = '안내 중');
         return;
       }
-      await _applyReplan(replan, result);
+      _applyReplan(replan, result);
     } catch (e) {
       _deviation.restartWalkCount();
       if (_ending || _arrivedAt != null) {
@@ -745,7 +750,7 @@ class GuideSession extends ChangeNotifier {
     }
   }
 
-  Future<void> _applyReplan(Replan replan, PlanResult result) async {
+  void _applyReplan(Replan replan, PlanResult result) {
     final notice = replan.apply(result);
     if (notice == null) {
       _deviation.restartWalkCount();
@@ -754,9 +759,11 @@ class GuideSession extends ChangeNotifier {
     }
     _deviation.markReplanned(approach: replan.approach);
     if (replan.plan.originOnBoard) _surfaceTrain?.markReplanned();
-    await _voice.say(
-      notice.utterance,
-      cueKey: 'reroute:${_readClock().millisecondsSinceEpoch}',
+    unawaited(
+      _voice.say(
+        notice.utterance,
+        cueKey: 'reroute:${_readClock().millisecondsSinceEpoch}',
+      ),
     );
     _enterLeg(
       staysOnTrain: notice.staysOnTrain,
@@ -904,6 +911,7 @@ class GuideSession extends ChangeNotifier {
   /// 위치 스트림(포그라운드 서비스)·10초 점검·활동 인식·기압 센서를 끊는다. 화면이 닫힌 채 스스로 끝나면(목적지 도착)
   /// 아무도 dispose 를 부르지 않으므로 종료 경로가 여기서 끊는다.
   Future<void> _stopTracking() async {
+    _trackingStopped = true;
     _ticker?.cancel();
     _ticker = null;
     await _positions?.cancel();
@@ -916,7 +924,7 @@ class GuideSession extends ChangeNotifier {
 
   /// 사용자가 손으로 앞뒤 구간을 맞춘다.
   void goToPreviousLeg() {
-    if (tracker.index == 0 || _ending || _ended) return;
+    if (tracker.index == 0 || !canChangeLeg) return;
     tracker.goToPrevious(now: _readClock());
     _voice.forget('L${tracker.index}:');
     _enterLeg(manual: true);
@@ -924,7 +932,7 @@ class GuideSession extends ChangeNotifier {
   }
 
   void goToNextLeg() {
-    if (tracker.isLast || _ending || _ended) return;
+    if (tracker.isLast || !canChangeLeg) return;
     tracker.goToNext(now: _readClock());
     _voice.forget('L${tracker.index}:');
     _enterLeg(arrived: true, manual: true);

@@ -79,23 +79,20 @@ func (p *Planner) planSingle(ctx context.Context, request PlanRequest) ([]otp.It
 	return nil, otp.ErrNoRoute
 }
 
-// singleRequest 는 수단만 빼고 다 채운 OTP 요청이다.
+// singleRequest 는 수단만 빼고 다 채운 OTP 요청이다. 출발 시각은 승강장에서 타는 탐색의 것이다(originDepart).
 func (p *Planner) singleRequest(request PlanRequest) otp.Request {
 	base := otp.Request{
 		Origin:                   otpCoordinate(request.Origin),
 		Destination:              otpCoordinate(request.Destination),
 		WalkSpeedMetersPerSecond: request.WalkSpeedMetersPerSecond,
 		BikeSpeedMetersPerSecond: request.BikeSpeedMetersPerSecond,
-		Depart:                   request.Depart,
+		Depart:                   p.originDepart(request, ModeAny),
 		First:                    defaultFirst,
 	}
 	base.OriginStop, base.DestinationStop = p.anchor(request.Origin), p.anchor(request.Destination)
 	if request.Arrive != nil {
 		deadline := *request.Arrive
 		base.Arrive = &deadline
-	}
-	if base.OriginStop != "" && request.Arrive == nil && entersStation(request.Origin) {
-		base.Depart = entryDepart(request.Depart, p.now())
 	}
 	for _, via := range request.Via {
 		base.Via = append(base.Via, otpCoordinate(via))
@@ -108,10 +105,11 @@ func (p *Planner) singleRequest(request PlanRequest) otp.Request {
 // 탐색만 느려진다(실측). 바꾸면 otp/router-config.json 과 deploy/otp/router-config.json 의 transferCacheRequests 도 바꾼다.
 const lowWalkReluctance = 4.0
 
-// searchVariant 는 같은 요청을 수단·도착 시각·걷기 비용만 바꿔 보내는 탐색 하나와 그 결과에서 쓸 후보를 고르는 keep(nil 이면
+// searchVariant 는 같은 요청을 수단·시각·걷기 비용만 바꿔 보내는 탐색 하나와 그 결과에서 쓸 후보를 고르는 keep(nil 이면
 // 모두)이다.
 type searchVariant struct {
 	modes          otp.Modes
+	depart         *time.Time
 	arrive         *time.Time
 	walkReluctance float64
 	keep           func(otp.Itinerary) bool
@@ -122,7 +120,8 @@ type searchVariant struct {
 func (p *Planner) singleVariants(request PlanRequest, base otp.Request) []searchVariant {
 	mode := request.Modes[0]
 	modes := p.modesBetween(mode, request.Origin, request.Destination)
-	variants := []searchVariant{{modes: modes, arrive: base.Arrive}}
+	depart := p.originDepart(request, mode)
+	variants := []searchVariant{{modes: modes, depart: depart, arrive: base.Arrive}}
 	railArrive := base.Arrive
 	if request.Arrive != nil && base.DestinationStop != "" {
 		// 승강장에서 내리는 후보는 이탈시간만큼 일찍 승강장에 닿아야 하므로 지정 시각 − 이탈시간으로 따로 찾는다.
@@ -133,22 +132,22 @@ func (p *Planner) singleVariants(request PlanRequest, base otp.Request) []search
 		variants = append(variants, searchVariant{modes: modes, arrive: railArrive, keep: alightsStationLast})
 	}
 	if mode == ModeAny || mode == ModeTransit {
-		variants = append(variants, searchVariant{modes: modesFor(ModeSubway), arrive: railArrive},
-			searchVariant{modes: modesFor(ModeBus), arrive: base.Arrive})
+		variants = append(variants, searchVariant{modes: modesFor(ModeSubway), depart: depart, arrive: railArrive},
+			searchVariant{modes: modesFor(ModeBus), depart: p.originDepart(request, ModeBus), arrive: base.Arrive})
 	}
 	if request.Origin.OnBoard { // 후보를 고르지 않는다
 		return variants
 	}
-	variants = append(variants, searchVariant{
-		modes: modesFor(transitModeOf(mode)), arrive: railArrive, walkReluctance: lowWalkReluctance})
+	variants = append(variants, searchVariant{modes: modesFor(transitModeOf(mode)), depart: depart, arrive: railArrive,
+		walkReluctance: lowWalkReluctance})
 	// 첫 탐색은 걷기와 따릉이 중 비용이 싼 하나만 주고, 둘 다 가장 싼 대중교통보다 훨씬 비싸면 버린다(OTP
 	// nonTransitGeneralizedCostLimit). 심야에는 그 기준이 첫차라 걸어갈 수 있는 곳도 경로 없음이 된다.
 	if mode == ModeAny {
 		if p.canRentBetween(request.Origin, request.Destination) {
-			variants = append(variants, searchVariant{modes: modesFor(ModeBike), arrive: base.Arrive})
+			variants = append(variants, searchVariant{modes: modesFor(ModeBike), depart: depart, arrive: base.Arrive})
 		}
 		if canWalkBetween(request) {
-			variants = append(variants, searchVariant{modes: modesFor(ModeWalk), arrive: base.Arrive})
+			variants = append(variants, searchVariant{modes: modesFor(ModeWalk), depart: depart, arrive: base.Arrive})
 		}
 	}
 	return variants
@@ -177,6 +176,7 @@ func (p *Planner) planVariants(ctx context.Context, base otp.Request,
 			defer group.Done()
 			request := base
 			request.Modes = variant.modes
+			request.Depart = variant.depart
 			request.Arrive = variant.arrive
 			request.WalkReluctance = variant.walkReluctance
 			results[i], errs[i] = p.OTP.Plan(ctx, request)

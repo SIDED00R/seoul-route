@@ -54,7 +54,7 @@ void _registerSampleSpacingTests() {
     'TraceUploader add with samples closer than 5 seconds drops them',
     () async {
       final api = FlakyApi();
-      final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 100);
+      final uploader = TraceUploader(api: api, tripId: 'T');
       uploader.add(makeSampleAt(0));
       uploader.add(makeSampleAt(2));
       uploader.add(makeSampleAt(4));
@@ -74,14 +74,19 @@ void _registerSampleSpacingTests() {
 }
 
 void _registerFailedBatchResendTests() {
-  test('TraceUploader add after a failed batch resends it with the new '
-      'sample', () async {
+  test('TraceUploader after a failed upload resends it with the new sample on '
+      'the next interval', () async {
     final api = FlakyApi(failFirst: 1);
-    final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 3);
+    final uploader = TraceUploader(
+      api: api,
+      tripId: 'T',
+      interval: const Duration(milliseconds: 200),
+    )..start();
     addEveryFiveSeconds(uploader, 3);
-    await Future.delayed(const Duration(milliseconds: 50)); // 첫 전송 실패
-    uploader.add(makeSampleAt(15)); // 실패분 3 + 새 1 = 4 ≥ 3 → 재전송
-    await Future.delayed(const Duration(milliseconds: 50));
+    await Future.delayed(const Duration(milliseconds: 300)); // 첫 전송 실패
+    expect(uploader.failureCount, 1);
+    uploader.add(makeSampleAt(15));
+    await Future.delayed(const Duration(milliseconds: 200)); // 다음 주기
 
     expect(api.batches.single.map((sample) => sample.timestamp), [
       DateTime.utc(2026, 9, 13, 9),
@@ -101,7 +106,7 @@ void _registerFailedFlushTests() {
     'TraceUploader flush after a failed flush sends the kept samples',
     () async {
       final api = FlakyApi(failFirst: 1);
-      final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 100);
+      final uploader = TraceUploader(api: api, tripId: 'T');
       addEveryFiveSeconds(uploader, 2);
       await uploader.flush();
       await uploader.flush();
@@ -115,7 +120,7 @@ void _registerFailedFlushTests() {
 void _registerLargeFlushTests() {
   test('TraceUploader flush with 1500 samples sends 1000 then 500', () async {
     final api = FlakyApi();
-    final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 100000);
+    final uploader = TraceUploader(api: api, tripId: 'T');
     addEveryFiveSeconds(uploader, 1500);
     await uploader.flush();
 
@@ -134,7 +139,7 @@ void _registerClosedTripTests() {
   test('TraceUploader flush when the trip is already closed with 409 drops '
       'the queue without counting a failure', () async {
     final api = FlakyApi(failFirst: 1, failStatus: 409);
-    final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 100);
+    final uploader = TraceUploader(api: api, tripId: 'T');
     addEveryFiveSeconds(uploader, 2);
     await uploader.flush();
 
@@ -148,11 +153,11 @@ void _registerAddDuringUploadTests() {
   test('TraceUploader add during an upload keeps the sample for the next '
       'batch', () async {
     final api = FlakyApi();
-    final uploader = TraceUploader(api: api, tripId: 'T', batchSize: 2);
-    addEveryFiveSeconds(uploader, 2); // 전송 시작(10ms)
+    final uploader = TraceUploader(api: api, tripId: 'T');
+    addEveryFiveSeconds(uploader, 2);
+    final flushed = uploader.flush(); // 전송 시작(10ms)
     uploader.add(makeSampleAt(10)); // 전송 중 도착
-    await Future.delayed(const Duration(milliseconds: 50));
-    await uploader.flush();
+    await flushed;
 
     expect(api.batches.length, 2);
     expect(

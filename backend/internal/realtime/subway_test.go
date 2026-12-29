@@ -19,6 +19,20 @@ func TestSubwayClientTrains(t *testing.T) {
 			t.Fatalf("Trains = %+v, %v; want %+v, nil", got, err, want)
 		}
 	})
+	t.Run("station_without_trains_returns_empty_list", func(t *testing.T) {
+		upstream := fixedResponse(t, `{"status":500,"code":"INFO-200","message":"해당하는 데이터가 없습니다.","total":0}`)
+		client := &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL}
+		if got, err := client.Trains(context.Background(), "서울"); err != nil || len(got) != 0 {
+			t.Fatalf("Trains = %+v, %v; want empty, nil", got, err)
+		}
+	})
+	t.Run("rejected_key_returns_error", func(t *testing.T) {
+		upstream := fixedResponse(t, `{"status":500,"code":"INFO-100","message":"인증키가 유효하지 않습니다.","total":0}`)
+		client := &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL}
+		if got, err := client.Trains(context.Background(), "서울"); err == nil {
+			t.Fatalf("Trains = %+v, nil; want error", got)
+		}
+	})
 	t.Run("arrival_code_ignored_for_train_still_at_another_station", func(t *testing.T) {
 		upstream := fixedResponse(t, `{"realtimeArrivalList":[
 		 {"subwayId":"1008","trainLineNm":"별내행 - 잠실방면","barvlDt":"0","arvlCd":"1","arvlMsg2":"[5]번째 전역 (복정)"},

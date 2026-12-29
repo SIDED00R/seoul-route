@@ -45,7 +45,7 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("query"))
 	if query == "" || utf8.RuneCountInString(query) > 100 {
-		writeError(w, http.StatusBadRequest, "query 는 1~100자")
+		writeError(w, http.StatusBadRequest, "검색어는 1~100자로 입력하세요")
 		return
 	}
 	at, ok := searchLocation(r.URL.Query())

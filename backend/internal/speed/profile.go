@@ -49,11 +49,16 @@ func shrink(priorSpeedMetersPerSecond, speedSumMetersPerSecond float64, count in
 		(priorTripCount + float64(count))
 }
 
-// Apply 는 trip 하나의 수단별 속도를 사용자 프로파일에 수축 반영하고 그 trip 을 닫는다. 닫았으면 true.
+// Apply 는 trip 하나의 수단별 속도를 사용자 프로파일에 수축 반영하고 그 trip 을 닫는다. 닫았으면 true, 탈퇴한 사용자면 false.
 // `ended_at IS NULL` 조건이 종료 권한이다 — 같은 trip 을 둘이 동시에 닫으려 하면 뒤진 쪽이 false 를 받고,
 // 호출자가 트랜잭션을 되돌려 프로파일 갱신도 함께 취소한다. priorSpeedMetersPerSecond 는 수단별 사전값(walk·bicycle).
 func Apply(ctx context.Context, transaction DB, tripID, userID string, estimates map[string]Estimate,
 	priorSpeedMetersPerSecond map[string]float64) (bool, error) {
+	// 사용자 행을 먼저 잠가 탈퇴와 순서를 정한다. 탈퇴한 뒤면 남길 프로파일이 없다.
+	user, err := transaction.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, userID)
+	if err != nil || user.RowsAffected() == 0 {
+		return false, err
+	}
 	var walkSpeedMetersPerSecond, bikeSpeedMetersPerSecond *float64
 	for _, mode := range []string{"walk", "bicycle"} {
 		estimate, has := estimates[mode]

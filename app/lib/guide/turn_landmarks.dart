@@ -37,7 +37,10 @@ class TurnLandmarks {
             ))?.name;
             return;
           } catch (e) {
-            if (kDebugMode) debugPrint('landmark failed ($attempt/2): $e');
+            // 예외 원문에는 좌표가 든 주소가 있다.
+            if (kDebugMode) {
+              debugPrint('landmark failed ($attempt/2): ${e.runtimeType}');
+            }
             // 잘못된 요청과 만료된 로그인은 다시 불러도 같다.
             if (e is ApiException && e.status < 500 && e.status != 429) break;
           }

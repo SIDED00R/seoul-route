@@ -78,13 +78,16 @@ func (c *SubwayClient) Trains(ctx context.Context, station string) ([]SubwayTrai
 	return out, nil
 }
 
+// subwayAPIStatus 는 응답의 결과 코드다. 열차가 있으면 errorMessage 안에, 없거나 실패하면 최상위에 온다(실측).
+type subwayAPIStatus struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 type subwayArrivalResponse struct {
-	ErrorMessage struct {
-		Status  int    `json:"status"`
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	} `json:"errorMessage"`
-	List []struct {
+	subwayAPIStatus
+	ErrorMessage subwayAPIStatus `json:"errorMessage"`
+	List         []struct {
 		SubwayID       string `json:"subwayId"`
 		TrainLineName  string `json:"trainLineNm"`
 		ArrivalSeconds string `json:"barvlDt"`
@@ -109,19 +112,24 @@ func (c *SubwayClient) fetch(ctx context.Context, station string) ([]SubwayTrain
 	}
 	response, err := c.HTTP.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("subway arrival: 요청 실패") // URL 에 키가 있어 원문은 남기지 않는다
+		return nil, fmt.Errorf("subway arrival: %w", withoutURL(err))
 	}
 	defer response.Body.Close()
 	var out subwayArrivalResponse
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&out); err != nil {
 		return nil, fmt.Errorf("subway arrival: 응답 파싱 실패 (HTTP %d): %w", response.StatusCode, err)
 	}
-	if len(out.List) == 0 && out.ErrorMessage.Code != "" && out.ErrorMessage.Code != "INFO-000" {
-		return nil, fmt.Errorf("subway arrival: %s (%s)", out.ErrorMessage.Message, out.ErrorMessage.Code)
+	status := out.ErrorMessage
+	if status.Code == "" {
+		status = out.subwayAPIStatus
+	}
+	// INFO-200 은 그 역에 오는 열차가 없다는 뜻이다.
+	if len(out.List) == 0 && status.Code != "" && status.Code != "INFO-000" && status.Code != "INFO-200" {
+		return nil, fmt.Errorf("subway arrival: %s (%s)", status.Message, status.Code)
 	}
 	trains := make([]SubwayTrain, 0, len(out.List))
 	for _, arrival := range out.List {
-		eta, _ := strconv.Atoi(strings.TrimSpace(arrival.ArrivalSeconds))
+		eta, _ := strconv.Atoi(strings.TrimSpace(arrival.ArrivalSeconds)) // 못 읽으면 0, 곧 ETA 를 모르는 열차다
 		// 8호선은 몇 역 전 열차에도 도착 코드 1을 준다. 그런 열차는 문구가 "[7]번째 전역 (복정)", "전역 출발" 꼴이다.
 		atStation := (arrival.ArrivalCode == "0" || arrival.ArrivalCode == "1") &&
 			!strings.Contains(arrival.Message, "전역")

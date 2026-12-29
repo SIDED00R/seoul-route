@@ -53,6 +53,8 @@ type Point struct {
 	// BuildingSeconds 는 건물 안에서 걸리는 초다. 출발지는 밖으로 나오기까지, 도착지는 들어가 올라가기까지이고 경유지와 열차 안
 	// 출발지의 값은 무시한다. 몇 층인지 짐작하게 하므로 저장하거나 로그에 남기지 않는다.
 	BuildingSeconds int `json:"building_seconds,omitempty"`
+
+	number int // 앱이 보낸 순서로 센 경유지 번호(1부터). mergeRepeatedVias 가 채우고 응답 stay_via 에 쓴다
 }
 
 type PlanRequest struct {
@@ -115,12 +117,7 @@ func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerar
 		request.BikeSpeedMetersPerSecond = DefaultBikeSpeedMetersPerSecond
 	}
 
-	if !hasLockedMode(request.Modes) && !hasStay(request.Via) {
-		request.Via = p.dropRepeatedVias(request)
-		request.Modes = request.Modes[:len(request.Via)+1]
-	}
-
-	request, departsNow := toOutdoorTimes(request, p.now())
+	request, departsNow := toOutdoorTimes(p.mergeRepeatedVias(request), p.now())
 	itineraries, err := p.search(ctx, request)
 	if err != nil {
 		return nil, err

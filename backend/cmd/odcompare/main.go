@@ -17,6 +17,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/config"
 	"github.com/SIDED00R/seoul-route/backend/internal/crossing"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
+	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
 	"github.com/SIDED00R/seoul-route/backend/internal/realtime"
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
@@ -157,6 +158,12 @@ func newPlanner(ctx context.Context, settings config.Config) *route.Planner {
 	}
 	if settings.SubwayRealtimeKey != "" {
 		corrector.Subway = &realtime.SubwayClient{Key: settings.SubwayRealtimeKey, HTTP: realtimeHTTP}
+		patterns, err := railpattern.Load(settings.RailPatternsJSON)
+		if err != nil {
+			log.Warn("rail patterns disabled", "path", settings.RailPatternsJSON, "err", err)
+			patterns = &railpattern.Index{}
+		}
+		corrector.Patterns = patterns
 	}
 	if corrector.Bus != nil || corrector.Subway != nil {
 		planner.Realtime = corrector
@@ -178,7 +185,9 @@ func compare(
 	})
 	if err != nil {
 		row.Err = "ours: " + err.Error()
-	} else if len(itineraries) > 0 {
+	} else if len(itineraries) == 0 { // 실시간 보정이 운행이 끝난 후보를 모두 뺐다
+		row.Err = "ours: 탈 수 있는 후보 없음"
+	} else {
 		row.OursMinutes = itineraries[0].DurationSeconds / 60
 		row.OursWaitMinutes = itineraries[0].DepartInSeconds / 60
 		row.OursSignature = oursSignature(itineraries[0])

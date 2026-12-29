@@ -30,7 +30,7 @@ Future<PlanTime?> showPlanTimeSheet(
   );
 }
 
-/// 출발·도착 시각을 고르면 기본값(출발 = 지금, 도착 = 1시간 뒤, 5분 단위 올림)이 들어가고, 시각 버튼을 누르면
+/// 출발·도착 시각을 고르면 기본값(출발 = 5분 뒤, 도착 = 1시간 뒤, 5분 단위 올림)이 들어가고, 시각 버튼을 누르면
 /// 날짜(오늘부터 30일)와 시각을 묻는다.
 class _PlanTimePicker extends StatelessWidget {
   const _PlanTimePicker({
@@ -46,8 +46,11 @@ class _PlanTimePicker extends StatelessWidget {
   final DateTime Function() now;
 
   DateTime _computeDefaultTime(PlanTimeKind kind) {
+    // 지금에서 바로 올리면 고르는 사이에 지난 시각이 될 수 있어 출발도 5분을 둔다.
     final time = now().add(
-      kind == PlanTimeKind.arrive ? const Duration(hours: 1) : Duration.zero,
+      kind == PlanTimeKind.arrive
+          ? const Duration(hours: 1)
+          : const Duration(minutes: 5),
     );
     // 초 이하가 남아 있으면 다음 분부터 5분 단위로 올린다(10:05:30 → 10:10, 10:05:00 → 10:05).
     final whole =

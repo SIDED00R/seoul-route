@@ -34,6 +34,7 @@ func (s *Server) kakaoBase() string {
 func (s *Server) fetchKakao(ctx context.Context, operation, path string, parameters url.Values, out any) kakaoFail {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.kakaoBase()+path+"?"+parameters.Encode(), nil)
 	if err != nil {
+		s.Log.Warn(operation, "err", "요청 생성 실패") // 원문에는 검색어·좌표가 든 URL 이 실린다
 		return kakaoBadRequest
 	}
 	request.Header.Set("Authorization", "KakaoAK "+s.KakaoKey)

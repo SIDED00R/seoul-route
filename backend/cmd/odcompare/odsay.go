@@ -74,8 +74,8 @@ func queryODsay(ctx context.Context, key string, pair od) (float64, string, erro
 }
 
 func truncate(text string, limit int) string {
-	if len(text) > limit {
-		return text[:limit]
+	if characters := []rune(text); len(characters) > limit {
+		return string(characters[:limit])
 	}
 	return text
 }

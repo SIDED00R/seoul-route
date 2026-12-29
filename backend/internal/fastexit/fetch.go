@@ -88,7 +88,8 @@ func fetchEscalatorPage(
 	// 잘못된 키는 /json/ 요청에도 XML 로 오므로 이 Unmarshal 이 막는다.
 	var page escalatorPage
 	if err := json.Unmarshal(body, &page); err != nil {
-		return nil, false, fmt.Errorf("에스컬레이터 API %d행부터: HTTP %d, JSON 아님: %.120s", start, response.StatusCode, body)
+		return nil, false, fmt.Errorf("에스컬레이터 API %d행부터: HTTP %d, 응답 해석 실패: %w: %.120s",
+			start, response.StatusCode, err, body)
 	}
 	for _, result := range [...]struct{ code, message string }{
 		{page.Result.Code, page.Result.Message}, {page.Code, page.Message}, {page.Body.Result.Code, page.Body.Result.Message},
@@ -125,12 +126,16 @@ func Fetch(httpClient *http.Client, base, key string) ([]json.RawMessage, error)
 		}
 		var page apiPage
 		if err := json.Unmarshal(body, &page); err != nil { // 키 오류·한도 초과는 XML 로 온다
-			return nil, fmt.Errorf("빠른하차 API %d쪽: HTTP %d, JSON 아님: %.120s", pageNo, response.StatusCode, body)
+			return nil, fmt.Errorf("빠른하차 API %d쪽: HTTP %d, 응답 해석 실패: %w: %.120s",
+				pageNo, response.StatusCode, err, body)
 		}
 		if page.Response.Header.Code != "00" {
 			return nil, fmt.Errorf("빠른하차 API %d쪽: %s %s", pageNo, page.Response.Header.Code, page.Response.Header.Message)
 		}
 		out = append(out, page.Response.Body.Items.Item...)
+		if len(out) == 0 { // 정적 자료라 0행은 정상 결과가 아니다
+			return nil, errors.New("빠른하차 API: 0행")
+		}
 		if len(page.Response.Body.Items.Item) == 0 || len(out) >= page.Response.Body.Total {
 			return out, nil
 		}

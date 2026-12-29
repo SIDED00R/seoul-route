@@ -126,9 +126,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<String> _fetchServerSummary(ApiClient api) async {
     final health = await api.fetchHealth();
-    final me = await api.fetchMe();
+    await api.fetchMe();
     final speeds = await api.fetchMySpeed();
-    return '서버 OK (db ${health['db']}, otp ${health['otp']}, 버전 ${health['version'] ?? '?'}) · 사용자 ${me['user_id']}\n'
+    return '서버에 연결됐습니다(버전 ${health['version'] ?? '?'})\n'
         '내 속도 — 걷기 ${speeds['walk']?.label} · 자전거 ${speeds['bicycle']?.label}';
   }
 
@@ -164,7 +164,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       setState(
         () => _status = switch (e.status) {
-          401 => '서버는 닿았지만 토큰이 없거나 만료됨 — Google 로그인(개발은 devtoken)으로 다시 받으세요',
+          401 =>
+            BuildEnvironment.isProduction
+                ? '로그인이 필요합니다. Google 계정으로 로그인하세요.'
+                : '서버는 닿았지만 토큰이 없거나 만료됨 — Google 로그인(개발은 devtoken)으로 다시 받으세요',
           _ => describeFailure(e),
         },
       );
@@ -187,14 +190,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Google 계정으로 로그인해 받은 서버 JWT 를 토큰 칸에 넣고 저장한 뒤, _save 와 같이 새 설정을 돌려주며 화면을 닫는다.
   Future<void> _loginGoogle() async {
+    final baseUrl = _current.baseUrl;
+    if (baseUrl.isEmpty) {
+      setState(() => _status = '서버 주소를 먼저 입력하세요');
+      return;
+    }
     setState(() {
       _busy = true;
       _status = 'Google 로그인 중…';
     });
     try {
-      final token = await widget.login(
-        ApiClient(baseUrl: normalizeBaseUrl(_url.text), token: ''),
-      );
+      final token = await widget.login(ApiClient(baseUrl: baseUrl, token: ''));
       if (!mounted) return;
       if (token == null) {
         setState(() => _status = '로그인 취소');
@@ -209,7 +215,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // 403 = 서버 허용목록(AUTH_ALLOWED_EMAILS) 밖 계정. 토큰이 발급되지 않으므로 여기서만 알려 줄 수 있다.
       setState(
         () => _status = switch (e.status) {
-          403 => '로그인 실패: 이 계정은 이 서버의 허용목록에 없습니다(서버 AUTH_ALLOWED_EMAILS 확인)',
+          403 => '로그인 실패: 이 계정은 이 서버를 쓸 수 없습니다',
           401 => '로그인 실패: ${e.message}', // 토큰 없이 부르므로 만료가 아니라 서버가 거절한 이유다
           _ => '로그인 실패: ${describeFailure(e)}',
         },
@@ -300,7 +306,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       decoration: InputDecoration(
         labelText: '서버 주소',
         helperText: BuildEnvironment.isProduction
-            ? '운영 빌드에 고정된 주소라 바꿀 수 없습니다'
+            ? '바꿀 수 없습니다'
             : '개발 스택 — 폰: http://<PC>.<tailnet>.ts.net:8082 · 에뮬레이터: http://10.0.2.2:8082 · '
                   'USB(adb reverse): http://127.0.0.1:8082',
         errorText: BuildEnvironment.isProduction && _url.text.isEmpty

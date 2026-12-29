@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 import 'api_client.dart';
 import 'application_task.dart';
+import 'build_environment.dart';
 import 'guide/active_guide.dart';
 import 'guide/current_guide_card.dart';
 import 'guide/guide_restore.dart';
@@ -374,7 +375,12 @@ class _SetupPrompt extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        const Text('서버 주소와 토큰을 먼저 설정하세요.', style: AppTextStyles.strong),
+        const Text(
+          BuildEnvironment.isProduction
+              ? '설정에서 Google 계정으로 로그인하세요.'
+              : '서버 주소와 토큰을 먼저 설정하세요.',
+          style: AppTextStyles.strong,
+        ),
         FilledButton(
           style: wideButtonStyle,
           onPressed: onOpenSettings,

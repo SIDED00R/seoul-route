@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
+	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
 	"github.com/SIDED00R/seoul-route/backend/internal/realtime"
 )
 
@@ -148,7 +149,7 @@ func checkPlanMissedSubwayTransferDelaysArrival(t *testing.T, now time.Time, fix
 		return []otp.Itinerary{transfer, direct}, nil
 	}}
 	corrector := &realtime.Corrector{Subway: &realtime.SubwayClient{Key: "s", HTTP: server.Client(), Base: server.URL},
-		Now: fixedNow}
+		Patterns: &railpattern.Index{}, Now: fixedNow}
 	planner := &Planner{OTP: fake, Realtime: corrector, Now: fixedNow}
 	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 	if err != nil || len(itineraries) != 2 {

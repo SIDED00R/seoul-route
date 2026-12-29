@@ -67,6 +67,12 @@ func (ix *Index) Platform(tripID, station string) string {
 	return trip.platform(slices.Index(trip.Stations, NormalizeStation(station)))
 }
 
+// Express 는 열차 tripID 가 급행인지다. 모르는 열차면 두 번째 값이 false.
+func (ix *Index) Express(tripID string) (express, known bool) {
+	trip, known := ix.byTrip[tripID]
+	return trip.Express, known
+}
+
 // StationsAfter 는 열차 tripID 가 station 뒤에 서는 역 이름이다. 순환선이면 종착역 뒤에 이어 달리는 역까지 넣는다. 더 가지
 // 않거나 모르는 열차면 비어 있다.
 func (ix *Index) StationsAfter(tripID, station string) []string {

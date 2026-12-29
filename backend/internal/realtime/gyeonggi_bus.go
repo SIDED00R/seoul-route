@@ -3,7 +3,6 @@ package realtime
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -96,8 +95,7 @@ func (c *GyeonggiBusClient) fetch(ctx context.Context, stationID string) (map[st
 	}
 	response, err := c.HTTP.Do(request)
 	if err != nil {
-		// url.Error 에 키가 든 URL 이 실리므로 원문은 남기지 않는다.
-		return nil, errors.New("gyeonggi bus arrival: 요청 실패")
+		return nil, fmt.Errorf("gyeonggi bus arrival: %w", withoutURL(err))
 	}
 	defer response.Body.Close()
 	var out gyeonggiArrivalResponse

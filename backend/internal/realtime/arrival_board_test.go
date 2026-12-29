@@ -20,8 +20,9 @@ const boardPatterns = `{"patterns":[
   "platforms":["3","3","3",""]},
  {"line":"1호선","express":true,"stations":["신길","노량진","용산","청량리"],"seconds":[0,200,350,900]},
  {"line":"1호선","stations":["노량진","용산","남영","서울"],"seconds":[0,160,280,400]},
- {"line":"1호선","stations":["서울","남영","용산","노량진","대방","신길"],"seconds":[0,120,240,400,520,640]}],
- "trips":{}}`
+ {"line":"1호선","stations":["서울","남영","용산","노량진","대방","신길"],"seconds":[0,120,240,400,520,640]},
+ {"line":"1호선","stations":["신길","대방","노량진","용산"],"seconds":[0,120,240,400]}],
+ "trips":{"완행":0,"급행":1}}`
 
 func loadBoardPatterns(t *testing.T) *railpattern.Index {
 	t.Helper()
