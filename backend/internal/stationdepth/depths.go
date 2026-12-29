@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// platformsCSV 는 역 이름(GTFS 부모역), 노선, 승강장 깊이(m), 지하 여부(1·0)다. 지상보다 높은 승강장은 깊이가 음수이고, 깊이가
-// 공개되지 않은 승강장은 비어 있다. otp/fetch_platform_depths.py 가 만든다.
+// platformsCSV 는 역 이름(GTFS 부모역), 노선, 승강장 깊이(m, 지상보다 높으면 음수, 공개되지 않았으면 빈칸), 지하 여부(1·0)다.
+// 노선마다 지면 높이가 크게 다른 역은 한 승강장이 여러 행이다. otp/fetch_platform_depths.py 가 만든다.
 //
 //go:embed platforms.csv
 var platformsCSV string

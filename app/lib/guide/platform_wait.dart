@@ -3,8 +3,8 @@ import 'package:latlong2/latlong.dart';
 import 'geo.dart' as geo;
 import 'nearby_station.dart';
 
-/// 지상에서 내려오거나 올라온 뒤 역 승강장에서 열차를 기다리는지 판정한다. 승강장과 같은 깊이에 머무는지로 보고, 승강장 깊이를
-/// 모르거나 지하도와 구분되지 않을 만큼 얕게 내려왔거나 고가 승강장이면 한자리에 서 있는지로 본다. 임계값의 근거는
+/// 지상에서 내려오거나 올라온 뒤 역 승강장에서 열차를 기다리는지 판정한다. 승강장과 같은 깊이에 머무는지로 보고, 깊이를 모르는 지하
+/// 승강장이 있거나 지하도와 구분되지 않을 만큼 얕게 내려왔거나 고가 승강장이면 한자리에 서 있는지로 본다. 임계값의 근거는
 /// docs/guide-navigation.md "계획에 없는 역에 들어갔을 때" 에 있다.
 class PlatformWaitDetector {
   PlatformWaitDetector({required this._groundHpa});

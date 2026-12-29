@@ -14,8 +14,8 @@ import urllib.request
 
 import certifi
 
-# 레일포털의 루트 인증서(DigiCert TLS RSA4096 Root G5)가 Windows 저장소에 아직 없는 PC 가 있다. Windows 는 브라우저로 접속할
-# 때에만 새 루트를 받아 와, 저장소를 읽기만 하는 파이썬은 검증에 실패한다.
+# 레일포털의 루트 인증서(DigiCert TLS RSA4096 Root G5)가 Windows 저장소에 아직 없는 PC 가 있다. Windows 는 자기 인증서 검증
+# 기능을 쓰는 프로그램이 접속할 때에만 새 루트를 받아 와, 저장소를 읽기만 하는 파이썬은 검증에 실패한다.
 _TLS_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 _BASE_URL = "https://openapi.kric.go.kr/openapi/"
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

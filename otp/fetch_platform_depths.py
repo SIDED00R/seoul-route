@@ -1,6 +1,7 @@
 """공공데이터포털의 역사 심도 자료로 역과 노선마다 승강장 깊이와 지하 여부를 backend/internal/stationdepth/platforms.csv 에 저장한다.
 
-깊이가 공개되지 않은 승강장은 깊이를 비운다. 지하인지는 OSM 선로의 터널 표시로 정한다. 언제 돌리는지는 docs/data-refresh.md 에 있다.
+깊이가 공개되지 않은 승강장은 깊이를 비우고, 노선마다 지면 높이가 크게 다른 역은 승강장 하나에 깊이를 여러 행으로 적는다. 지하인지는
+OSM 선로의 터널 표시로 정한다. 언제 돌리는지는 docs/data-refresh.md 에 있다.
 """
 
 import argparse
@@ -10,7 +11,7 @@ import os
 import sys
 import zipfile
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 import data_portal
@@ -24,14 +25,19 @@ _OUTPUT_PATH = os.path.join(_ROOT, "backend", "internal", "stationdepth", "platf
 _METERS_PER_LATITUDE = 110540
 _METERS_PER_LONGITUDE = 88300  # 위도 37.5도
 
-# 서울교통공사 1~8호선과 9호선 언주~중앙보훈병원. 두 파일은 열 이름이 달라 순서로 읽는다(호선, 역 이름, 승강장기준 깊이).
+# 서울교통공사 1~8호선과 9호선 언주~중앙보훈병원. 두 파일은 열 이름이 달라 순서로 읽는다.
 _SEOUL_DATASET_IDS = ("15071319", "15100170")
-_SEOUL_COLUMNS = (1, 2, 8)
+_SEOUL_LINE_COLUMN = 1
+_SEOUL_STATION_COLUMN = 2
+_SEOUL_GROUND_COLUMN = 5
+_SEOUL_DEPTH_COLUMN = 8
 # 인천교통공사 인천1·2호선과 7호선 까치울~석남.
 _INCHEON_DATASET_ID = "15102668"
 _INCHEON_LINES = {"1": "인천1호선", "2": "인천2호선", "7": "7호선"}
 # 인천 자료의 깊이는 선로까지다. 서울교통공사는 승강장이 선로보다 이만큼 높다고 보고 두 깊이를 적는다.
 _PLATFORM_ABOVE_RAIL_METERS = 1.1
+# 앱이 잰 깊이를 승강장 깊이와 같다고 보는 폭(app/lib/guide/platform_wait.dart 의 _depthToleranceMeters).
+_DEPTH_TOLERANCE_METERS = 3.0
 
 # 원본의 역 이름 → GTFS 부모역 이름. 이름이 바뀌었거나 원본이 줄이거나 틀리게 적은 역이다.
 _STATION_NAMES = {
@@ -72,12 +78,13 @@ _LINES_BY_REFERENCE = {
     "용인": "용인경전철",
     "인천1": "인천1호선",
 }
-# OSM 터널 표시와 실제가 다른 승강장. 국가철도공단·인천교통공사 자료와 위키백과로 확인했다(2026-12-29).
+# 승강장에서 그 노선 선로까지 이보다 멀면 선로 자료가 거기까지 없을 수 있어, 사람이 확인하도록 출력한다.
+_FAR_TRACK_METERS = 300
+# OSM 터널 표시와 실제가 다른 승강장. 국가철도공단 자료와 위키백과로 확인했다(2026-12-29).
 _UNDERGROUND_OVERRIDES = {
     ("광명", "1호선"): True,  # 지붕 덮인 지하 승강장
     ("사리", "수인분당선"): True,  # 반지하
     ("신촌", "경의중앙선"): False,  # 선로 위를 건물이 덮은 지상역
-    ("운연", "인천2호선"): False,  # 승강장 좌표가 옆 터널에 더 가까움
     ("초월", "경강선"): True,  # 반지하
 }
 
@@ -117,21 +124,36 @@ def _load_platforms() -> list[_Platform]:
 
 def read_seoul_depths(text: str) -> dict[tuple[str, str], float]:
     """서울교통공사 자료의 (역 이름, 노선) → 승강장 깊이(m). 지상보다 높은 승강장은 음수다."""
-    line_at, station_at, depth_at = _SEOUL_COLUMNS
+    return {key: float(row[_SEOUL_DEPTH_COLUMN]) for key, row in _read_seoul_rows(text)}
+
+
+def read_seoul_grounds(text: str) -> dict[tuple[str, str], float]:
+    """서울교통공사 자료의 (역 이름, 노선) → 지반고(m). 지반고가 "-" 인 역은 뺀다."""
+    return {
+        key: float(row[_SEOUL_GROUND_COLUMN])
+        for key, row in _read_seoul_rows(text)
+        if row[_SEOUL_GROUND_COLUMN].strip() != "-"
+    }
+
+
+def _read_seoul_rows(text: str) -> Iterator[tuple[tuple[str, str], list[str]]]:
     header, *rows = csv.reader(text.splitlines())
-    if len(header) <= depth_at or "깊이" not in header[depth_at] or "선로" in header[depth_at]:
+    if (
+        len(header) <= _SEOUL_DEPTH_COLUMN
+        or header[_SEOUL_GROUND_COLUMN] != "지반고"
+        or "깊이" not in header[_SEOUL_DEPTH_COLUMN]
+        or "선로" in header[_SEOUL_DEPTH_COLUMN]
+    ):
         raise SystemExit(f"서울교통공사 역사 심도 자료의 열 구성이 바뀜: {header}")
-    depths = {}
     for row in rows:
-        line = f"{row[line_at].strip()}호선"
-        depths[_to_station(row[station_at], line), line] = float(row[depth_at])
-    return depths
+        line = f"{row[_SEOUL_LINE_COLUMN].strip()}호선"
+        yield (_to_station(row[_SEOUL_STATION_COLUMN], line), line), row
 
 
 def read_incheon_depths(text: str) -> dict[tuple[str, str], float]:
     """인천교통공사 자료의 (역 이름, 노선) → 지하 승강장 깊이(m).
 
-    지상역은 무엇의 높이인지 알 수 없어 뺀다. 승강장이 지상 1층인 운연역이 7.8m 로 적혀 있다.
+    지상역은 무엇의 높이인지 알 수 없어 뺀다. 반지하인 운연역도 지상 7.8m 로 적혀 있다.
     """
     rows = csv.DictReader(text.splitlines())
     if missing := {"호선", "역 명", "심도및높이", "비고"} - set(rows.fieldnames or ()):
@@ -155,12 +177,13 @@ def _load_tracks() -> dict[str, list[_Track]]:
     underground = {}
     with open(_RAIL_WAYS_PATH, encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            key = _LINES_BY_REFERENCE.get(row["ref"], f"{row['ref']}호선"), row["way_id"]
+            key = row["ref"], row["way_id"]
             points[key].append((float(row["lat"]), float(row["lon"])))
             underground[key] = row["surface"] == "0"
     tracks = defaultdict(list)
-    for (line, way_id), way_points in points.items():
-        tracks[line].append(_Track(tuple(way_points), underground[line, way_id]))
+    for key, way_points in points.items():
+        line = _LINES_BY_REFERENCE.get(key[0], f"{key[0]}호선")
+        tracks[line].append(_Track(tuple(way_points), underground[key]))
     return tracks
 
 
@@ -169,7 +192,11 @@ def _is_underground(platform: _Platform, tracks: Iterable[_Track]) -> bool:
     if key in _UNDERGROUND_OVERRIDES:
         return _UNDERGROUND_OVERRIDES[key]
     here = platform.latitude, platform.longitude
-    return min(tracks, key=lambda track: _measure_track_meters(here, track)).underground
+    meters, underground = min((_measure_track_meters(here, track), track.underground) for track in tracks)
+    if meters > _FAR_TRACK_METERS:
+        level = "지하" if underground else "지상"
+        print(f"  선로가 {meters:.0f}m 떨어져 확인할 곳: {platform.station} {platform.line} ({level})")
+    return underground
 
 
 def _measure_track_meters(here: tuple[float, float], track: _Track) -> float:
@@ -189,17 +216,35 @@ def _measure_segment_meters(here: tuple[float, float], start: tuple[float, float
     return math.hypot(start_x + ratio * along_x, start_y + ratio * along_y)
 
 
-def _fetch_depths() -> dict[tuple[str, str], float]:
-    depths = {}
+def _fetch_depths() -> dict[tuple[str, str], list[float]]:
+    depths, grounds = {}, {}
     for dataset_id in _SEOUL_DATASET_IDS:
         with data_portal.open_current_file(dataset_id) as response:
-            depths |= read_seoul_depths(response.read().decode("cp949"))
+            text = response.read().decode("cp949")
+        depths |= read_seoul_depths(text)
+        grounds |= read_seoul_grounds(text)
     with data_portal.open_current_file(_INCHEON_DATASET_ID) as response:
-        return depths | read_incheon_depths(response.read().decode("cp949"))
+        depths |= read_incheon_depths(response.read().decode("cp949"))
+    return list_entrance_depths(depths, grounds)
+
+
+def list_entrance_depths(
+    depths: dict[tuple[str, str], float], grounds: dict[tuple[str, str], float]
+) -> dict[tuple[str, str], list[float]]:
+    """승강장마다 그 노선 출입구에서 잰 깊이와, 지면 높이가 앱의 허용폭 넘게 다른 다른 노선 출입구에서 잰 깊이."""
+    lines_by_station = defaultdict(list)
+    for station, line in grounds:
+        lines_by_station[station].append(line)
+    entrance_depths = {}
+    for key, depth in depths.items():
+        ground = grounds.get(key)
+        others = [] if ground is None else [grounds[key[0], line] - ground for line in lines_by_station[key[0]]]
+        entrance_depths[key] = [depth, *(depth + other for other in others if abs(other) > _DEPTH_TOLERANCE_METERS)]
+    return entrance_depths
 
 
 def _write_platforms(
-    platforms: list[_Platform], depths: dict[tuple[str, str], float], tracks: dict[str, list[_Track]]
+    platforms: list[_Platform], depths: dict[tuple[str, str], list[float]], tracks: dict[str, list[_Track]]
 ) -> None:
     unknown = {True: 0, False: 0}
     with open(_OUTPUT_PATH, "w", encoding="utf-8", newline="") as f:
@@ -207,11 +252,11 @@ def _write_platforms(
         writer.writerow(("name", "line", "depth_meters", "underground"))
         for platform in platforms:
             underground = _is_underground(platform, tracks[platform.line])
-            depth = depths.get((platform.station, platform.line))
-            if depth is None:
+            texts = [f"{depth:.2f}" for depth in depths.get((platform.station, platform.line), [])]
+            if not texts:
                 unknown[underground] += 1
-            text = "" if depth is None else f"{depth:.2f}"
-            writer.writerow((platform.station, platform.line, text, int(underground)))
+            for text in texts or [""]:
+                writer.writerow((platform.station, platform.line, text, int(underground)))
     print(f"승강장 {len(platforms)}곳 → {_OUTPUT_PATH}")
     print(f"깊이를 모르는 곳: 지하 {unknown[True]}곳, 지상 {unknown[False]}곳")
 

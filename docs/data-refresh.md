@@ -63,10 +63,10 @@ PC 가 꺼지거나, 실행 제한 3시간을 넘기거나, Ctrl+C 로 끊기면
 
 ## 1년에 한 번 다시 맞추는 자료
 
-달마다 바뀌지 않아 매달 갱신에 넣지 않은 자료입니다. 매년 1월 갱신이 끝난 뒤와 새 역이 생긴 갱신 뒤에 다시 만들고, 바뀐 것이 있으면 커밋하고 API 를 배포합니다.
+달마다 바뀌지 않아 매달 갱신에 넣지 않은 자료입니다. 사람이 다시 만들어 커밋합니다.
 
-- 승강장 깊이와 지하 여부: `python otp/fetch_platform_depths.py`(약 10초, 키 없음) → `backend/internal/stationdepth/platforms.csv`. 새 역은 다시 만들 때까지 깊이를 모르는 역으로 다룹니다. 원본의 역 이름이 GTFS 와 맞지 않으면 그 역을 적고 멈추므로 스크립트의 `_STATION_NAMES` 에 더합니다.
-- 공휴일: `gtfs/internal/build/holidays.go` 에 다음 해를 더합니다([GTFS 생성](gtfs-generator.md)).
+- 승강장 깊이와 지하 여부: 매년 1월 갱신이 끝난 뒤와 새 역이나 새 노선이 생긴 갱신 뒤에 `python otp/fetch_platform_depths.py`(약 10초, 키 없음)로 `backend/internal/stationdepth/platforms.csv` 를 다시 만들고, 바뀐 것이 있으면 API 를 배포합니다. 다시 만들 때까지 새 역은 깊이를 모르는 역으로 다루고, 이미 있는 역에 생긴 새 노선의 승강장은 없는 것으로 다룹니다. 원본의 역 이름이 GTFS 와 맞지 않으면 그 역을 적고 멈추므로 스크립트의 `_STATION_NAMES` 에 더합니다.
+- 공휴일: 매년 말 `gtfs/internal/build/holidays.go` 에 다음 해를 더합니다. 다음 갱신에서 GTFS 와 그래프에 들어갑니다([GTFS 생성](gtfs-generator.md)).
 
 ## 역 이름 대조
 
