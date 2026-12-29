@@ -25,7 +25,7 @@ type Corrector struct {
 
 // Adjust 는 "지금 출발" 후보들의 첫 탑승을 보정한 사본을 돌려준다. 일부만 보정하면 시간표 값 그대로인 후보가 더 빨라 보여
 // 목록에 뽑히므로 모두 보정한다. 실패한 후보는 시간표 값 그대로다. 첫 탑승 버스가 그 정류장에서 실시간 "운행종료" 인 후보는
-// 뺀다(막차대·심야버스 조건 endedDrops).
+// 뺀다(막차대·심야버스 조건 shouldDropEndedBus).
 func (c *Corrector) Adjust(ctx context.Context, itineraries []otp.Itinerary) []otp.Itinerary {
 	ctx, cancel := context.WithTimeout(ctx, adjustTimeout)
 	defer cancel()
@@ -42,7 +42,7 @@ func (c *Corrector) Adjust(ctx context.Context, itineraries []otp.Itinerary) []o
 	return out
 }
 
-// adjustOne 은 첫 탑승을 보정한 사본과, 첫 탑승 버스가 endedDrops 조건에서 "운행종료" 인지를 돌려준다.
+// adjustOne 은 첫 탑승을 보정한 사본과, 첫 탑승 버스가 shouldDropEndedBus 조건에서 "운행종료" 인지를 돌려준다.
 func (c *Corrector) adjustOne(ctx context.Context, now time.Time, itinerary otp.Itinerary) (otp.Itinerary, bool) {
 	k := firstTransit(itinerary.Legs)
 	if k < 0 {
@@ -55,23 +55,23 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, itinerary otp.
 		return itinerary, false
 	}
 	earliest := now.Add(time.Duration(accessSeconds(itinerary, k)) * time.Second) // 이보다 먼저 오는 차는 못 탄다
-	var eta []int
+	var etaSeconds []int
 	switch {
 	case leg.Mode == "BUS" && c.Bus != nil:
 		var ended bool
-		if eta, ended = c.busETA(ctx, leg); ended && endedDrops(leg, scheduled) {
+		if etaSeconds, ended = c.fetchBusETA(ctx, leg); ended && shouldDropEndedBus(leg, scheduled) {
 			return itinerary, true
 		}
 	case (leg.Mode == "SUBWAY" || leg.Mode == "RAIL") && c.Subway != nil:
-		eta = c.subwayETA(ctx, leg)
+		etaSeconds = c.fetchSubwayETA(ctx, leg)
 	default:
 		return itinerary, false
 	}
 	// 상류 API의 응답 순서는 보장되지 않는다. 가장 빨리 탈 수 있는 차를 고르고 앱의 다음 차 목록도 시간순으로 보낸다.
-	sort.Ints(eta)
-	board := firstAfter(eta, now, earliest)
+	sort.Ints(etaSeconds)
+	board := firstAfter(etaSeconds, now, earliest)
 	// 앱의 "다음 차 N분 후" 표시용. 이미 지나간 차(음수)는 뺀다.
-	for _, seconds := range eta {
+	for _, seconds := range etaSeconds {
 		if seconds >= 0 && len(itinerary.Legs[k].RealtimeArrivalsSeconds) < 3 {
 			itinerary.Legs[k].RealtimeArrivalsSeconds = append(itinerary.Legs[k].RealtimeArrivalsSeconds, seconds)
 		}
@@ -82,9 +82,10 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, itinerary otp.
 	return shiftToBoarding(itinerary, k, board.Sub(scheduled), now), false
 }
 
-// firstAfter 는 now 에서 eta 초 뒤에 오는 차 가운데 earliest 이후 첫 차의 시각이다. 없으면 zero. eta 는 오름차순이어야 한다.
-func firstAfter(eta []int, now, earliest time.Time) time.Time {
-	for _, seconds := range eta {
+// firstAfter 는 now 에서 etaSeconds 뒤에 오는 차 가운데 earliest 이후 첫 차의 시각이다. 없으면 zero. etaSeconds 는
+// 오름차순이어야 한다.
+func firstAfter(etaSeconds []int, now, earliest time.Time) time.Time {
+	for _, seconds := range etaSeconds {
 		if parsed := now.Add(time.Duration(seconds) * time.Second); !parsed.Before(earliest) {
 			return parsed
 		}
@@ -105,17 +106,17 @@ func firstTransit(legs []otp.Leg) int {
 // accessSeconds 는 k 번째 leg 의 탑승 정류장까지 걸리는 시간(초): 접근 leg 합 + 경유지 체류·앵커링 경유지 환승 여유.
 // 시간표상 대기는 넣지 않는다(그 사이 오는 차는 탄다).
 func accessSeconds(itinerary otp.Itinerary, k int) float64 {
-	var access float64
+	var totalSeconds float64
 	for _, leg := range itinerary.Legs[:k] {
-		access += leg.DurationSeconds + leg.StaySeconds + leg.ViaTransferSeconds
+		totalSeconds += leg.DurationSeconds + leg.StaySeconds + leg.ViaTransferSeconds
 	}
 	// 첫 leg 앞에 벌려 둔 역 진입(route.applyStationSlack)과 건물을 나오는(route.addBuildingTimes) 틈도 접근시간이다.
-	if startTime, err1 := time.Parse(time.RFC3339, itinerary.Start); err1 == nil {
-		if firstStart, err2 := time.Parse(time.RFC3339, itinerary.Legs[0].Start); err2 == nil && firstStart.After(startTime) {
-			access += firstStart.Sub(startTime).Seconds()
-		}
+	start, startErr := time.Parse(time.RFC3339, itinerary.Start)
+	firstStart, firstErr := time.Parse(time.RFC3339, itinerary.Legs[0].Start)
+	if startErr == nil && firstErr == nil && firstStart.After(start) {
+		totalSeconds += firstStart.Sub(start).Seconds()
 	}
-	return access
+	return totalSeconds
 }
 
 // shiftToBoarding 은 k 번째 leg 의 탑승이 delta 만큼 옮겨진 여정을 돌려준다. 탑승 전 leg 와 출발도 같이 옮기되
@@ -127,9 +128,9 @@ func shiftToBoarding(itinerary otp.Itinerary, k int, delta time.Duration, now ti
 		return itinerary
 	}
 	// Start·End 차이에 들어 있지 않은 소요(대중교통 탑승 앞 도보의 횡단보도 대기)는 옮긴 뒤에도 그대로 얹는다.
-	extra := 0.0
-	if end, err0 := time.Parse(time.RFC3339, itinerary.End); err0 == nil {
-		extra = itinerary.DurationSeconds - end.Sub(start).Seconds()
+	extraSeconds := 0.0
+	if end, err := time.Parse(time.RFC3339, itinerary.End); err == nil {
+		extraSeconds = itinerary.DurationSeconds - end.Sub(start).Seconds()
 	}
 	lead := delta
 	if start.Add(delta).Before(now) {
@@ -148,25 +149,25 @@ func shiftToBoarding(itinerary otp.Itinerary, k int, delta time.Duration, now ti
 	}
 	itinerary.Start = shift(itinerary.Start, lead)
 	itinerary.End = shift(itinerary.End, tail)
-	if shiftedStart, err1 := time.Parse(time.RFC3339, itinerary.Start); err1 == nil {
-		if shiftedEnd, err2 := time.Parse(time.RFC3339, itinerary.End); err2 == nil {
-			itinerary.DurationSeconds = shiftedEnd.Sub(shiftedStart).Seconds() + extra
-		}
+	shiftedStart, startErr := time.Parse(time.RFC3339, itinerary.Start)
+	shiftedEnd, endErr := time.Parse(time.RFC3339, itinerary.End)
+	if startErr == nil && endErr == nil {
+		itinerary.DurationSeconds = shiftedEnd.Sub(shiftedStart).Seconds() + extraSeconds
 	}
 	itinerary.Realtime = true
 	itinerary.RealtimeDeltaSeconds = tail.Seconds()
 	return itinerary
 }
 
-// busETA: RouteID "seoul:B_100100063" → busRouteId, FromStopID "seoul:BS_123000354" → stId. 두 번째 값은 그 정류장이
+// fetchBusETA: RouteID "seoul:B_100100063" → busRouteId, FromStopID "seoul:BS_123000354" → stId. 두 번째 값은 그 정류장이
 // "운행종료" 인지(조회 실패·정보 없음이면 false).
-func (c *Corrector) busETA(ctx context.Context, leg otp.Leg) ([]int, bool) {
-	routeID, ok1 := strings.CutPrefix(afterColon(leg.RouteID), "B_")
-	stopID, ok2 := strings.CutPrefix(afterColon(leg.FromStopID), "BS_")
-	if !ok1 || !ok2 {
+func (c *Corrector) fetchBusETA(ctx context.Context, leg otp.Leg) ([]int, bool) {
+	routeID, isBusRoute := strings.CutPrefix(afterColon(leg.RouteID), "B_")
+	stopID, isBusStop := strings.CutPrefix(afterColon(leg.FromStopID), "BS_")
+	if !isBusRoute || !isBusStop {
 		return nil, false
 	}
-	arrival, found, err := c.Bus.Arrival(ctx, routeID, stopID)
+	arrival, found, err := c.Bus.FetchArrival(ctx, routeID, stopID)
 	if err != nil {
 		c.warn("bus arrival", err)
 		return nil, false
@@ -177,9 +178,9 @@ func (c *Corrector) busETA(ctx context.Context, leg otp.Leg) ([]int, bool) {
 	return arrival.ExpectedSeconds, arrival.Ended
 }
 
-// subwayETA 는 leg 를 탈 수 있는 열차의 도착까지 남은 초다. 급행과 완행은 타고 가는 시간이 달라, leg 의 열차와 급행 여부가
-// 같은 열차만 쓴다.
-func (c *Corrector) subwayETA(ctx context.Context, leg otp.Leg) []int {
+// fetchSubwayETA 는 leg 를 탈 수 있는 열차의 도착까지 남은 초다. 급행과 완행은 타고 가는 시간이 달라, leg 의 열차와 급행
+// 여부가 같은 열차만 쓴다.
+func (c *Corrector) fetchSubwayETA(ctx context.Context, leg otp.Leg) []int {
 	ride := platformRide{leg.Route, leg.FromName, leg.NextStop, leg.ToName}
 	trains, err := fetchBoardableTrains(ctx, c.Subway, c.Patterns, ride)
 	if err != nil {
@@ -187,13 +188,13 @@ func (c *Corrector) subwayETA(ctx context.Context, leg otp.Leg) []int {
 		return nil
 	}
 	express, known := c.Patterns.Express(afterColon(leg.TripID))
-	var eta []int
+	var etaSeconds []int
 	for _, train := range trains {
 		if train.Known && (!known || train.service.Express == express) {
-			eta = append(eta, train.ETASeconds)
+			etaSeconds = append(etaSeconds, train.ETASeconds)
 		}
 	}
-	return eta
+	return etaSeconds
 }
 
 func (c *Corrector) warn(message string, err error) {
@@ -207,14 +208,6 @@ func afterColon(text string) string {
 		return after
 	}
 	return text
-}
-
-// baseName 은 "서울(4호선)" → "서울", "신촌(경의중앙선)" → "신촌".
-func baseName(name string) string {
-	if i := strings.Index(name, "("); i >= 0 {
-		name = name[:i]
-	}
-	return strings.TrimSpace(name)
 }
 
 func shift(timestamp string, offset time.Duration) string {

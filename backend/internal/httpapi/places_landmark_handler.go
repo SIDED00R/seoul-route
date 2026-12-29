@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -11,7 +10,6 @@ import (
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/expirycache"
-	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
 const (
@@ -53,13 +51,8 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "장소 검색 미설정")
 		return
 	}
-	latitude, errLatitude := strconv.ParseFloat(r.URL.Query().Get("latitude"), 64)
-	longitude, errLongitude := strconv.ParseFloat(r.URL.Query().Get("longitude"), 64)
-	if errLatitude != nil || errLongitude != nil || math.IsNaN(latitude) || math.IsNaN(longitude) ||
-		math.IsInf(latitude, 0) || math.IsInf(longitude, 0) ||
-		latitude < route.MinLatitude || latitude > route.MaxLatitude ||
-		longitude < route.MinLongitude || longitude > route.MaxLongitude {
-		writeError(w, http.StatusBadRequest, "서울·경기·인천 안의 latitude·longitude 가 필요하다")
+	latitude, longitude, ok := readServiceAreaPoint(w, r)
+	if !ok {
 		return
 	}
 	key := fmt.Sprintf("%.4f,%.4f", latitude, longitude)

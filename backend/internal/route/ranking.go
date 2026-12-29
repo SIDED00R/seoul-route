@@ -31,10 +31,10 @@ func setDepartIn(itineraries []otp.Itinerary, now time.Time) {
 
 // dropSlow 는 가장 빠른 여정보다 maxSlowerSeconds 넘게 느린 여정을 뺀다.
 func dropSlow(itineraries []otp.Itinerary) []otp.Itinerary {
-	limit := slowLimitSeconds(itineraries)
+	limitSeconds := slowLimitSeconds(itineraries)
 	kept := itineraries[:0:0]
 	for _, itinerary := range itineraries {
-		if total(itinerary) <= limit {
+		if totalSeconds(itinerary) <= limitSeconds {
 			kept = append(kept, itinerary)
 		}
 	}
@@ -42,19 +42,19 @@ func dropSlow(itineraries []otp.Itinerary) []otp.Itinerary {
 }
 
 func slowLimitSeconds(itineraries []otp.Itinerary) float64 {
-	best := math.Inf(1)
+	fastestSeconds := math.Inf(1)
 	for _, itinerary := range itineraries {
-		best = min(best, total(itinerary))
+		fastestSeconds = min(fastestSeconds, totalSeconds(itinerary))
 	}
-	return best + maxSlowerSeconds
+	return fastestSeconds + maxSlowerSeconds
 }
 
-func total(itinerary otp.Itinerary) float64 {
+func totalSeconds(itinerary otp.Itinerary) float64 {
 	return itinerary.DepartInSeconds + itinerary.DurationSeconds
 }
 
 func score(itinerary otp.Itinerary) float64 {
-	score := total(itinerary) + transferPenaltySeconds*float64(itinerary.Transfers)
+	score := totalSeconds(itinerary) + transferPenaltySeconds*float64(itinerary.Transfers)
 	for _, leg := range itinerary.Legs {
 		if leg.RentedBike {
 			return score + rentalPenaltySeconds

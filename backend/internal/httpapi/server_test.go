@@ -19,7 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/auth"
-	"github.com/SIDED00R/seoul-route/backend/internal/db"
+	"github.com/SIDED00R/seoul-route/backend/internal/db/dbtest"
 )
 
 var testJWTSecret = strings.Repeat("t", 32)
@@ -27,19 +27,7 @@ var testJWTSecret = strings.Repeat("t", 32)
 // 실제 PostgreSQL 이 필요하다. TEST_DATABASE_URL 이 없으면 건너뛴다.
 func testServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	t.Helper()
-	databaseURL := os.Getenv("TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("TEST_DATABASE_URL 없음")
-	}
-	ctx := context.Background()
-	pool, err := db.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if _, err := db.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
+	pool := dbtest.Connect(t)
 	return &Server{
 		DB: pool, JWT: auth.NewJWT(testJWTSecret), Google: fakeGoogle{},
 		Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
@@ -87,24 +75,10 @@ func do(
 	return recorder, out
 }
 
-// newTestSubject 는 이 테스트만 쓰는 Google subject 를 만든다. 끝나면 그 사용자와, users 를 따라 지워지지 않는
-// trips·speed_profiles 를 지운다.
-func newTestSubject(t *testing.T, pool *pgxpool.Pool, suffix string) string {
-	t.Helper()
-	subject := strings.ReplaceAll(t.Name(), "/", "-") + suffix + "-" + time.Now().Format("150405.000000")
-	t.Cleanup(func() {
-		ctx := context.Background()
-		pool.Exec(ctx, `DELETE FROM speed_profiles WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, subject)
-		pool.Exec(ctx, `DELETE FROM trips WHERE user_id IN (SELECT id FROM users WHERE google_sub = $1)`, subject)
-		pool.Exec(ctx, `DELETE FROM users WHERE google_sub = $1`, subject)
-	})
-	return subject
-}
-
 // login 은 새 사용자로 로그인해 토큰과 사용자 id 를 돌려준다.
 func login(t *testing.T, handler http.Handler, pool *pgxpool.Pool, suffix string) (token, userID string) {
 	t.Helper()
-	subject := newTestSubject(t, pool, suffix)
+	subject := dbtest.NewSubject(t, pool, suffix)
 	recorder, out := do(t, handler, http.MethodPost, "/auth/google", `{"id_token":"good:`+subject+`"}`, "")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("로그인 code=%d body=%v", recorder.Code, out)

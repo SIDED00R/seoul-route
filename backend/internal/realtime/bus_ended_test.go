@@ -10,11 +10,11 @@ import (
 
 // 첫 탑승 버스가 그 정류장에서 "운행종료" 인 후보는 뺀다. 운행종료로 빼는 것은 막차대(12:00~03:00) 탑승의 일반 버스뿐이다:
 // 03:30 검색의 04:06 첫차 후보와 심야버스(N) 후보는 운행종료여도 남는다.
-func TestEndedDrops(t *testing.T) {
+func TestCorrectorAdjustEndedBus(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("ended_bus_dropped_and_others_kept_in_order", func(t *testing.T) {
-		checkEndedDropsEndedBusDroppedAndOthersKeptInOrder(t, ctx)
+		checkAdjustEndedBusDroppedAndOthersKeptInOrder(t, ctx)
 	})
 
 	upstream := fixedResponse(t, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
@@ -44,7 +44,7 @@ func TestEndedDrops(t *testing.T) {
 }
 
 // 출발대기(아직 첫차 전)는 남긴다. 순서는 그대로.
-func checkEndedDropsEndedBusDroppedAndOthersKeptInOrder(t *testing.T, ctx context.Context) {
+func checkAdjustEndedBusDroppedAndOthersKeptInOrder(t *testing.T, ctx context.Context) {
 	upstream := fixedResponse(t, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[
 	 {"stId":"1","arrmsg1":"운행종료","exps1":"0","arrmsg2":"운행종료","exps2":"0"},
 	 {"stId":"2","arrmsg1":"출발대기","exps1":"0","arrmsg2":"출발대기","exps2":"0"}]}}`)

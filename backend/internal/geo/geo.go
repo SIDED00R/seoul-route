@@ -29,7 +29,7 @@ func DistanceMeters(latitude1, longitude1, latitude2, longitude2 float64) float6
 func DistanceToPolygonMeters(latitude, longitude float64, rings [][][2]float64) float64 {
 	metersPerLongitudeDegree := metersPerEquatorDegree * math.Cos(latitude*math.Pi/180)
 	inside := false
-	best := math.Inf(1)
+	nearestMeters := math.Inf(1)
 	for _, ring := range rings {
 		for i := 1; i < len(ring); i++ {
 			x1, y1 := (ring[i-1][0]-longitude)*metersPerLongitudeDegree, (ring[i-1][1]-latitude)*metersPerLatitudeDegree
@@ -38,27 +38,27 @@ func DistanceToPolygonMeters(latitude, longitude float64, rings [][][2]float64) 
 			if (y1 > 0) != (y2 > 0) && x1-(x2-x1)*y1/(y2-y1) > 0 {
 				inside = !inside
 			}
-			best = math.Min(best, segmentDistance(x1, y1, x2, y2))
+			nearestMeters = math.Min(nearestMeters, segmentDistanceMeters(x1, y1, x2, y2))
 		}
 	}
 	if inside {
 		return 0
 	}
-	return best
+	return nearestMeters
 }
 
 // DistanceToSegmentMeters 는 점에서 선분 start-end 까지 거리(m)다. DistanceToPolygonMeters 와 같은 평면에서 잰다.
 func DistanceToSegmentMeters(point, start, end Point) float64 {
 	metersPerLongitudeDegree := metersPerEquatorDegree * math.Cos(point.Latitude*math.Pi/180)
-	return segmentDistance(
+	return segmentDistanceMeters(
 		(start.Longitude-point.Longitude)*metersPerLongitudeDegree,
 		(start.Latitude-point.Latitude)*metersPerLatitudeDegree,
 		(end.Longitude-point.Longitude)*metersPerLongitudeDegree,
 		(end.Latitude-point.Latitude)*metersPerLatitudeDegree)
 }
 
-// segmentDistance 는 원점에서 선분 (x1,y1)-(x2,y2) 까지 거리다.
-func segmentDistance(x1, y1, x2, y2 float64) float64 {
+// segmentDistanceMeters 는 원점에서 선분 (x1,y1)-(x2,y2) 까지 거리다. 좌표도 미터다.
+func segmentDistanceMeters(x1, y1, x2, y2 float64) float64 {
 	deltaX, deltaY := x2-x1, y2-y1
 	fraction := 0.0
 	if lengthSquared := deltaX*deltaX + deltaY*deltaY; lengthSquared > 0 {

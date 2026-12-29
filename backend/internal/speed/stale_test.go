@@ -1,4 +1,4 @@
-package httpapi
+package speed
 
 import (
 	"context"
@@ -8,19 +8,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/SIDED00R/seoul-route/backend/internal/speed"
+	"github.com/SIDED00R/seoul-route/backend/internal/db/dbtest"
 )
-
-// insertTestUser 는 이 테스트만 쓰는 사용자 행을 만든다.
-func insertTestUser(t *testing.T, pool *pgxpool.Pool) string {
-	t.Helper()
-	var userID string
-	if err := pool.QueryRow(context.Background(), `INSERT INTO users(google_sub) VALUES ($1) RETURNING id`,
-		newTestSubject(t, pool, "")).Scan(&userID); err != nil {
-		t.Fatalf("사용자 생성: %v", err)
-	}
-	return userID
-}
 
 // insertWalkTrip 은 startedAt 에 시작한 trip 을 만들고, 그 시각부터 5초 간격 1.3m/s 걷기 표본 samples 개를 넣는다.
 func insertWalkTrip(t *testing.T, pool *pgxpool.Pool, userID string, startedAt time.Time, samples int) string {
@@ -45,7 +34,7 @@ func insertWalkTrip(t *testing.T, pool *pgxpool.Pool, userID string, startedAt t
 
 // 오래 조용한 열린 trip 은 /end 와 같은 계산으로 닫히고, 방금 표본이 올라온 trip 은 건드리지 않는다.
 func TestCloseStaleTrips(t *testing.T) {
-	_, pool := testServer(t)
+	pool := dbtest.Connect(t)
 	userID, stale, staleEmpty, fresh := insertTripsAndCloseStale(t, pool)
 
 	t.Run("quiet_trip_with_samples_closes_and_updates_profile", func(t *testing.T) {
@@ -61,9 +50,9 @@ func TestCloseStaleTrips(t *testing.T) {
 
 func insertTripsAndCloseStale(t *testing.T, pool *pgxpool.Pool) (userID, stale, staleEmpty, fresh string) {
 	ctx := context.Background()
-	userID = insertTestUser(t, pool)
+	userID = dbtest.InsertUser(t, pool)
 	now := time.Now()
-	longAgo := now.Add(-speed.StaleAfter - time.Hour)
+	longAgo := now.Add(-StaleAfter - time.Hour)
 	stale = insertWalkTrip(t, pool, userID, longAgo, 30)
 	staleEmpty = insertWalkTrip(t, pool, userID, longAgo, 0) // 표본 0개(위치 권한 거부·바로 취소)
 	fresh = insertWalkTrip(t, pool, userID, longAgo, 0)      // 시작은 오래됐지만 방금 표본이 올라온 긴 안내
@@ -72,7 +61,7 @@ func insertTripsAndCloseStale(t *testing.T, pool *pgxpool.Pool) (userID, stale, 
 		fresh, now.Add(-time.Minute)); err != nil {
 		t.Fatalf("최근 표본: %v", err)
 	}
-	if _, err := speed.CloseStaleTrips(ctx, pool, speed.PriorSpeedMetersPerSecond, now); err != nil {
+	if _, err := CloseStaleTrips(ctx, pool, now); err != nil {
 		t.Fatalf("마감: %v", err)
 	}
 	return userID, stale, staleEmpty, fresh
@@ -115,37 +104,4 @@ func checkCloseStaleTripsTripWithRecentSampleStaysOpen(t *testing.T, pool *pgxpo
 	if ended, _ := queryTripState(t, pool, fresh); ended {
 		t.Fatal("방금 표본이 올라온 trip 을 닫았다")
 	}
-}
-
-func TestPurgeOldTraces(t *testing.T) {
-	_, pool := testServer(t)
-	ctx := context.Background()
-	userID := insertTestUser(t, pool)
-
-	// 보관 기간은 30일이다. now 보다 정확히 30일 앞선 표본은 남고 그보다 1초 오래된 표본은 지운다.
-	t.Run("trace_past_retention_deleted_boundary_trace_kept", func(t *testing.T) {
-		var tripID string
-		if err := pool.QueryRow(ctx, `INSERT INTO trips(user_id) VALUES ($1) RETURNING id`,
-			userID).Scan(&tripID); err != nil {
-			t.Fatal(err)
-		}
-		boundary := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
-		if _, err := pool.Exec(ctx, `INSERT INTO traces(trip_id, ts, lat, lon, accuracy_m, mode)
-			VALUES ($1, $2, 37.55, 126.97, 5, 'walk'), ($1, $3, 37.55, 126.97, 5, 'walk')`,
-			tripID, time.Date(2026, 11, 1, 11, 59, 59, 0, time.UTC), boundary); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := speed.PurgeOldTraces(ctx, pool, time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)); err != nil {
-			t.Fatal(err)
-		}
-		var left int
-		var oldest *time.Time
-		if err := pool.QueryRow(ctx, `SELECT count(*), min(ts) FROM traces WHERE trip_id = $1`,
-			tripID).Scan(&left, &oldest); err != nil {
-			t.Fatal(err)
-		}
-		if left != 1 || oldest == nil || !oldest.Equal(boundary) {
-			t.Fatalf("남은 표본 %d개 가장 오래된 %v, want 1개 %v", left, oldest, boundary)
-		}
-	})
 }

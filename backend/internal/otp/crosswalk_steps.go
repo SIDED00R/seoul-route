@@ -15,12 +15,12 @@ func (l Leg) AboveGround(crossings []crossing.Crossing) []crossing.Crossing {
 	if len(crossings) == 0 {
 		return nil
 	}
-	starts := l.stepStarts()
+	startMeters := l.stepStartMeters()
 	var kept []crossing.Crossing
 	for _, candidate := range crossings {
 		underground := false
 		for i, step := range l.Steps {
-			if starts[i] > candidate.StartMeters {
+			if startMeters[i] > candidate.StartMeters {
 				break
 			}
 			switch step.Direction {
@@ -44,44 +44,45 @@ func (l *Leg) AddCrosswalkSteps(crossings []crossing.Crossing) {
 	if l.Mode != "WALK" || len(crossings) == 0 || len(l.Steps) == 0 {
 		return
 	}
-	starts := l.stepStarts()
+	startMeters := l.stepStartMeters()
 	var steps []Step
 	next := 0 // 아직 넣지 않은 첫 횡단
 	for i, step := range l.Steps {
 		if last := len(steps) - 1; last >= 0 && steps[last].Crosswalk && steps[last].DistanceMeters < mergedTurnMeters {
 			step.Direction = strings.TrimPrefix(step.Direction, "UTURN_")
 		}
-		piece, walked := step, 0.0
-		for ; next < len(crossings) && crossings[next].StartMeters < starts[i+1]; next++ {
-			at := step.DistanceMeters * (crossings[next].StartMeters - starts[i]) / (starts[i+1] - starts[i])
-			piece.DistanceMeters = at - walked
+		piece, walkedMeters := step, 0.0
+		for ; next < len(crossings) && crossings[next].StartMeters < startMeters[i+1]; next++ {
+			offsetMeters := step.DistanceMeters * (crossings[next].StartMeters - startMeters[i]) /
+				(startMeters[i+1] - startMeters[i])
+			piece.DistanceMeters = offsetMeters - walkedMeters
 			steps = append(steps, piece)
 			piece = Step{Direction: "CONTINUE", AbsoluteDirection: step.AbsoluteDirection, Street: step.Street,
 				Latitude: crossings[next].Start.Latitude, Longitude: crossings[next].Start.Longitude, Crosswalk: true}
-			walked = at
+			walkedMeters = offsetMeters
 		}
-		piece.DistanceMeters = step.DistanceMeters - walked
+		piece.DistanceMeters = step.DistanceMeters - walkedMeters
 		steps = append(steps, piece)
 	}
 	l.Steps = steps
 }
 
-// stepStarts 는 단계마다 경로선 시작부터 그 단계 시작점까지의 거리(m)이고, 마지막에 경로선 전체 길이를 붙인다.
-func (l Leg) stepStarts() []float64 {
+// stepStartMeters 는 단계마다 경로선 시작부터 그 단계 시작점까지의 거리이고, 마지막에 경로선 전체 길이를 붙인다.
+func (l Leg) stepStartMeters() []float64 {
 	points := geo.DecodePolyline(l.Polyline)
-	walked := make([]float64, len(points))
+	walkedMeters := make([]float64, len(points))
 	for i := 1; i < len(points); i++ {
-		walked[i] = walked[i-1] + geo.DistanceMeters(points[i-1].Latitude, points[i-1].Longitude,
+		walkedMeters[i] = walkedMeters[i-1] + geo.DistanceMeters(points[i-1].Latitude, points[i-1].Longitude,
 			points[i].Latitude, points[i].Longitude)
 	}
-	starts := make([]float64, len(l.Steps)+1)
+	startMeters := make([]float64, len(l.Steps)+1)
 	vertex := 0
 	for i := 1; i < len(l.Steps); i++ {
 		vertex = nearestVertex(points, vertex, l.Steps[i])
-		starts[i] = walked[vertex]
+		startMeters[i] = walkedMeters[vertex]
 	}
 	if len(points) > 0 {
-		starts[len(l.Steps)] = walked[len(points)-1]
+		startMeters[len(l.Steps)] = walkedMeters[len(points)-1]
 	}
-	return starts
+	return startMeters
 }

@@ -6,9 +6,12 @@ package fastexit
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
 )
 
 // renamed 는 새 역 이름 → 옛 이름. 자료와 GTFS 가 서로 다른 이름을 써도 같은 역으로 본다. 이수(7호선)는 GTFS 가 환승역
@@ -99,7 +102,7 @@ func (ix *Index) Lookup(line, station, previousStop string) []Facility {
 		if !ok {
 			continue
 		}
-		if !contains(doors[name], door) {
+		if !slices.Contains(doors[name], door) {
 			doors[name] = append(doors[name], door)
 		}
 	}
@@ -131,15 +134,9 @@ func (ix *Index) facilityName(row exitRow) (string, bool) {
 	return name, true
 }
 
-// normalizeStationName 은 역 이름을 비교용으로 맞춘다: 괄호 뒤("사당(4호선)")와 끝의 "역"("서울역")을 떼고, 바뀐 이름은 옛 이름으로.
+// normalizeStationName 은 역 이름을 비교용으로 맞추고 바뀐 이름은 옛 이름으로 돌린다.
 func normalizeStationName(name string) string {
-	if i := strings.Index(name, "("); i >= 0 {
-		name = name[:i]
-	}
-	name = strings.TrimSpace(name)
-	if runes := []rune(name); len(runes) > 2 && runes[len(runes)-1] == '역' {
-		name = string(runes[:len(runes)-1])
-	}
+	name = railpattern.NormalizeStation(name)
 	if old, ok := renamed[name]; ok {
 		return old
 	}
@@ -158,13 +155,4 @@ func doorKey(doorLabel string) int {
 		doorNumber = doorNumber*10 + int(character-'0')
 	}
 	return carNumber*10 + doorNumber
-}
-
-func contains(list []string, want string) bool {
-	for _, item := range list {
-		if item == want {
-			return true
-		}
-	}
-	return false
 }

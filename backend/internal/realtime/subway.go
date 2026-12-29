@@ -22,6 +22,8 @@ var subwayIDs = []struct{ key, id string }{
 	{"우이신설", "1092"}, {"서해", "1093"}, {"경강", "1081"}, {"GTX-A", "1032"},
 }
 
+var kst = time.FixedZone("KST", 9*3600)
+
 // SubwayClient 는 서울 열린데이터광장 실시간 지하철 도착(realtimeStationArrival) 클라이언트. 역 이름당 1콜.
 type SubwayClient struct {
 	Key  string
@@ -50,9 +52,9 @@ type SubwayTrain struct {
 	ReportedAt  time.Time // 위치를 받은 시각(recptnDt). 신분당선은 몇 분 앞선 시각이 온다(실측)
 }
 
-// Trains 는 실시간 API 의 역 이름(apiStationName, 예 "천호(풍납토성)")으로 접근 중인 열차 목록을 돌려준다.
+// FetchTrains 는 실시간 API 의 역 이름(apiStationName, 예 "천호(풍납토성)")으로 접근 중인 열차 목록을 돌려준다.
 // ETASeconds 는 지금 기준(캐시 경과시간 차감, 사본).
-func (c *SubwayClient) Trains(ctx context.Context, station string) ([]SubwayTrain, error) {
+func (c *SubwayClient) FetchTrains(ctx context.Context, station string) ([]SubwayTrain, error) {
 	c.mutex.Lock()
 	entry, ok := c.cache[station]
 	c.mutex.Unlock()
@@ -69,10 +71,10 @@ func (c *SubwayClient) Trains(ctx context.Context, station string) ([]SubwayTrai
 		c.cache[station] = entry
 		c.mutex.Unlock()
 	}
-	age := int(time.Since(entry.at).Seconds())
+	ageSeconds := int(time.Since(entry.at).Seconds())
 	out := make([]SubwayTrain, len(entry.trains))
 	for i, train := range entry.trains {
-		train.ETASeconds -= age
+		train.ETASeconds -= ageSeconds
 		out[i] = train
 	}
 	return out, nil
@@ -129,13 +131,13 @@ func (c *SubwayClient) fetch(ctx context.Context, station string) ([]SubwayTrain
 	}
 	trains := make([]SubwayTrain, 0, len(out.List))
 	for _, arrival := range out.List {
-		eta, _ := strconv.Atoi(strings.TrimSpace(arrival.ArrivalSeconds)) // 못 읽으면 0, 곧 ETA 를 모르는 열차다
+		etaSeconds, _ := strconv.Atoi(strings.TrimSpace(arrival.ArrivalSeconds)) // 못 읽으면 0, 곧 ETA 를 모르는 열차다
 		// 8호선은 몇 역 전 열차에도 도착 코드 1을 준다. 그런 열차는 문구가 "[7]번째 전역 (복정)", "전역 출발" 꼴이다.
 		atStation := (arrival.ArrivalCode == "0" || arrival.ArrivalCode == "1") &&
 			!strings.Contains(arrival.Message, "전역")
 		reportedAt, _ := time.ParseInLocation(time.DateTime, arrival.ReportedAt, kst) // 못 읽으면 zero
-		train := SubwayTrain{SubwayID: arrival.SubwayID, NextStop: nextStopOf(arrival.TrainLineName), ETASeconds: eta,
-			Known: eta > 0 || atStation, Destination: arrival.Destination, Location: arrival.Location,
+		train := SubwayTrain{SubwayID: arrival.SubwayID, NextStop: nextStopOf(arrival.TrainLineName), ETASeconds: etaSeconds,
+			Known: etaSeconds > 0 || atStation, Destination: arrival.Destination, Location: arrival.Location,
 			Express: arrival.TrainType != "" && arrival.TrainType != "일반", ReportedAt: reportedAt}
 		trains = append(trains, train)
 	}

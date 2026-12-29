@@ -223,6 +223,8 @@ flutter test
 - 원본 위치 궤적은 30일 후 삭제하고, 탈퇴하면 trip, 속도 프로파일과 함께 삭제합니다.
 - 앱 JWT는 Android Keystore 기반 저장소에 보관합니다.
 - 서버 JWT는 30일 동안 유효합니다. 남은 기간이 7일 이하인 토큰으로 요청하면 서버가 응답의 `Renewed-Token` 헤더로 새 토큰을 주고, 앱은 저장한 토큰을 그 토큰으로 바꿉니다.
+- `AUTH_ALLOWED_EMAILS`에서 뺀 계정도 이미 받은 JWT로는 계속 접속합니다. 끊으려면 그 사용자의 `users.deleted_at`에 시각을 넣습니다. 다시 로그인할 수도 없게 됩니다. 이메일은 저장하지 않으므로 사용자 행은 Google 계정 번호(`users.google_sub`)로만 찾을 수 있습니다.
+- `JWT_SECRET`을 바꾸면 모든 사용자가 로그아웃됩니다.
 - 로컬 개발용 평문 HTTP가 허용되어 있으므로 공개 배포 전 TLS와 Android network security 설정이 필요합니다.
 
 ## 문서

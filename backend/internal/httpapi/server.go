@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -179,8 +180,19 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 			path = pattern
 		}
 		s.Log.Info("http", "method", r.Method, "path", path, "status", wrapped.Status(),
-			"ms", time.Since(start).Milliseconds(), "req", middleware.GetReqID(r.Context()))
+			"elapsed_milliseconds", time.Since(start).Milliseconds(), "request_id", middleware.GetReqID(r.Context()))
 	})
+}
+
+// readServiceAreaPoint 는 쿼리의 latitude·longitude 를 읽는다. 숫자가 아니거나 서비스 지역 밖이면 400 을 쓰고 ok 가 false 다.
+func readServiceAreaPoint(w http.ResponseWriter, r *http.Request) (latitude, longitude float64, ok bool) {
+	latitude, errLatitude := strconv.ParseFloat(r.URL.Query().Get("latitude"), 64)
+	longitude, errLongitude := strconv.ParseFloat(r.URL.Query().Get("longitude"), 64)
+	if errLatitude != nil || errLongitude != nil || !route.InServiceArea(latitude, longitude) {
+		writeError(w, http.StatusBadRequest, "서울·경기·인천 안의 latitude·longitude 가 필요하다")
+		return 0, 0, false
+	}
+	return latitude, longitude, true
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

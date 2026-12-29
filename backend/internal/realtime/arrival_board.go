@@ -14,8 +14,6 @@ const arrivalsMax = 3
 // overdueLimit 은 어림한 도착 시각이 이만큼 지나도록 도착 표시가 없는 열차를 버리는 기준이다. 측정 없이 정한 값이다.
 const overdueLimit = time.Minute
 
-var kst = time.FixedZone("KST", 9*3600)
-
 // Arrival 은 승강장에 들어올 열차 하나다.
 type Arrival struct {
 	Seconds     int    `json:"seconds"`             // 지금부터 도착까지
@@ -32,9 +30,9 @@ type ArrivalBoard struct {
 	Now      func() time.Time // 테스트용. nil 이면 time.Now
 }
 
-// Next 는 line 의 station 에서 next 방면으로 가서 to 에 서는 열차를 이른 순으로 최대 arrivalsMax 편 돌려준다. 실시간
+// FindNext 는 line 의 station 에서 next 방면으로 가서 to 에 서는 열차를 이른 순으로 최대 arrivalsMax 편 돌려준다. 실시간
 // 도착정보가 없는 노선이면 비어 있다.
-func (b *ArrivalBoard) Next(ctx context.Context, line, station, next, to string) ([]Arrival, error) {
+func (b *ArrivalBoard) FindNext(ctx context.Context, line, station, next, to string) ([]Arrival, error) {
 	trains, err := fetchBoardableTrains(ctx, b.Subway, b.Patterns, platformRide{line, station, next, to})
 	if err != nil {
 		return nil, err
@@ -58,11 +56,11 @@ func (b *ArrivalBoard) secondsUntil(line, station string, train boardableTrain) 
 	seconds := train.ETASeconds
 	if !train.Known {
 		location := gtfsStationName(train.SubwayID, train.Location)
-		travel, ok := b.Patterns.TravelSeconds(line, location, station, train.service.Express)
+		travelSeconds, ok := b.Patterns.TravelSeconds(line, location, station, train.service.Express)
 		if !ok {
 			return 0, false
 		}
-		seconds = travel
+		seconds = travelSeconds
 		if elapsed := b.now().Sub(train.ReportedAt); elapsed > 0 && !train.ReportedAt.IsZero() {
 			seconds -= int(elapsed.Seconds())
 		}

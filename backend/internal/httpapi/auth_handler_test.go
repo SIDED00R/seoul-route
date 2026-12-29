@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/auth"
+	"github.com/SIDED00R/seoul-route/backend/internal/db/dbtest"
 )
 
 func TestHandleAuthGoogle(t *testing.T) {
@@ -48,7 +49,7 @@ func countUsers(t *testing.T, pool *pgxpool.Pool, subject string) int {
 }
 
 func checkAuthGoogleDeletedAccountReturns401(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
-	subject := newTestSubject(t, pool, "")
+	subject := dbtest.NewSubject(t, pool, "")
 	signIn(t, handler, "good:"+subject)
 	if _, err := pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE google_sub = $1`,
 		subject); err != nil {
@@ -62,7 +63,7 @@ func checkAuthGoogleDeletedAccountReturns401(t *testing.T, handler http.Handler,
 func checkAuthGoogleUnlistedEmailReturns403WithoutUserRow(
 	t *testing.T, server *Server, handler http.Handler, pool *pgxpool.Pool,
 ) {
-	subject := newTestSubject(t, pool, "")
+	subject := dbtest.NewSubject(t, pool, "")
 	allow(t, server, "someone-else@example.com")
 	code, out := signIn(t, handler, "good:"+subject)
 	if users := countUsers(t, pool, subject); code != http.StatusForbidden || users != 0 {
@@ -73,7 +74,7 @@ func checkAuthGoogleUnlistedEmailReturns403WithoutUserRow(
 func checkAuthGoogleUnverifiedListedEmailReturns403WithoutUserRow(
 	t *testing.T, server *Server, handler http.Handler, pool *pgxpool.Pool,
 ) {
-	subject := newTestSubject(t, pool, "")
+	subject := dbtest.NewSubject(t, pool, "")
 	allow(t, server, subject+"@example.com")
 	code, out := signIn(t, handler, "unverified:"+subject)
 	if users := countUsers(t, pool, subject); code != http.StatusForbidden || users != 0 {

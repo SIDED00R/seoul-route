@@ -97,8 +97,9 @@ func findColumns(header []string) (columns [5]int, err error) {
 }
 
 func (ix *Index) add(track segment) {
-	length := geo.DistanceMeters(track.start.Latitude, track.start.Longitude, track.end.Latitude, track.end.Longitude)
-	steps := int(length/stepMeters) + 1
+	lengthMeters := geo.DistanceMeters(track.start.Latitude, track.start.Longitude,
+		track.end.Latitude, track.end.Longitude)
+	steps := int(lengthMeters/stepMeters) + 1
 	var last cell
 	for i := 0; i <= steps; i++ {
 		ratio := float64(i) / float64(steps)

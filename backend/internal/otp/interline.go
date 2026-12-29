@@ -16,13 +16,13 @@ func joinInterlined(first, second Leg, jointID string) Leg {
 	out.DistanceMeters += second.DistanceMeters
 	out.DurationSeconds += second.DurationSeconds
 	joint := Stop{Name: first.ToName, Latitude: first.ToLatitude, Longitude: first.ToLongitude, StopID: jointID}
-	shift := 0 // second 출발의 first 출발 기준 초
+	shiftSeconds := 0 // second 출발의 first 출발 기준 초
 	if start, err := time.Parse(time.RFC3339, first.Start); err == nil {
 		if end, err := time.Parse(time.RFC3339, first.End); err == nil {
 			joint.OffsetSeconds = int(end.Sub(start).Seconds())
 		}
 		if secondStart, err := time.Parse(time.RFC3339, second.Start); err == nil {
-			shift = int(secondStart.Sub(start).Seconds())
+			shiftSeconds = int(secondStart.Sub(start).Seconds())
 		}
 		if end, err := time.Parse(time.RFC3339, second.End); err == nil {
 			out.DurationSeconds = end.Sub(start).Seconds()
@@ -30,7 +30,7 @@ func joinInterlined(first, second Leg, jointID string) Leg {
 	}
 	out.Stops = append(append([]Stop(nil), first.Stops...), joint)
 	for _, stop := range second.Stops {
-		stop.OffsetSeconds += shift
+		stop.OffsetSeconds += shiftSeconds
 		out.Stops = append(out.Stops, stop)
 	}
 	out.Polyline = joinPolylines(first.Polyline, second.Polyline)
