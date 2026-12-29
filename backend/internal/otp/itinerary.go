@@ -105,6 +105,6 @@ type Itinerary struct {
 	// 대기로 다음 탑승을 놓치게 돼 그 지점부터 다시 탐색해 뒤 구간을 갈아 끼웠다.
 	CrossingWaitSeconds float64 `json:"crossing_wait_seconds,omitempty"`
 	Replanned           bool    `json:"replanned,omitempty"`
-	// Labels: 이 여정을 목록에 고른 기준(route/labels.go). 후보를 고르지 않고 모두 돌려주는 요청에서는 비운다.
+	// Labels: 이 여정을 목록에 고른 기준(route/labels.go). 이름표로 후보를 고르지 않는 요청에서는 비운다.
 	Labels []string `json:"labels,omitempty"`
 }

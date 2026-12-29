@@ -8,7 +8,7 @@ import (
 )
 
 // StaleAfter: 마지막 표본(없으면 시작 시각)이 이만큼 조용하면 안내가 사라진 것으로 보고 trip 을 닫는다.
-// 안내 중에는 5초마다 표본이 올라오므로(앱 TraceUploader.minGap) 이 간격이 비는 것은 안내가 없다는 뜻이다.
+// 안내 중에는 5초마다 표본이 올라오므로(앱 TraceUploader._minGap) 이 간격이 비는 것은 안내가 없다는 뜻이다.
 // 끊긴 동안 쌓아 두었다가 늦게 올리는 경우를 죽이지 않게 넉넉히 잡았다.
 const StaleAfter = 6 * time.Hour
 

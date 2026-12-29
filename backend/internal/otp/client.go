@@ -112,7 +112,8 @@ func (g graphQLErrors) asError() error {
 func (c *Client) query(
 	ctx context.Context, body map[string]any, limitBytes int64, out interface{ asError() error },
 ) error {
-	// body 는 문자열과 유한한 수(좌표와 속도는 route 가 범위를 확인한다)뿐이라 인코딩 오류가 나지 않는다.
+	// body 는 문자열과 유한한 수뿐이라 인코딩 오류가 나지 않는다. 좌표는 route 가 범위를 확인한 요청 값이거나 OTP 와 대여소
+	// 응답에서 읽은 값이고, 속도는 speed 가 범위 안의 표본으로 낸 값이나 기본값에서 나온다.
 	raw, _ := json.Marshal(body)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+"/otp/gtfs/v1", bytes.NewReader(raw))
 	if err != nil {

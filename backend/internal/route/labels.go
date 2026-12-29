@@ -23,7 +23,7 @@ var labelOrder = []string{labelFastest, labelFewestTransfers, labelLeastWalking}
 const maxLaterSeconds = 600.0
 
 // picksLabels 는 후보에서 이름표가 붙는 여정만 고를 요청인지다. 대중교통을 타지 않게 고정한 요청은 견줄 후보가 없고, 열차
-// 안에서 다시 찾는 요청은 앱이 지하철로 시작하는 여정을 고르므로 후보를 모두 돌려준다.
+// 안에서 다시 찾는 요청은 앱이 지하철로 시작하는 여정을 고르므로 너무 느린 후보만 빼고 돌려준다.
 func picksLabels(request PlanRequest) bool {
 	return !request.Origin.OnBoard && slices.ContainsFunc(request.Modes, anchorsSegment)
 }
