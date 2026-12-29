@@ -35,7 +35,7 @@ type place struct {
 	DistanceMeters int     `json:"distance_meters,omitempty"` // 검색 요청에 위치가 있을 때 그 위치에서 직선거리
 }
 
-// handlePlacesSearch 는 카카오 로컬 키워드 검색을 서울 bbox 로 한정해 대신 호출하고 길찾기 용도 순서로 다시 세운다
+// handlePlacesSearch 는 카카오 로컬 키워드 검색을 서비스 지역(서울·경기·인천) 사각형으로 한정해 대신 호출하고 길찾기 용도 순서로 다시 세운다
 // (docs/place-search.md). latitude·longitude 는 사용자 위치이고 없어도 된다.
 // 카카오 REST 키는 서버 .env 에만 두므로 앱은 이 경로를 통해서만 검색한다.
 func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +65,7 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "장소 검색 응답 파싱 실패")
 		return
 	}
-	search.shops = s.shopDocuments(query, at, search.main)
+	search.shops = s.shopDocuments(search, at)
 	writeJSON(w, http.StatusOK, map[string]any{"places": placesFromDocuments(rankPlaces(search))})
 }
 
@@ -116,12 +116,12 @@ func (s *Server) startBoostSearch(
 
 // shopDocuments 는 상가 이름 부분 일치를 카카오 문서 형태로 돌려준다. 카카오가 검색어를 다른 단어로 쪼개 읽었을 때만(입력 중인
 // 단어) 찾는다.
-func (s *Server) shopDocuments(query string, at searchPoint, main kakaoKeywordResult) []kakaoPlaceDocument {
-	if s.Shops == nil || kakaoUnderstood(query, main.Documents) {
+func (s *Server) shopDocuments(search placeSearch, at searchPoint) []kakaoPlaceDocument {
+	if s.Shops == nil || kakaoUnderstood(search.query, search.understandingDocuments()) {
 		return nil
 	}
 	var documents []kakaoPlaceDocument
-	for _, match := range s.Shops.Search(query, at.latitude, at.longitude, at.ok, shopMax) {
+	for _, match := range s.Shops.Search(search.query, at.latitude, at.longitude, at.ok, shopMax) {
 		document := kakaoPlaceDocument{
 			ID:          "shop:" + match.ID,
 			PlaceName:   match.Name,
@@ -170,7 +170,7 @@ type searchPoint struct {
 	ok                  bool
 }
 
-// keywordParameters 는 서울 bbox 안에서 query 를 찾는 카카오 키워드 검색 쿼리다. categoryCode 가 비면 모든 업종에서 찾는다.
+// keywordParameters 는 서비스 지역 안에서 query 를 찾는 카카오 키워드 검색 쿼리다. categoryCode 가 비면 모든 업종에서 찾는다.
 // 위치가 있으면 x(경도)·y(위도)를 더한다. 카카오 정확도순은 그때 체인·업종 검색("스타벅스"·"약국")만 가까운 곳부터 세우고
 // 지역·명소 검색("강남"·"홍대")의 순서는 그대로 두며, 모든 결과에 거리를 붙인다(실측).
 func (p searchPoint) keywordParameters(query, categoryCode string) url.Values {
@@ -187,7 +187,7 @@ func (p searchPoint) keywordParameters(query, categoryCode string) url.Values {
 }
 
 // searchLocation 은 latitude·longitude 쿼리를 읽는다. 둘 다 없으면 위치 없음, 하나만 있거나 숫자가 아니면 ok=false(400).
-// 서울 bbox 밖 위치는 위치 없음으로 본다(검색 대상은 bbox 안이고, 서울 밖에서도 검색은 된다).
+// 서비스 지역 밖 위치는 위치 없음으로 본다(검색 대상은 지역 안이고, 지역 밖에서도 검색은 된다).
 func searchLocation(values url.Values) (searchPoint, bool) {
 	latitudeText, longitudeText := values.Get("latitude"), values.Get("longitude")
 	if latitudeText == "" && longitudeText == "" {

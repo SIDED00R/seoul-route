@@ -61,7 +61,7 @@ func (in *favoritePlaceInput) normalize() error {
 	if math.IsNaN(latitude) || math.IsNaN(longitude) || math.IsInf(latitude, 0) || math.IsInf(longitude, 0) ||
 		latitude < route.MinLatitude || latitude > route.MaxLatitude ||
 		longitude < route.MinLongitude || longitude > route.MaxLongitude {
-		return errors.New("서울 범위의 장소 좌표가 필요하다")
+		return errors.New("서울·경기·인천 안의 장소 좌표가 필요하다")
 	}
 	return nil
 }

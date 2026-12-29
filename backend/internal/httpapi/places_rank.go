@@ -131,6 +131,16 @@ type placeSearch struct {
 	shops      []kakaoPlaceDocument
 }
 
+// understandingDocuments 는 카카오가 검색어를 알아들었는지 볼 결과다. "<검색어>역" 이 있으면 다 친 이름인데, 본 검색 15위 안에는
+// 그 역이 없을 수 있어("고속터미널" → 여러 도시의 터미널, 실측) 역 검색 결과도 함께 본다. 지역 이름이면 카카오 결과가 그 지역의
+// 명소뿐이라 역이 있어도 이름이 맞는 상가를 더 찾는다.
+func (s placeSearch) understandingDocuments() []kakaoPlaceDocument {
+	if isRegionQuery(s.main) {
+		return s.main.Documents
+	}
+	return slices.Concat(s.main.Documents, boostedStations(s))
+}
+
 // placeList 는 같은 장소(카카오 id)를 한 번만, 지하철역(SW8)은 역 이름마다 처음 것 하나만 담는다("강남역 2호선"·"강남역
 // 신분당선" → 앞의 것). 경로 탐색은 "…역" 이름을 같은 부모역으로 앵커링하므로 노선별 항목은 같은 출발·도착이 된다.
 type placeList struct {
@@ -183,14 +193,13 @@ func (l *placeList) addTargets(completed []completedSearch) {
 // rankPlaces 는 모은 결과를 길찾기 용도 순서로 합친다(docs/place-search.md 의 순서 규칙).
 func rankPlaces(search placeSearch) []kakaoPlaceDocument {
 	list := &placeList{seenID: map[string]bool{}, seenStation: map[string]bool{}}
-	if needsStationBoost(search.query, search.main) {
-		list.add(boostedStations(search)...)
-	}
+	list.add(boostedStations(search)...)
 	main := search.main.Documents
 	leading, following := splitCompleted(search)
 	list.addTargets(leading)
 	// 가장 유력한 이름이 지역 이름이면 다 쳤을 때 나올 그 지역의 명소로 채운다.
-	if len(leading) > 0 && !matchesWordStart(search.query, main) {
+	isPartial := len(main) < leadingFillMax || !matchesWordStart(search.query, search.understandingDocuments())
+	if len(leading) > 0 && isPartial {
 		documents := leading[0].result.Documents
 		list.add(documents[:min(leadingFillMax, len(documents))]...)
 	}

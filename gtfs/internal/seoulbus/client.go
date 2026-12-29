@@ -38,6 +38,7 @@ type Stop struct {
 	Sequence        string `json:"seq"`
 	StationID       string `json:"station"` // 정류소 고유 ID
 	Name            string `json:"stationNm"`
+	Number          string `json:"stationNo"` // 정류장 안내판의 번호. 차가 서지 않는 지점은 "미정차" 로 오기도 한다(실측)
 	Longitude       string `json:"gpsX"`
 	Latitude        string `json:"gpsY"`
 	SectionDistance string `json:"fullSectDist"` // 직전 정류장부터 거리(m). 첫 정류장은 0

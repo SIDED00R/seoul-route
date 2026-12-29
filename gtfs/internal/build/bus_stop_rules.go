@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulbus"
 )
 
 // busClockToleranceSeconds: 정류장별 첫차·막차 통과시각(API)을 믿는 범위. 모델 시각(노선 첫차·막차 + 누적 소요)과 이보다 더 다르면
@@ -11,9 +13,9 @@ import (
 const busClockToleranceSeconds = 3 * 3600
 
 // busNoBoarding 은 노선 정류장 목록의 가상·미정차 지점이다. 차가 지나기만 하는 곳이라 타고 내릴 수 없다
-// ("숭례문(가상)", "부천IC출입(미정차)").
-func busNoBoarding(name string) bool {
-	return strings.Contains(name, "(가상)") || strings.Contains(name, "(미정차)")
+// ("숭례문(가상)", "부천IC출입(미정차)"). 이름 대신 정류장 번호 자리에만 미정차라고 적힌 곳도 있다("북인천IC").
+func busNoBoarding(stop seoulbus.Stop) bool {
+	return stop.Number == "미정차" || strings.Contains(stop.Name, "(가상)") || strings.Contains(stop.Name, "(미정차)")
 }
 
 // busStopClock 은 정류장별 통과시각 "HH:MM" 을 초로 읽는다. 값이 없으면(":"·빈 값) false. dayStart(노선 첫차, 초)보다

@@ -19,6 +19,22 @@ const (
 	busWindowSlackMeters = 500.0
 )
 
+// busPath 는 노선 경로 하나와 그 위에 붙인 노선의 정류장들이다. 점이 둘보다 적으면 정류장을 붙이지 않는다.
+type busPath struct {
+	points           []geo.Point
+	cumulativeMeters []float64
+	matches          []busStopMatch
+}
+
+func newBusPath(path []seoulbus.PathPoint, stops []seoulbus.Stop) busPath {
+	points := busPathPoints(path)
+	if len(points) < 2 {
+		return busPath{}
+	}
+	cumulativeMeters := geo.CumulativeMeters(points)
+	return busPath{points, cumulativeMeters, matchBusStops(points, cumulativeMeters, stops)}
+}
+
 // busStopMatch 는 정류장 하나가 노선 경로 위에 붙은 자리다.
 type busStopMatch struct {
 	alongMeters    float64 // 경로 시작부터 따라간 거리
@@ -74,8 +90,9 @@ func matchBusStops(points []geo.Point, cumulativeMeters []float64, stops []seoul
 
 // busShape 는 한 방향의 기록 정류장(inside, 정류장 번호)이 지나는 경로선과 정류장별 shape_dist_traveled 를 만든다.
 // 경로를 쓸 수 없으면(busMatchesUsable) false 이고 그 방향은 shape 없이 둔다.
-func busShape(points []geo.Point, cumulativeMeters []float64, matches []busStopMatch, stops []seoulbus.Stop,
-	inside []int) (shape []geo.Point, distancesMeters []float64, ok bool) {
+func busShape(path busPath, stops []seoulbus.Stop, inside []int) (
+	shape []geo.Point, distancesMeters []float64, ok bool) {
+	points, cumulativeMeters, matches := path.points, path.cumulativeMeters, path.matches
 	if len(points) < 2 || len(inside) < 2 || !busMatchesUsable(matches, inside) {
 		return nil, nil, false
 	}

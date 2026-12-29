@@ -17,7 +17,7 @@ func (s *Server) handleSubwayGroundPressure(w http.ResponseWriter, r *http.Reque
 	if errLatitude != nil || errLongitude != nil || math.IsNaN(latitude) || math.IsNaN(longitude) ||
 		latitude < route.MinLatitude || latitude > route.MaxLatitude ||
 		longitude < route.MinLongitude || longitude > route.MaxLongitude {
-		writeError(w, http.StatusBadRequest, "서울 범위의 latitude·longitude 가 필요하다")
+		writeError(w, http.StatusBadRequest, "서울·경기·인천 안의 latitude·longitude 가 필요하다")
 		return
 	}
 	hpa, ok, err := s.GroundPressure.At(r.Context(), latitude, longitude)

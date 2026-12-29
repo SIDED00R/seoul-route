@@ -21,9 +21,9 @@ const (
 	lightPlatformAlongMeters  = 34.0
 )
 
-// lightRailLines 는 2~3량 경전철 노선(생성 GTFS route_short_name — 파일럿 이름 그대로).
+// lightRailLines 는 승강장이 짧은(1~3량) 경전철 노선(생성 GTFS route_short_name — 파일럿 이름 그대로).
 var lightRailLines = map[string]bool{
-	"김포도시철도": true, "신림선": true, "우이신설경전철": true, "의정부경전철": true, "인천2호선": true,
+	"김포도시철도": true, "신림선": true, "용인경전철": true, "우이신설경전철": true, "의정부경전철": true, "인천2호선": true,
 }
 
 var stationNameNoise = regexp.MustCompile(`\(.*?\)|\s`)

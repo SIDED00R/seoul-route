@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/SIDED00R/seoul-route/gtfs/internal/geo"
 	"github.com/SIDED00R/seoul-route/gtfs/internal/ktdb"
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulbus"
 )
@@ -17,13 +16,13 @@ const (
 	dwellBranchSeconds = 30 // routeType 4 지선. 미측정 유형(순환·인천·경기·심야 등)도 정류장 간격이 비슷해 이 값을 쓴다
 )
 
-// SeoulBoundingBox 는 서울 OSM 추출 bbox 다(otp/extract_seoul.py, backend route.MinLongitude 등과 같은 값). 밖의 버스
-// 정류장은 도로망이 없어 OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
-var SeoulBoundingBox = ktdb.BoundingBox{
-	MinLongitude: 126.70,
-	MinLatitude:  37.38,
-	MaxLongitude: 127.25,
-	MaxLatitude:  37.75,
+// ServiceBoundingBox 는 서울, 경기도, 인천을 담는 OSM 추출 bbox 다(otp/extract_seoul.py, backend route.MinLongitude 등과
+// 같은 값). 밖의 버스 정류장은 도로망이 없어 OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
+var ServiceBoundingBox = ktdb.BoundingBox{
+	MinLongitude: 126.20,
+	MinLatitude:  36.88,
+	MaxLongitude: 127.86,
+	MaxLatitude:  38.30,
 }
 
 func addBuses(feed *feed, buses []BusRoute, report *Report) {
@@ -73,11 +72,7 @@ func addBusRoute(bus BusRoute, routes [][]string, trips, stopTimes, frequencies,
 		route.StartName + " ~ " + route.EndName, "3", color, textColor(color)})
 	line.times = calculateBusTravelTimes(bus, &report)
 	report.TravelSeconds = line.times[len(line.times)-1]
-	line.pathPoints = busPathPoints(bus.Path)
-	if len(line.pathPoints) >= 2 {
-		line.pathCumulativeMeters = geo.CumulativeMeters(line.pathPoints)
-		line.matches = matchBusStops(line.pathPoints, line.pathCumulativeMeters, bus.Stops)
-	}
+	line.path, line.areaPath = newBusPath(bus.Path, bus.Stops), newBusPath(bus.AreaPath, bus.Stops)
 	directions := busDirections(bus)
 	for _, direction := range directions {
 		line.addDirection(direction)
@@ -85,7 +80,7 @@ func addBusRoute(bus BusRoute, routes [][]string, trips, stopTimes, frequencies,
 	// 전 방향이 빠지면 노선 자체를 제외
 	switch {
 	case report.DroppedDirections == len(directions):
-		report.Skipped = "서울 bbox 안 정류장 2개 미만"
+		report.Skipped = "bbox 안 정류장 2개 미만"
 	case report.DroppedDirections+report.NoServiceDirections == len(directions):
 		report.Skipped = "정류장별 첫차·막차로 좁힌 운행 시간대 없음"
 	}
@@ -94,15 +89,13 @@ func addBusRoute(bus BusRoute, routes [][]string, trips, stopTimes, frequencies,
 
 // busLine 은 addBusRoute 가 노선 하나를 행으로 바꾸는 동안 방향끼리 같이 쓰는 값.
 type busLine struct {
-	bus                  BusRoute
-	routeID              string
-	term                 int   // 배차간격(분)
-	first, last          int   // 기점 첫차·막차(초). 막차가 자정을 넘기면 24시간을 더한 값
-	times                []int // 기점부터 정류장까지 누적 소요(초)
-	pathPoints           []geo.Point
-	pathCumulativeMeters []float64
-	matches              []busStopMatch
-	report               *RouteReport
+	bus            BusRoute
+	routeID        string
+	term           int   // 배차간격(분)
+	first, last    int   // 기점 첫차·막차(초). 막차가 자정을 넘기면 24시간을 더한 값
+	times          []int // 기점부터 정류장까지 누적 소요(초)
+	path, areaPath busPath
+	report         *RouteReport
 
 	trips, stopTimes, frequencies, shapes *[][]string
 	stops                                 map[string][]string
@@ -181,7 +174,7 @@ func busDirections(bus BusRoute) []busDirection {
 
 // addDirection 은 방향 하나의 trip·frequencies·shape·stop_times 행을 덧붙인다.
 func (l *busLine) addDirection(direction busDirection) {
-	var inside []int // 서울 bbox 안의 정류장만 기록한다
+	var inside []int // bbox 안의 정류장만 기록한다
 	for i := direction.from; i <= direction.to; i++ {
 		if insideBoundingBox(l.bus.Stops[i]) {
 			inside = append(inside, i)
@@ -202,8 +195,10 @@ func (l *busLine) addDirection(direction busDirection) {
 	}
 	tripID := l.routeID + "_T" + direction.suffix
 	shapeID := ""
-	shapePoints, shapeDistancesMeters, hasShape := busShape(l.pathPoints, l.pathCumulativeMeters, l.matches, l.bus.Stops,
-		inside)
+	shapePoints, shapeDistancesMeters, hasShape := busShape(l.path, l.bus.Stops, inside)
+	if !hasShape {
+		shapePoints, shapeDistancesMeters, hasShape = busShape(l.areaPath, l.bus.Stops, inside)
+	}
 	if hasShape {
 		shapeID = "BSH_" + l.bus.Route.ID + "_" + direction.id
 		*l.shapes = append(*l.shapes, shapeRows(shapeID, shapePoints)...)
@@ -254,7 +249,7 @@ func (l *busLine) addStopTimes(tripID string, inside, relative []int, shapeDista
 		}
 		sequence := strconv.Itoa(i + 1)
 		pickupDropOff := "" // pickup_type·drop_off_type: 비우면 0(승하차 가능)
-		if busNoBoarding(stop.Name) {
+		if busNoBoarding(stop) {
 			pickupDropOff = "1"
 			l.report.NoBoardingStops++
 		}
@@ -269,7 +264,7 @@ func insideBoundingBox(stop seoulbus.Stop) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	return SeoulBoundingBox.Contains(longitude, latitude)
+	return ServiceBoundingBox.Contains(longitude, latitude)
 }
 
 // dwellSeconds 는 노선유형(API routeType)별 정류장 정차시간이다.

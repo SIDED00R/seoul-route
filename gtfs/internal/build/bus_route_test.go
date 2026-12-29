@@ -14,7 +14,7 @@ func TestAddBusRoute(t *testing.T) {
 	// 회차 지점(transYn=Y)에서 상행·하행 trip 으로 나뉜다. 하행 frequencies 는 회차지 도착 시각만큼 늦게 시작하고,
 	// 하행 stop_times 는 회차지 0초 기준.
 	t.Run("turnaround_stop_splits_directions_and_delays_return_frequency", checkAddBusRouteTurnaroundSplitsDirections)
-	// 서울 bbox 밖 정류장은 기록하지 않되 그 구간 주행시간은 누적된다.
+	// bbox 밖 정류장은 기록하지 않되 그 구간 주행시간은 누적된다.
 	t.Run("middle_stop_outside_bounding_box_dropped_keeping_cumulative_time", checkAddBusRouteMiddleStopOutsideDropped)
 	// 방향의 첫 정류장이 밖이면 배차 기준은 첫 안쪽 정류장: OTP 가 배차 trip 의 첫 stop_time 을 0 으로 정규화하므로
 	// frequencies 시작을 그만큼(첫차+74초) 늦추고 상대시각은 0 부터 시작해야 한다.
@@ -85,7 +85,7 @@ B_100100047_T1,00:01:14,00:01:14,BS_106000090,4,,,
 
 func checkAddBusRouteMiddleStopOutsideDropped(t *testing.T) {
 	bus := sampleRoute()
-	bus.Stops[1].Longitude = "127.300" // B 가 경기(bbox 밖)
+	bus.Stops[1].Longitude = "128.300" // B 가 강원도(bbox 밖)
 	out, report := buildZip(t, inputs{buses: []BusRoute{bus}})
 	if report.BusStopCount != 2 || report.Routes[0].TravelSeconds != 212 {
 		t.Errorf("BusStopCount, TravelSeconds =%d, %d, want 2, 212", report.BusStopCount,
@@ -102,7 +102,7 @@ B_100100047_T,00:03:32,00:03:32,BS_106000097,3,,,
 
 func checkAddBusRouteFirstStopOutsideDelaysFrequency(t *testing.T) {
 	bus := sampleRoute()
-	bus.Stops[0].Longitude = "127.300" // A 가 밖, B·C 안
+	bus.Stops[0].Longitude = "128.300" // A 가 밖, B·C 안
 	out, _ := buildZip(t, inputs{buses: []BusRoute{bus}})
 	frequencies := `trip_id,start_time,end_time,headway_secs,exact_times
 B_100100047_T,04:11:14,24:31:14,360,1
@@ -119,7 +119,7 @@ B_100100047_T,00:02:18,00:02:18,BS_106000097,3,,,
 
 func checkAddBusRouteOneStopInsideDropsRoute(t *testing.T) {
 	bus := sampleRoute()
-	bus.Stops[1].Longitude, bus.Stops[2].Longitude = "127.300", "127.300"
+	bus.Stops[1].Longitude, bus.Stops[2].Longitude = "128.300", "128.300"
 	out, report := buildZip(t, inputs{buses: []BusRoute{bus}})
 	if report.Routes[0].DroppedDirections != 1 || report.Routes[0].Skipped == "" || report.BusRouteCount != 0 {
 		t.Errorf("DroppedDirections, Skipped, BusRouteCount = %d, %q, %d, want 1, skipped, 0",

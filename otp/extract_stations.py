@@ -1,4 +1,4 @@
-"""서울 OSM에서 도시철도·철도 역 노드를 CSV로 추출한다. GTFS 생성기가 승강장 중심으로 쓴다."""
+"""seoul.osm.pbf 에서 도시철도·철도 역 노드를 CSV로 추출한다. GTFS 생성기가 승강장 중심으로 쓴다."""
 
 import argparse
 import csv

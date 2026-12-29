@@ -14,8 +14,14 @@ import (
 	"time"
 )
 
-// cacheTTL: 같은 노선·역의 도착정보를 이 시간 안에는 다시 부르지 않는다. 개발계정 하루 1,000콜 한도 대비.
-const cacheTTL = 30 * time.Second
+const (
+	// cacheTTL: 같은 노선·역의 도착정보를 이 시간 안에는 다시 부르지 않는다. 개발계정 하루 1,000콜 한도 대비.
+	cacheTTL = 30 * time.Second
+	// unknownRouteTTL: 서울 API 가 모른다고 한 경기 노선을 이 시간 안에는 서울 API 에 다시 묻지 않는다.
+	unknownRouteTTL = time.Hour
+	// noResultCode 는 서울과 경기도 버스 API 가 "결과가 없습니다" 로 답할 때의 코드다.
+	noResultCode = "4"
+)
 
 // BusArrival 은 한 정류장의 다음 차 도착 예정(초). 값이 없으면 nil.
 type BusArrival struct {
@@ -26,17 +32,41 @@ type BusArrival struct {
 // BusClient 는 서울 버스 도착정보 getArrInfoByRouteAll(노선 전체 정류장) 클라이언트.
 // 노선당 1콜로 모든 정류장의 exps1/exps2 를 받아 캐시한다.
 type BusClient struct {
-	Key  string
-	HTTP *http.Client
-	Base string // 기본 http://ws.bus.go.kr (443 미개방)
+	Key      string
+	HTTP     *http.Client
+	Base     string             // 기본 http://ws.bus.go.kr (443 미개방)
+	Gyeonggi *GyeonggiBusClient // 서울 API 가 모르는 경기 노선을 묻는 곳. nil 이면 그 노선은 예측이 없다
 
 	mutex sync.Mutex
 	cache map[string]busEntry // busRouteId → 정류장별 도착
 }
 
+// busEntry 는 한 번 부른 결과다. arrivals 의 키는 서울 API 면 정류장 ID, 경기 API 면 노선 ID 이고, 서울 API 가 모르는 경기
+// 노선이면 arrivals 가 nil 이다.
 type busEntry struct {
-	at    time.Time
-	stops map[string]BusArrival // stId → 도착
+	at       time.Time
+	arrivals map[string]BusArrival
+}
+
+func (e busEntry) isFresh() bool {
+	if e.arrivals == nil {
+		return time.Since(e.at) <= unknownRouteTTL
+	}
+	return time.Since(e.at) <= cacheTTL
+}
+
+// arrival 은 id 의 도착 예정을 지금 기준으로 돌려준다. 캐시의 ETA 는 조회 시각 기준이라 경과시간을 뺀다(사본에).
+func (e busEntry) arrival(id string) (BusArrival, bool) {
+	arrival, ok := e.arrivals[id]
+	if !ok {
+		return BusArrival{}, false
+	}
+	age := int(time.Since(e.at).Seconds())
+	out := BusArrival{ExpectedSeconds: make([]int, len(arrival.ExpectedSeconds)), Ended: arrival.Ended}
+	for i, seconds := range arrival.ExpectedSeconds {
+		out.ExpectedSeconds[i] = seconds - age
+	}
+	return out, true
 }
 
 // Arrival 은 노선 routeID(서울 busRouteId) 의 정류장 stationID 다음 차 도착 예정을 돌려준다.
@@ -44,12 +74,12 @@ func (c *BusClient) Arrival(ctx context.Context, routeID, stationID string) (Bus
 	c.mutex.Lock()
 	entry, ok := c.cache[routeID]
 	c.mutex.Unlock()
-	if !ok || time.Since(entry.at) > cacheTTL {
+	if !ok || !entry.isFresh() {
 		stops, err := c.fetch(ctx, routeID)
 		if err != nil {
 			return BusArrival{}, false, err
 		}
-		entry = busEntry{at: time.Now(), stops: stops}
+		entry = busEntry{at: time.Now(), arrivals: stops}
 		c.mutex.Lock()
 		if c.cache == nil {
 			c.cache = map[string]busEntry{}
@@ -57,17 +87,11 @@ func (c *BusClient) Arrival(ctx context.Context, routeID, stationID string) (Bus
 		c.cache[routeID] = entry
 		c.mutex.Unlock()
 	}
-	arrival, ok := entry.stops[stationID]
-	if !ok {
-		return BusArrival{}, false, nil
+	if entry.arrivals == nil && c.Gyeonggi != nil {
+		return c.Gyeonggi.Arrival(ctx, routeID, stationID)
 	}
-	// 캐시의 ETA 는 조회 시각 기준 상대값이다. 지금 기준으로 쓰려면 경과시간을 뺀다(사본에 — 캐시는 그대로).
-	age := int(time.Since(entry.at).Seconds())
-	out := BusArrival{ExpectedSeconds: make([]int, len(arrival.ExpectedSeconds)), Ended: arrival.Ended}
-	for i, seconds := range arrival.ExpectedSeconds {
-		out.ExpectedSeconds[i] = seconds - age
-	}
-	return out, true, nil
+	arrival, ok := entry.arrival(stationID)
+	return arrival, ok, nil
 }
 
 type busArrivalResponse struct {
@@ -86,6 +110,7 @@ type busArrivalResponse struct {
 	} `json:"msgBody"`
 }
 
+// fetch 는 노선의 정류장별 도착을 받는다. 결과가 없다고 답하면 경기 노선은 nil, 물을 곳이 더 없는 그 밖의 노선은 빈 map 이다.
 func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusArrival, error) {
 	base := c.Base
 	if base == "" {
@@ -107,7 +132,14 @@ func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusAr
 	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&out); err != nil {
 		return nil, fmt.Errorf("bus arrival: 응답 파싱 실패 (HTTP %d): %w", response.StatusCode, err)
 	}
-	if out.MessageHeader.HeaderCode != "0" {
+	switch out.MessageHeader.HeaderCode {
+	case "0":
+	case noResultCode:
+		if strings.HasPrefix(routeID, gyeonggiRoutePrefix) {
+			return nil, nil
+		}
+		return map[string]BusArrival{}, nil
+	default:
 		return nil, fmt.Errorf("bus arrival: %s (%s)", out.MessageHeader.HeaderMessage, out.MessageHeader.HeaderCode)
 	}
 	stops := make(map[string]BusArrival, len(out.MessageBody.ItemList))
