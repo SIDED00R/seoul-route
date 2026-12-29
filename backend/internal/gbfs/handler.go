@@ -39,9 +39,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	if stale {
-		w.Header().Set("X-GBFS-Stale", "true")
-	}
 	json.NewEncoder(w).Encode(map[string]any{
 		"last_updated": timestamp, "ttl": int(pollInterval.Seconds()), "version": "2.3", "data": data,
 	})

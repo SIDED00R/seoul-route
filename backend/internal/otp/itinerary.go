@@ -65,15 +65,14 @@ type Leg struct {
 // Step 은 도보·자전거 leg 의 안내 단계. Direction 은 이 단계 시작점에서의 회전(OTP relativeDirection),
 // DistanceMeters 는 그 뒤로 가는 거리. Street 는 OTP 가 bogusName 으로 표시한 생성 이름(path·sidewalk 등)이면 비운다.
 type Step struct {
-	Direction         string  `json:"direction"`
-	AbsoluteDirection string  `json:"absolute_direction,omitempty"`
-	Street            string  `json:"street,omitempty"`
-	DistanceMeters    float64 `json:"distance_meters"`
-	Latitude          float64 `json:"latitude"`
-	Longitude         float64 `json:"longitude"`
-	Exit              string  `json:"exit,omitempty"`      // 회전교차로 출구 번호
-	Entrance          string  `json:"entrance,omitempty"`  // 역 출입구 이름(ENTER_STATION·EXIT_STATION), 예 "강남 8번 출구"
-	Crosswalk         bool    `json:"crosswalk,omitempty"` // 이 단계 시작점에서 횡단보도를 건넌다(crosswalk_steps.go)
+	Direction      string  `json:"direction"`
+	Street         string  `json:"street,omitempty"`
+	DistanceMeters float64 `json:"distance_meters"`
+	Latitude       float64 `json:"latitude"`
+	Longitude      float64 `json:"longitude"`
+	Exit           string  `json:"exit,omitempty"`      // 회전교차로 출구 번호
+	Entrance       string  `json:"entrance,omitempty"`  // 역 출입구 이름(ENTER_STATION·EXIT_STATION), 예 "강남 8번 출구"
+	Crosswalk      bool    `json:"crosswalk,omitempty"` // 이 단계 시작점에서 횡단보도를 건넌다(crosswalk_steps.go)
 }
 
 // Stop 은 대중교통 leg 의 중간 정차. OffsetSeconds 는 leg 출발(Start) 기준 도착까지의 초 — 상대값이라
@@ -82,7 +81,6 @@ type Stop struct {
 	Name          string  `json:"name"`
 	Latitude      float64 `json:"latitude"`
 	Longitude     float64 `json:"longitude"`
-	StopID        string  `json:"stop_id,omitempty"`
 	OffsetSeconds int     `json:"offset_seconds,omitempty"`
 }
 

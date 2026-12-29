@@ -1,20 +1,9 @@
 package httpapi
 
-import (
-	"net/http"
-	"time"
-)
+import "net/http"
 
 func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
-	userID := userIDFrom(r.Context())
-	var createdAt time.Time
-	err := s.DB.QueryRow(r.Context(), `SELECT created_at FROM users WHERE id = $1`, userID).Scan(&createdAt)
-	if err != nil {
-		s.Log.Error("user lookup", "err", err)
-		writeError(w, http.StatusInternalServerError, "사용자 확인 실패")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"user_id": userID, "created_at": createdAt})
+	writeJSON(w, http.StatusOK, map[string]any{"user_id": userIDFrom(r.Context())})
 }
 
 // handleDeleteMe 는 탈퇴: 사용자 행에 deleted_at 을 찍고 그 사용자의 trip·속도 프로파일·최근 경로·즐겨찾기를 즉시 지운다.

@@ -29,11 +29,10 @@ const maxActivityRawLength = 32
 // handleStartTrip 은 안내 1회를 trip 으로 발급한다. 앱은 이 id 로만 궤적을 올린다.
 func (s *Server) handleStartTrip(w http.ResponseWriter, r *http.Request) {
 	var id string
-	var startedAt time.Time
 	// 사용자 행을 잠가 탈퇴(handleDeleteMe)와 순서를 정한다. 탈퇴한 뒤면 남길 trip 이 없다.
 	err := s.DB.QueryRow(r.Context(), `INSERT INTO trips(user_id)
-		SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE RETURNING id, started_at`,
-		userIDFrom(r.Context())).Scan(&id, &startedAt)
+		SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE RETURNING id`,
+		userIDFrom(r.Context())).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusUnauthorized, "사용자 없음")
 		return
@@ -43,7 +42,7 @@ func (s *Server) handleStartTrip(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "trip 발급 실패")
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"trip_id": id, "started_at": startedAt})
+	writeJSON(w, http.StatusCreated, map[string]any{"trip_id": id})
 }
 
 type traceSample struct {

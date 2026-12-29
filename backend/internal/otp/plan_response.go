@@ -57,10 +57,7 @@ type nodeLeg struct {
 		Name      string
 		Latitude  float64 `json:"lat"`
 		Longitude float64 `json:"lon"`
-		Stop      *struct {
-			GtfsID string `json:"gtfsId"`
-		}
-		Arrival *struct{ ScheduledTime string }
+		Arrival   *struct{ ScheduledTime string }
 	}
 	LegGeometry  *struct{ Points string }
 	Steps        []legStep
@@ -71,7 +68,6 @@ type nodeLeg struct {
 // legStep 은 OTP step 원문. Feature 는 union(Entrance·StairsUse 등)이라 Entrance 가 아니면 Name 이 빈다.
 type legStep struct {
 	RelativeDirection string
-	AbsoluteDirection string
 	StreetName        string
 	BogusName         bool
 	Distance          float64
@@ -136,19 +132,14 @@ func nearbyDepartures(legs []legTime, reference string, referenceDurationSeconds
 func (n node) itinerary() Itinerary {
 	itinerary := Itinerary{Start: n.Start, End: n.End, DurationSeconds: n.Duration, Transfers: n.NumberOfTransfers,
 		WalkDistanceMeters: n.WalkDistance}
-	previousTo := "" // 앞 구간 하차 정류장 gtfsId(이어 탄 구간을 합칠 때 중간 정차로 넣는다)
 	for _, nodeLeg := range n.Legs {
 		leg := nodeLeg.leg()
 		if last := len(itinerary.Legs) - 1; nodeLeg.InterlineWithPreviousLeg && last >= 0 &&
 			itinerary.Legs[last].TransitLeg &&
 			leg.TransitLeg {
-			itinerary.Legs[last] = joinInterlined(itinerary.Legs[last], leg, previousTo)
+			itinerary.Legs[last] = joinInterlined(itinerary.Legs[last], leg)
 		} else {
 			itinerary.Legs = append(itinerary.Legs, leg)
-		}
-		previousTo = ""
-		if nodeLeg.To.Stop != nil {
-			previousTo = nodeLeg.To.Stop.GtfsID
 		}
 	}
 	return itinerary
@@ -193,8 +184,8 @@ func (l nodeLeg) leg() Leg {
 func (l nodeLeg) steps() []Step {
 	var steps []Step
 	for _, nodeStep := range l.Steps {
-		step := Step{Direction: nodeStep.RelativeDirection, AbsoluteDirection: nodeStep.AbsoluteDirection,
-			DistanceMeters: nodeStep.Distance, Latitude: nodeStep.Latitude, Longitude: nodeStep.Longitude, Exit: nodeStep.Exit}
+		step := Step{Direction: nodeStep.RelativeDirection, DistanceMeters: nodeStep.Distance,
+			Latitude: nodeStep.Latitude, Longitude: nodeStep.Longitude, Exit: nodeStep.Exit}
 		if !nodeStep.BogusName { // OTP 가 이름 없는 길에 붙이는 생성 이름(path·sidewalk·pathway)은 안내에 쓰지 않는다
 			step.Street = nodeStep.StreetName
 		}
@@ -212,9 +203,6 @@ func (l nodeLeg) stops(start string) []Stop {
 	legStart, startErr := time.Parse(time.RFC3339, start)
 	for _, place := range l.IntermediatePlaces {
 		stop := Stop{Name: place.Name, Latitude: place.Latitude, Longitude: place.Longitude}
-		if place.Stop != nil {
-			stop.StopID = place.Stop.GtfsID
-		}
 		if startErr == nil && place.Arrival != nil {
 			if parsed, err := time.Parse(time.RFC3339, place.Arrival.ScheduledTime); err == nil {
 				stop.OffsetSeconds = int(parsed.Sub(legStart).Seconds())
