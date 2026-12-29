@@ -86,6 +86,10 @@ func loadPilot(data string) (*ktdb.Subway, error) {
 		fmt.Printf("경고: 파일럿 좌표 보정 %d개를 적용하지 않음 — 원본에 그 stop 이 없거나 좌표가 다르다"+
 			"(internal/ktdb/stop_coordinate_fixes.go): %v\n", len(subway.CoordinateFixMissed), subway.CoordinateFixMissed)
 	}
+	if len(subway.WalkedTransferMissed) > 0 {
+		fmt.Printf("경고: 걸어 잰 환승 시간 %d개를 넣지 않음 — 원본 transfers.txt 에 그 짝이 없다"+
+			"(internal/ktdb/walked_transfers.csv): %v\n", len(subway.WalkedTransferMissed), subway.WalkedTransferMissed)
+	}
 	return subway, nil
 }
 

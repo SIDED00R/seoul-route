@@ -2,8 +2,8 @@
 // OTP 2.10 의 환경변수 치환은 변수가 없으면 기동에 실패해 url 만 바꿔 끼우지 않고 파일을 나눴다.
 // 치환은 주석 안에서도 일어나므로 이 파일에 달러-중괄호 표기를 쓰지 않는다.
 {
-  // transferSlack 은 설정하지 않아 OTP 기본 2분이다. 백엔드 realtime.TransferSlackSeconds(120) 가 이 값을 가정하므로
-  // 여기서 바꾸면 그 상수도 같이 바꾼다.
+  // transferSlack 은 설정하지 않아 OTP 기본 2분이다. 백엔드 otp.TransferSlackSeconds(120)와 GTFS 생성기의
+  // gtfs/internal/ktdb/walked_transfers.go 가 이 값을 가정하므로 여기서 바꾸면 그 상수들도 같이 바꾼다.
   "routingDefaults": {
     "walk": { "speed": 1.23, "safetyFactor": 0.7 },
     "bicycle": {

@@ -25,6 +25,8 @@ var ErrNoRoute = errors.New("경로 없음")
 type Client struct {
 	URL  string // 예: http://localhost:8080
 	HTTP *http.Client
+	// MinTransferSeconds 는 LoadMinTransferSeconds 가 읽은 표다. 표에 없는 환승(nil 이면 모두)은 OTP 가 준 통로 시간을 쓴다.
+	MinTransferSeconds map[[2]string]float64
 }
 
 // Plan 은 planConnection 을 호출해 itinerary 목록을 돌려준다. 경로가 없으면 ErrNoRoute(원인 포함).
@@ -43,7 +45,11 @@ func (c *Client) Plan(ctx context.Context, request Request) ([]Itinerary, error)
 	}
 	itineraries := make([]Itinerary, 0, len(connection.Edges))
 	for _, edge := range connection.Edges {
-		itineraries = append(itineraries, edge.Node.itinerary())
+		itinerary := edge.Node.itinerary()
+		for i := range itinerary.Legs {
+			c.setTransferTime(&itinerary.Legs[i])
+		}
+		itineraries = append(itineraries, itinerary)
 	}
 	return itineraries, nil
 }

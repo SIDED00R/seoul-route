@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
-	"github.com/SIDED00R/seoul-route/backend/internal/realtime"
 )
 
 // 역 ID 앵커링에서 빠지는 출입구↔승강장 시간을 보정한다.
@@ -15,8 +14,7 @@ const (
 )
 
 // viaTransferSeconds 는 역 ID 로 앵커링된 경유지(체류 0)에서 구간별 탐색이 다음 구간 출발에 두는 환승 여유(초).
-// realtime.TransferSlackSeconds(OTP transferSlack)과 같은 값.
-const viaTransferSeconds = realtime.TransferSlackSeconds
+const viaTransferSeconds = otp.TransferSlackSeconds
 
 // boardsStationFirst 는 첫 leg 가 그 역 승강장에서 바로 타는 지하철·철도인지. 앵커링된 출발지에서 OTP 는 이런 후보만
 // 승강장에서 시작하고, 나머지(도보·자전거·버스)는 출입구에서 걷기 시작한다.

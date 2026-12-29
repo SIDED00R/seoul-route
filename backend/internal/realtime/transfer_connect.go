@@ -6,10 +6,6 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
-// TransferSlackSeconds: 도보 leg 없는 환승(같은 역 승강장 이동)에 OTP 가 두는 여유(초). 그 이동은 leg 으로 나오지
-// 않으므로 이 값이 그 자리를 대신한다. OTP 2.10 기본 transferSlack PT2M — router-config 에서 바꾸면 같이 바꾼다.
-const TransferSlackSeconds = 120
-
 // laterShifts 는 첫 탑승 leg k 가 delta 만큼 옮겨졌을 때 k 뒤 leg 마다의 이동량과 도착(End) 이동량을 돌려준다.
 // 일찍 타도 다음 대중교통부터는 옮기지 않고, 늦게 타면 지하철·철도끼리의 환승마다 connect 로 탈 수 있는 차를 다시 따진다.
 func laterShifts(legs []otp.Leg, k int, delta time.Duration) ([]time.Duration, time.Duration) {
@@ -69,11 +65,12 @@ func connect(legs []otp.Leg, i int, current time.Duration) (time.Duration, bool)
 	return best.Sub(boardStart), true
 }
 
-// boardWait 는 직전 대중교통이면 환승 여유를, 도보·자전거면 이어진 구간의 횡단보도 대기를 돌려준다.
+// boardWait 는 직전이 대중교통이면(같은 승강장에서 갈아타 걷는 leg 가 없다) 환승 여유를, 도보·자전거면 이어진 구간의
+// 횡단보도 대기를 돌려준다.
 // 재탐색으로 시각이 끊긴 지점 앞의 대기는 이미 반영됐으므로 합산하지 않는다.
 func boardWait(legs []otp.Leg, i int) time.Duration {
 	if legs[i-1].TransitLeg {
-		return TransferSlackSeconds * time.Second
+		return otp.TransferSlackSeconds * time.Second
 	}
 	var waitSeconds float64
 	for j := i - 1; j >= 0 && !legs[j].TransitLeg; j-- {

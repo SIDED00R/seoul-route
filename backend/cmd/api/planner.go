@@ -41,6 +41,13 @@ func newPlanner(settings config.Config, otpClient *otp.Client, subway *realtime.
 		planner.RouteStyles = styles
 		log.Info("route colors loaded", "routes", len(styles))
 	}
+	// 역 안 환승에 걸리는 시간도 같은 zip 의 transfers.txt 에서 읽는다.
+	if transfers, err := otp.LoadMinTransferSeconds(settings.GTFSZip); err != nil {
+		log.Warn("transfer times disabled", "path", settings.GTFSZip, "err", err)
+	} else {
+		otpClient.MinTransferSeconds = transfers
+		log.Info("transfer times loaded", "transfers", len(transfers))
+	}
 	// 지하철 하차역의 설비 앞 칸(cmd/fastexit 이 받아 둔 파일).
 	if fastExits, err := fastexit.Load(settings.FastExitJSON, settings.EscalatorJSON); err != nil {
 		log.Warn("fast exit disabled", "path", settings.FastExitJSON, "err", err)
