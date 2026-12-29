@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import tempfile
 import time
 import urllib.request
 from collections.abc import Sequence
@@ -17,6 +18,7 @@ _OSM_URL = "https://download.geofabrik.de/asia/south-korea-latest.osm.pbf"
 _OSM_MINIMUM_BYTES = 200 * 1024 * 1024
 _DEFAULT_JAVA = Path.home() / "tools" / "jdk-25.0.4.1+1" / "bin" / "java.exe"
 _GTFS_DIRECTORY = ROOT / "gtfs"
+_OTP_DIRECTORY = ROOT / "otp"
 _EVALUATION_DIRECTORY = ROOT / "docs" / "eval"
 _DEVELOPMENT_OTP_URL = "http://127.0.0.1:8083"
 _PRODUCTION_OTP_URL = "http://127.0.0.1:8080"
@@ -48,16 +50,25 @@ def download_osm(record: RunRecord) -> None:
 
 def extract_osm(record: RunRecord) -> None:
     """서울, 경기도, 인천을 잘라 오버라이드를 적용하고 출입구, 역, 횡단보도, 선로를 뽑은 뒤 그래프를 빌드할 OSM 을 만든다."""
-    record.run_required_step("extract_seoul.py", ["python", "otp/extract_seoul.py"])
-    record.run_required_step("patch_osm.py", ["python", "otp/patch_osm.py", "--skip-missing"])
+    _run_required_script(record, "osm.extract_seoul")
+    _run_required_script(record, "osm.patch_osm", "--skip-missing")
     if skipped := checks.find_skipped_overrides(record.read_step_log("patch_osm.py")):
         record.warn(f"대상이 없어 건너뛴 OSM 오버라이드 {len(skipped)}개 — {', '.join(skipped)}")
-    for script in ("extract_entrances.py", "extract_stations.py", "extract_crossings.py", "extract_rail.py"):
-        record.run_required_step(script, ["python", f"otp/{script}"])
+    for module in ("osm.extract_entrances", "osm.extract_stations", "osm.extract_crossings", "osm.extract_rail"):
+        _run_required_script(record, module)
     for name in ("subway-stations.csv", "crossings.csv", "rail-ways.csv"):
         if drop := _find_drop(record, name, _MINIMUM_EXTRACT_RATIO):
             raise RefreshError(f"급감: {drop}")
-    record.run_required_step("split_sidewalks.py", ["python", "otp/split_sidewalks.py"])
+    _run_required_script(record, "osm.split_sidewalks")
+
+
+def _run_required_script(record: RunRecord, module: str, *options: str) -> None:
+    record.run_required_step(_to_step_name(module), ["python", "-m", module, *options], _OTP_DIRECTORY)
+
+
+def _to_step_name(module: str) -> str:
+    """otp 폴더의 모듈을 돌리는 단계의 이름("osm.patch_osm" → "patch_osm.py")."""
+    return f"{module.rpartition('.')[2]}.py"
 
 
 def _find_drop(record: RunRecord, name: str, minimum_ratio: float) -> str | None:
@@ -69,15 +80,15 @@ def _find_drop(record: RunRecord, name: str, minimum_ratio: float) -> str | None
 
 def fetch_crosswalks(record: RunRecord) -> None:
     """서울시 횡단보도를 받는다. extract_osm 이 OSM 횡단보도와 합치므로 그보다 먼저 부른다."""
-    _fetch_script_or_keep_previous(record, "fetch_seoul_crosswalks.py", ["seoul-crosswalks.csv"], "서울시 횡단보도")
+    _fetch_script_or_keep_previous(record, "osm.fetch_seoul_crosswalks", ["seoul-crosswalks.csv"], "서울시 횡단보도")
 
 
 def fetch_timetables(record: RunRecord) -> None:
     _fetch_script_or_keep_previous(
-        record, "fetch_metro_timetable.py", ["seoul-metro-timetable.csv"], "서울교통공사 시간표"
+        record, "rail.fetch_metro_timetable", ["seoul-metro-timetable.csv"], "서울교통공사 시간표"
     )
     _fetch_script_or_keep_previous(
-        record, "fetch_kric_timetable.py", ["kric-stations.csv", "kric-timetable.csv"], "레일포털 시간표"
+        record, "rail.fetch_kric_timetable", ["kric-stations.csv", "kric-timetable.csv"], "레일포털 시간표"
     )
 
 
@@ -86,17 +97,18 @@ def fetch_places(record: RunRecord) -> None:
     names = ["fast-exit.json", "escalator.json"]
     command = ["go", "run", "./cmd/fastexit"]
     _fetch_or_keep_previous(record, "fastexit", command, names, "빠른 하차·에스컬레이터", ROOT / "backend")
-    _fetch_script_or_keep_previous(record, "fetch_shop_places.py", ["shop-places-seoul.csv"], "상가")
+    _fetch_script_or_keep_previous(record, "places.fetch_shop_places", ["shop-places-seoul.csv"], "상가")
     # 새 OSM 의 장소 이름을 새 상가 목록에서 세므로 extract_osm 과 상가 받기 뒤에 뽑는다.
-    _fetch_script_or_keep_previous(record, "extract_popular_places.py", ["popular-places.csv"], "알려진 장소")
+    _fetch_script_or_keep_previous(record, "places.extract_popular_places", ["popular-places.csv"], "알려진 장소")
 
 
-def _fetch_script_or_keep_previous(record: RunRecord, script: str, names: Sequence[str], label: str) -> bool:
-    return _fetch_or_keep_previous(record, script, ["python", f"otp/{script}"], names, label)
+def _fetch_script_or_keep_previous(record: RunRecord, module: str, names: Sequence[str], label: str) -> bool:
+    command = ["python", "-m", module]
+    return _fetch_or_keep_previous(record, _to_step_name(module), command, names, label, _OTP_DIRECTORY)
 
 
 def _fetch_or_keep_previous(
-    record: RunRecord, step: str, command: Sequence[str], names: Sequence[str], label: str, directory: Path = ROOT
+    record: RunRecord, step: str, command: Sequence[str], names: Sequence[str], label: str, directory: Path
 ) -> bool:
     """파일을 받아 새 파일을 쓰는지 돌려준다. 실패하거나 키 만료 등으로 행이 크게 줄면 이전 파일로 이어 간다."""
     exit_code = record.run_step(step, command, directory)
@@ -130,8 +142,8 @@ def fetch_bus_routes(record: RunRecord, budget: int) -> None:
     if failed_count := checks.count_failed_bus_lookups(log_text):
         record.warn(f"버스 노선 조회 {failed_count}건 실패(이전 파일이 있는 노선은 그것을 씀, {log_path})")
     record.log(f"버스 노선: {' / '.join(checks.find_bus_fetch_totals(log_text))}")
-    _fetch_script_or_keep_previous(record, "fetch_gyeonggi_buses.py", ["gyeonggi-buses.jsonl"], "경기도 버스 노선")
-    _fetch_script_or_keep_previous(record, "fetch_incheon_buses.py", ["incheon-buses.jsonl"], "인천 버스 노선")
+    _fetch_script_or_keep_previous(record, "bus.fetch_gyeonggi_buses", ["gyeonggi-buses.jsonl"], "경기도 버스 노선")
+    _fetch_script_or_keep_previous(record, "bus.fetch_incheon_buses", ["incheon-buses.jsonl"], "인천 버스 노선")
 
 
 def build_graph(record: RunRecord) -> checks.BuildCounts:
@@ -146,15 +158,15 @@ def build_graph(record: RunRecord) -> checks.BuildCounts:
 
     java = os.environ.get("JAVA25") or str(_DEFAULT_JAVA)
     command = [java, "-Xmx8G", "-jar", "otp-shaded-2.10.0.jar", "--build", "--save", "."]
-    record.run_required_step("otp_build", command, ROOT / "otp")
+    record.run_required_step("otp_build", command, _OTP_DIRECTORY)
     return checks.parse_build_counts(report, record.read_step_log("otp_build"))
 
 
 def build_rail_guides(record: RunRecord) -> None:
     """열차 정차 순서와 승강장 번호, 빠른 환승 자료를 만든다. 새 GTFS 를 읽으므로 build_graph 뒤에 부른다. api 가 기동 때 읽는다."""
     # 열차 번호(trip_id)가 GTFS 와 맞아야 하므로 이전 파일로 이어 갈 수 없다.
-    record.run_required_step("rail_patterns.py", ["python", "otp/rail_patterns.py"])
-    if not _fetch_script_or_keep_previous(record, "fetch_fast_transfers.py", ["fast-transfer.json"], "빠른 환승"):
+    _run_required_script(record, "rail.rail_patterns")
+    if not _fetch_script_or_keep_previous(record, "rail.fetch_fast_transfers", ["fast-transfer.json"], "빠른 환승"):
         return
     if outdated := checks.find_outdated_transfer_overrides(record.read_step_log("fetch_fast_transfers.py")):
         record.warn(f"원본이 바뀌어 건너뛴 빠른 환승 오버라이드 {len(outdated)}개 — {', '.join(outdated)}")
@@ -210,20 +222,21 @@ def _compare_with_odsay(record: RunRecord, day: date) -> Path:
 
 
 def _run_comparison(record: RunRecord, step: str, otp_url: str, day: date, reference_path: Path | None = None) -> Path:
-    """odcompare 를 돌리고 결과 파일을 docs/eval 에서 기록 폴더로 옮겨 요약(md) 경로를 돌려준다.
+    """odcompare 를 돌리고 결과 파일을 기록 폴더에 eval-<이름> 으로 두고 요약(md) 경로를 돌려준다.
 
     reference_path 를 주면 ODsay 를 부르지 않고 그 결과의 값을 다시 쓴다.
     """
-    previous_paths = set(_EVALUATION_DIRECTORY.iterdir())
     command = ["go", "run", "./cmd/odcompare", "-at", "08:30", "-on", day.isoformat()]
     if reference_path:
         command += ["-ref", str(reference_path)]
     environment = {**os.environ, "OTP_URL": otp_url}
-    exit_code = record.run_step(step, command, ROOT / "backend", environment)
-    moved_paths = [
-        Path(shutil.move(path, record.directory / f"eval-{path.name}"))
-        for path in set(_EVALUATION_DIRECTORY.iterdir()) - previous_paths
-    ]
+    # 이번 대조가 쓴 파일만 골라내도록 빈 폴더에 쓰게 한다.
+    with tempfile.TemporaryDirectory(dir=record.directory, ignore_cleanup_errors=True) as output_directory:
+        command += ["-output", output_directory]
+        exit_code = record.run_step(step, command, ROOT / "backend", environment)
+        moved_paths = [
+            Path(shutil.move(path, record.directory / f"eval-{path.name}")) for path in Path(output_directory).iterdir()
+        ]
     report_paths = [path for path in moved_paths if path.suffix == ".md"]
     if exit_code or not report_paths:
         raise RefreshError(f"정확도 대조 실행 실패(종료 코드 {exit_code})")
@@ -232,9 +245,10 @@ def _run_comparison(record: RunRecord, step: str, otp_url: str, day: date, refer
 
 def check_entrance_references(record: RunRecord) -> None:
     """출구 번호를 카카오 장소와 대조하고 지난번에 없던 어긋남만 경고한다. 실패해도 갱신은 이어 간다."""
-    name = "check_entrance_refs.py"
+    name = "check_entrance_refs.py"  # 지난 실행의 로그와 이름이 이어지도록 모듈 이름과 다르게 둔다
     report_path = record.directory / "entrance-check.md"
-    if record.run_step(name, ["python", f"otp/{name}", "--out", str(report_path)]):
+    command = ["python", "-m", "rail.check_entrance_references", "--out", str(report_path)]
+    if record.run_step(name, command, _OTP_DIRECTORY):
         record.warn(f"출구 번호 대조 실패(로그 {record.get_step_log_path(name)})")
         return
     record.log(f"출구 번호 대조: {_read_last_line(record, name)}")
@@ -249,8 +263,9 @@ def check_entrance_references(record: RunRecord) -> None:
 
 def check_station_names(record: RunRecord) -> None:
     """역을 실시간 도착 API 와 OSM 에 대조해 빠지거나 이름이 다른 역을 경고한다. 실패해도 갱신은 이어 간다."""
-    name = "check_station_names.py"
-    if record.run_step(name, ["python", f"otp/{name}"]):
+    module = "rail.check_station_names"
+    name = _to_step_name(module)
+    if record.run_step(name, ["python", "-m", module], _OTP_DIRECTORY):
         record.warn(f"역 이름 대조 실패(로그 {record.get_step_log_path(name)})")
         return
     for text in checks.find_stations_to_check(record.read_step_log(name)):

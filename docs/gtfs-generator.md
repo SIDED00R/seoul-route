@@ -4,17 +4,19 @@
 
 ## 입력
 
+`go run`은 `gtfs/`에서, `python -m`은 `otp/`에서 실행합니다.
+
 | 입력 | 생성 방법 | 용도 |
 |---|---|---|
 | 서울 버스 노선·정류장·경로 | `go run ./cmd/gtfsgen fetch` | 버스 routes, stops, stop_times, frequencies, shapes |
-| 경기도 버스 노선·정류장·경로 | `python otp/fetch_gyeonggi_buses.py` | 서울 버스 API에 없거나 배차가 빠진 경기도 노선 |
-| 인천 버스 노선·정류장 | `python otp/fetch_incheon_buses.py` | 서울 버스 API에 없거나 배차가 빠진 인천 노선 |
+| 경기도 버스 노선·정류장·경로 | `python -m bus.fetch_gyeonggi_buses` | 서울 버스 API에 없거나 배차가 빠진 경기도 노선 |
+| 인천 버스 노선·정류장 | `python -m bus.fetch_incheon_buses` | 서울 버스 API에 없거나 배차가 빠진 인천 노선 |
 | 국가교통DB GTFS 파일럿 | `otp/data/202503_GTFS_DataSet/` | 도시철도 역·노선 기준 |
-| 서울교통공사 시간표 | `python otp/fetch_metro_timetable.py` | 1~9호선 평일·토·일 시간표 |
-| 레일포털 시간표 | `python otp/fetch_kric_timetable.py` | 코레일·민자 노선 시간표 |
-| OSM 출입구 | `python otp/extract_entrances.py` | 역 출입구와 승강장 pathway |
-| OSM 역 노드 | `python otp/extract_stations.py` | 출입구 pathway 거리를 잴 승강장 중심 |
-| OSM 선로 | `python otp/extract_rail.py` | 도시철도 shapes |
+| 서울교통공사 시간표 | `python -m rail.fetch_metro_timetable` | 1~9호선 평일·토·일 시간표 |
+| 레일포털 시간표 | `python -m rail.fetch_kric_timetable` | 코레일·민자 노선 시간표 |
+| OSM 출입구 | `python -m osm.extract_entrances` | 역 출입구와 승강장 pathway |
+| OSM 역 노드 | `python -m osm.extract_stations` | 출입구 pathway 거리를 잴 승강장 중심 |
+| OSM 선로 | `python -m osm.extract_rail` | 도시철도 shapes |
 
 ## 생성
 
@@ -32,7 +34,7 @@ Copy-Item out/seoul-gtfs.zip ../otp/data/seoul-gtfs.zip
 ### 버스
 
 - 회차 정류장에서 상·하행 trip을 나눕니다.
-- OSM을 자른 사각형(`otp/extract_seoul.py`) 안의 정류장만 GTFS에 포함하되, 누적 주행시간은 잘린 바깥 구간까지 유지합니다.
+- OSM을 자른 사각형(`otp/osm/extract_seoul.py`) 안의 정류장만 GTFS에 포함하되, 누적 주행시간은 잘린 바깥 구간까지 유지합니다.
 - `sectSpd`가 없거나 5km/h 미만이면 18km/h를 사용합니다.
 - `sectSpd`에는 시내 구간인데 시속 60km를 넘는 값이 섞여 있습니다(실측). 고속도로를 타는 공항·광역·인천·경기 버스는 80km/h(서울 도시고속도로 제한속도), 그 밖의 버스(마을·간선·지선·순환·심야·관광·종류 모름)는 60km/h에서 자릅니다(`gtfs/internal/build/bus_speed.go`). 자른 구간 수는 빌드 보고서에 남습니다.
 - 정차시간은 간선 38초, 지선·기타 30초, 공항·마을·광역 0초입니다.
@@ -53,7 +55,7 @@ Copy-Item out/seoul-gtfs.zip ../otp/data/seoul-gtfs.zip
 - 경기도는 경기버스정보가 날마다 올리는 기반정보 파일을 씁니다. 첫차·막차나 배차 간격이 없는 노선은 뺍니다.
 - 인천은 정류장 순서를 [노선별 정류장 현황](https://www.data.go.kr/data/15048265/fileData.do), 첫차·막차와 배차 간격을 [인천시 노선현황](https://www.incheon.go.kr/traffic/TR060002) 엑셀, 정류장 좌표를 [전국 버스정류장 위치](https://www.data.go.kr/data/15067528/fileData.do)에서 읽습니다. 엑셀에 없는 노선(강화·옹진 군내버스 등)은 운행 시간을 몰라 뺍니다. 길 모양이 없어 지도에는 정류장 사이가 직선으로 나옵니다.
 - 서울, 경기도, 인천은 노선 ID 체계가 같습니다. 서울 버스 API에 있는 노선은 정류장별 첫차와 구간 속도가 있는 그쪽 것을 쓰고, 그 길 모양을 쓸 수 없는 방향만 경기도 자료의 길 모양을 씁니다. 서울 버스 API에 배차 간격이나 첫차·막차가 없는 노선은 통째로 경기·인천 자료를 씁니다.
-- 두 자료에는 구간 속도가 없습니다. 서울 버스 API가 경기·인천 노선에 준 구간 속도를 구간 길이별로 모은 중앙값(`otp/bus_routes.py`)을 씁니다.
+- 두 자료에는 구간 속도가 없습니다. 서울 버스 API가 경기·인천 노선에 준 구간 속도를 구간 길이별로 모은 중앙값(`otp/bus/bus_routes.py`)을 씁니다.
 - 서울 버스 API의 인천 정류장은 옛 측지계 좌표라 약 310m 어긋나 있습니다. 인천·경기 자료에 있는 정류장은 그 좌표로 바꾸고, 없는 정류장은 인천 노선의 것만 어긋난 만큼 옮깁니다. 서울과 경기 노선의 경로와 그 노선이 서지 않고 지나는 인천 지점(영종대교 등)은 맞는 좌표라 그대로 둡니다. 인천 노선의 경로는 옛 좌표이지만 조각나 있어 옮겨도 선을 만들지 못하므로 그대로 둡니다. 인천·경기 자료는 서지 않는 정류장을 이름에 적으므로, 그 자료에 있는 인천 정류장이면 번호 자리의 "미정차"는 보지 않습니다.
 - 요일별 운행 정보가 없어 모든 버스를 매일 다니는 것으로 봅니다.
 

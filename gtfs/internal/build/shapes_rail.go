@@ -9,7 +9,7 @@ import (
 	"github.com/SIDED00R/seoul-route/gtfs/internal/railpath"
 )
 
-// 도시철도 노선 → OSM 노선 관계의 ref(otp/extract_rail.py 가 뽑는 값). 선로를 같이 쓰는 관계가 여럿이면 다 적는다(공항철도
+// 도시철도 노선 → OSM 노선 관계의 ref(otp/osm/extract_rail.py 가 뽑는 값). 선로를 같이 쓰는 관계가 여럿이면 다 적는다(공항철도
 // 일반·직통). OSM 에서 ref 가 바뀌면 그 노선은 shape 없이 역 사이 직선으로 돌아간다 — 빌드 보고의 "선로를 못 찾은 역 간 구간"
 // 수로 드러난다.
 var railReferencesByRoute = map[string][]string{

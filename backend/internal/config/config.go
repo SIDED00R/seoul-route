@@ -26,14 +26,14 @@ type Config struct {
 	BusArrivalKey       string // 공공데이터포털 키(DATA_GO_KR_KEY). 비면 버스 첫 탑승 실시간 보정 없음
 	SubwayRealtimeKey   string // 열린데이터광장 지하철 실시간 키. 비면 지하철 첫 탑승 실시간 보정 없음
 	GTFSZip             string // 생성 GTFS zip(배차간격과 노선 색). 없으면 둘 다 표시 없음
-	CrossingsCSV        string // 횡단보도 좌표(otp/extract_crossings.py). 없으면 안내·대기 미반영
+	CrossingsCSV        string // 횡단보도 좌표(otp/osm/extract_crossings.py). 없으면 안내·대기 미반영
 	FastExitJSON        string // 빠른하차 자료(cmd/fastexit). 없으면 하차 칸 표시 없음
 	EscalatorJSON       string // 에스컬레이터 운행방향(cmd/fastexit). 없으면 계단만
-	RailPatternsJSON    string // 열차 정차 순서와 승강장 번호(otp/rail_patterns.py). 없으면 승강장 번호 없음
-	FastTransferJSON    string // 빠른 환승 자료(otp/fetch_fast_transfers.py). 없으면 빠른하차 자료의 환승통로만
-	RailWaysCSV         string // 도시철도 선로(otp/extract_rail.py). 없으면 지상 열차 판정 없음
-	ShopsCSV            string // 상가(otp/fetch_shop_places.py). 없으면 부분 일치 없음
-	PopularPlacesCSV    string // 알려진 장소 이름(otp/extract_popular_places.py). 없으면 완성 없음
+	RailPatternsJSON    string // 열차 정차 순서와 승강장 번호(otp/rail/rail_patterns.py). 없으면 승강장 번호 없음
+	FastTransferJSON    string // 빠른 환승 자료(otp/rail/fetch_fast_transfers.py). 없으면 빠른하차 자료의 환승통로만
+	RailWaysCSV         string // 도시철도 선로(otp/osm/extract_rail.py). 없으면 지상 열차 판정 없음
+	ShopsCSV            string // 상가(otp/places/fetch_shop_places.py). 없으면 부분 일치 없음
+	PopularPlacesCSV    string // 알려진 장소 이름(otp/places/extract_popular_places.py). 없으면 완성 없음
 	ODsayKey            string // ODsay Lab 키. cmd/odcompare(정확도 대조)에서만 쓴다. 서버는 안 쓴다
 }
 

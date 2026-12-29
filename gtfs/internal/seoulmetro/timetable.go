@@ -1,5 +1,5 @@
 // Package seoulmetro 는 공공데이터포털 "서울교통공사_서울 도시철도 열차운행시각표"(1~9호선, 요일별, 열차코드 포함)를
-// 읽어 열차 단위로 묶는다. 파일은 otp/fetch_metro_timetable.py 가 내려받아 UTF-8 로 저장한다.
+// 읽어 열차 단위로 묶는다. 파일은 otp/rail/fetch_metro_timetable.py 가 내려받아 UTF-8 로 저장한다.
 package seoulmetro
 
 import (

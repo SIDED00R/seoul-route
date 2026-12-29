@@ -1,6 +1,6 @@
 """서울 보행 길 중 보행 금지·공사중 태그나 이름·메모의 공사·폐쇄 같은 말이 있는 way 를 목록으로 만든다.
 
-실행: python otp/walk_audit/scan_closed_ways.py
+실행: cd otp && python -m walk_audit.scan_closed_ways
 실제로 도보를 막는지는 가리지 않는다. 다음 단계와 전체 절차: docs/walk-audit.md
 """
 
@@ -11,7 +11,7 @@ import os
 import re
 import sys
 
-import foot_graph
+from walk_audit import foot_graph
 
 _DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # otp/
 _PBF = os.path.join(_DIRECTORY, "data", "seoul.osm.pbf")
@@ -20,21 +20,21 @@ _KEYWORD = re.compile(r"공사|폐쇄|통제|임시|철거|closed|construction|u
 
 
 def _list_closure_reasons(way: foot_graph.Way) -> list[str]:
-    out = []
+    reasons = []
     if way.walk_class == foot_graph.BLOCKED:
         highway = way.tags.get("highway")
         if highway == "construction":
-            out.append("highway=construction")
+            reasons.append("highway=construction")
         elif way.tags.get("foot") == "no":
-            out.append("foot=no")
+            reasons.append("foot=no")
         else:
-            out.append(f"access={way.tags.get('access')}")
+            reasons.append(f"access={way.tags.get('access')}")
     for key in _TEXT_KEYS:
         value = way.tags.get(key, "")
         match = _KEYWORD.search(value) if value else None
         if match:
-            out.append(f"{key}~{match.group(0)}")
-    return out
+            reasons.append(f"{key}~{match.group(0)}")
+    return reasons
 
 
 def _scan(graph: foot_graph.FootGraph) -> list[dict]:
@@ -69,7 +69,7 @@ def _write_csv(rows: list[dict], path: str) -> None:
         writer.writerows(rows)
 
 
-def _write_md(rows: list[dict], path: str, top: int = 60) -> None:
+def _write_markdown(rows: list[dict], path: str, top: int = 60) -> None:
     by_reason: dict[str, int] = {}
     for row in rows:
         for reason in row["reasons"].split(";"):
@@ -107,7 +107,7 @@ def main() -> int:
     parser.add_argument("--pbf", default=_PBF)
     parser.add_argument("--out-csv", default=os.path.join(_DIRECTORY, "data", "osm-closed-ways.csv"))
     parser.add_argument(
-        "--out-md",
+        "--out-markdown",
         default=os.path.normpath(os.path.join(_DIRECTORY, "..", "docs", "eval", f"osm-closed-ways-{today}.md")),
     )
     arguments = parser.parse_args()
@@ -116,8 +116,8 @@ def main() -> int:
         return 1
     rows = _scan(foot_graph.load(arguments.pbf))
     _write_csv(rows, arguments.out_csv)
-    _write_md(rows, arguments.out_md)
-    print(f"{len(rows)}건 → {arguments.out_csv}, {arguments.out_md}")
+    _write_markdown(rows, arguments.out_markdown)
+    print(f"{len(rows)}건 → {arguments.out_csv}, {arguments.out_markdown}")
     return 0
 
 

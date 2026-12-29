@@ -5,8 +5,9 @@
 ## 데이터
 
 ```powershell
-python otp/fetch_seoul_crosswalks.py   # 서울시 횡단보도 → otp/data/seoul-crosswalks.csv
-python otp/extract_crossings.py        # OSM 과 합침 → otp/data/crossings.csv
+Set-Location otp
+python -m osm.fetch_seoul_crosswalks   # 서울시 횡단보도 → otp/data/seoul-crosswalks.csv
+python -m osm.extract_crossings        # OSM 과 합침 → otp/data/crossings.csv
 ```
 
 `crossings.csv`의 한 행은 선 하나이고, 양 끝 좌표(`start_lat`, `start_lon`, `end_lat`, `end_lon`), 신호 유무(`signal`), 출처(`source`), 종류(`kind`)를 담습니다.
@@ -29,11 +30,11 @@ python otp/extract_crossings.py        # OSM 과 합침 → otp/data/crossings.c
 OSM 도로는 선 하나라, 그대로 그래프를 만들면 도보 경로가 골목이 만나는 곳마다 큰길을 건넙니다. 그래서 그래프는 원본 대신 큰길을 나눈 `otp/data/seoul-walk.osm.pbf`로 빌드합니다.
 
 ```powershell
-python otp/split_sidewalks.py          # extract_crossings.py 뒤, 그래프 빌드 앞
+python -m osm.split_sidewalks          # otp/ 에서. extract_crossings 뒤, 그래프 빌드 앞
 ```
 
 - 큰길은 걸을 수 있는 trunk, primary, secondary, tertiary와 그 연결로(`_link`)입니다. 가운데선에서 7m 떨어진 양쪽에 보행선을 만들고, 원래 도로는 걷지 못하게 합니다.
-- 서울과 그 둘레(`otp/split_sidewalks.py`의 사각형)의 큰길만 나눕니다. 그 밖의 경기도와 인천은 횡단보도 자료가 적어, 나누면 먼 횡단보도로 돌아가는 경로를 고르기 때문입니다.
+- 서울과 그 둘레(`otp/osm/split_sidewalks.py`의 사각형)의 큰길만 나눕니다. 그 밖의 경기도와 인천은 횡단보도 자료가 적어, 나누면 먼 횡단보도로 돌아가는 경로를 고르기 때문입니다.
 - 교차로에는 이웃한 두 도로 사이마다 모퉁이를 두고, 골목과 보행로를 가운데선 대신 자기 쪽 모퉁이에 붙입니다.
 - 큰길은 모퉁이와 가운데 노드를 잇는 이음선으로 건넙니다. 서울시 횡단보도 선이 지나는 곳과 OSM `highway=crossing` 노드에서는 그냥 건너고, 나머지에서는 도로가 넓을수록 비용이 더 붙습니다. OSM에 큰길을 가로지르게 그린 보행로와 자전거길은 횡단보도 표시가 없어도 그대로 건너고 비용이 붙지 않습니다. 한 번 건너는 비용은 평지를 tertiary 65m, secondary 97m, primary 132m 걷는 것과 같습니다. 비용은 길을 고를 때만 쓰이고 예상시간은 늘지 않습니다.
 - 이 비용은 이음선 태그의 보행 안전 비용에 라우터 설정의 `walk.safetyFactor`(0.7)를 적용한 값입니다. 높이면 좁은 길 하나를 피하려고 큰길로 돌아가고, 낮추면 횡단보도 없이 큰길을 건너는 경로가 늘어납니다.

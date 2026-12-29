@@ -13,7 +13,7 @@ go run ./cmd/odcompare -at 08:30 -on 2026-12-30
 go run ./cmd/odcompare -at 08:30 -on 2026-12-30 -ref ../docs/eval/2026-12-29-115824.json
 ```
 
-`-ref`는 저장된 ODsay 값을 재사용하므로 API 호출을 소모하지 않습니다. 출력은 `docs/eval/<시각>.json`과 `.md`입니다.
+`-ref`는 저장된 ODsay 값을 재사용하므로 API 호출을 소모하지 않습니다. 출력은 `docs/eval/<시각>.json`과 `.md`이고, 다른 폴더에 쓰려면 `-output`을 줍니다.
 
 다음 지표를 비교합니다.
 

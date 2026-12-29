@@ -15,7 +15,8 @@ const transferFacility = "환승통로"
 // transferDoorsMax 는 갈아탄 열차의 방면을 자료에서 찾지 못했을 때 함께 싣는 칸-문 수의 상한이다. 더 많으면 고를 수 없다.
 const transferDoorsMax = 2
 
-// transferRow 는 otp/fetch_fast_transfers.py 가 저장한 한 행이다. Next 가 비어 있으면 갈아탄 열차의 방면을 가리지 않는다.
+// transferRow 는 otp/rail/fetch_fast_transfers.py 가 저장한 한 행이다. Next 가 비어 있으면 갈아탄 열차의 방면을 가리지
+// 않는다.
 type transferRow struct {
 	Line         string `json:"line"`
 	Station      string `json:"station"`
@@ -36,7 +37,7 @@ type TransferIndex struct {
 	patterns *railpattern.Index
 }
 
-// LoadTransfers 는 otp/fetch_fast_transfers.py 가 저장한 JSON 을 읽는다.
+// LoadTransfers 는 otp/rail/fetch_fast_transfers.py 가 저장한 JSON 을 읽는다.
 func LoadTransfers(path string, patterns *railpattern.Index) (*TransferIndex, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

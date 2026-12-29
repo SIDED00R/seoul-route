@@ -54,7 +54,7 @@ class BarrierIndex:
         self, link_start: tuple[float, float], link_end: tuple[float, float], skip_ways: set[int] = frozenset()
     ) -> set[str]:
         """선분 link_start→link_end 가 가로지르는 장벽 종류. skip_ways(이을 양끝의 way)는 보지 않는다."""
-        out: set[str] = set()
+        crossed_kinds: set[str] = set()
         seen: set[int] = set()
         for i in range(
             int(min(link_start[0], link_end[0]) / _CELL_DEGREES),
@@ -69,8 +69,8 @@ class BarrierIndex:
                         continue
                     seen.add(id(segment))
                     if _intersects(link_start, link_end, (segment[0], segment[1]), (segment[2], segment[3])):
-                        out.add(segment[4])
-        return out
+                        crossed_kinds.add(segment[4])
+        return crossed_kinds
 
 
 def _orient(first, second, third) -> float:

@@ -2,7 +2,7 @@
 #   .\deploy\release.ps1 prod
 #   .\deploy\release.ps1 dev
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('prod', 'dev')][string]$Env,
+    [Parameter(Mandatory = $true)][ValidateSet('prod', 'dev')][string]$Environment,
     [switch]$SkipBackup # prod 배포 직전 DB 백업(backup_db.ps1)을 건너뛴다. Postgres 가 아직 없을 때만
 )
 $ErrorActionPreference = 'Stop'
@@ -37,16 +37,16 @@ if ($dirty) {
 $env:GIT_SHA = (git rev-parse --short HEAD).Trim()
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
 
-if ($Env -eq 'prod') {
+if ($Environment -eq 'prod') {
     $environmentFile = '.env'; $compose = 'deploy/compose.yml'; $url = 'http://localhost:8081'
 } else {
     $environmentFile = '.env.dev'; $compose = 'deploy/compose.dev.yml'; $url = 'http://localhost:8082'
 }
 if (-not (Test-Path $environmentFile)) { Write-Host "중단: $environmentFile 없음" -ForegroundColor Red; exit 1 }
 
-Write-Host "== $Env 배포: $branch @ $env:GIT_SHA → $url"
+Write-Host "== $Environment 배포: $branch @ $env:GIT_SHA → $url"
 # 마이그레이션은 api 기동 때 자동 적용되고 되돌리는 기능이 없으므로 운영은 배포 직전에 백업을 뜬다.
-if ($Env -eq 'prod' -and -not $SkipBackup) {
+if ($Environment -eq 'prod' -and -not $SkipBackup) {
     & "$PSScriptRoot\backup_db.ps1"
     if ($LASTEXITCODE -ne 0) {
         Write-Host "중단: 배포 전 DB 백업 실패(Postgres 가 아직 없으면 -SkipBackup)" -ForegroundColor Red
@@ -73,7 +73,7 @@ if (-not $ok) {
 
 # 개발 스택은 devtoken 을 받아 인증 경로·경로 탐색까지 스모크한다(개발 DB 에 smoke 사용자 1명 생김).
 $token = ''
-if ($Env -eq 'dev') {
+if ($Environment -eq 'dev') {
     Push-Location backend
     # devtoken 은 config.Load() 로 레포 루트 .env(운영)를 읽으므로 개발 DB 와 개발 JWT_SECRET 을 환경변수로 덮어쓴다
     # (환경변수가 .env 보다 우선). 호출한 셸의 값은 되돌린다.

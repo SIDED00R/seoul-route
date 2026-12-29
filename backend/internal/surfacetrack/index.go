@@ -1,5 +1,5 @@
 // Package surfacetrack 은 좌표들이 도시철도의 지상 선로 위에 있는지 본다. 앱이 지상 열차를 탔는지 판정할 때 쓴다.
-// 자료는 otp/extract_rail.py 가 OSM 으로 만든 rail-ways.csv 다.
+// 자료는 otp/osm/extract_rail.py 가 OSM 으로 만든 rail-ways.csv 다.
 package surfacetrack
 
 import (
@@ -89,7 +89,7 @@ func findColumns(header []string) (columns [5]int, err error) {
 	for i, name := range csvColumns {
 		number, ok := numberByName[name]
 		if !ok {
-			return columns, fmt.Errorf("%s 열 없음(otp/extract_rail.py 를 다시 돌린다)", name)
+			return columns, fmt.Errorf("%s 열 없음(otp/osm/extract_rail.py 를 다시 돌린다)", name)
 		}
 		columns[i] = number
 	}

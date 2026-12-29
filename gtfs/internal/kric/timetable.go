@@ -1,4 +1,4 @@
-// Package kric 는 레일포털(KRIC) Open API 로 받은 코레일·민자 노선의 역별 시각표(otp/fetch_kric_timetable.py 산출)를
+// Package kric 는 레일포털(KRIC) Open API 로 받은 코레일·민자 노선의 역별 시각표(otp/rail/fetch_kric_timetable.py 산출)를
 // 읽어 열차 단위로 묶는다. 파일 두 개: kric-stations.csv(노선별 역 순서·좌표), kric-timetable.csv(역별·요일별 정차).
 package kric
 

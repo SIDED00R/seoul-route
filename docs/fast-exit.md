@@ -8,8 +8,10 @@
 Push-Location backend
 go run ./cmd/fastexit
 Pop-Location
-python otp/rail_patterns.py
-python otp/fetch_fast_transfers.py
+Push-Location otp
+python -m rail.rail_patterns
+python -m rail.fetch_fast_transfers
+Pop-Location
 ```
 
 명령은 다음 자료를 `otp/data/`에 저장합니다.
@@ -34,7 +36,7 @@ python otp/fetch_fast_transfers.py
 
 ## 원본 바로잡기
 
-빠른 환승 원본에는 방향이 뒤바뀐 행과 한쪽 방향 값이 양쪽에 들어간 행이 있습니다. 사람이 확인한 칸은 `otp/subway-overrides.json`의 `transfers`에 근거(`reason`)와 확인 날짜(`checked`)를 함께 적고, `fetch_fast_transfers.py`가 받을 때마다 덮어씁니다. 같은 파일의 `platforms`는 [승강장 번호](guide-navigation.md)를 채웁니다.
+빠른 환승 원본에는 방향이 뒤바뀐 행과 한쪽 방향 값이 양쪽에 들어간 행이 있습니다. 사람이 확인한 칸은 `otp/rail/subway-overrides.json`의 `transfers`에 근거(`reason`)와 확인 날짜(`checked`)를 함께 적고, `fetch_fast_transfers.py`가 받을 때마다 덮어씁니다. 같은 파일의 `platforms`는 [승강장 번호](guide-navigation.md)를 채웁니다.
 
 - 원본과 다른 칸을 가리키는 자료가 둘 이상이고 원본을 받쳐 주는 자료가 없을 때만 고칩니다. 비교한 자료는 서울교통공사 빠른하차의 계단·에스컬레이터 위치, OSM 승강장 좌표, 리브레 위키, 나무위키, 위키백과입니다.
 - `from`은 고칠 때의 원본 값입니다. 원본이 바뀌어 `from`과 다르면 덮어쓰지 않고 `건너뜀(원본이 바뀜)`을 출력하며, 월간 갱신은 이것을 경고로 남깁니다. 새 원본이 맞으면 그 항목을 지우고, 틀리면 `from`을 고칩니다. 원본이 `[]`로 나오면 맞는 행이 없는 것입니다. 새 역이나 급행이 생겨 직전 역이 바뀌었으면 `from`이 아니라 `previous`를 고칩니다.

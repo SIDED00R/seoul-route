@@ -53,8 +53,8 @@ func newPlanner(settings config.Config, otpClient *otp.Client, subway *realtime.
 	return planner
 }
 
-// setRailPatterns 는 열차가 서는 역의 순서와 승강장 번호(otp/rail_patterns.py 산출), 그 순서로 방면을 가리는 빠른 환승
-// 자료(otp/fetch_fast_transfers.py 산출)를 붙인다.
+// setRailPatterns 는 열차가 서는 역의 순서와 승강장 번호(otp/rail/rail_patterns.py 산출), 그 순서로 방면을 가리는
+// 빠른 환승 자료(otp/rail/fetch_fast_transfers.py 산출)를 붙인다.
 func setRailPatterns(planner *route.Planner, settings config.Config, log *slog.Logger) {
 	if patterns, err := railpattern.Load(settings.RailPatternsJSON); err != nil {
 		log.Warn("rail patterns disabled", "path", settings.RailPatternsJSON, "err", err)

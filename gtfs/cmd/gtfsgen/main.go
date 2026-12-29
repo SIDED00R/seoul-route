@@ -79,10 +79,10 @@ func buildAll(root, cache string) error {
 	if err != nil {
 		return err
 	}
-	// OSM 노선 선로(otp/extract_rail.py 산출). 없으면 도시철도는 역 사이를 직선으로 잇는다.
+	// OSM 노선 선로(otp/osm/extract_rail.py 산출). 없으면 도시철도는 역 사이를 직선으로 잇는다.
 	rail, err := osm.LoadRailWays(filepath.Join(data, "rail-ways.csv"))
 	if errors.Is(err, os.ErrNotExist) {
-		fmt.Println("경고: otp/data/rail-ways.csv 없음 — 도시철도 shape 없이 생성 (python otp/extract_rail.py)")
+		fmt.Println("경고: otp/data/rail-ways.csv 없음 — 도시철도 shape 없이 생성 (cd otp && python -m osm.extract_rail)")
 	} else if err != nil {
 		return err
 	}

@@ -1,4 +1,4 @@
-// odcompare는 대표 구간의 Planner와 ODsay 결과를 docs/eval에 기록한다.
+// odcompare는 대표 구간의 Planner와 ODsay 결과를 docs/eval이나 -output 폴더에 기록한다.
 // -ref를 주면 ODsay를 호출하지 않고 기존 기준값을 재사용한다.
 package main
 
@@ -42,6 +42,7 @@ func main() {
 	at := flag.String("at", "", "출발 시각 HH:MM(오늘). 비우면 지금 출발")
 	on := flag.String("on", "", "출발 날짜 YYYY-MM-DD(-at 과 함께). 비우면 오늘. 지하철 시간표가 요일별이라 평일 비교는 평일 날짜로")
 	reference := flag.String("ref", "", "이전 결과 json. 주면 ODsay 를 호출하지 않고 그 파일의 ODsay 값을 재사용한다(0콜)")
+	output := flag.String("output", "", "결과를 쓸 폴더. 비우면 레포의 docs/eval")
 	flag.Parse()
 	referenceRows := loadReferenceRows(*reference, *count)
 	depart := parseDeparture(*at, *on)
@@ -69,7 +70,7 @@ func main() {
 		rows = append(rows, row)
 		time.Sleep(300 * time.Millisecond)
 	}
-	if err := write(rows, started, depart, *reference); err != nil {
+	if err := write(rows, *output, started, depart, *reference); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
