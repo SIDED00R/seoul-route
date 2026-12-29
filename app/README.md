@@ -22,9 +22,9 @@ flutter run --flavor dev
 | 패키지와 이름 | `kr.seoulroute.seoul_route.dev`, 서울 길찾기 Dev | `kr.seoulroute.seoul_route`, 서울 길찾기 |
 | 붙는 서버 | 개발 스택(`deploy/compose.dev.yml`, 8082). 설정 화면에서 바꿀 수 있음 | 빌드에 박힌 `API_BASE_URL`(운영 스택 8081). 설정 화면은 읽기 전용 |
 | 인증 | Google 로그인 또는 devtoken 붙여넣기 | Google 로그인만. 첫 실행 때 이전 앱이 남긴 토큰을 버리므로 한 번 다시 로그인한다 |
-| 실행 | `flutter run --flavor dev` | `flutter build apk --flavor prod --dart-define-from-file=env.prod.json` |
+| 실행 | `flutter run --flavor dev` | `flutter build apk --flavor prod --target-platform android-arm64 --dart-define-from-file=env.prod.json` |
 
-두 앱은 패키지가 달라 한 폰에 같이 설치됩니다. `env.prod.json`은 `env.prod.json.example`을 복사해 운영 API 주소(Tailscale 호스트명 URL)와 카카오 네이티브 앱 키를 넣고, 커밋하지 않습니다. `API_BASE_URL` 없이 prod를 빌드하면 설정 화면이 "빌드에 서버 주소가 없습니다"라고 알립니다.
+두 앱은 패키지가 달라 한 폰에 같이 설치됩니다. prod APK에는 arm64 라이브러리만 들어갑니다. `env.prod.json`은 `env.prod.json.example`을 복사해 운영 API 주소(Tailscale 호스트명 URL)와 카카오 네이티브 앱 키를 넣고, 커밋하지 않습니다. `API_BASE_URL` 없이 prod를 빌드하면 설정 화면이 "빌드에 서버 주소가 없습니다"라고 알립니다.
 
 dev flavor 의 API 주소(처음엔 비어 있어 홈이 입력을 요구합니다. "연결 확인"은 실패 원인을 주소 미도달과 토큰 없음으로 구분해 보여 주고, 허용목록 밖 계정은 Google 로그인 단계에서 알려 줍니다):
 
