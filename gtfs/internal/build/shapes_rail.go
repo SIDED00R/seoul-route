@@ -31,6 +31,7 @@ var railReferencesByRoute = map[string][]string{
 // 파일럿에 남는 노선은 route_short_name 으로 찾는다.
 var railReferencesByName = map[string][]string{
 	"GTX-A": {"GTX-A"},
+	"용인경전철": {"용인"},
 }
 
 // railStopSnapMeters: 선로에 붙은 자리가 역 좌표에서 이보다 멀면 shape 가 역 좌표를 거치게 한다. OTP 2.10 은

@@ -41,6 +41,7 @@ type Report struct {
 	MetroNonMonotonicCount       int // 시각이 역행해 뺀 열차
 	MetroPassingCount            int // 급행 통과역 행으로 뺀 정차
 	MetroNoTimeCount             int // 도착·출발 모두 결측이라 뺀 정차
+	MetroDeadheadCount           int // 회송으로 보고 뺀 시각표 열차
 	KRICLineCount                int // 레일포털 시각표로 대체한 노선 수(경의중앙·수인분당·경춘·공항철도·신분당 …)
 	KRICTripCount                int // 레일포털 시각표로 만든 trip
 	KRICSkippedStopCount         int // 파일럿 정차역에 붙이지 못해 뺀 정차

@@ -12,8 +12,14 @@ def load_overrides() -> dict[str, list[dict]]:
         return json.load(f)
 
 
-def apply_platforms(rules: list[dict], line: str, stations: Sequence[str], platforms: list[str]) -> list[str]:
-    """규칙에 맞는 역의 승강장 번호를 바꾼 목록. 한 역에 여러 규칙이 맞으면 먼저 적힌 것을 쓴다."""
+def apply_platforms(
+    rules: list[dict], line: str, stations: Sequence[str], platforms: list[str], *, is_express: bool
+) -> list[str]:
+    """규칙에 맞는 역의 승강장 번호를 바꾼 목록. 한 역에 여러 규칙이 맞으면 먼저 적힌 것을 쓴다.
+
+    express 가 적힌 규칙은 급행 여부가 같은 열차에만 쓴다.
+    """
+    rules = [rule for rule in rules if rule.get("express", is_express) == is_express]
     changed = list(platforms)
     for i in range(len(stations) - 1):
         for rule in rules:

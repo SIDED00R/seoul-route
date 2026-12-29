@@ -44,8 +44,8 @@ type refetchKind struct {
 }
 
 // refetch 는 상세기능 kind 를 새 노선 → 가장 오래 받은 노선 순으로 budget 건까지 다시 받는다. 첫 패스는 실패한 노선 수만큼
-// 건수를 남겨 두고 멈춰 그 몫으로 한 번 더 받는다. 끝까지 실패한 노선은 gtfsgen fetch 와 같은 형식의 줄로 출력한다
-// (deploy/refresh/checks.py 가 센다).
+// 건수를 남겨 두고 멈춰 그 몫으로 한 번 더 받는다. 끝까지 실패한 노선은 deploy/refresh/checks.py 의
+// count_failed_bus_lookups 가 세는 형식으로 출력한다.
 func refetch(
 	client *Client, kind refetchKind, ids []string, names map[string]string, budget int, out io.Writer,
 ) error {

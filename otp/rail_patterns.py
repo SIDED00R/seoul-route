@@ -26,6 +26,10 @@ _BUS_ROUTE_TYPE = "3"
 _OSM_ROUTES = ("subway", "train", "light_rail")
 # 급행이 한 번에 건너뛰는 역 수의 상한. 순환선을 거꾸로 도는 열차를 급행으로 보지 않게 막는다.
 _MAXIMUM_SKIPPED_STATIONS = 15
+# 급행은 여러 곳에서 역을 건너뛴다. 한 곳뿐이면 원본 시간표에서 정차역이 빠진 완행으로 본다.
+_MINIMUM_EXPRESS_GAPS = 2
+# 직통열차가 중간역을 한 번에 건너뛰어, 한 곳만 건너뛰어도 급행인 노선.
+_NONSTOP_LINE = "공항철도"
 # 정차역이 이만큼 겹치지 않는 OSM 노선의 승강장 번호는 쓰지 않는다. 측정 없이 정한 값이다.
 _MINIMUM_SIMILARITY = 0.6
 
@@ -106,7 +110,7 @@ def _measure_seconds(trips: list[list[tuple[int, int, str]]]) -> tuple[int, ...]
 
 
 def find_express_patterns(patterns: list[RailPattern]) -> set[int]:
-    """같은 노선의 다른 열차가 서는 역을 건너뛰는 운행 순서의 번호."""
+    """급행 운행 순서의 번호. 같은 노선의 다른 열차가 서는 역을 건너뛰는 곳의 수로 가린다."""
     skipped_pairs = set()
     for pattern in patterns:
         for i, station in enumerate(pattern.stations):
@@ -114,13 +118,13 @@ def find_express_patterns(patterns: list[RailPattern]) -> set[int]:
                 if later == station:  # 6호선 응암처럼 두 번 서는 역은 다시 설 때 다른 역으로 떠난다
                     break
                 skipped_pairs.add((pattern.line, station, later))
-    return {
-        index
-        for index, pattern in enumerate(patterns)
-        if any(
-            (pattern.line, *pair) in skipped_pairs for pair in zip(pattern.stations, pattern.stations[1:], strict=False)
-        )
-    }
+    express = set()
+    for index, pattern in enumerate(patterns):
+        hops = zip(pattern.stations, pattern.stations[1:], strict=False)
+        gaps = sum((pattern.line, *hop) in skipped_pairs for hop in hops)
+        if gaps >= (1 if pattern.line == _NONSTOP_LINE else _MINIMUM_EXPRESS_GAPS):
+            express.add(index)
+    return express
 
 
 class _Handler(osmium.SimpleHandler):
@@ -144,7 +148,10 @@ class _Handler(osmium.SimpleHandler):
 
 
 def _to_line(reference: str) -> str:
-    """OSM 노선 ref("1", "수인·분당", "공항철도")를 GTFS 노선 이름으로 바꾼다."""
+    """OSM 노선 ref("1", "수인·분당", "공항철도")를 GTFS 노선 이름으로 바꾼다.
+
+    공항철도 직통열차(AREX)는 GTFS 노선과 맞추지 않는다. OSM 이 인천공항 두 역에 지금 쓰지 않는 옛 KTX 승강장을 적어 두었다.
+    """
     if reference.isdigit():
         return f"{reference}호선"
     name = reference.replace("·", "")
@@ -206,7 +213,7 @@ def main() -> int:
     entries = []
     for index, pattern in enumerate(patterns):
         platforms = _find_platforms(pattern, [route for route in routes if route.line == pattern.line])
-        platforms = apply_platforms(rules, pattern.line, pattern.stations, platforms)
+        platforms = apply_platforms(rules, pattern.line, pattern.stations, platforms, is_express=index in express)
         entry = {
             "line": pattern.line,
             "express": index in express,

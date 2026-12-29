@@ -148,6 +148,22 @@ def test_build_stops_finds_renumbered_stop_and_skips_unknown_stop_keeping_distan
     ]
 
 
+def test_build_stops_repeated_rows_read_once_and_keep_turnaround():
+    rows = [
+        ("1", "165000001", "36001", "기점", "0", "상행"),
+        ("2", "165000001", "36001", "기점", "0", "상행"),
+        ("3", "165000002", "36002", "회차", "400", "상행"),
+        ("4", "165000002", "36002", "회차", "400", "상행"),
+        ("5", "100000003", "01003", "서울 정류장", "300", "하행"),
+        ("6", "100000003", "01003", "서울 정류장", "300", "하행"),
+    ]
+    assert _build_stops(rows) == [
+        BusStop("165000001", "기점", "37.41", "126.71", 0),
+        BusStop("165000002", "회차", "37.42", "126.72", 400, is_turnaround=True),
+        BusStop("100000003", "서울 정류장", "37.43", "126.73", 300),
+    ]
+
+
 def test_build_stops_unknown_turnaround_marks_previous_stop():
     rows = [
         ("1", "165000001", "36001", "기점", "0", "상행"),

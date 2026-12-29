@@ -75,18 +75,25 @@ def _restore(record: RunRecord, backup_directory: Path) -> bool:
     """백업을 제자리에 복사한다. 하나라도 되돌리지 못하면 실패로 남기고 False 를 돌려준다."""
     failures = backup.restore(backup_directory)
     if failures:
-        record.log(f"실패: 되돌리지 못한 파일 {', '.join(failures)} — {backup_directory} 에서 손으로 복사한다")
+        record.log(
+            f"실패: 되돌리지 못한 파일 {', '.join(failures)} — 파일을 연 프로그램을 닫고 refresh_data.py --recover 를 실행한다"
+            f"(백업 {backup_directory})"
+        )
     return not failures
 
 
 def _recover(record: RunRecord, unfinished_run: Path) -> bool:
-    """끝나지 못한 실행의 백업으로 되돌린다. 재부팅으로 컨테이너가 새 데이터를 읽었을 수 있어 둘 다 다시 띄운다."""
+    """끝나지 못한 실행의 백업으로 되돌린다. 재부팅으로 컨테이너가 새 데이터를 읽었을 수 있어 둘 다 다시 띄운다.
+
+    되돌리지 못한 파일이 있으면 끝 표시를 남기지 않아 다음 실행이 다시 되돌린다. 그동안 컨테이너는 다시 띄우지 않는다.
+    """
     record.warn(f"이전 실행이 끝나지 못했다({unfinished_run}) — 그 실행의 백업으로 되돌린다")
-    restored = _restore(record, unfinished_run / "backup")
+    if not _restore(record, unfinished_run / "backup"):
+        return False  # 지금 다시 띄우면 이전 그래프로 돌던 운영까지 검사받지 않은 그래프를 읽을 수 있다
     mark_run_done(unfinished_run, "recovered")
     if not is_docker_running():
         raise RefreshError("Docker 가 꺼져 있다")  # 컨테이너는 다음에 뜰 때 되돌린 파일을 읽는다
-    return restart_with_restored_data(record, [DEVELOPMENT, PRODUCTION]) and restored
+    return restart_with_restored_data(record, [DEVELOPMENT, PRODUCTION])
 
 
 def _refresh(record: RunRecord, arguments: argparse.Namespace, touched_stacks: list[Stack]) -> checks.BuildCounts:
@@ -125,12 +132,15 @@ def _refresh(record: RunRecord, arguments: argparse.Namespace, touched_stacks: l
     return counts
 
 
-def _roll_back(record: RunRecord, touched_stacks: list[Stack]) -> None:
+def _roll_back(record: RunRecord, touched_stacks: list[Stack]) -> bool:
+    """받기 전 파일로 되돌린다. 되돌리지 못한 파일이 있으면 False 를 돌려준다."""
     if not record.is_backed_up():  # 아직 아무것도 바꾸지 않았다
-        return
-    if _restore(record, record.backup_directory):
+        return True
+    restored = _restore(record, record.backup_directory)
+    if restored:
         record.log("받기 전 파일로 되돌림")
     restart_with_restored_data(record, touched_stacks)
+    return restored
 
 
 def _record_success(record: RunRecord, counts: checks.BuildCounts) -> int:
@@ -164,13 +174,15 @@ def _run(arguments: argparse.Namespace) -> int:
             record.log("복구 완료" if recovered else "복구를 끝내지 못했다(위 '실패:' 줄)")
             record.mark_done("recover")
             return _WARNING_EXIT_CODE if recovered else 1
+        if find_unfinished_run():  # 덜 되돌린 파일을 백업하면 하나뿐인 정상 백업을 잃는다
+            raise RefreshError("이전 실행을 되돌리지 못해 새로 받지 않는다")
         counts = _refresh(record, arguments, touched_stacks)
     except Exception as e:
         # 이 기록에서 알림에 실리는 것은 '실패:' 가 붙은 첫 줄뿐이라(트레이스백은 빠진다) 원인을 그 줄에 쓴다.
         reason = e if isinstance(e, RefreshError) else f"{type(e).__name__}: {e}\n{traceback.format_exc()}"
         record.log(f"실패: {reason}")
-        _roll_back(record, touched_stacks)
-        record.mark_done("failed")
+        if _roll_back(record, touched_stacks):
+            record.mark_done("failed")
         raise
     else:
         return _record_success(record, counts)

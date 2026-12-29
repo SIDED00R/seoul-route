@@ -55,7 +55,8 @@ func LoadBusRoutes(path string) ([]BusRoute, error) {
 }
 
 // MergeBusRoutes 는 서울 버스 API 노선에 그 밖의 경기·인천 노선을 더하고 정류장에서 바로 탈 수 없는 노선을 뺀다. 양쪽에 있는
-// 노선은 정류장별 첫차와 구간 속도가 있는 서울 버스 API 것을 쓰고, 그 인천 정류장 좌표를 바로잡는다.
+// 노선은 정류장별 첫차와 구간 속도가 있는 서울 버스 API 것을 쓰고, 그 인천 정류장 좌표를 바로잡는다. 그쪽에 배차나 첫차·막차가
+// 없으면 경기·인천 자료를 쓴다.
 func MergeBusRoutes(seoulRoutes, areaRoutes []BusRoute) []BusRoute {
 	areaStops := map[string]seoulbus.Stop{}
 	areaPaths := map[string][]seoulbus.PathPoint{}
@@ -68,8 +69,12 @@ func MergeBusRoutes(seoulRoutes, areaRoutes []BusRoute) []BusRoute {
 	merged := make([]BusRoute, 0, len(seoulRoutes)+len(areaRoutes))
 	isKnown := map[string]bool{}
 	for _, route := range seoulRoutes {
+		areaPath, isInArea := areaPaths[route.Route.ID]
+		if isInArea && (&busLine{bus: route}).readService() != "" {
+			continue
+		}
 		route = fixIncheonStops(route, areaStops)
-		route.AreaPath = areaPaths[route.Route.ID]
+		route.AreaPath = areaPath
 		merged = append(merged, route)
 		isKnown[route.Route.ID] = true
 	}

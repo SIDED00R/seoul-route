@@ -56,11 +56,12 @@ check "POST /auth/google (가짜 토큰→401)" 401 -X POST -H 'Content-Type: ap
 # 보호 경로는 토큰 없이 401 이어야 한다. 404 면 그 API 가 이 빌드에 없는 것이다.
 for path in /users/me /users/me/speed /users/me/favorites /routes/recent "/places/search?query=x" \
   "/places/reverse?latitude=37.5&longitude=127" "/places/landmark?latitude=37.5&longitude=127" \
-  /tiles/14/13977/6363.png; do
+  /tiles/14/13977/6363.png /subway/arrivals /subway/ground-pressure /subway/nearest-station; do
   check "GET $path (토큰 없음→401)" 401 "$BASE$path"
 done
 check "POST /routes/plan (토큰 없음→401)" 401 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/routes/plan"
 check "POST /trips (토큰 없음→401)" 401 -X POST "$BASE/trips"
+check "POST /subway/surface-track (토큰 없음→401)" 401 -X POST "$BASE/subway/surface-track"
 
 if [ -n "$TOKEN" ]; then
   AUTHORIZATION="Authorization: Bearer $TOKEN"

@@ -44,19 +44,26 @@ func TestMergeBusRoutes(t *testing.T) {
 	areaPath := []seoulbus.PathPoint{{Latitude: "37.410000", Longitude: "126.710000"}}
 	seoulRoute := BusRoute{Route: seoulbus.Route{ID: "100100001"},
 		Stops: []seoulbus.Stop{seoulStop, knownIncheonStop, unknownIncheonStop}, Path: path}
-	incheonRoute := BusRoute{Route: seoulbus.Route{ID: "165000100", Name: "서울 API"},
-		Stops: []seoulbus.Stop{unknownIncheonStop}, Path: path}
+	incheonRoute := BusRoute{Route: seoulbus.Route{ID: "165000100", Name: "서울 API",
+		FirstBus: "20260101050000", LastBus: "20260101230000", TermMinutes: "10"},
+		Stops: []seoulbus.Stop{unknownIncheonStop, unknownIncheonStop}, Path: path}
 	sameRoute := BusRoute{Route: seoulbus.Route{ID: "165000100", Name: "인천 자료"}, Stops: []seoulbus.Stop{correctStop},
 		Path: areaPath}
+	noTermRoute := BusRoute{Route: seoulbus.Route{ID: "200000223", Name: "배차가 0인 서울 API",
+		FirstBus: "20260101050000", LastBus: "20260101230000", TermMinutes: "0"},
+		Stops: []seoulbus.Stop{seoulStop, seoulStop}, Path: path}
+	termRoute := BusRoute{Route: seoulbus.Route{ID: "200000223", Name: "배차가 있는 경기 자료", TermMinutes: "60"},
+		Stops: []seoulbus.Stop{seoulStop, seoulStop}, Path: areaPath}
 	newRoute := BusRoute{Route: seoulbus.Route{ID: "200000085"}, Stops: []seoulbus.Stop{correctStop}}
 
-	got := MergeBusRoutes([]BusRoute{seoulRoute, incheonRoute}, []BusRoute{sameRoute, newRoute})
+	got := MergeBusRoutes([]BusRoute{seoulRoute, incheonRoute, noTermRoute}, []BusRoute{sameRoute, termRoute, newRoute})
 
 	shiftedStop := unknownIncheonStop
 	shiftedStop.Latitude, shiftedStop.Longitude = "37.402785", "126.700797"
 	want := []BusRoute{
 		{Route: seoulRoute.Route, Stops: []seoulbus.Stop{seoulStop, correctStop, unknownIncheonStop}, Path: path},
-		{Route: incheonRoute.Route, Stops: []seoulbus.Stop{shiftedStop}, Path: path, AreaPath: areaPath},
+		{Route: incheonRoute.Route, Stops: []seoulbus.Stop{shiftedStop, shiftedStop}, Path: path, AreaPath: areaPath},
+		termRoute,
 		newRoute,
 	}
 	if !reflect.DeepEqual(got, want) {

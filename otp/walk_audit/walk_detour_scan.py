@@ -162,7 +162,13 @@ def _query_otp_walk(otp: str, origin: dict, destination: dict) -> float | None:
         {"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(request, timeout=60) as response:
-        edges = json.load(response)["data"]["planConnection"]["edges"]
+        body = json.load(response)
+    # GraphQL 은 질의가 실패해도 200 으로 답하고, data 를 빼거나(문법 오류) planConnection 을 null 로 준다(실행 중 오류).
+    connection = (body.get("data") or {}).get("planConnection")
+    if not connection:
+        print(f"OTP 실패: {body.get('errors')}", file=sys.stderr)
+        return None
+    edges = connection["edges"]
     return edges[0]["node"]["walkDistance"] if edges else None
 
 

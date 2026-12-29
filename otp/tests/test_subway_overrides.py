@@ -29,26 +29,26 @@ def _transfer(previous: str, next_station: str, door: str) -> dict[str, str]:
 
 
 def test_apply_platforms_terminal_rule_before_general_rule():
-    assert apply_platforms(_GURO_RULES, "1호선", ["신도림", "구로", "가산", "광명"], ["", "", "2", ""]) == [
-        "",
-        "9",
-        "2",
-        "",
-    ]
-    assert apply_platforms(_GURO_RULES, "1호선", ["신도림", "구로", "가산", "천안"], ["", "", "2", ""]) == [
-        "",
-        "3",
-        "2",
-        "",
-    ]
+    to_gwangmyeong = ["신도림", "구로", "가산", "광명"]
+    to_cheonan = ["신도림", "구로", "가산", "천안"]
+    platforms = ["", "", "2", ""]
+    assert apply_platforms(_GURO_RULES, "1호선", to_gwangmyeong, platforms, is_express=False) == ["", "9", "2", ""]
+    assert apply_platforms(_GURO_RULES, "1호선", to_cheonan, platforms, is_express=False) == ["", "3", "2", ""]
 
 
 def test_apply_platforms_opposite_direction_unchanged():
-    assert apply_platforms(_GURO_RULES, "1호선", ["가산", "구로", "신도림"], ["2", "", "1"]) == ["2", "", "1"]
+    stations = ["가산", "구로", "신도림"]
+    assert apply_platforms(_GURO_RULES, "1호선", stations, ["2", "", "1"], is_express=False) == ["2", "", "1"]
 
 
 def test_apply_platforms_first_station_without_previous_filled():
-    assert apply_platforms(_GURO_RULES, "2호선", ["성수", "뚝섬"], ["", "1"]) == ["2", "1"]
+    assert apply_platforms(_GURO_RULES, "2호선", ["성수", "뚝섬"], ["", "1"], is_express=False) == ["2", "1"]
+
+
+def test_apply_platforms_express_rule_skips_local_train():
+    rules = [{"line": "공항철도", "station": "2터미널", "next": "1터미널", "express": True, "platform": "1"}]
+    assert apply_platforms(rules, "공항철도", ["2터미널", "1터미널"], ["2", ""], is_express=True) == ["1", ""]
+    assert apply_platforms(rules, "공항철도", ["2터미널", "1터미널"], ["2", ""], is_express=False) == ["2", ""]
 
 
 def test_apply_transfers_replaces_doors_for_every_next_station():

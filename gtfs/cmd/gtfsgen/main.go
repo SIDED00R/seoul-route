@@ -61,7 +61,7 @@ func main() {
 }
 
 // fetch 는 캐시에 없는 노선 목록·정류장·노선 경로를 받는다. 하루 한도를 넘긴 조회는 노선마다 HTTP 401 로 실패하고 나머지는
-// 계속 받으며, 게이트웨이 한도 오류(ErrQuota)면 그 자리에서 멈춘다.
+// 계속 받으며, 게이트웨이 한도 오류(ErrQuota)면 그 자리에서 멈춘다. 하나라도 못 받았으면 오류로 끝난다.
 func fetch(client *seoulbus.Client) error {
 	routes, err := client.AllRoutes()
 	if err != nil {
@@ -74,32 +74,38 @@ func fetch(client *seoulbus.Client) error {
 		}
 	}
 	fmt.Printf("노선 %d개, 정류장 캐시 %d개 보유\n", len(routes), done)
-	start := time.Now()
-	for i, route := range routes {
-		if _, err := client.StopsByRoute(route.ID); err != nil {
-			if errors.Is(err, seoulbus.ErrQuota) {
-				fmt.Printf("한도 도달: %d/%d 노선 캐시됨. 내일 다시 fetch 하면 이어서 받는다.\n", i, len(routes))
-				return err
-			}
-			fmt.Printf("  %s(%s): %v\n", route.Name, route.ID, err)
-			continue
-		}
-		if (i+1)%100 == 0 {
-			fmt.Printf("  %d/%d (%s)\n", i+1, len(routes), time.Since(start).Round(time.Second))
-		}
+	failedStops, err := fetchEach(routes, "정류장", func(id string) error { _, err := client.StopsByRoute(id); return err })
+	if err != nil {
+		return err
 	}
-	// 노선 경로(shape 용). 정류장과 같은 방식으로 이어 받는다.
-	for i, route := range routes {
-		if _, err := client.RoutePath(route.ID); err != nil {
-			if errors.Is(err, seoulbus.ErrQuota) {
-				fmt.Printf("한도 도달: 노선 경로 %d/%d 캐시됨. 내일 다시 fetch 하면 이어서 받는다.\n", i, len(routes))
-				return err
-			}
-			fmt.Printf("  %s(%s) 경로: %v\n", route.Name, route.ID, err)
-		}
+	failedPaths, err := fetchEach(routes, "경로", func(id string) error { _, err := client.RoutePath(id); return err })
+	if err != nil {
+		return err
+	}
+	if failedStops+failedPaths > 0 {
+		return fmt.Errorf("정류장 %d개, 경로 %d개를 받지 못함. 내일 다시 fetch 하면 이어서 받는다", failedStops, failedPaths)
 	}
 	fmt.Println("fetch 완료")
 	return nil
+}
+
+// fetchEach 는 노선마다 call 로 label(정류장·경로)을 받고 받지 못한 노선 수를 돌려준다.
+func fetchEach(routes []seoulbus.Route, label string, call func(id string) error) (failed int, err error) {
+	start := time.Now()
+	for i, route := range routes {
+		if err := call(route.ID); err != nil {
+			if errors.Is(err, seoulbus.ErrQuota) {
+				fmt.Printf("한도 도달: %s %d/%d 노선 캐시됨. 내일 다시 fetch 하면 이어서 받는다.\n", label, i-failed, len(routes))
+				return failed, err
+			}
+			fmt.Printf("  %s(%s) %s: %v\n", route.Name, route.ID, label, err)
+			failed++
+		}
+		if (i+1)%100 == 0 {
+			fmt.Printf("  %s %d/%d (%s)\n", label, i+1, len(routes), time.Since(start).Round(time.Second))
+		}
+	}
+	return failed, nil
 }
 
 func buildAll(root, cache string) error {
@@ -148,7 +154,7 @@ func loadBuses(cache string) ([]build.BusRoute, error) {
 	client := seoulbus.New("", cache) // 캐시 전용. 키 없이 API 를 부르면 실패하므로 캐시가 완전해야 한다.
 	routes, err := client.AllRoutes()
 	if err != nil {
-		return nil, fmt.Errorf("노선 목록 캐시 없음, 먼저 fetch: %w", err)
+		return nil, fmt.Errorf("노선 목록을 읽지 못함(캐시가 없으면 먼저 fetch): %w", err)
 	}
 	var buses []build.BusRoute
 	missing, noPath := 0, 0
@@ -198,9 +204,11 @@ func addAreaBuses(data string, seoulBuses []build.BusRoute) ([]build.BusRoute, e
 // loadPilot 은 국가교통DB 도시철도 파일럿을 읽는다. 디렉터리가 없으면 nil 이다(버스만 생성).
 func loadPilot(data string) (*ktdb.Subway, error) {
 	pilot := filepath.Join(data, "202503_GTFS_DataSet")
-	if info, err := os.Stat(pilot); err != nil || !info.IsDir() {
+	if _, err := os.Stat(pilot); errors.Is(err, os.ErrNotExist) {
 		fmt.Println("경고: 파일럿 디렉터리 없음 — 버스만 생성")
 		return nil, nil
+	} else if err != nil {
+		return nil, err
 	}
 	fmt.Println("도시철도: 국가교통DB 파일럿 로드 중 (stop_times 1.4GB 2회 스캔)")
 	subway, err := ktdb.Load(pilot, build.ServiceBoundingBox)
@@ -243,8 +251,10 @@ func loadTimetables(data string) (*seoulmetro.Timetable, *kric.Timetable, error)
 		if err != nil {
 			return nil, nil, err
 		}
-	} else {
+	} else if errors.Is(err, os.ErrNotExist) {
 		fmt.Println("경고: otp/data/seoul-metro-timetable.csv 없음 — 1~9호선은 파일럿 시간표 (python otp/fetch_metro_timetable.py)")
+	} else {
+		return nil, nil, err
 	}
 	var kricTimetable *kric.Timetable
 	kricPath := filepath.Join(data, "kric-timetable.csv")
@@ -254,8 +264,10 @@ func loadTimetables(data string) (*seoulmetro.Timetable, *kric.Timetable, error)
 		if err != nil {
 			return nil, nil, err
 		}
-	} else {
+	} else if errors.Is(err, os.ErrNotExist) {
 		fmt.Println("경고: otp/data/kric-timetable.csv 없음 — 코레일·민자 노선은 파일럿 시간표 (python otp/fetch_kric_timetable.py)")
+	} else {
+		return nil, nil, err
 	}
 	return metro, kricTimetable, nil
 }
@@ -270,15 +282,15 @@ func printReport(report *build.Report, out string) {
 	}
 	fmt.Printf(
 		"버스 노선 %d (제외 %d), 정류장 %d | 도시철도 파일럿 trip %d(시각표로 대체 %d), 시각표 trip %d(빠진 정차 %d, "+
-			"빠진 열차 %d, 이름으로 찾은 정차 %d, 시각 역행으로 뺀 열차 %d, 급행 통과역 %d, 시각 없는 정차 %d), 역 %d, "+
-			"출입구 %d(OSM 출입구 붙은 역 %d, 승강장 좌표 폴백 %d, 출입구 통로 없는 승강장 %d, OSM 역 노드를 중심으로 쓴 승강장 %d), "+
+			"빠진 열차 %d, 이름으로 찾은 정차 %d, 시각 역행으로 뺀 열차 %d, 급행 통과역 %d, 시각 없는 정차 %d, "+
+			"회송 열차 %d), 역 %d, 출입구 %d(OSM 출입구 붙은 역 %d, 승강장 좌표 폴백 %d, 출입구 통로 없는 승강장 %d, OSM 역 노드를 중심으로 쓴 승강장 %d), "+
 			"통로 %d(부모역이 갈려 빠진 환승 %d, 거리 상한으로 뺀 쌍 %d) | 레일포털 노선 %d, trip %d(빠진 정차 %d, 빠진 열차 %d, "+
 			"좌표로 붙인 역 %d, 시각 역행으로 뺀 열차 %d, 중복 행 %d, 급행 통과역 %d) | shape 버스 %d(없는 방향 %d), 도시철도 %d(선로를 못 찾은 "+
 			"역 간 구간 %d, shape 없는 trip %d) → %s\n",
 		report.BusRouteCount, skipped, report.BusStopCount, report.SubwayTripCount, report.PilotTripsReplacedCount,
 		report.MetroTripCount, report.MetroSkippedStopCount, report.MetroSkippedTripCount,
 		report.MetroNameMatchedCount, report.MetroNonMonotonicCount, report.MetroPassingCount,
-		report.MetroNoTimeCount, report.SubwayStopCount,
+		report.MetroNoTimeCount, report.MetroDeadheadCount, report.SubwayStopCount,
 		report.EntranceCount, report.RealEntranceStationCount, report.FallbackEntranceStationCount,
 		report.NoEntrancePlatformCount, report.StationCenterCount,
 		report.PathwayCount, report.UnpairedTransferCount, report.FarPairCount,

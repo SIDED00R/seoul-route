@@ -59,6 +59,7 @@ func addMetroTimetable(feed *feed, sources sources, report *Report) error {
 	report.UnplacedStations = append(report.UnplacedStations, slices.Sorted(maps.Keys(metroStatistics.SkippedStations))...)
 	report.MetroNameMatchedCount, report.MetroNonMonotonicCount = metroStatistics.NameMatched, metroStatistics.NonMonotonic
 	report.MetroPassingCount, report.MetroNoTimeCount = sources.metro.PassingCount, sources.metro.NoTimeCount
+	report.MetroDeadheadCount = sources.metro.DeadheadCount
 	return nil
 }
 
