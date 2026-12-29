@@ -82,7 +82,7 @@ Copy-Item .env.example .env
 OTP jar는 `otp/`에, South Korea OSM PBF와 국가교통DB GTFS 파일럿은 `otp/data/`에 준비한 뒤 필요한 데이터를 생성합니다.
 
 ```powershell
-pip install osmium openpyxl pytest   # OSM 전처리, 인천 버스 노선현황 엑셀, otp 테스트용
+pip install osmium openpyxl certifi pytest   # OSM 전처리, 인천 버스 노선현황 엑셀, 레일포털 접속, otp 테스트용
 python otp/extract_seoul.py
 python otp/patch_osm.py           # otp/osm-overrides.json 적용(낡은 OSM 태그, 끊긴 길, 출입구 번호 보정). 추출 뒤 매번
 python otp/extract_entrances.py

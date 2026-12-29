@@ -5,12 +5,18 @@ import csv
 import http.client
 import json
 import os
+import ssl
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
+import certifi
+
+# 레일포털의 루트 인증서(DigiCert TLS RSA4096 Root G5)가 Windows 저장소에 아직 없는 PC 가 있다. Windows 는 브라우저로 접속할
+# 때에만 새 루트를 받아 와, 저장소를 읽기만 하는 파이썬은 검증에 실패한다.
+_TLS_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 _BASE_URL = "https://openapi.kric.go.kr/openapi/"
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _OUT_STATIONS = os.path.join(_ROOT, "otp", "data", "kric-stations.csv")
@@ -57,7 +63,7 @@ def _call(key: str, path: str, **parameters: str) -> list:
     shown = {name: value for name, value in parameters.items() if name != "serviceKey"}
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(url, timeout=60) as response:
+            with urllib.request.urlopen(url, timeout=60, context=_TLS_CONTEXT) as response:
                 payload = json.loads(response.read().decode("utf-8"))
             # resultCode 00은 성공, 03은 정상적인 빈 결과이며 나머지는 오류다.
             header = payload.get("header") or {}
