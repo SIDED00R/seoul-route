@@ -1,5 +1,6 @@
 import 'package:latlong2/latlong.dart';
 
+import 'climb_detector.dart';
 import 'geo.dart' as geo;
 
 /// 폰이 지상에 있는지 지하에 있는지. 견줄 지상 기압이 아직 없거나 기압 센서가 없는 폰은 unknown 이다.
@@ -47,6 +48,7 @@ class UndergroundDetector {
   static const _alightedStationMeters = 150.0;
 
   final List<(DateTime, double)> _recent = [];
+  final ClimbDetector _climb = ClimbDetector();
   double? _groundHpa;
 
   /// 밖에 있는 것이 마지막으로 확인된 자리. 여기서 멀어지면 _groundHpa 와 stationGroundHpa 를 버린다. 다시 받지 않는
@@ -75,6 +77,9 @@ class UndergroundDetector {
   /// 폰이 지상에서 마지막으로 잰 기압(hPa). 아직 재지 않았거나, 열차를 탔거나 멀리 와서 버렸으면 null.
   double? get groundHpa => _groundHpa;
 
+  /// 지상에서 계단 등으로 올라와 있으면 오르기 시작한 곳의 기압(hPa), 아니면 null.
+  double? get climbFootHpa => _climb.footHpa;
+
   /// 가장 최근에 잰 기압(hPa). 센서가 없거나 아직 값이 오지 않았으면 null.
   double? get pressureHpa => _recent.isEmpty ? null : _recent.last.$2;
 
@@ -93,11 +98,13 @@ class UndergroundDetector {
 
   /// 위치 표본을 넣는다. 지상 GNSS 가 이어지며 밖에서 움직인 것이 확인되면 지금 기압을 지상 기준으로 삼는다.
   void observePosition(LatLng here, double accuracyMeters, DateTime at) {
-    if (accuracyMeters <= _roughAccuracyMeters &&
-        _isBeyond(_groundAt, here, _groundValidMeters)) {
-      _groundHpa = null;
-      _groundAt = null;
-      stationGroundHpa = null;
+    if (accuracyMeters <= _roughAccuracyMeters) {
+      _climb.observePosition(here);
+      if (_isBeyond(_groundAt, here, _groundValidMeters)) {
+        _groundHpa = null;
+        _groundAt = null;
+        stationGroundHpa = null;
+      }
     }
     if (accuracyMeters > _gnssAccuracyMeters) return;
     if (isGnssLost(at)) {
@@ -134,6 +141,7 @@ class UndergroundDetector {
     _outdoor = false;
     _level = GroundLevel.unknown;
     _deepestHpa = null;
+    _climb.reset();
   }
 
   static bool _isBeyond(LatLng? from, LatLng here, double meters) =>
@@ -154,6 +162,7 @@ class UndergroundDetector {
   void _descend(double pressureHpa) {
     _level = GroundLevel.underground;
     _deepestHpa = pressureHpa;
+    _climb.reset();
   }
 
   /// 지상 GNSS 가 끊겼는지. 내리막길을 지하로 잘못 봤으면 level 이 지하여도 GNSS 는 이어질 수 있다.
@@ -170,6 +179,12 @@ class UndergroundDetector {
     if (_level == GroundLevel.underground) {
       _observeBelow(pressureHpa);
       return;
+    }
+    if (_groundHpa != null) {
+      // 올라가 있는 동안 지상 기준이 그 높이로 바뀌었을 수 있어, 내려오면 오르기 시작한 곳으로 되돌린다.
+      final foot = _climb.observePressure(pressureHpa, at);
+      if (foot != null) _groundHpa = foot;
+      if (_climb.footHpa != null) return;
     }
     if (!isGnssLost(at)) return;
     final groundHpa = _groundHpa, stationHpa = stationGroundHpa;

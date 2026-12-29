@@ -30,6 +30,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/routestyle"
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 	"github.com/SIDED00R/seoul-route/backend/internal/speed"
+	"github.com/SIDED00R/seoul-route/backend/internal/surfacetrack"
 )
 
 // version 은 빌드한 git 커밋(Dockerfile 의 -X main.version). /health 로 나가 배포 스모크가 체크아웃과 대조한다.
@@ -80,6 +81,12 @@ func newServer(ctx context.Context, pool *pgxpool.Pool, settings config.Config, 
 		apiServer.ArrivalBoard = &realtime.ArrivalBoard{Subway: subway, Patterns: planner.RailPatterns}
 	}
 	apiServer.GroundPressure = &groundpressure.Estimator{HTTP: &http.Client{Timeout: realtimeTimeout}}
+	if tracks, err := surfacetrack.Load(settings.RailWaysCSV); err != nil {
+		log.Warn("surface tracks disabled", "path", settings.RailWaysCSV, "err", err)
+	} else {
+		apiServer.SurfaceTracks = tracks
+		log.Info("surface tracks loaded", "segments", tracks.Len())
+	}
 	setPlaceSources(ctx, apiServer, planner, settings, log)
 	return apiServer
 }

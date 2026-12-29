@@ -1,7 +1,7 @@
 """seoul.osm.pbf 에서 철도 노선 관계의 선로를 rail-ways.csv 로 뽑는다.
 
 GTFS 생성기가 역 사이 경로선(shapes.txt)을 만들 때 쓴다. 파일이 없으면 생성기는 도시철도 shape 를 쓰지 않고, OTP 는
-역 사이를 직선으로 잇는다.
+역 사이를 직선으로 잇는다. 백엔드는 surface 가 1 인 지상 선로로 앱이 지상 열차를 탔는지 판정한다.
 """
 
 import argparse
@@ -43,6 +43,7 @@ class _Ways(osmium.SimpleHandler):
         route_references = self.route_references_by_way.get(way.id)
         if not route_references or way.tags.get("railway") not in _TRACKS:
             return
+        surface = int(way.tags.get("tunnel") != "yes")
         for route_reference in sorted(route_references):
             for i, node_reference in enumerate(way.nodes):
                 if node_reference.location.valid():
@@ -54,6 +55,7 @@ class _Ways(osmium.SimpleHandler):
                             node_reference.ref,
                             f"{node_reference.location.lat:.6f}",
                             f"{node_reference.location.lon:.6f}",
+                            surface,
                         )
                     )
 
@@ -70,7 +72,7 @@ def main() -> int:
     ways.rows.sort()
     with open(_OUTPUT_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["ref", "way_id", "seq", "node_id", "lat", "lon"])
+        writer.writerow(["ref", "way_id", "seq", "node_id", "lat", "lon", "surface"])
         writer.writerows(ways.rows)
     route_references = {row[0] for row in ways.rows}
     tracks = {(row[0], row[1]) for row in ways.rows}

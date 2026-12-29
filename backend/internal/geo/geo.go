@@ -3,6 +3,12 @@ package geo
 
 import "math"
 
+// 위도 1도와 적도에서 경도 1도의 길이. 좁은 범위를 평면으로 볼 때 쓴다.
+const (
+	metersPerLatitudeDegree = 110540.0
+	metersPerEquatorDegree  = 111320.0
+)
+
 // Point 는 위경도(도).
 type Point struct{ Latitude, Longitude float64 }
 
@@ -21,8 +27,7 @@ func DistanceMeters(latitude1, longitude1, latitude2, longitude2 float64) float6
 // rings 는 GeoJSON Polygon 의 coordinates 처럼 [고리][점]{경도, 위도} 이고 첫 고리가 바깥, 나머지가 구멍이다.
 // 수백 m 안의 거리만 쓰므로 점을 원점으로 한 평면(등장방형 근사)에서 잰다.
 func DistanceToPolygonMeters(latitude, longitude float64, rings [][][2]float64) float64 {
-	metersPerLongitudeDegree := 111320 * math.Cos(latitude*math.Pi/180)
-	const metersPerLatitudeDegree = 110540.0
+	metersPerLongitudeDegree := metersPerEquatorDegree * math.Cos(latitude*math.Pi/180)
 	inside := false
 	best := math.Inf(1)
 	for _, ring := range rings {
@@ -40,6 +45,16 @@ func DistanceToPolygonMeters(latitude, longitude float64, rings [][][2]float64) 
 		return 0
 	}
 	return best
+}
+
+// DistanceToSegmentMeters 는 점에서 선분 start-end 까지 거리(m)다. DistanceToPolygonMeters 와 같은 평면에서 잰다.
+func DistanceToSegmentMeters(point, start, end Point) float64 {
+	metersPerLongitudeDegree := metersPerEquatorDegree * math.Cos(point.Latitude*math.Pi/180)
+	return segmentDistance(
+		(start.Longitude-point.Longitude)*metersPerLongitudeDegree,
+		(start.Latitude-point.Latitude)*metersPerLatitudeDegree,
+		(end.Longitude-point.Longitude)*metersPerLongitudeDegree,
+		(end.Latitude-point.Latitude)*metersPerLatitudeDegree)
 }
 
 // segmentDistance 는 원점에서 선분 (x1,y1)-(x2,y2) 까지 거리다.

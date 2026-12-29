@@ -50,6 +50,46 @@ void main() {
   _registerBuildingTests();
   _registerSlopeTests();
   _registerStartedUndergroundTests();
+  _registerClimbTests();
+}
+
+void _registerClimbTests() {
+  test('UndergroundDetector up to an elevated platform with GNSS and back down '
+      'keeps the street as the ground', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(seconds: 40, toHeight: 14, accuracyMeters: 5);
+    trip.move(seconds: 60, toHeight: 14, accuracyMeters: 5);
+    expect(trip.detector.climbFootHpa, closeTo(_groundHpa, 0.05));
+    trip.move(seconds: 40, accuracyMeters: 25);
+    expect(trip.detector.level, GroundLevel.ground);
+    expect(trip.detector.climbFootHpa, isNull);
+    expect(trip.detector.groundHpa, closeTo(_groundHpa, 0.05));
+  });
+
+  test('UndergroundDetector down below the street from an elevated platform '
+      'turns underground', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(seconds: 40, toHeight: 14, accuracyMeters: 25);
+    trip.move(seconds: 80, toHeight: -10, accuracyMeters: 25);
+    expect(trip.detector.level, GroundLevel.underground);
+    expect(trip.detector.climbFootHpa, isNull);
+  });
+
+  test('UndergroundDetector walking up a gentle slope does not climb', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(seconds: 400, toHeight: 20, accuracyMeters: 5);
+    expect(trip.detector.climbFootHpa, isNull);
+  });
+
+  test('UndergroundDetector 150 m away from the top of the stairs forgets the '
+      'climb', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(seconds: 40, toHeight: 14, accuracyMeters: 25);
+    trip.move(seconds: 60, toHeight: 14, accuracyMeters: 25);
+    expect(trip.detector.climbFootHpa, isNotNull);
+    trip.move(seconds: 120, toHeight: 14, accuracyMeters: 25);
+    expect(trip.detector.climbFootHpa, isNull);
+  });
 }
 
 void _registerUndergroundTests() {

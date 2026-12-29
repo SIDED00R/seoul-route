@@ -33,11 +33,41 @@ class _Visit {
 
   bool isWaiting(NearbyStation station, {bool canStand = true}) =>
       detector.isWaiting(station, at, canStand: canStand);
+
+  bool isWaitingAbove(NearbyStation station) =>
+      detector.isWaitingAbove(station, at);
 }
 
 void main() {
   _registerDeepPlatformTests();
   _registerStandingTests();
+  _registerElevatedPlatformTests();
+}
+
+void _registerElevatedPlatformTests() {
+  test('PlatformWaitDetector standing a minute at the height of an elevated '
+      'platform waits above', () {
+    final visit = _Visit()..stay(61, -12);
+    expect(visit.isWaitingAbove(_makeStation([-14])), isTrue);
+  });
+
+  test('PlatformWaitDetector walking a minute at the height of an elevated '
+      'platform does not wait above', () {
+    final visit = _Visit()..stay(61, -14, metersPerSecond: 1);
+    expect(visit.isWaitingAbove(_makeStation([-14])), isFalse);
+  });
+
+  test('PlatformWaitDetector standing a minute on a footbridge below an '
+      'elevated platform does not wait above', () {
+    final visit = _Visit()..stay(61, -6);
+    expect(visit.isWaitingAbove(_makeStation([-14])), isFalse);
+  });
+
+  test('PlatformWaitDetector standing a minute on the street by a platform '
+      'barely above it does not wait above', () {
+    final visit = _Visit()..stay(61, -1);
+    expect(visit.isWaitingAbove(_makeStation([-3])), isFalse);
+  });
 }
 
 void _registerDeepPlatformTests() {

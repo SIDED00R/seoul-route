@@ -30,6 +30,7 @@ import 'station_ground_pressure.dart';
 import 'status_notification.dart';
 import 'step_tracker.dart';
 import 'stop_tracker.dart';
+import 'surface_train.dart';
 import 'trace_sample.dart';
 import 'trace_uploader.dart';
 import 'train_wait.dart';
@@ -165,6 +166,9 @@ class GuideSession extends ChangeNotifier {
             request.destination.longitude,
           ),
         )
+      : null;
+  late final SurfaceTrainDetector? _surfaceTrain = request.via.isEmpty
+      ? SurfaceTrainDetector(api, tracker)
       : null;
 
   /// 이어받은 안내는 건물을 나온 뒤일 수 있어 재지 않는다.
@@ -481,8 +485,7 @@ class GuideSession extends ChangeNotifier {
     _checkStayOver(at);
     final refreshLandmarks = _advance(position, at);
     if (_wait.update(here, position.accuracy, at)) _stops.observeWaiting(at);
-    _replanOnStationEntry(at);
-    _replanOnStationExit(here, position.accuracy, at);
+    _replanOnUnplannedRail(here, position.accuracy, at);
     _remainingStopCount = tracker.current.transitLeg
         ? _stops.countRemainingStops(
             position.latitude,
@@ -625,6 +628,7 @@ class GuideSession extends ChangeNotifier {
       paused: _replanPaused,
       riding:
           _wait.approaching ||
+          (_surfaceTrain?.isRiding ?? false) ||
           tracker.isRiding(_activity.resolveRidingActivity(at)),
       below: _stationEntry?.mayBeInStation(at) ?? false,
     );
@@ -645,6 +649,12 @@ class GuideSession extends ChangeNotifier {
 
   bool get _replanPaused =>
       _rerouting || _ending || _arrivedAt != null || _stayUntil != null;
+
+  void _replanOnUnplannedRail(LatLng here, double accuracyMeters, DateTime at) {
+    _replanOnStationEntry(at);
+    _replanOnStationExit(here, accuracyMeters, at);
+    _replanOnSurfaceTrain(here, accuracyMeters, at);
+  }
 
   /// 계획에 없는 역에 열차를 타러 들어갔으면 그 역에서 타는 경로로 다시 찾는다.
   void _replanOnStationEntry(DateTime at) {
@@ -671,6 +681,18 @@ class GuideSession extends ChangeNotifier {
     );
     if (left != true) return;
     unawaited(_replan(_replanner.buildLeftStationReplan(here)));
+  }
+
+  /// 계획에 없는 지상 열차를 타고 가면 그 열차에서 이어 가는 경로로 다시 찾는다.
+  void _replanOnSurfaceTrain(LatLng here, double accuracyMeters, DateTime at) {
+    final riding = _surfaceTrain?.update(
+      here,
+      accuracyMeters,
+      at,
+      paused: _replanPaused,
+    );
+    if (riding != true) return;
+    unawaited(_replan(_replanner.buildOnBoardReplan(here)));
   }
 
   /// 따릉이 구간에서 "다른 대여소에 반납" 을 누를 수 있다. 재탐색·체류·종료 중에는 못 누른다.
@@ -731,6 +753,7 @@ class GuideSession extends ChangeNotifier {
       return;
     }
     _deviation.markReplanned(approach: replan.approach);
+    _surfaceTrain?.markReplanned();
     await _voice.say(
       notice.utterance,
       cueKey: 'reroute:${_readClock().millisecondsSinceEpoch}',

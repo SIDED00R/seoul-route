@@ -12,8 +12,8 @@ import 'nearby_station.dart';
 import 'platform_wait.dart';
 import 'underground_detector.dart';
 
-/// 계획에 없는 역에 열차를 타러 들어갔는지, 들어갔다가 타지 않고 나왔는지 본다. 지상에서 내려와 있는 동안 가까운 역을 서버에 묻고
-/// PlatformWaitDetector 로 판정한다. 폰이 지상에서 잰 기압이 없으면 깊이를 몰라 판정하지 않는다.
+/// 계획에 없는 역에 열차를 타러 들어갔는지, 들어갔다가 타지 않고 나왔는지 본다. 지상에서 내려와 있거나 계단으로 올라와 있는 동안
+/// 가까운 역을 서버에 묻고 PlatformWaitDetector 로 판정한다. 폰이 지상에서 잰 기압이 없으면 깊이를 몰라 판정하지 않는다.
 class StationEntryDetector {
   StationEntryDetector(
     this._api,
@@ -43,15 +43,21 @@ class StationEntryDetector {
   static const _leftAccuracyMeters = 50.0;
   static const _leftFixes = 3;
 
+  /// 고가 승강장에서 기압이 오르기 시작한 곳의 이 안(약 2.5m)으로 돌아오면 길로 내려온 것이다.
+  static const _backDownHpa = 0.3;
+
   final ApiClient _api;
   final LegTracker _tracker;
   final UndergroundDetector _underground;
   final LatLng _destination;
 
-  /// 내려와 있는 동안의 판정기. 지상이거나 보지 않는 구간이거나 폰이 잰 지상 기준이 없으면 null.
+  /// 내려와 있거나 올라와 있는 동안의 판정기. 땅 높이에 있거나 보지 않는 구간이거나 폰이 잰 지상 기준이 없으면 null.
   PlatformWaitDetector? _platform;
 
-  /// 내려와 있지 않은 동안 계속 바뀌는 번호. 역을 물은 뒤에 값이 달라졌으면 늦게 온 답을 버린다.
+  /// 고가 승강장으로 들어갔으면 오르기 시작한 곳의 기압(hPa). 지하로 들어갔으면 null.
+  double? _enteredFootHpa;
+
+  /// 땅 높이에 있는 동안 계속 바뀌는 번호. 역을 물은 뒤에 값이 달라졌으면 늦게 온 답을 버린다.
   int _visit = 0;
   NearbyStation? _station;
   LatLng? _here, _askedFrom;
@@ -74,7 +80,10 @@ class StationEntryDetector {
 
   /// 열차를 타러 들어간 계획에 없는 역. 아니면 null. riding 은 아직 탈것 안이라는 뜻이다.
   NearbyStation? findEntered(DateTime at, {required bool riding}) {
-    if (!_underground.staysBelow || riding || !_watchesLeg) {
+    final footHpa = _underground.climbFootHpa;
+    if (!(_underground.staysBelow || footHpa != null) ||
+        riding ||
+        !_watchesLeg) {
       _visit++;
       _platform = null;
       _station = null;
@@ -83,7 +92,7 @@ class StationEntryDetector {
     }
     // 폰이 잰 지상 기준이 없어 판정하지 못해도 mayBeInStation 이 쓰므로 묻는다.
     unawaited(_askStation(at));
-    final groundHpa = _underground.groundHpa;
+    final groundHpa = footHpa ?? _underground.groundHpa;
     if (groundHpa == null) {
       _platform = null;
       return null;
@@ -91,14 +100,18 @@ class StationEntryDetector {
     final platform = _platform ??= PlatformWaitDetector(groundHpa: groundHpa);
     final station = _station;
     if (station == null ||
-        !_underground.isGnssLost(at) ||
         _isPlanned(station) ||
         _measureMeters(station.position, _destination) < _walkableMeters ||
-        _isWithin(_enteredAt, at, _replanGap) ||
-        !platform.isWaiting(station, at, canStand: _canStandAt(station))) {
+        _isWithin(_enteredAt, at, _replanGap)) {
       return null;
     }
+    final waiting = footHpa == null
+        ? _underground.isGnssLost(at) &&
+              platform.isWaiting(station, at, canStand: _canStandAt(station))
+        : _isNear(station) && platform.isWaitingAbove(station, at);
+    if (!waiting) return null;
     _enteredAt = at;
+    _enteredFootHpa = footHpa;
     return station;
   }
 
@@ -114,7 +127,7 @@ class StationEntryDetector {
         !identical(boarding, _tracker.current) ||
         !waiting ||
         accuracyMeters > _leftAccuracyMeters ||
-        _underground.level != GroundLevel.ground ||
+        !_isBackOnStreet ||
         _isWithin(_leftAt, at, _replanGap)) {
       _leftCount = 0;
       return false;
@@ -123,6 +136,14 @@ class StationEntryDetector {
     _leftCount = 0;
     _leftAt = at;
     return true;
+  }
+
+  /// 들어갔던 승강장에서 길로 나왔는지. 고가 승강장도 지상이라 level 대신 오르기 시작한 곳의 기압과 견준다.
+  bool get _isBackOnStreet {
+    final footHpa = _enteredFootHpa, pressureHpa = _underground.pressureHpa;
+    return footHpa == null
+        ? _underground.level == GroundLevel.ground
+        : pressureHpa != null && pressureHpa >= footHpa - _backDownHpa;
   }
 
   /// 걷는 구간과 버스 구간에서만 본다. 역 안 환승 통로와 지하철·철도 구간은 이미 계획한 역 안이다.
@@ -134,10 +155,12 @@ class StationEntryDetector {
   }
 
   /// 버스를 기다리는 사람은 지하 정류장에도 서 있으므로 걷는 구간에서만 서 있는 것으로 판정한다.
-  bool _canStandAt(NearbyStation station) {
+  bool _canStandAt(NearbyStation station) =>
+      _tracker.current.mode == 'WALK' && _isNear(station);
+
+  bool _isNear(NearbyStation station) {
     final here = _here;
-    return _tracker.current.mode == 'WALK' &&
-        here != null &&
+    return here != null &&
         _measureMeters(here, station.position) <= _standNearMeters;
   }
 

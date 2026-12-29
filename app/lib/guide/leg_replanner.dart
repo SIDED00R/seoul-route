@@ -79,8 +79,8 @@ class LegReplanner {
           ),
   );
 
-  /// 계획과 다른 열차로 가고 있을 때, 지금 구간부터 다시 찾은 여정으로 갈아 끼우는 Replan 을 만든다. 내릴 역을 지나쳤으면 그
-  /// 열차가 다음에 설 역에서, 아니면 서버가 from 에서 가까운 역에서 열차를 타고 있는 것으로 찾는다. 그 역에서
+  /// 계획과 다른 열차나 계획에 없는 열차로 가고 있을 때, 지금 구간부터 다시 찾은 여정으로 갈아 끼우는 Replan 을 만든다. 내릴 역을
+  /// 지나쳤으면 그 열차가 다음에 설 역에서, 아니면 서버가 from 에서 가까운 역에서 열차를 타고 있는 것으로 찾는다. 그 역에서
   /// 지하철·철도를 바로 타는 여정을 고르고, 없으면 첫 여정이다(서버 순서는 추천순이다).
   Replan buildOnBoardReplan(LatLng from) {
     final missed = MissedStop.find(_tracker, from);
@@ -106,7 +106,7 @@ class LegReplanner {
         if (missed == null) {
           return const ReplanNotice(
             status: '타고 있는 열차 기준으로 다시 찾았습니다',
-            utterance: '계획과 다른 열차로 가고 있는 것 같아 경로를 다시 찾았습니다',
+            utterance: '계획에 없는 열차를 타고 있는 것 같아 경로를 다시 찾았습니다',
           );
         }
         final text = missed.describe(first);
