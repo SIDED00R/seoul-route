@@ -51,7 +51,18 @@ Compose는 API를 `127.0.0.1`에만 공개하므로 같은 Wi-Fi의 사설 IP로
 keytool -list -v -keystore $env:USERPROFILE\.android\debug.keystore -alias androiddebugkey -storepass android
 ```
 
-Google 로그인 없이 개발할 때는 `backend`에서 `go run ./cmd/devtoken local-user`로 JWT를 발급합니다.
+## 개발 토큰
+
+Google 로그인 없이 개발할 때는 개발 스택을 띄운 뒤 JWT를 발급해 dev 앱의 설정 화면에 붙여 넣습니다. `devtoken`은 루트 `.env`(운영)를 읽으므로, 개발 DB 주소와 `.env.dev`의 `JWT_SECRET`을 환경변수로 덮어쓰고 발급한 뒤 지웁니다. 레포 루트에서 실행합니다.
+
+```powershell
+Push-Location backend
+$env:DATABASE_URL = 'postgres://seoul:seoul@localhost:5433/seoul_route?sslmode=disable'
+$env:JWT_SECRET = (Select-String -Path ../.env.dev -Pattern '^JWT_SECRET=(.+)$').Matches[0].Groups[1].Value.Trim("'")
+go run ./cmd/devtoken local-user
+Remove-Item Env:DATABASE_URL, Env:JWT_SECRET
+Pop-Location
+```
 
 ## 카카오 지도
 
@@ -118,7 +129,7 @@ lib/guide/progress/     지금 구간과 걸음, 정차, 승차와 도착 판정
 lib/guide/deviation/    계획과 다르게 움직였는지 판정과 다시 찾기
 lib/guide/instruction/  지금 할 일과 다음 할 일 문구, 다음 열차
 lib/guide/voice/        안내 문장 읽기와 목소리
-lib/guide/sensing/      기압과 활동 인식으로 하는 판정(지상·지하, 탈것, 건물 나오기)
+lib/guide/sensing/      기압과 활동 인식으로 하는 판정(지상과 지하, 탈것, 건물 나오기)
 lib/guide/trace/        위치 샘플 업로드와 속도 프로파일
 lib/itinerary/  경로 결과의 여정과 구간, OTP 경로선 풀기, 구간의 색과 이름
 lib/location/   현재 위치 선택

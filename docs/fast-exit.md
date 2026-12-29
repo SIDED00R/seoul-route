@@ -19,7 +19,7 @@ python otp/fetch_fast_transfers.py
 - GTFS 와 OSM 에서 뽑은 열차 정차 순서와 승강장 번호 → `rail-patterns.json`
 - 공공데이터포털 도시철도 빠른 환승(15151816, 수도권 전 노선) → `fast-transfer.json`
 
-`cmd/fastexit`에는 `DATA_GO_KR_KEY`가 필요하고, 에스컬레이터 방향에는 `SEOUL_OPENAPI_KEY`가 필요합니다. 빠른 환승은 키 없이 받습니다. 서버는 기동할 때만 파일을 읽습니다. [경로 데이터 갱신](data-refresh.md)이 매달 다시 만듭니다.
+`backend/cmd/fastexit`에는 `DATA_GO_KR_KEY`가 필요하고, 에스컬레이터 방향에는 `SEOUL_OPENAPI_KEY`가 필요합니다. 빠른 환승은 키 없이 받습니다. 서버는 기동할 때만 파일을 읽습니다. [경로 데이터 갱신](data-refresh.md)이 매달 다시 만듭니다.
 
 ## 빠른 환승의 방향
 
