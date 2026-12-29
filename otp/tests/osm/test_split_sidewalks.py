@@ -117,9 +117,9 @@ def test_split_no_crosswalk_crosses_by_unmarked_link(split, road_tags):
 
 
 def test_split_junction_of_wide_and_narrow_roads_costs_as_wide(split):
-    side_road = ([10, 2, 11], {"highway": "tertiary"})
-    _, ways = split(_NODES, {1: _WAYS[1], 2: side_road}, [])
-    assert {tags["highway"] for _, tags in ways.values() if tags.get("foot") == "use_sidepath"} == {"secondary"}
+    roads = {1: ([1, 2, 3], {"highway": "primary"}), 2: ([10, 2, 11], {"highway": "tertiary"})}
+    _, ways = split(_NODES, roads, [])
+    assert {tags["highway"] for _, tags in ways.values() if tags.get("foot") == "use_sidepath"} == {"primary"}
 
 
 def test_split_narrow_road_costs_as_narrow(split):
