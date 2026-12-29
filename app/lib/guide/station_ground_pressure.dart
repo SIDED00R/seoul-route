@@ -3,7 +3,8 @@ import 'package:latlong2/latlong.dart';
 
 import '../api_client.dart';
 
-/// 가까운 지하철역 지상의 기압을 주기적으로 물어 둔다. 지하에서 안내를 처음 켜 폰이 지상에서 잰 기압이 없을 때 쓴다.
+/// 가까운 지하철역 지상의 기압을 주기적으로 물어 둔다. 지하에서 안내를 켰거나 열차에서 막 내려, 폰이 지상에서 잰 기압이 없을 때
+/// 쓴다.
 class StationGroundPressure {
   StationGroundPressure(this._api, this._readClock);
 
@@ -26,15 +27,22 @@ class StationGroundPressure {
     final now = _readClock(), triedAt = _triedAt;
     if (triedAt != null && now.difference(triedAt) < _refreshGap) return;
     _triedAt = now;
+    double? received;
     try {
-      hpa = await _api.fetchStationGroundPressure(
+      received = await _api.fetchStationGroundPressure(
         here.latitude,
         here.longitude,
       );
     } catch (e) {
-      // 화면 표시에만 쓰는 값이라 못 받으면 판정하지 않는다.
+      // 못 받으면 지상·지하를 모르는 채로 안내한다.
       if (kDebugMode) debugPrint('station ground pressure failed: $e');
-      hpa = null;
     }
+    if (identical(_triedAt, now)) hpa = received;
+  }
+
+  /// 열차를 타고 와 가까운 역이 달라졌다. 받아 둔 값과 받고 있는 값을 버리고 다음 위치에서 바로 다시 묻는다.
+  void forget() {
+    _triedAt = null;
+    hpa = null;
   }
 }

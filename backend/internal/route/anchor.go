@@ -14,7 +14,8 @@ const anchorRadiusMeters = 1000
 // 안의 가장 가까운 역이다. 역 ID를 사용하면 OTP가 여정에 맞는 정차점을 고른다.
 func (p *Planner) anchor(point Point) string {
 	if point.OnBoard {
-		return p.nearestStation(point, onBoardRadiusMeters)
+		station, _, _ := p.NearestStation(point.Latitude, point.Longitude)
+		return station.ID
 	}
 	base := stationBase(point.Name)
 	if base == "" {

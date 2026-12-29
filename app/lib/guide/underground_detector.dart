@@ -6,8 +6,8 @@ import 'geo.dart' as geo;
 enum GroundLevel { unknown, ground, underground }
 
 /// 기압과 위치 정확도로 지상·지하를 판정한다. 지상 GNSS 가 잡힐 때의 기압을 기준으로 두고, GNSS 가 나빠진 채 기압이
-/// 기준보다 오르면 지하다. 지하에서 켜 기준이 없으면 가까운 역의 지상 기압(stationGroundHpa)과 견준다. 날씨와 지형으로도
-/// 기압이 변해 깊이는 내지 않는다. 판정 조건은 docs/guide-navigation.md "지상·지하 판정" 에 있다.
+/// 기준보다 오르면 지하다. 지하에서 켰거나 열차에서 막 내려 기준이 없으면 가까운 역의 지상 기압(stationGroundHpa)과 견준다.
+/// 판정 조건은 docs/guide-navigation.md "지상·지하 판정" 에 있다.
 class UndergroundDetector {
   /// 지상 GNSS 로 보는 정확도. 지하 와이파이 위치는 이 값을 넘는다(TransitDeviationDetector 와 같은 기준).
   static const _gnssAccuracyMeters = 8.0;
@@ -30,8 +30,34 @@ class UndergroundDetector {
   /// _riseHpa 보다 크게 둔다.
   static const _stationRiseHpa = 1.2;
 
+  /// 지하에서 기압이 지상 기준의 이 안(약 2.5m)으로 돌아오면 GNSS 가 나빠도 지상이다.
+  static const _backUpHpa = 0.3;
+
+  /// 폰이 지상에서 잰 기준으로 지하라고 본 뒤에는 정확한 위치가 이만큼 이어져야, 올라온 적이 없어도 지상으로 본다. 계단을
+  /// 내려가는 동안에도 정확한 위치가 30m 가까이 이어진다(실측).
+  static const _clearlyOutdoorMeters = 100.0;
+
+  /// 밖에 있는 것이 확인된 자리에서 이만큼 멀어지면 땅 높이가 달라졌을 수 있어 지상 기준을 버린다. 역 안이나 지하도를 걷는 거리보다 길게 둔다.
+  static const _groundValidMeters = 700.0;
+
+  /// 멀어진 것을 볼 때 쓰는 위치의 정확도. 지하 역에서는 100m 로 잡히기도 한다.
+  static const _roughAccuracyMeters = 100.0;
+
+  /// 열차에서 내린 역의 이 안에서는 고가 승강장 위일 수 있어 지상 기준을 재지 않는다. 승강장 끝까지 걷는 거리보다 길게 둔다.
+  static const _alightedStationMeters = 150.0;
+
   final List<(DateTime, double)> _recent = [];
   double? _groundHpa;
+
+  /// 밖에 있는 것이 마지막으로 확인된 자리. 여기서 멀어지면 _groundHpa 와 stationGroundHpa 를 버린다. 다시 받지 않는
+  /// stationGroundHpa 로 먼 곳을 견주지 않게 한다.
+  LatLng? _groundAt;
+
+  /// 마지막으로 열차에서 내린 역.
+  LatLng? _alightedAt;
+
+  /// 지하로 판정한 뒤 가장 높았던 기압(가장 깊은 곳). 지하가 아니면 null.
+  double? _deepestHpa;
 
   /// 가까운 지하철역 지상의 지금 기압(날씨와 역 높이로 계산한 값). 모르면 null. 폰이 지상에서 잰 기압이 없을 때만 쓴다.
   double? stationGroundHpa;
@@ -46,8 +72,20 @@ class UndergroundDetector {
 
   GroundLevel get level => _level;
 
+  /// 폰이 지상에서 마지막으로 잰 기압(hPa). 아직 재지 않았거나, 열차를 탔거나 멀리 와서 버렸으면 null.
+  double? get groundHpa => _groundHpa;
+
   /// 가장 최근에 잰 기압(hPa). 센서가 없거나 아직 값이 오지 않았으면 null.
   double? get pressureHpa => _recent.isEmpty ? null : _recent.last.$2;
+
+  /// 지하이고, 가장 깊이 내려간 만큼의 절반보다 깊은 곳에 있는지. 들어간 곳보다 낮은 출구로 나왔는데 GNSS 가 나쁘면 level 은
+  /// 지하로 남지만 이 값은 거짓이 된다.
+  bool get staysBelow {
+    final reference = _groundHpa ?? stationGroundHpa;
+    final deepest = _deepestHpa, pressure = pressureHpa;
+    if (reference == null || deepest == null || pressure == null) return false;
+    return pressure - reference > (deepest - reference) / 2;
+  }
 
   /// 기압은 재지만 지상·지하를 아직 몰라 stationGroundHpa 가 필요하다(지하에서 안내를 처음 켠 경우 등).
   bool get needsStationGround =>
@@ -55,29 +93,71 @@ class UndergroundDetector {
 
   /// 위치 표본을 넣는다. 지상 GNSS 가 이어지며 밖에서 움직인 것이 확인되면 지금 기압을 지상 기준으로 삼는다.
   void observePosition(LatLng here, double accuracyMeters, DateTime at) {
+    if (accuracyMeters <= _roughAccuracyMeters &&
+        _isBeyond(_groundAt, here, _groundValidMeters)) {
+      _groundHpa = null;
+      _groundAt = null;
+      stationGroundHpa = null;
+    }
     if (accuracyMeters > _gnssAccuracyMeters) return;
-    if (_isGnssLost(at)) {
+    if (isGnssLost(at)) {
       _outdoorFrom = null;
       _outdoor = false;
     }
     _gnssAt = at;
     final from = _outdoorFrom ??= here;
-    _outdoor =
-        _outdoor ||
-        geo.measureDistanceMeters(
-              from.latitude,
-              from.longitude,
-              here.latitude,
-              here.longitude,
-            ) >=
-            _outdoorMovedMeters;
-    final pressure = pressureHpa;
+    _outdoor = _outdoor || _isBeyond(from, here, _outdoorMovedMeters);
+    final pressure = pressureHpa, deepest = _deepestHpa;
     if (!_outdoor || pressure == null) return;
-    _groundHpa = pressure;
-    _level = GroundLevel.ground;
+    if (_groundHpa != null &&
+        deepest != null &&
+        deepest - pressure < _riseHpa &&
+        !_isBeyond(from, here, _clearlyOutdoorMeters)) {
+      return;
+    }
+    _groundAt = here;
+    if (_alightedAt == null ||
+        _isBeyond(_alightedAt, here, _alightedStationMeters)) {
+      _groundHpa = pressure;
+      stationGroundHpa = null;
+    }
+    _surface();
   }
 
-  bool _isGnssLost(DateTime at) {
+  /// 열차를 타고 와 alightedAt 역에서 내렸다. 땅 높이가 달라졌으므로 앞서 잰 지상 기준과 판정을 버리고 새로 시작한다.
+  void forgetGround({required LatLng alightedAt}) {
+    _alightedAt = alightedAt;
+    _groundHpa = null;
+    _groundAt = null;
+    stationGroundHpa = null;
+    _outdoorFrom = null;
+    _outdoor = false;
+    _level = GroundLevel.unknown;
+    _deepestHpa = null;
+  }
+
+  static bool _isBeyond(LatLng? from, LatLng here, double meters) =>
+      from != null &&
+      geo.measureDistanceMeters(
+            from.latitude,
+            from.longitude,
+            here.latitude,
+            here.longitude,
+          ) >=
+          meters;
+
+  void _surface() {
+    _level = GroundLevel.ground;
+    _deepestHpa = null;
+  }
+
+  void _descend(double pressureHpa) {
+    _level = GroundLevel.underground;
+    _deepestHpa = pressureHpa;
+  }
+
+  /// 지상 GNSS 가 끊겼는지. 내리막길을 지하로 잘못 봤으면 level 이 지하여도 GNSS 는 이어질 수 있다.
+  bool isGnssLost(DateTime at) {
     final gnssAt = _gnssAt;
     return gnssAt == null || at.difference(gnssAt) >= _gnssLostFor;
   }
@@ -87,11 +167,15 @@ class UndergroundDetector {
     _recent.add((at, pressureHpa));
     _recent.removeWhere((sample) => at.difference(sample.$1) > _riseWithin);
     _gnssAt ??= at;
-    if (!_isGnssLost(at)) return;
+    if (_level == GroundLevel.underground) {
+      _observeBelow(pressureHpa);
+      return;
+    }
+    if (!isGnssLost(at)) return;
     final groundHpa = _groundHpa, stationHpa = stationGroundHpa;
     if (groundHpa == null) {
       if (stationHpa != null && pressureHpa - stationHpa >= _stationRiseHpa) {
-        _level = GroundLevel.underground;
+        _descend(pressureHpa);
       }
       return;
     }
@@ -100,7 +184,16 @@ class UndergroundDetector {
         .reduce((a, b) => a < b ? a : b);
     if (pressureHpa - groundHpa >= _riseHpa &&
         pressureHpa - lowest >= _riseHpa) {
-      _level = GroundLevel.underground;
+      _descend(pressureHpa);
     }
+  }
+
+  void _observeBelow(double pressureHpa) {
+    final groundHpa = _groundHpa;
+    if (groundHpa != null && pressureHpa - groundHpa <= _backUpHpa) {
+      _surface();
+      return;
+    }
+    if (pressureHpa > _deepestHpa!) _deepestHpa = pressureHpa;
   }
 }

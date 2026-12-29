@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:seoul_route/api_client.dart';
+import 'package:seoul_route/guide/nearby_station.dart';
 import 'package:seoul_route/route/itinerary.dart';
 import 'package:seoul_route/route/plan_request.dart';
 
@@ -39,6 +40,24 @@ class ReplanApi extends ApiClient {
   /// 응답을 붙잡아 두고 테스트가 순서를 정한다.
   Completer<PlanResult>? held;
   bool fail = false;
+
+  /// 어디서 물어도 답하는 가까운 역.
+  NearbyStation? station;
+
+  @override
+  Future<NearbyStation?> fetchNearestStation(
+    double latitude,
+    double longitude,
+  ) async => station;
+
+  /// 어디서 물어도 답하는 가까운 역 지상의 기압.
+  double? stationGroundHpa;
+
+  @override
+  Future<double?> fetchStationGroundPressure(
+    double latitude,
+    double longitude,
+  ) async => stationGroundHpa;
 
   @override
   Future<String> startTrip() async => 'T1';

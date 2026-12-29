@@ -4,6 +4,9 @@ import 'package:seoul_route/guide/underground_detector.dart';
 
 const _groundHpa = 1020.87;
 
+/// _Trip 이 걷는 곳에서 먼 역.
+const _farStation = LatLng(37.5, 126.97);
+
 /// 1초마다 기압을, 2초마다 위치를 넣는다. 높이는 1층 바깥을 0 으로 한 m 이고, 8m 에 1hPa 로 바꾼다. accuracyMeters 가
 /// null 이면 위치가 오지 않는다.
 class _Trip {
@@ -40,6 +43,10 @@ class _Trip {
 void main() {
   _registerUndergroundTests();
   _registerBackOutsideTests();
+  _registerStairsWithGnssTests();
+  _registerForgetGroundTests();
+  _registerGroundPlaceTests();
+  _registerBusDownhillTests();
   _registerBuildingTests();
   _registerSlopeTests();
   _registerStartedUndergroundTests();
@@ -78,16 +85,141 @@ void _registerUndergroundTests() {
 }
 
 void _registerBackOutsideTests() {
-  test('UndergroundDetector back outside with one imprecise position turns '
+  test('UndergroundDetector out of a lower exit with one imprecise position '
+      'turns ground', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(seconds: 40, toHeight: -10, accuracyMeters: 25);
+    trip.move(seconds: 20, toHeight: -3, accuracyMeters: 25);
+    expect(trip.detector.level, GroundLevel.underground);
+    trip.move(seconds: 18, toHeight: -3, accuracyMeters: 5);
+    trip.move(seconds: 2, toHeight: -3, accuracyMeters: 9);
+    trip.move(seconds: 18, toHeight: -3, accuracyMeters: 5);
+    expect(trip.detector.level, GroundLevel.ground);
+  });
+
+  test('UndergroundDetector out of a lower exit without GNSS is no longer '
+      'below', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(seconds: 40, toHeight: -10, accuracyMeters: 25);
+    expect(trip.detector.staysBelow, isTrue);
+    trip.move(seconds: 20, toHeight: -4, accuracyMeters: 25);
+    expect(trip.detector.staysBelow, isFalse);
+  });
+
+  test('UndergroundDetector back at the ground pressure without GNSS turns '
       'ground', () {
     final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
     trip.move(seconds: 40, toHeight: -10, accuracyMeters: 25);
-    trip.move(seconds: 20, accuracyMeters: 25);
-    expect(trip.detector.level, GroundLevel.underground);
-    trip.move(seconds: 18, accuracyMeters: 5);
-    trip.move(seconds: 2, accuracyMeters: 9);
-    trip.move(seconds: 18, accuracyMeters: 5);
+    trip.move(seconds: 30, accuracyMeters: 25);
     expect(trip.detector.level, GroundLevel.ground);
+  });
+}
+
+void _registerStairsWithGnssTests() {
+  // 계단을 내려가는 동안에도 정확한 위치가 이어진 실제 기록이 있다.
+  test('UndergroundDetector down the stairs with GNSS coming back for 50 m '
+      'stays underground', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(seconds: 14, toHeight: -6, accuracyMeters: 25);
+    expect(trip.detector.level, GroundLevel.underground);
+    trip.move(seconds: 42, toHeight: -10, accuracyMeters: 5);
+    expect(trip.detector.level, GroundLevel.underground);
+  });
+
+  test('UndergroundDetector walking 100 m with GNSS after a false underground '
+      'turns ground', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(seconds: 30, toHeight: -6, accuracyMeters: 25);
+    expect(trip.detector.level, GroundLevel.underground);
+    trip.move(seconds: 100, toHeight: -6, accuracyMeters: 5);
+    expect(trip.detector.level, GroundLevel.ground);
+  });
+}
+
+void _registerForgetGroundTests() {
+  test('UndergroundDetector after a train ride does not compare with the '
+      'ground before it', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.detector.forgetGround(alightedAt: _farStation);
+    trip.move(seconds: 40, toHeight: -10, accuracyMeters: 25);
+    expect(trip.detector.level, GroundLevel.unknown);
+    expect(trip.detector.groundHpa, isNull);
+  });
+
+  test('UndergroundDetector alighting on a deep platform compares with the '
+      'ground of that station', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(seconds: 40, toHeight: -15, accuracyMeters: 25);
+    trip.detector.forgetGround(alightedAt: _farStation);
+    expect(trip.detector.needsStationGround, isTrue);
+    expect(trip.detector.staysBelow, isFalse);
+    trip.detector.stationGroundHpa = _groundHpa;
+    trip.move(seconds: 2, toHeight: -15, accuracyMeters: 25);
+    expect(trip.detector.staysBelow, isTrue);
+  });
+}
+
+void _registerGroundPlaceTests() {
+  test('UndergroundDetector down from the elevated platform of the alighted '
+      'station stays ground', () {
+    final trip = _Trip(height: 15);
+    trip.detector.forgetGround(alightedAt: const LatLng(37.55, 126.97));
+    trip.move(seconds: 60, toHeight: 15, accuracyMeters: 5);
+    expect(trip.detector.level, GroundLevel.ground);
+    expect(trip.detector.groundHpa, isNull);
+    trip.move(seconds: 40, accuracyMeters: 15);
+    expect(trip.detector.level, GroundLevel.ground);
+    trip.move(seconds: 60, accuracyMeters: 5);
+    expect(trip.detector.groundHpa, _groundHpa);
+  });
+
+  test('UndergroundDetector 700 m from where the ground was measured forgets '
+      'it', () {
+    final trip = _Trip()..move(seconds: 40, accuracyMeters: 5);
+    trip.move(seconds: 60, accuracyMeters: 25, metersPerSecond: 10);
+    expect(trip.detector.groundHpa, isNotNull);
+    trip.move(seconds: 20, accuracyMeters: 25, metersPerSecond: 10);
+    expect(trip.detector.groundHpa, isNull);
+  });
+}
+
+void _registerBusDownhillTests() {
+  void rideDownhill(_Trip trip) => trip.move(
+    seconds: 300,
+    toHeight: -15,
+    accuracyMeters: 25,
+    metersPerSecond: 10,
+  );
+
+  test('UndergroundDetector riding a bus down a gentle slope after starting '
+      'near a station stays ground', () {
+    final trip = _Trip()..detector.stationGroundHpa = _groundHpa;
+    trip.move(seconds: 40, accuracyMeters: 5);
+    rideDownhill(trip);
+    expect(trip.detector.level, GroundLevel.ground);
+  });
+
+  test('UndergroundDetector riding a bus down a gentle slope from the alighted '
+      'station stays ground', () {
+    final trip = _Trip();
+    trip.detector
+      ..forgetGround(alightedAt: const LatLng(37.55, 126.97))
+      ..stationGroundHpa = _groundHpa;
+    trip.move(seconds: 60, accuracyMeters: 5);
+    rideDownhill(trip);
+    expect(trip.detector.level, GroundLevel.ground);
+  });
+
+  test('UndergroundDetector back down into the alighted station after a short '
+      'walk outside turns underground', () {
+    final trip = _Trip();
+    trip.detector
+      ..forgetGround(alightedAt: const LatLng(37.55, 126.97))
+      ..stationGroundHpa = _groundHpa;
+    trip.move(seconds: 50, accuracyMeters: 5);
+    expect(trip.detector.level, GroundLevel.ground);
+    trip.move(seconds: 40, toHeight: -14, accuracyMeters: 25);
+    expect(trip.detector.level, GroundLevel.underground);
   });
 }
 
@@ -149,6 +281,15 @@ void _registerStartedUndergroundTests() {
     expect(trip.detector.level, GroundLevel.underground);
     trip.move(seconds: 40, accuracyMeters: 25);
     trip.move(seconds: 40, accuracyMeters: 5);
+    expect(trip.detector.level, GroundLevel.ground);
+  });
+
+  test('UndergroundDetector started indoors far below the station ground turns '
+      'ground after 30 m outside', () {
+    final trip = _Trip(height: -15)..detector.stationGroundHpa = _groundHpa;
+    trip.move(seconds: 20, toHeight: -15, accuracyMeters: 25);
+    expect(trip.detector.level, GroundLevel.underground);
+    trip.move(seconds: 30, toHeight: -15, accuracyMeters: 5);
     expect(trip.detector.level, GroundLevel.ground);
   });
 
