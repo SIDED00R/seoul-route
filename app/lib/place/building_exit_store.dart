@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'favorite_place.dart';
@@ -99,8 +100,10 @@ class BuildingExitStore {
         for (final record in jsonDecode(raw) as List<dynamic>)
           BuildingExitRecord.fromJson(record as Map<String, dynamic>),
       ];
-    } catch (_) {
-      return const []; // 읽을 수 없는 값은 버리고 다시 잰다
+    } catch (e) {
+      // 읽을 수 없는 값은 버리고 다시 잰다. 예외 원문에는 저장한 좌표가 섞인다.
+      if (kDebugMode) debugPrint('building exit read failed: ${e.runtimeType}');
+      return const [];
     }
   }
 

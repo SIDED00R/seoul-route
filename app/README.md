@@ -96,7 +96,7 @@ python tool/build_voice_assets.py
 | 위치 | 현재 위치, 안내 추적, 속도 학습 |
 | foreground service/location | 백그라운드 위치 수집 |
 | 알림 | 안내 포그라운드 서비스 표시 |
-| 활동 인식 | 수단과 맞지 않는 샘플 제외 |
+| 활동 인식 | 수단과 맞지 않는 샘플 제외, 아직 타고 있을 때 구간 넘김 보류 |
 | wake lock | 안내 위치 스트림 유지 |
 | 다른 앱 위에 표시 | 다른 앱 사용 중 미니 지도와 안내 표시(선택) |
 
@@ -110,13 +110,23 @@ lib/api_client.dart         서버 HTTP 호출
 lib/application_task.dart   안내 중 뒤로가기 때 앱을 뒤로 보내는 Android 채널
 lib/build_environment.dart  빌드 때 정해지는 flavor 와 서버 주소
 lib/failure_message.dart    서버 호출이 실패한 이유를 화면에 보일 문장으로 바꾸기
-lib/auth/       Google 로그인
-lib/guide/      안내 세션, 위치 추적, 구간 추적, 정차 추적, 음성, 궤적 업로드, 안내 화면, 홈의 안내 카드
+lib/geometry.dart           좌표 사이 거리와 선까지의 거리
+lib/display_format.dart     화면에 보일 시각, 거리, 체류 시간
+lib/auth/       Google 로그인과 JWT 저장
+lib/guide/      안내 세션과 안내 화면, 홈의 안내 카드, 알림, 미니 지도
+lib/guide/progress/     지금 구간과 걸음, 정차, 승차와 도착 판정
+lib/guide/deviation/    계획과 다르게 움직였는지 판정과 다시 찾기
+lib/guide/instruction/  지금 할 일과 다음 할 일 문구, 다음 열차
+lib/guide/voice/        안내 문장 읽기와 목소리
+lib/guide/sensing/      기압과 활동 인식으로 하는 판정(지상·지하, 탈것, 건물 나오기)
+lib/guide/trace/        위치 샘플 업로드와 속도 프로파일
+lib/itinerary/  경로 결과의 여정과 구간, OTP 경로선 풀기, 구간의 색과 이름
 lib/location/   현재 위치 선택
 lib/map/        여러 화면이 같이 쓰는 지도(카카오 지도와 VWorld 타일), 경로선, 표시, 지도 위 버튼과 시트
 lib/place/      장소 검색 결과와 검색 화면, 자주 가는 곳과 그 화면
-lib/route/      경로 찾기 요청과 시각 조건, 경로 결과와 정렬, 지난 검색, 경로 목록 화면, 상세 화면, 홈의 최근 경로, OTP 경로선 풀기, 표시 문구(시각, 체류, 구간 끝 이름)
-lib/settings/   API 주소와 JWT 저장, 설정 화면, 안내 목소리 고르기 화면
+lib/plan/       경로 찾기 요청과 그 조건(곳, 시각, 수단, 체류)을 고르는 위젯, 홈의 최근 경로
+lib/route/      경로 목록 화면과 정렬, 상세 화면
+lib/settings/   설정값 저장, 설정 화면, 안내 목소리 고르기 화면
 lib/theme/      여러 화면이 같이 쓰는 색, 글자 모양, 아이콘 코드
 assets/fonts/   글꼴 SUIT(OFL-1.1)와 Tabler Icons(MIT), 라이선스 원문
 assets/voices/  앱에 담은 안내 목소리의 이름과 만드는 값

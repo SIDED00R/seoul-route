@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../auth/token_storage.dart';
 import '../build_environment.dart';
 import '../place/building_exit_store.dart';
 
@@ -22,8 +22,7 @@ class Settings {
   final String voiceId; // 안내를 읽는 목소리(GuideVoice.id). 비어 있으면 폰 기본 음성
   final bool overlayGuide; // 다른 앱을 쓰는 동안 터치 통과 미니 지도를 띄울지
 
-  /// 미니 지도 창의 불투명도(0 투명 ~ 1 불투명). Android 12+ 는 다른 앱을 가리는 창이 0.8 을 넘으면 뒤 앱 터치를
-  /// 막으므로 네이티브가 기기 상한(maximumObscuringOpacityForTouch)으로 한 번 더 자른다.
+  /// 미니 지도 창의 불투명도(0 투명 ~ 1 불투명). 네이티브가 기기 상한으로 한 번 더 자른다.
   final double overlayOpacity;
 
   /// 따릉이 이용권의 대여 1회 한도(분). 60 = 1시간권, 120 = 2시간권. 경로 요청 bike_limit_minutes 로 보낸다.
@@ -32,7 +31,8 @@ class Settings {
   static const _defaultBikeLimitMinutes = 60;
   static const bikeLimitChoices = [60, 120];
 
-  // 화면은 5~100% 로 보여 주고 내부 알파는 0.04~0.8 이다(100% = 0.8 = Android 터치 차단 상한). 기본 50% = 0.4.
+  // 화면은 5~100% 로 보여 주고 내부 알파는 0.04~0.8 이다. Android 12+ 는 다른 앱을 가리는 창이 0.8 을 넘으면 뒤 앱의
+  // 터치를 막는다.
   static const _defaultOverlayOpacity = 0.4;
   static const _minOverlayOpacity = 0.04;
   static const _maxOverlayOpacity = 0.8;
@@ -150,8 +150,9 @@ class SettingsStore {
         _overlayOpacityKey,
         _clampOpacity(value),
       );
-    } catch (_) {
+    } catch (e) {
       // 저장 실패는 이번 안내에만 영향(미니 지도에는 이미 반영됨)
+      if (kDebugMode) debugPrint('overlay opacity save failed: $e');
     }
   }
 
@@ -161,7 +162,8 @@ class SettingsStore {
       return _clampOpacity(
         (await SharedPreferences.getInstance()).getDouble(_overlayOpacityKey),
       );
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('overlay opacity read failed: $e');
       return Settings._defaultOverlayOpacity;
     }
   }
@@ -171,7 +173,8 @@ class SettingsStore {
     try {
       return (await SharedPreferences.getInstance()).getBool(_voiceGuideKey) ??
           true;
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('voice guide read failed: $e');
       return true;
     }
   }
@@ -193,7 +196,8 @@ class SettingsStore {
             _overlayGuideKey,
           ) ??
           false;
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('overlay guide read failed: $e');
       return false;
     }
   }
@@ -224,27 +228,4 @@ class SettingsStore {
     }
     await preferences.remove(_legacyTokenKey);
   }
-}
-
-abstract interface class TokenStorage {
-  Future<String?> read();
-  Future<void> write(String token);
-  Future<void> delete();
-}
-
-/// Android에서는 Keystore로 감싼 키와 AES-GCM으로 JWT를 암호화한다.
-final class SecureTokenStorage implements TokenStorage {
-  const SecureTokenStorage();
-
-  static const _key = 'jwt';
-  static const _storage = FlutterSecureStorage(aOptions: AndroidOptions());
-
-  @override
-  Future<String?> read() => _storage.read(key: _key);
-
-  @override
-  Future<void> write(String token) => _storage.write(key: _key, value: token);
-
-  @override
-  Future<void> delete() => _storage.delete(key: _key);
 }

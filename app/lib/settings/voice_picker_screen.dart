@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../guide/active_guide.dart';
-import '../guide/guide_voice.dart';
-import '../guide/voice_catalog.dart';
+import '../guide/voice/guide_voice.dart';
+import '../guide/voice/voice_catalog.dart';
+import '../guide/voice/voice_speaker.dart';
 import '../theme/app_theme.dart';
 
 /// 안내 목소리를 고르는 화면. 고르면 그 목소리로 안내 문장 하나를 들려주고 onSelected 로 알린다.

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../itinerary/itinerary.dart';
+import '../itinerary/leg_bar.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import 'itinerary.dart';
 import 'itinerary_facts.dart';
-import 'leg_bar.dart';
 
 /// 경로 목록의 한 줄: 고른 기준, 소요 시간, 출발과 도착, 환승과 걷기, 실시간 여부, 구간 막대.
 /// 처음 누르면 고르고(위 지도에 그 경로가 나온다), 고른 줄을 누르면 상세를 연다.

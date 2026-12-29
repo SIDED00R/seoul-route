@@ -4,7 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'api_client.dart';
-import 'auth/login_expired_message.dart';
+import 'build_environment.dart';
+
+/// 서버가 401 을 줬을 때의 안내. prod 설정에는 토큰 입력 칸이 없어 Google 로그인을 다시 하게 한다.
+const loginExpiredMessage = BuildEnvironment.isProduction
+    ? '로그인이 만료됨 — 설정에서 Google 계정으로 다시 로그인하세요'
+    : '토큰이 없거나 만료됨 — 설정에서 입력';
 
 /// 서버 호출이 실패한 이유와 할 일을 사용자에게 알리는 문장. 예외 원문은 영어이고 서버 주소와 검색 좌표가 들어 있어
 /// 화면과 로그에 쓰지 않는다.

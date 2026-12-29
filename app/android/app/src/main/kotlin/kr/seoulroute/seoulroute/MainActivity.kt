@@ -13,6 +13,10 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import kr.seoulroute.seoulroute.overlay.GuideOverlayController
+import kr.seoulroute.seoulroute.voice.GuideAudioFocus
+import kr.seoulroute.seoulroute.voice.GuideVoicePlayer
+import kr.seoulroute.seoulroute.voice.SpeechSynthesizer
 
 /** 앱의 플랫폼 채널(오디오 포커스, 안내 목소리, 안내 진행 알림, 뒤로 보내기, 미니 지도, 알림 권한)을 등록하는 Activity. */
 class MainActivity : FlutterActivity() {
@@ -37,7 +41,7 @@ class MainActivity : FlutterActivity() {
         registerNotificationPermissionChannel(messenger)
     }
 
-    /** 안내 음성 동안 다른 앱 소리 줄이기(lib/guide/audio_focus.dart). */
+    /** 안내 음성 동안 다른 앱 소리 줄이기(lib/guide/voice/audio_focus.dart). */
     private fun registerAudioFocusChannel(messenger: BinaryMessenger) {
         MethodChannel(messenger, AUDIO_FOCUS_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -56,7 +60,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** 앱에 담은 목소리로 읽기(lib/guide/app_voice_speaker.dart). speak 는 다 읽었거나 멈춘 뒤에 답한다. */
+    /** 앱에 담은 목소리로 읽기(lib/guide/voice/app_voice_speaker.dart). speak 는 다 읽었거나 멈춘 뒤에 답한다. */
     private fun registerGuideVoiceChannel(messenger: BinaryMessenger) {
         MethodChannel(messenger, GUIDE_VOICE_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -175,7 +179,7 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * 안내 알림을 알림창에 띄우는 POST_NOTIFICATIONS 권한 요청(lib/guide/background_location.dart).
+     * 안내 알림을 알림창에 띄우는 POST_NOTIFICATIONS 권한 요청(lib/guide/status_notification.dart).
      * Android 13(API 33) 미만은 이 런타임 권한이 없어 바로 true 를 돌려준다.
      */
     private fun registerNotificationPermissionChannel(messenger: BinaryMessenger) {

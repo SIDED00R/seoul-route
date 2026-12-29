@@ -3,16 +3,16 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api_client.dart';
+import '../itinerary/itinerary.dart';
+import '../itinerary/leg_polyline.dart';
 import '../map/app_map.dart';
 import '../map/app_map_controller.dart';
 import '../map/map_layers.dart';
 import '../map/map_markers.dart';
 import '../place/place.dart';
+import '../plan/plan_request.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
-import 'itinerary.dart';
-import 'leg_polyline.dart';
-import 'plan_request.dart';
 
 /// 경로 하나를 그린 지도. 경로 목록의 미리 보기와 경로 상세가 같이 쓴다. 다른 경로가 오면 그 경로에 맞춰 다시 비춘다.
 /// 경로를 찾는 동안에는 itinerary 가 null 이고 출발·경유·도착만 찍는다.

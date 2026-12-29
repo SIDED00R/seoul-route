@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../route/itinerary.dart';
-import '../route/plan_request.dart';
+import '../itinerary/itinerary.dart';
+import '../plan/plan_request.dart';
 
 /// 진행 중인 안내 한 건. 이어받는 데 필요한 것만 담는다 — 서버 trip, 요청·여정 원본, 지금 구간과 밀린 시간.
 class GuideSnapshot {
@@ -91,7 +91,8 @@ class GuideStore {
     final SharedPreferences preferences;
     try {
       preferences = await SharedPreferences.getInstance();
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('guide store open failed: $e');
       return null; // 플러그인 없음(테스트·다른 플랫폼)
     }
     final raw = preferences.getString(_key);
@@ -116,8 +117,9 @@ class GuideStore {
   Future<void> clear() async {
     try {
       await (await SharedPreferences.getInstance()).remove(_key);
-    } catch (_) {
+    } catch (e) {
       // 지우지 못해도 안내는 끝낸다. 시작 6시간 안이면 다음 실행에서 되살아날 수 있다
+      if (kDebugMode) debugPrint('guide clear failed: $e');
     }
   }
 }

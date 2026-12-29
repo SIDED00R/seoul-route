@@ -4,17 +4,16 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
-import 'guide/guide_landmark.dart';
-import 'guide/nearby_station.dart';
-import 'guide/next_train.dart';
-import 'guide/speed_profile.dart';
-import 'guide/trace_sample.dart';
+import 'auth/token_storage.dart';
+import 'guide/deviation/nearby_station.dart';
+import 'guide/instruction/next_train.dart';
+import 'guide/trace/speed_profile.dart';
+import 'guide/trace/trace_sample.dart';
+import 'itinerary/itinerary.dart';
 import 'place/favorite_place.dart';
 import 'place/place.dart';
-import 'route/itinerary.dart';
-import 'route/plan_request.dart';
-import 'route/recent_route.dart';
-import 'settings/settings_store.dart';
+import 'plan/plan_request.dart';
+import 'plan/recent_route.dart';
 
 class ApiException implements Exception {
   const ApiException(this.status, this.message);
@@ -139,10 +138,8 @@ class ApiClient {
         .toList();
   }
 
-  Future<GuideLandmark?> fetchLandmark(
-    double latitude,
-    double longitude,
-  ) async {
+  /// 좌표 가까이에서 길 안내에 쓸 가게나 건물의 이름. 없으면 null.
+  Future<String?> fetchLandmark(double latitude, double longitude) async {
     final uri = Uri.parse('$baseUrl/places/landmark').replace(
       queryParameters: {'latitude': '$latitude', 'longitude': '$longitude'},
     );
@@ -151,10 +148,8 @@ class ApiClient {
           .get(uri, headers: _headers)
           .timeout(const Duration(seconds: 10)),
     );
-    final value = json['landmark'];
-    return value == null
-        ? null
-        : GuideLandmark.fromJson(value as Map<String, dynamic>);
+    final landmark = json['landmark'] as Map<String, dynamic>?;
+    return landmark == null ? null : landmark['name'] as String;
   }
 
   /// 지하철·철도 구간 leg 를 탈 수 있는 다음 열차(이른 순). readClock 은 응답을 받은 시각을 잰다.
@@ -223,7 +218,7 @@ class ApiClient {
       await http
           .post(
             Uri.parse('$baseUrl/subway/surface-track'),
-            headers: {..._headers, 'Content-Type': 'application/json'},
+            headers: _headers,
             body: jsonEncode({
               'points': [
                 for (final point in points)

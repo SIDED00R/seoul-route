@@ -4,43 +4,63 @@
 
 ## 구성
 
+경로는 `app/lib/guide/` 아래입니다.
+
 | 파일 | 책임 |
 |---|---|
-| `guide_session.dart` | 위치·활동·기압 스트림과 안내 수명주기 조정 |
-| `leg_tracker.dart` | 현재 구간과 위치·시간표 기반 구간 전환 |
-| `step_tracker.dart` | 도보·자전거 단계 진행 |
-| `stop_tracker.dart` | 대중교통 남은 정거장 |
-| `instruction.dart` | 화면·음성 안내 문구 |
-| `voice_catalog.dart` | 고를 수 있는 목소리 목록과, 고른 목소리로 읽는 음성 만들기 |
-| `tts_speaker.dart` | 폰 음성 엔진으로 읽기 |
-| `app_voice_speaker.dart` | 앱에 담은 음성 모델로 읽기(`GuideVoicePlayer.kt`·`SpeechSynthesizer.kt`) |
-| `spoken_korean.dart` | 앱에 담은 음성 모델에 넘기기 전에 숫자를 읽는 말로 풀기 |
-| `turn_landmarks.dart` | 회전점 근처 시설 이름 조회와 찾기 |
-| `guide_overlay.dart` | 다른 앱 위에 표시하는 미니 지도·안내 데이터와 UI |
-| `route_deviation.dart` | 지금 구간에 맞는 이탈 판정기(아래 셋)에 위치를 넣고 재탐색 간격을 제한 |
-| `off_route.dart` | 도보 경로 이탈 판정 |
-| `bike_return.dart` | 따릉이를 다른 대여소에 반납했는지 판정 |
-| `transit_deviation.dart` | 지하철·철도 구간에서 다른 역에 내려 걷는지·다른 열차를 탔는지 판정 |
-| `leg_replanner.dart` | 재탐색 요청 만들기와 결과를 안내 구간에 갈아 끼우기(서버 요청과 문구 표시·음성 재생은 `guide_session.dart`) |
-| `missed_stop.dart` | 내릴 역을 지나친 열차가 다음에 설 역 찾기와 그때의 안내 문장 |
-| `boarding_detector.dart` | 지하철·철도를 타러 가는 도보 구간에서 그 열차를 이미 타고 가는지 판정 |
-| `train_wait.dart` | 탑승역에서 열차를 기다리는 중인지, 타고 가는 중인지 판정 |
-| `next_train.dart` | 승강장에 들어올 열차 하나와 그 표시 문구 |
-| `next_train_board.dart` | 곧 탈 구간의 다음 열차 조회와 시간표 대체 |
-| `activity_classifier.dart` | 폰 활동 인식과 이동 속도로 정하는 현재 활동 |
-| `vehicle_motion.dart` | 위치만으로 탈것 속도인지 판정 |
-| `underground_detector.dart` | 기압과 위치 정확도로 지상·지하 판정 |
-| `climb_detector.dart` | 지상에서 계단·에스컬레이터로 올라와 있는지 기압으로 판정 |
-| `station_ground_pressure.dart` | 폰이 지상에서 잰 기압이 없을 때 쓸 가까운 역 지상의 기압 조회 |
-| `station_entry.dart` | 계획에 없는 역에 타러 들어갔는지, 타지 않고 나왔는지 판정 |
-| `platform_wait.dart` | 잰 깊이와 움직임으로 승강장에서 기다리는지 판정 |
-| `nearby_station.dart` | 서버가 준 가까운 역과 승강장 깊이 |
-| `surface_train.dart` | 버스·따릉이·걷기 안내 중에 지상 열차를 타고 가는지 판정 |
-| `building_exit_recorder.dart` | 자주 가는 곳에서 켠 안내에서 [건물을 나오는 시간](building-time.md)을 한 번 재어 폰에 남기기 |
-| `building_exit_meter.dart` | 모아 둔 기압으로 건물을 나오는 데 걸린 시간 계산 |
-| `arrival_detector.dart` | 목적지 도착 판정 |
-| `trace_uploader.dart` | 위치 샘플 배치 업로드 |
-| `guide_store.dart` | 진행 중 안내 저장·복원 |
+| `guide_session.dart` | 안내 수명주기와 위치·활동·기압이 들어올 때의 처리 순서 |
+| `active_guide.dart` | 지금 진행 중인 안내 하나 |
+| `guide_store.dart` | 진행 중 안내 저장 |
+| `guide_restore.dart` | 앱을 다시 켤 때 저장된 안내 이어받기 |
+| `guide_sensors.dart` | 위치·활동·기압 스트림을 켜고 끄기 |
+| `background_location.dart` | 화면이 꺼져도 이어지는 위치 스트림 설정 |
+| `status_notification.dart` | 알림창의 안내 진행 알림과 그 권한 |
+| `guide_overlay.dart` | 다른 앱 위의 미니 지도에 보낼 내용과 네이티브 채널 |
+| `guide_overlay_view.dart` | 미니 지도 화면 |
+| `guide_screen.dart`, `guide_banner.dart`, `guide_panel.dart` | 안내 화면과 그 위의 띠, 아래 시트 |
+| `current_guide_card.dart` | 홈의 안내 카드 |
+| `replace_guide_confirm.dart` | 안내 중에 다른 안내를 시작할 때 묻는 창 |
+| `progress/leg_tracker.dart` | 현재 구간과 위치·시간표 기반 구간 전환 |
+| `progress/step_tracker.dart` | 도보·자전거 단계 진행 |
+| `progress/stop_tracker.dart` | 대중교통 남은 정거장 |
+| `progress/boarding_detector.dart` | 지하철·철도를 타러 가는 도보 구간에서 그 열차를 이미 타고 가는지 판정 |
+| `progress/train_wait.dart` | 탑승역에서 열차를 기다리는 중인지, 타고 가는 중인지 판정 |
+| `progress/train_movement.dart` | 열차를 타고 가는지 볼 때 여러 판정이 같이 쓰는 기준값 |
+| `progress/arrival_detector.dart` | 목적지 도착 판정 |
+| `instruction/instruction.dart` | 화면·음성 안내 문구 |
+| `instruction/via_stay.dart` | 경유지에서 머무는 동안의 시각과 문구 |
+| `instruction/turn_landmarks.dart` | 회전점 근처 시설 이름 조회와 찾기 |
+| `instruction/next_train.dart` | 승강장에 들어올 열차 하나와 그 표시 문구 |
+| `instruction/next_train_board.dart` | 곧 탈 구간의 다음 열차 조회와 시간표 대체 |
+| `voice/cue_announcer.dart` | 같은 안내 시점을 한 번만 읽기, 목소리를 열고 닫기 |
+| `voice/voice_speaker.dart` | 읽는 목소리가 갖출 동작 |
+| `voice/guide_voice.dart` | 안내 목소리 하나의 이름과 빠르기, 높이 |
+| `voice/voice_catalog.dart` | 고를 수 있는 목소리 목록과, 고른 목소리로 읽는 음성 만들기 |
+| `voice/tts_speaker.dart` | 폰 음성 엔진으로 읽기 |
+| `voice/app_voice_speaker.dart` | 앱에 담은 음성 모델로 읽기(`GuideVoicePlayer.kt`·`SpeechSynthesizer.kt`) |
+| `voice/audio_focus.dart` | 안내 음성이 나오는 동안 다른 앱 소리 줄이기 |
+| `voice/spoken_korean.dart` | 앱에 담은 음성 모델에 넘기기 전에 숫자를 읽는 말로 풀기 |
+| `deviation/replan_trigger.dart` | 아래 판정들에 위치와 기압을 넣어, 무엇을 다시 찾을지 정하기 |
+| `deviation/route_deviation.dart` | 지금 구간에 맞는 이탈 판정기(아래 셋)에 위치를 넣고 재탐색 간격을 제한 |
+| `deviation/off_route.dart` | 도보 경로 이탈 판정 |
+| `deviation/bike_return.dart` | 따릉이를 다른 대여소에 반납했는지 판정 |
+| `deviation/transit_deviation.dart` | 지하철·철도 구간에서 다른 역에 내려 걷는지·다른 열차를 탔는지 판정 |
+| `deviation/station_entry.dart` | 계획에 없는 역에 타러 들어갔는지, 타지 않고 나왔는지 판정 |
+| `deviation/platform_wait.dart` | 잰 깊이와 움직임으로 승강장에서 기다리는지 판정 |
+| `deviation/nearby_station.dart` | 서버가 준 가까운 역과 승강장 깊이 |
+| `deviation/surface_train.dart` | 버스·따릉이·걷기 안내 중에 지상 열차를 타고 가는지 판정 |
+| `deviation/missed_stop.dart` | 내릴 역을 지나친 열차가 다음에 설 역 찾기와 그때의 안내 문장 |
+| `deviation/leg_replanner.dart` | 재탐색 요청 만들기와 결과를 안내 구간에 갈아 끼우기(서버 요청과 문구 표시·음성 재생은 `guide_session.dart`) |
+| `sensing/activity_classifier.dart` | 폰 활동 인식과 이동 속도로 정하는 현재 활동 |
+| `sensing/vehicle_motion.dart` | 위치만으로 탈것 속도인지 판정 |
+| `sensing/underground_detector.dart` | 기압과 위치 정확도로 지상·지하 판정 |
+| `sensing/climb_detector.dart` | 지상에서 계단·에스컬레이터로 올라와 있는지 기압으로 판정 |
+| `sensing/station_ground_pressure.dart` | 폰이 지상에서 잰 기압이 없을 때 쓸 가까운 역 지상의 기압 조회 |
+| `sensing/building_exit_recorder.dart` | 자주 가는 곳에서 켠 안내에서 [건물을 나오는 시간](building-time.md)을 한 번 재어 폰에 남기기 |
+| `sensing/building_exit_meter.dart` | 모아 둔 기압으로 건물을 나오는 데 걸린 시간 계산 |
+| `trace/trace_sample.dart` | 서버에 보내는 위치 샘플 한 건 |
+| `trace/trace_uploader.dart` | 위치 샘플 배치 업로드 |
+| `trace/speed_profile.dart` | 서버가 계산한 사용자 속도 |
 
 서버는 도보·자전거 leg에 `steps`, 대중교통 leg에 `stops`와 `headsign`을 내려줍니다. 앱은 `headsign` 뒤에 "방면"을 붙여 읽습니다. 도보 단계의 `crosswalk`가 참이면 회전처럼 앞에서 "횡단보도 건너기"로 안내합니다([횡단보도](crossing-wait.md)).
 

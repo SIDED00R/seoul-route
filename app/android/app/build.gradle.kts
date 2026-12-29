@@ -28,15 +28,15 @@ android {
     buildFeatures {
         resValues = true // AGP 9 는 기본 꺼짐. flavor 별 app_name 을 만든다
     }
-    flavorDimensions += "env"
+    flavorDimensions += "environment"
     productFlavors {
         create("dev") {
-            dimension = "env"
+            dimension = "environment"
             applicationIdSuffix = ".dev"
             resValue("string", "app_name", "서울 길찾기 Dev")
         }
         create("prod") {
-            dimension = "env"
+            dimension = "environment"
             resValue("string", "app_name", "서울 길찾기")
         }
     }
@@ -56,7 +56,7 @@ android {
 androidComponents {
     // 운영 앱은 arm64 폰에만 설치한다. Flutter 가 defaultConfig 의 abiFilters 를 세 ABI 로 채우고 flavor 값은 거기에
     // 더해지기만 해서, 나머지 ABI 는 패키징에서 뺀다. dev 는 x86_64 에뮬레이터에서 쓴다.
-    onVariants(selector().withFlavor("env" to "prod")) { variant ->
+    onVariants(selector().withFlavor("environment" to "prod")) { variant ->
         variant.packaging.jniLibs.excludes.addAll("lib/armeabi-v7a/**", "lib/x86_64/**")
     }
 }

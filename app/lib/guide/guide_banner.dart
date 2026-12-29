@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../route/itinerary.dart';
-import '../route/mode_icon.dart';
+import '../itinerary/itinerary.dart';
+import '../itinerary/leg_style.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
-import 'instruction.dart';
+import 'instruction/instruction.dart';
 
 /// 안내 화면 맨 위 띠: 지금 구간과 지금 할 일.
 class GuideBanner extends StatelessWidget {

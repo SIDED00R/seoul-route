@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../display_format.dart';
+import '../itinerary/itinerary.dart';
+import '../itinerary/leg_bar.dart';
+import '../itinerary/leg_endpoint_name.dart';
+import '../itinerary/leg_style.dart';
+import '../plan/plan_request.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
-import 'distance.dart';
-import 'itinerary.dart';
-import 'leg_bar.dart';
-import 'leg_endpoint_name.dart';
-import 'mode_icon.dart';
-import 'plan_request.dart';
-import 'stay.dart';
 
 /// 여정의 구간을 시간 순서로 세운 목록. 구간마다 출발 지점과 시각, 그 구간에서 알아야 할 것을 적고 끝에 도착지를 둔다.
 class LegTimeline extends StatelessWidget {
@@ -102,12 +101,12 @@ class LegTimeline extends StatelessWidget {
     }
     final distance = formatDistance(leg.distanceMeters);
     if (leg.mode != 'WALK') return '$distance ${leg.minutesLabel}';
-    final transfers =
+    final isTransfer =
         i > 0 &&
         i + 1 < legs.length &&
         legs[i - 1].transitLeg &&
         legs[i + 1].transitLeg;
-    return '${transfers ? '갈아타러 ' : ''}걷기 $distance ${leg.minutesLabel}';
+    return '${isTransfer ? '갈아타러 ' : ''}걷기 $distance ${leg.minutesLabel}';
   }
 }
 

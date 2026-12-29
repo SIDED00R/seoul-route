@@ -60,8 +60,10 @@ Future<String> _describePosition(ApiClient api, Position position) async {
       position.longitude,
     );
     return reversed.name;
-  } catch (_) {
-    return ''; // 이름은 있으면 좋은 것이라 서버 미설정(503)·오류·시간 초과면 좌표만 쓴다
+  } catch (e) {
+    // 이름은 있으면 좋은 것이라 서버 미설정(503)·오류·시간 초과면 좌표만 쓴다. 예외 원문에는 좌표가 든 주소가 있다.
+    if (kDebugMode) debugPrint('reverse place failed: ${e.runtimeType}');
+    return '';
   }
 }
 

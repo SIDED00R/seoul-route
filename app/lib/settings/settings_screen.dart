@@ -2,17 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../api_client.dart';
 import '../auth/google_login.dart';
+import '../auth/token_storage.dart';
 import '../build_environment.dart';
 import '../failure_message.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_overlay.dart';
-import '../guide/guide_voice.dart';
-import '../guide/voice_catalog.dart';
+import '../guide/voice/guide_voice.dart';
+import '../guide/voice/voice_catalog.dart';
 import '../theme/app_icons.dart';
 import 'settings_store.dart';
 import 'voice_picker_screen.dart';
 
-/// 서버 주소와 토큰 입력. "연결 확인" 은 /health(무인증)와 /users/me·/users/me/speed(인증) 를 실제로 호출한다.
+/// 서버 주소와 로그인, 음성 안내와 목소리, 다른 앱 위 미니 지도, 따릉이 이용권 설정. "연결 확인" 은 /health(무인증)와
+/// /users/me·/users/me/speed(인증)를 실제로 호출한다.
 /// prod flavor 는 서버 주소가 빌드에 고정돼 읽기 전용이고 개발용 토큰 칸이 없다(BuildEnvironment).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({

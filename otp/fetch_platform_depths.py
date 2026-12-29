@@ -36,7 +36,7 @@ _INCHEON_DATASET_ID = "15102668"
 _INCHEON_LINES = {"1": "인천1호선", "2": "인천2호선", "7": "7호선"}
 # 인천 자료의 깊이는 선로까지다. 서울교통공사는 승강장이 선로보다 이만큼 높다고 보고 두 깊이를 적는다.
 _PLATFORM_ABOVE_RAIL_METERS = 1.1
-# 앱이 잰 깊이를 승강장 깊이와 같다고 보는 폭(app/lib/guide/platform_wait.dart 의 _depthToleranceMeters).
+# 앱이 잰 깊이를 승강장 깊이와 같다고 보는 폭(app/lib/guide/deviation/platform_wait.dart 의 _depthToleranceMeters).
 _DEPTH_TOLERANCE_METERS = 3.0
 
 # 원본의 역 이름 → GTFS 부모역 이름. 이름이 바뀌었거나 원본이 줄이거나 틀리게 적은 역이다.
