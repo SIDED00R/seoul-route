@@ -26,6 +26,8 @@ var failedLines = regexp.MustCompile(`(?m)^.*\(\d+\)( 경로)?: .*$`)
 type fakeBusAPI struct {
 	calls map[string]int // 조회 이름 → 호출 수
 	fail  map[string]int // "operation/노선" → 앞으로 401 을 낼 횟수(-1 이면 계속)
+	// listFail 은 앞으로 노선 목록 조회에 낼 실패 상태 코드들이다.
+	listFail []int
 }
 
 func reply(status int, body string) *http.Response {
@@ -39,6 +41,11 @@ func (f *fakeBusAPI) RoundTrip(r *http.Request) (*http.Response, error) {
 	body := `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[]}}`
 	switch operation {
 	case "getBusRouteList":
+		if len(f.listFail) > 0 {
+			status := f.listFail[0]
+			f.listFail = f.listFail[1:]
+			return reply(status, "실패"), nil
+		}
 		if query.Get("strSrch") == "1" {
 			body = `{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":[` +
 				`{"busRouteId":"101","busRouteNm":"A"},{"busRouteId":"102","busRouteNm":"B"},` +
@@ -71,7 +78,7 @@ func writeOld(t *testing.T, directory, name string, at time.Time) {
 func refreshWithinBudget(t *testing.T, directory string, api *fakeBusAPI, budget int) string {
 	t.Helper()
 	client := seoulbus.New("k", directory)
-	client.MinGap = 0
+	client.MinGap, client.RetryGap = 0, 0
 	client.HTTP = &http.Client{Transport: api}
 	var out bytes.Buffer
 	if err := seoulbus.RefreshWithinBudget(client, budget, &out); err != nil {
@@ -103,6 +110,25 @@ func TestRefreshWithinBudget(t *testing.T) {
 	// 실패한 노선은 남은 건수 안에서 한 번 더 받는다. 두 번 다 실패한 노선만 갱신 스크립트가 세는 줄로 남고 이전 파일을 쓴다.
 	t.Run("budget_above_route_count_retries_failures_once", func(t *testing.T) {
 		checkRefreshAboveRouteCountRetriesFailuresOnce(t, base)
+	})
+	// 노선 목록은 한 건만 못 받아도 갱신 전체가 멈추므로 5xx 와 429 면 다시 받는다.
+	t.Run("route_list_retried_after_temporary_failures", func(t *testing.T) {
+		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{}, listFail: []int{503, 429}}
+		refreshWithinBudget(t, t.TempDir(), api, 4)
+		wantCalls := map[string]int{"getBusRouteList": 12, "getStaionByRoute": 4, "getRoutePath": 4}
+		if !reflect.DeepEqual(api.calls, wantCalls) {
+			t.Errorf("calls = %v, want %v", api.calls, wantCalls)
+		}
+	})
+	t.Run("route_list_not_retried_after_unauthorized", func(t *testing.T) {
+		api := &fakeBusAPI{calls: map[string]int{}, fail: map[string]int{}, listFail: []int{401}}
+		client := seoulbus.New("k", t.TempDir())
+		client.MinGap, client.RetryGap = 0, 0
+		client.HTTP = &http.Client{Transport: api}
+		err := seoulbus.RefreshWithinBudget(client, 4, io.Discard)
+		if wantCalls := map[string]int{"getBusRouteList": 1}; err == nil || !reflect.DeepEqual(api.calls, wantCalls) {
+			t.Errorf("err = %v, calls = %v, want HTTP 401 error, %v", err, api.calls, wantCalls)
+		}
 	})
 }
 

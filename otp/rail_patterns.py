@@ -144,7 +144,10 @@ class _Handler(osmium.SimpleHandler):
 
 
 def _to_line(reference: str) -> str:
-    """OSM 노선 ref("1", "수인·분당", "공항철도")를 GTFS 노선 이름으로 바꾼다."""
+    """OSM 노선 ref("1", "수인·분당", "공항철도")를 GTFS 노선 이름으로 바꾼다.
+
+    공항철도 직통열차(AREX)는 GTFS 노선과 맞추지 않는다. OSM 이 인천공항 두 역에 지금 쓰지 않는 옛 KTX 승강장을 적어 두었다.
+    """
     if reference.isdigit():
         return f"{reference}호선"
     name = reference.replace("·", "")
@@ -206,7 +209,7 @@ def main() -> int:
     entries = []
     for index, pattern in enumerate(patterns):
         platforms = _find_platforms(pattern, [route for route in routes if route.line == pattern.line])
-        platforms = apply_platforms(rules, pattern.line, pattern.stations, platforms)
+        platforms = apply_platforms(rules, pattern.line, pattern.stations, platforms, is_express=index in express)
         entry = {
             "line": pattern.line,
             "express": index in express,

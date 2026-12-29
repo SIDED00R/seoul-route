@@ -21,6 +21,14 @@ const baseURL = "http://ws.bus.go.kr/api/rest/busRouteInfo"
 // ErrQuota 는 공공데이터포털 일일 한도 초과(reason 22) 또는 키 거부다. 호출자는 중단하고 다음 날 재개한다.
 var ErrQuota = errors.New("seoulbus: 일일 한도 초과 또는 키 거부")
 
+// temporaryError 는 다시 받으면 될 수 있는 실패다(연결 실패, 끊긴 본문, 429, 5xx).
+type temporaryError struct{ error }
+
+func (e temporaryError) Unwrap() error { return e.error }
+
+// listAttempts 는 노선 목록 조회 한 건을 받아 보는 횟수다.
+const listAttempts = 3
+
 // Route 는 getBusRouteList 의 한 행이다.
 type Route struct {
 	ID          string `json:"busRouteId"`
@@ -87,6 +95,7 @@ type Client struct {
 	cacheDirectory string
 	HTTP           *http.Client
 	MinGap         time.Duration // 연속 호출 최소 간격
+	RetryGap       time.Duration // 노선 목록을 다시 받기 전 기다림. 다시 받을 때마다 두 배로 늘린다
 	// Refetch 면 캐시가 있어도 API 를 부르고, 성공한 응답으로만 캐시를 덮어쓴다(실패하면 이전 파일이 남는다).
 	Refetch bool
 	last    time.Time
@@ -94,19 +103,18 @@ type Client struct {
 
 func New(key, cacheDirectory string) *Client {
 	return &Client{key: key, cacheDirectory: cacheDirectory, HTTP: &http.Client{Timeout: 60 * time.Second},
-		MinGap: 200 * time.Millisecond}
+		MinGap: 200 * time.Millisecond, RetryGap: 2 * time.Second}
 }
 
 // AllRoutes 는 숫자별 노선 검색 결과를 합쳐 전체 노선을 만든다.
 func (c *Client) AllRoutes() ([]Route, error) {
 	seen := map[string]Route{}
 	for _, digit := range "0123456789" {
-		var response routeListResponse
-		query := url.Values{"strSrch": {string(digit)}}
-		if err := c.get("getBusRouteList", query, "routes_"+string(digit)+".json", &response); err != nil {
+		routes, err := c.searchRoutes(string(digit))
+		if err != nil {
 			return nil, err
 		}
-		for _, route := range response.MessageBody.ItemList {
+		for _, route := range routes {
 			seen[route.ID] = route
 		}
 	}
@@ -116,6 +124,23 @@ func (c *Client) AllRoutes() ([]Route, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
+}
+
+// searchRoutes 는 번호에 digit 이 든 노선을 받는다. 한 건만 빠져도 노선 목록을 만들지 못하므로 일시 실패면 다시 받는다.
+func (c *Client) searchRoutes(digit string) ([]Route, error) {
+	for attempt, wait := 1, c.RetryGap; ; attempt, wait = attempt+1, wait*2 {
+		var response routeListResponse
+		err := c.get("getBusRouteList", url.Values{"strSrch": {digit}}, "routes_"+digit+".json", &response)
+		if err == nil {
+			return response.MessageBody.ItemList, nil
+		}
+		var temporary temporaryError
+		if attempt == listAttempts || !errors.As(err, &temporary) {
+			return nil, err
+		}
+		fmt.Fprintf(os.Stderr, "노선 목록 조회 실패(%d/%d), 다시 받음: %v\n", attempt, listAttempts, err)
+		time.Sleep(wait)
+	}
 }
 
 // StopsByRoute 는 노선의 경유 정류장을 순서대로 돌려준다.
@@ -161,7 +186,10 @@ func (c *Client) cachedAt(name string) (time.Time, bool) {
 func (c *Client) get(operation string, query url.Values, cacheName string, out any) error {
 	path := filepath.Join(c.cacheDirectory, cacheName)
 	if data, err := os.ReadFile(path); err == nil && !c.Refetch {
-		return json.Unmarshal(data, out)
+		if err := json.Unmarshal(data, out); err != nil {
+			return fmt.Errorf("캐시 %s: %w", path, err)
+		}
+		return nil
 	}
 	if wait := c.MinGap - time.Since(c.last); wait > 0 {
 		time.Sleep(wait)
@@ -176,12 +204,12 @@ func (c *Client) get(operation string, query url.Values, cacheName string, out a
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
 		}
-		return fmt.Errorf("%s: %w", operation, err)
+		return temporaryError{fmt.Errorf("%s: %w", operation, err)}
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
-		return fmt.Errorf("%s: %w", operation, err)
+		return temporaryError{fmt.Errorf("%s: %w", operation, err)}
 	}
 	if err := checkResponse(operation, response.StatusCode, body); err != nil {
 		return err
@@ -201,7 +229,11 @@ func checkResponse(operation string, statusCode int, body []byte) error {
 	// 조회는 msgHeader 없이 HTTP 401 "유효하지 않은 서비스키입니다: 등록되지 않은 서비스키" 로 답한다. 노선 오류로 내고
 	// 받기 전체를 멈추지는 않는다 — fetch -budget 이 한도 안에서만 부른다.
 	if statusCode < 200 || statusCode > 299 {
-		return fmt.Errorf("%s: HTTP %d %s", operation, statusCode, firstLine(body))
+		err := fmt.Errorf("%s: HTTP %d %s", operation, statusCode, firstLine(body))
+		if statusCode == http.StatusTooManyRequests || statusCode >= 500 {
+			return temporaryError{err}
+		}
+		return err
 	}
 	// 게이트웨이 오류는 XML(OpenAPI_ServiceResponse) 로 온다.
 	if strings.Contains(string(body), "OpenAPI_ServiceResponse") {
