@@ -16,7 +16,6 @@ import (
 	"time"
 )
 
-// 열린데이터광장을 페이지 단위로 갱신하고 오래된 스냅샷의 대여를 막는다.
 const (
 	pageSize     = 1000
 	pollInterval = 60 * time.Second
@@ -140,11 +139,12 @@ type row struct {
 }
 
 func (r row) station() (Station, error) {
-	latitude, err1 := strconv.ParseFloat(strings.TrimSpace(r.Latitude), 64)
-	longitude, err2 := strconv.ParseFloat(strings.TrimSpace(r.Longitude), 64)
-	rack, err3 := strconv.Atoi(strings.TrimSpace(r.Rack))
-	bikes, err4 := strconv.Atoi(strings.TrimSpace(r.Bikes))
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || r.StationID == "" || latitude == 0 || longitude == 0 {
+	latitude, errLatitude := strconv.ParseFloat(strings.TrimSpace(r.Latitude), 64)
+	longitude, errLongitude := strconv.ParseFloat(strings.TrimSpace(r.Longitude), 64)
+	rack, errRack := strconv.Atoi(strings.TrimSpace(r.Rack))
+	bikes, errBikes := strconv.Atoi(strings.TrimSpace(r.Bikes))
+	if errLatitude != nil || errLongitude != nil || errRack != nil || errBikes != nil ||
+		r.StationID == "" || latitude == 0 || longitude == 0 {
 		return Station{}, errors.New("행 파싱 실패")
 	}
 	return Station{

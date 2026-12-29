@@ -1,4 +1,4 @@
-import 'itinerary.dart';
+import '../itinerary/itinerary.dart';
 
 /// 경로 목록 정렬 기준. 빠른 순은 화면에 보이는 분([Itinerary.minutes]) 오름차순, 추천 순은 서버가 준 순서
 /// (backend route/ranking.go 의 점수)다. 고르는 목록은 이 순서로 놓인다.

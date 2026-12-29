@@ -9,9 +9,8 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-// 정확한 연속 위치 표본만 사용하고, 수단별 이동 속도 범위를 벗어난 쌍은 제외한다.
-// 초기값이고 실기기 궤적이 쌓이면 재보정한다. 정확도 30m 는 건물 반사로 튀는 표본을, 최대 속도는 GPS 점프를, 최소 속도는
-// 정지를 거른다. minPairCount 는 5초 간격 표본 1분치다.
+// 초기값이고 실기기 궤적이 쌓이면 재보정한다. 정확도 30m 는 건물 반사로 튀는 표본을 거른다. minPairCount 는 5초 간격 표본
+// 1분치다.
 const (
 	maxAccuracyMeters = 30.0
 	minPairSeconds    = 2.0
@@ -20,6 +19,7 @@ const (
 )
 
 var (
+	// 최대 속도는 GPS 점프를, 최소 속도는 정지를 거른다. 초기값이고 실기기 궤적이 쌓이면 재보정한다.
 	MaxSpeedMetersPerSecond       = map[string]float64{"walk": 3.0, "bicycle": 12.0}
 	minMovingSpeedMetersPerSecond = map[string]float64{"walk": 0.3, "bicycle": 0.5}
 	// 활동 인식이 줄 수 있는 판정. 빈 값은 판정 정보가 없음을 뜻한다.

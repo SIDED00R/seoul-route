@@ -2,7 +2,7 @@
 
 자주 가는 곳에서 출발하거나 그곳에 도착할 때, 건물 안에서 오르내리는 시간을 소요 시간에 넣습니다. 시간은 안내를 켜고 나갈 때 폰이 기압으로 잽니다. 잰 적이 없는 곳과 자주 가는 곳이 아닌 건물, 경유지는 건물 밖에서 바로 출발하고 도착하는 것으로 계산합니다.
 
-## 재기 (`app/lib/guide/building_exit_recorder.dart`, `building_exit_meter.dart`)
+## 재기 (`app/lib/guide/sensing/building_exit_recorder.dart`, `building_exit_meter.dart`)
 
 새로 시작한 안내의 출발지가 자주 가는 곳 50m 안이고, 안내를 켠 자리와 [지상을 확인한](guide-navigation.md#지상지하-판정) 자리가 모두 그곳 150m 안일 때 한 번 잽니다.
 

@@ -56,9 +56,9 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
   int _mapNumber = 0; // 바꾸면 지도를 새로 만든다
   bool _hidden = false; // 앱이 화면에서 사라졌는지
   bool _movedWhileHidden = false;
-  int _movesLeft = 0; // 보낸 카메라 명령 가운데 SDK 가 아직 처리하지 않은 수
+  int _pendingMoveCount = 0; // 보낸 카메라 명령 가운데 SDK 가 아직 처리하지 않은 수
   bool _dotsErased = false; // 카메라를 옮겨 점선의 점이 지워졌을 수 있는지
-  int _shrink = 0; // 지도의 높이를 줄이는 화면 픽셀 수(_reconnect)
+  int _shrinkPixels = 0; // 지도의 높이를 줄이는 화면 픽셀 수(_reconnect)
   bool _stale = false; // 준비되기 전에 앱이 멈춘 지도인지(_replaceIfStale)
   Timer? _settling; // 돌아온 뒤 지도를 다시 연결하거나 없애도 될 때를 기다리는 중
   late final AppLifecycleListener _lifecycle;
@@ -148,14 +148,12 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
     _createMap();
   }
 
-  /// 앱으로 돌아오면 Flutter 엔진은 지도를 담은 가상 화면을 없애고 같은 버퍼에 새로 만든다. 옛것이 늦게 정리되면 새것이
-  /// 버퍼에 연결되지 않아 지도가 비거나 멈춘다(실측). 크기가 바뀌면 엔진이 새 버퍼를 만들므로 높이를 조금 바꾼다. 한
-  /// 프레임에 두 번 불려도 크기가 바뀌게 세 값을 돈다.
-  ///
-  /// 크기를 바꾼 직후 그 지도를 없애면 엔진이 뒤늦게 크기를 물으며 앱을 끄므로(실측) 없애는 일은 1초 뒤로 미룬다.
+  /// 앱으로 돌아온 뒤 옛 가상 화면이 늦게 정리되면 지도가 새 버퍼에 연결되지 않아 비거나 멈춘다(실측). 크기가 바뀌면
+  /// 엔진이 새 버퍼를 만들므로 높이를 조금 바꾼다. 한 프레임에 두 번 불려도 크기가 바뀌게 세 값을 돈다.
   void _reconnect() {
-    setState(() => _shrink = (_shrink + 1) % 3);
+    setState(() => _shrinkPixels = (_shrinkPixels + 1) % 3);
     _settling?.cancel();
+    // 크기를 바꾼 직후 그 지도를 없애면 엔진이 뒤늦게 크기를 물으며 앱을 끈다(실측).
     _settling = Timer(const Duration(seconds: 1), _replaceIfStale);
   }
 
@@ -169,7 +167,7 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
 
   void _onReady(kakao.KakaoMapController map) {
     if (!mounted || _absent) return;
-    _movesLeft = 0;
+    _pendingMoveCount = 0;
     _map = map;
     _overlays = KakaoMapOverlays(
       map,
@@ -220,14 +218,14 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
   void _send(kakao.CameraUpdate update) {
     final map = _map;
     if (map == null) return;
-    _movesLeft++;
+    _pendingMoveCount++;
     unawaited(map.moveCamera(update));
   }
 
   /// SDK 는 카메라 명령을 하나 처리할 때마다 움직인 것이 없어도 끝났다고 알린다.
   void _onMoveEnd() {
-    if (_movesLeft > 0) _movesLeft--;
-    if (_movesLeft == 0 && _dotsErased) unawaited(_restoreDots());
+    if (_pendingMoveCount > 0) _pendingMoveCount--;
+    if (_pendingMoveCount == 0 && _dotsErased) unawaited(_restoreDots());
   }
 
   /// SDK 는 선을 새로 그린 뒤 처음 카메라를 옮기면 점선의 점을 지우고, 다음 카메라 명령이 와야 다시 그린다. 그래서 보이는
@@ -295,7 +293,7 @@ class _KakaoMapViewState extends State<KakaoMapView> implements MapEngine {
     color: AppColors.mapPlaceholder,
     child: Padding(
       padding: EdgeInsets.only(
-        bottom: _shrink / MediaQuery.devicePixelRatioOf(context),
+        bottom: _shrinkPixels / MediaQuery.devicePixelRatioOf(context),
       ),
       child: LayoutBuilder(
         builder: (_, constraints) {

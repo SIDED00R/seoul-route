@@ -5,27 +5,26 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
+import '../display_format.dart';
 import '../failure_message.dart';
+import '../itinerary/itinerary.dart';
 import '../location/current_location.dart';
 import '../place/place.dart';
 import '../place/place_search_screen.dart';
+import '../plan/building_seconds.dart';
+import '../plan/plan_draft.dart';
+import '../plan/plan_form.dart';
+import '../plan/plan_request.dart';
+import '../plan/plan_time_picker.dart';
+import '../plan/segment_mode_sheet.dart';
 import '../settings/settings_store.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import 'building_seconds.dart';
-import 'clock.dart';
 import 'detail_screen.dart';
-import 'itinerary.dart';
 import 'itinerary_tile.dart';
-import 'plan_draft.dart';
-import 'plan_form.dart';
-import 'plan_request.dart';
-import 'plan_time_picker.dart';
 import 'result_sort.dart';
 import 'route_map.dart';
-import 'segment_mode_sheet.dart';
-import 'stay.dart';
 
 /// 경로 목록. 위에서 출발·경유(최대 5)·도착과 시각·수단을 바꾸고, 바꿀 때마다 다시 찾는다. 찾는 동안에도 화면은 먼저
 /// 떠 있고, 찾은 경로는 하나를 골라 지도로 본다.
@@ -109,7 +108,11 @@ class _PlanScreenState extends State<PlanScreen> {
       }
       _search();
     } catch (e) {
-      if (!mounted || quiet) return;
+      if (quiet) {
+        if (kDebugMode) debugPrint('origin locate failed: ${e.runtimeType}');
+        return;
+      }
+      if (!mounted) return;
       _showLocationError(describeLocationFailure(e));
     } finally {
       if (mounted) setState(() => _locating = false);

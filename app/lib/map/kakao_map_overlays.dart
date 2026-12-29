@@ -23,7 +23,7 @@ class KakaoMapOverlays {
   /// 그림자가 표시의 네모 밖으로 번지는 폭.
   static const _shadowMargin = 5.0;
 
-  /// SDK 는 선 굵기와 무늬 그림을 화면 픽셀보다 이만큼 크게 그린다. 화면 밀도에 따라 1.6(420dpi)~1.75(560dpi)다.
+  /// SDK 는 선 굵기와 무늬 그림을 화면 픽셀보다 이만큼 크게 그린다. 화면 밀도에 따라 1.6(420dpi)~1.75(560dpi)다(실측).
   static const _lineScale = 1.7;
 
   final kakao.KakaoMapController _map;
@@ -118,7 +118,10 @@ class KakaoMapOverlays {
   Future<void> _drawMarks(kakao.LabelController layer) async {
     final before = _drawnMarks;
     final marks = _drawnMarks = _marks;
-    if (listEquals(before.map(_lookOf).toList(), marks.map(_lookOf).toList())) {
+    if (listEquals(
+      before.map(_readLook).toList(),
+      marks.map(_readLook).toList(),
+    )) {
       for (final (index, (:mark, level: _)) in marks.indexed) {
         if (mark.point != before[index].mark.point) {
           await _pois[index].move(toKakaoPoint(mark.point));
@@ -134,7 +137,7 @@ class KakaoMapOverlays {
       _pois.add(
         await layer.addPoi(
           toKakaoPoint(leveled.mark.point),
-          style: _markStyles[_lookOf(leveled)] ??= await _buildMarkStyle(
+          style: _markStyles[_readLook(leveled)] ??= await _buildMarkStyle(
             leveled,
           ),
           rank: index,
@@ -143,7 +146,7 @@ class KakaoMapOverlays {
     }
   }
 
-  static (Key?, int) _lookOf(_LeveledMark leveled) =>
+  static (Key?, int) _readLook(_LeveledMark leveled) =>
       (leveled.mark.child.key, leveled.level);
 
   Future<kakao.PoiStyle> _buildMarkStyle(_LeveledMark leveled) async {
@@ -172,18 +175,20 @@ class KakaoMapOverlays {
   /// 분할에서 다른 앱을 쓰는 동안 멈춘다.
   static Future<kakao.KImage> _paint(Widget child, Size size) async {
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-      await _nextDrawnFrame();
+      await _waitForDrawnFrame();
     }
     return kakao.KImage.fromWidget(child, size);
   }
 
   /// 지금 뒤에 시작한 프레임이 화면에 그려질 때까지 기다린다. 화면이 없어 그리지 못한 프레임은 엔진이 알리지 않는다.
   /// 알림은 1초까지 늦으므로 그 사이 앱이 숨었으면 돌아온 뒤의 프레임을 다시 기다린다.
-  static Future<void> _nextDrawnFrame() {
+  static Future<void> _waitForDrawnFrame() {
     final binding = WidgetsBinding.instance;
-    int currentFrame() => binding.platformDispatcher.frameData.frameNumber;
-    var last = currentFrame();
-    final lifecycle = AppLifecycleListener(onShow: () => last = currentFrame());
+    int readFrameNumber() => binding.platformDispatcher.frameData.frameNumber;
+    var last = readFrameNumber();
+    final lifecycle = AppLifecycleListener(
+      onShow: () => last = readFrameNumber(),
+    );
     final drawn = Completer<void>();
     void onTimings(List<FrameTiming> timings) {
       if (!binding.framesEnabled || timings.last.frameNumber <= last) return;

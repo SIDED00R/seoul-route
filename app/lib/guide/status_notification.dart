@@ -1,5 +1,18 @@
 import 'package:flutter/services.dart';
 
+const _permissionChannel = MethodChannel('seoul_route/notification_permission');
+
+/// 안내 알림을 알림창에 띄우는 권한(Android 13+ POST_NOTIFICATIONS)을 요청한다.
+Future<void> requestNotificationPermission() async {
+  try {
+    await _permissionChannel.invokeMethod<bool>('request');
+  } on MissingPluginException {
+    // 알림 없이 진행
+  } on PlatformException {
+    // 알림 없이 진행
+  }
+}
+
 /// 알림창에 띄우는 안내 진행 알림(지금 할 일·도착 예정·남은 시간). 위치 포그라운드 서비스의 알림은 문구를 바꿀 수
 /// 없어서 따로 둔다. 안드로이드 쪽 구현은 MainActivity 의 같은 이름 채널이다.
 class GuideStatusNotification {

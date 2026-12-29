@@ -2,14 +2,12 @@ package httpapi
 
 import (
 	"context"
-	"math"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
-	"github.com/SIDED00R/seoul-route/backend/internal/route"
 )
 
 // favoriteNearRadiusMeters: 현재 위치를 즐겨찾기 장소로 부르는 거리 상한(m). 아파트 동 즐겨찾기(카카오 장소 좌표)와 그 동
@@ -25,13 +23,8 @@ func (s *Server) handlePlacesReverse(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "장소 검색 미설정")
 		return
 	}
-	latitude, errLatitude := strconv.ParseFloat(r.URL.Query().Get("latitude"), 64)
-	longitude, errLongitude := strconv.ParseFloat(r.URL.Query().Get("longitude"), 64)
-	// NaN 은 어떤 비교에도 false 라 범위 검사를 그냥 지나간다(무한대는 범위 검사에 걸린다).
-	if errLatitude != nil || errLongitude != nil || math.IsNaN(latitude) || math.IsNaN(longitude) ||
-		latitude < route.MinLatitude || latitude > route.MaxLatitude ||
-		longitude < route.MinLongitude || longitude > route.MaxLongitude {
-		writeError(w, http.StatusBadRequest, "서울·경기·인천 안의 latitude·longitude 가 필요하다")
+	latitude, longitude, ok := readServiceAreaPoint(w, r)
+	if !ok {
 		return
 	}
 	parameters := url.Values{

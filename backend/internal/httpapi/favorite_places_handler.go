@@ -3,7 +3,6 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
-	"math"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -57,10 +56,7 @@ func (in *favoritePlaceInput) normalize() error {
 	if in.Place.Name == "" || utf8.RuneCountInString(in.Place.Name) > 100 {
 		return errors.New("장소 이름은 1~100자")
 	}
-	latitude, longitude := in.Place.Latitude, in.Place.Longitude
-	if math.IsNaN(latitude) || math.IsNaN(longitude) || math.IsInf(latitude, 0) || math.IsInf(longitude, 0) ||
-		latitude < route.MinLatitude || latitude > route.MaxLatitude ||
-		longitude < route.MinLongitude || longitude > route.MaxLongitude {
+	if !route.InServiceArea(in.Place.Latitude, in.Place.Longitude) {
 		return errors.New("서울·경기·인천 안의 장소 좌표가 필요하다")
 	}
 	return nil

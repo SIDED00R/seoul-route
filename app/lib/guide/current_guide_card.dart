@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../route/clock.dart';
-import '../route/leg_endpoint_name.dart';
-import '../route/mode_icon.dart';
+import '../display_format.dart';
+import '../itinerary/leg_endpoint_name.dart';
+import '../itinerary/leg_style.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';

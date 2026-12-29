@@ -15,9 +15,9 @@ const (
 	lastBusToHour   = 3
 )
 
-// endedDrops 는 첫 탑승 버스 leg 가 scheduled 에 탈 예정일 때 그 정류장의 "운행종료" 로 후보를 빼는지. 심야버스(노선 번호가
-// N 으로 시작)는 첫 출발이 막차대 안이라 빼지 않는다.
-func endedDrops(leg otp.Leg, scheduled time.Time) bool {
+// shouldDropEndedBus 는 첫 탑승 버스 leg 가 scheduled 에 탈 예정일 때 그 정류장의 "운행종료" 로 후보를 빼는지. 심야버스(노선
+// 번호가 N 으로 시작)는 첫 출발이 막차대 안이라 빼지 않는다.
+func shouldDropEndedBus(leg otp.Leg, scheduled time.Time) bool {
 	hour := scheduled.Hour()
 	return (hour >= lastBusFromHour || hour < lastBusToHour) && !strings.HasPrefix(leg.Route, "N")
 }

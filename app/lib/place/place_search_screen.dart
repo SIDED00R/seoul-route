@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../api_client.dart';
+import '../display_format.dart';
 import '../failure_message.dart';
 import '../location/last_known_location.dart';
-import '../route/distance.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'place.dart';

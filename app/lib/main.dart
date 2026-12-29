@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'guide/guide_overlay.dart';
+import 'guide/guide_overlay_view.dart';
 import 'home_screen.dart';
 import 'map/kakao_map_view.dart';
 import 'settings/settings_store.dart';

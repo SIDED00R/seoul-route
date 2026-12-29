@@ -7,10 +7,10 @@ import 'package:geolocator/geolocator.dart';
 import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_screen.dart';
+import 'package:seoul_route/itinerary/itinerary.dart';
 import 'package:seoul_route/place/place.dart';
+import 'package:seoul_route/plan/plan_request.dart';
 import 'package:seoul_route/route/detail_screen.dart';
-import 'package:seoul_route/route/itinerary.dart';
-import 'package:seoul_route/route/plan_request.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/guide_harness.dart';
@@ -52,7 +52,7 @@ Itinerary _makeItinerary(double toLatitude) => Itinerary(
   start: _formatMinuteText(0),
   end: _formatMinuteText(5),
   durationSeconds: 300,
-  transfers: 0,
+  transferCount: 0,
   walkDistanceMeters: 222,
   legs: [
     Leg(

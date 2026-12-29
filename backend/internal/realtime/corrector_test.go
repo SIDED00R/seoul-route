@@ -56,11 +56,12 @@ func fixedResponse(t *testing.T, body string) *httptest.Server {
 	return upstream
 }
 
-func itinerary(access float64, leg otp.Leg) otp.Itinerary {
-	board := int(access) + 9*60 // 시간표상 탑승 = 접근 후 9분 대기
-	leg.Start, leg.End, leg.TransitLeg = at(board), at(board+1200), true
-	return otp.Itinerary{Start: at(0), End: at(board + 1200), DurationSeconds: float64(board + 1200),
-		Legs: []otp.Leg{{Mode: "WALK", DurationSeconds: access, Start: at(0), End: at(int(access))}, leg}}
+func itinerary(accessSeconds float64, leg otp.Leg) otp.Itinerary {
+	boardSeconds := int(accessSeconds) + 9*60 // 시간표상 탑승 = 접근 후 9분 대기
+	leg.Start, leg.End, leg.TransitLeg = at(boardSeconds), at(boardSeconds+1200), true
+	walk := otp.Leg{Mode: "WALK", DurationSeconds: accessSeconds, Start: at(0), End: at(int(accessSeconds))}
+	return otp.Itinerary{Start: at(0), End: at(boardSeconds + 1200), DurationSeconds: float64(boardSeconds + 1200),
+		Legs: []otp.Leg{walk, leg}}
 }
 
 func TestCorrectorAdjust(t *testing.T) {

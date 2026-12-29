@@ -3,6 +3,7 @@ package realtime
 import (
 	_ "embed"
 	"encoding/json"
+	"strings"
 )
 
 //go:embed station_names.json
@@ -35,4 +36,12 @@ func gtfsStationName(subwayID, station string) string {
 		}
 	}
 	return baseName(station)
+}
+
+// baseName 은 "서울(4호선)" → "서울", "신촌(경의중앙선)" → "신촌".
+func baseName(name string) string {
+	if i := strings.Index(name, "("); i >= 0 {
+		name = name[:i]
+	}
+	return strings.TrimSpace(name)
 }

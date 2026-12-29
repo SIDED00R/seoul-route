@@ -1,4 +1,4 @@
-// Package realtime 은 검색 결과의 첫 대중교통 탑승 대기를 실시간 도착정보로 바꾼다.
+// Package realtime 은 실시간 도착정보로 검색 결과의 첫 대중교통 탑승 대기를 바꾸고, 승강장에 들어올 다음 열차 목록을 만든다.
 package realtime
 
 import (
@@ -37,6 +37,7 @@ type BusClient struct {
 	HTTP     *http.Client
 	Base     string             // 기본 http://ws.bus.go.kr (443 미개방)
 	Gyeonggi *GyeonggiBusClient // 서울 API 가 모르는 경기 노선을 묻는 곳. nil 이면 그 노선은 예측이 없다
+	Now      func() time.Time   // 테스트용. nil 이면 time.Now
 
 	mutex sync.Mutex
 	cache map[string]busEntry // busRouteId → 정류장별 도착
@@ -49,38 +50,45 @@ type busEntry struct {
 	arrivals map[string]BusArrival
 }
 
-func (e busEntry) isFresh() bool {
+func (e busEntry) isFresh(now time.Time) bool {
 	if e.arrivals == nil {
-		return time.Since(e.at) <= unknownRouteTTL
+		return now.Sub(e.at) <= unknownRouteTTL
 	}
-	return time.Since(e.at) <= cacheTTL
+	return now.Sub(e.at) <= cacheTTL
 }
 
-// arrival 은 id 의 도착 예정을 지금 기준으로 돌려준다. 캐시의 ETA 는 조회 시각 기준이라 경과시간을 뺀다(사본에).
-func (e busEntry) arrival(id string) (BusArrival, bool) {
+// arrival 은 id 의 도착 예정을 now 기준으로 돌려준다. 캐시의 ETA 는 조회 시각 기준이라 경과시간을 뺀다(사본에).
+func (e busEntry) arrival(id string, now time.Time) (BusArrival, bool) {
 	arrival, ok := e.arrivals[id]
 	if !ok {
 		return BusArrival{}, false
 	}
-	age := int(time.Since(e.at).Seconds())
+	ageSeconds := int(now.Sub(e.at).Seconds())
 	out := BusArrival{ExpectedSeconds: make([]int, len(arrival.ExpectedSeconds)), Ended: arrival.Ended}
 	for i, seconds := range arrival.ExpectedSeconds {
-		out.ExpectedSeconds[i] = seconds - age
+		out.ExpectedSeconds[i] = seconds - ageSeconds
 	}
 	return out, true
 }
 
-// Arrival 은 노선 routeID(서울 busRouteId) 의 정류장 stationID 다음 차 도착 예정을 돌려준다.
-func (c *BusClient) Arrival(ctx context.Context, routeID, stationID string) (BusArrival, bool, error) {
+func (c *BusClient) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
+}
+
+// FetchArrival 은 노선 routeID(서울 busRouteId) 의 정류장 stationID 다음 차 도착 예정을 돌려준다.
+func (c *BusClient) FetchArrival(ctx context.Context, routeID, stationID string) (BusArrival, bool, error) {
 	c.mutex.Lock()
 	entry, ok := c.cache[routeID]
 	c.mutex.Unlock()
-	if !ok || !entry.isFresh() {
+	if !ok || !entry.isFresh(c.now()) {
 		stops, err := c.fetch(ctx, routeID)
 		if err != nil {
 			return BusArrival{}, false, err
 		}
-		entry = busEntry{at: time.Now(), arrivals: stops}
+		entry = busEntry{at: c.now(), arrivals: stops}
 		c.mutex.Lock()
 		if c.cache == nil {
 			c.cache = map[string]busEntry{}
@@ -89,9 +97,9 @@ func (c *BusClient) Arrival(ctx context.Context, routeID, stationID string) (Bus
 		c.mutex.Unlock()
 	}
 	if entry.arrivals == nil && c.Gyeonggi != nil {
-		return c.Gyeonggi.Arrival(ctx, routeID, stationID)
+		return c.Gyeonggi.FetchArrival(ctx, routeID, stationID)
 	}
-	arrival, ok := entry.arrival(stationID)
+	arrival, ok := entry.arrival(stationID, c.now())
 	return arrival, ok, nil
 }
 
@@ -101,14 +109,16 @@ type busArrivalResponse struct {
 		HeaderMessage string `json:"headerMsg"`
 	} `json:"msgHeader"`
 	MessageBody struct {
-		ItemList []struct {
-			StationID        string `json:"stId"`
-			ArrivalMessage1  string `json:"arrmsg1"`
-			ArrivalMessage2  string `json:"arrmsg2"`
-			ExpectedSeconds1 string `json:"exps1"`
-			ExpectedSeconds2 string `json:"exps2"`
-		} `json:"itemList"`
+		ItemList []busArrivalItem `json:"itemList"`
 	} `json:"msgBody"`
+}
+
+type busArrivalItem struct {
+	StationID        string `json:"stId"`
+	ArrivalMessage1  string `json:"arrmsg1"`
+	ArrivalMessage2  string `json:"arrmsg2"`
+	ExpectedSeconds1 string `json:"exps1"`
+	ExpectedSeconds2 string `json:"exps2"`
 }
 
 // fetch 는 노선의 정류장별 도착을 받는다. 결과가 없다고 답하면 경기 노선은 nil, 물을 곳이 더 없는 그 밖의 노선은 빈 map 이다.
@@ -142,18 +152,22 @@ func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusAr
 	default:
 		return nil, fmt.Errorf("bus arrival: %s (%s)", out.MessageHeader.HeaderMessage, out.MessageHeader.HeaderCode)
 	}
-	stops := make(map[string]BusArrival, len(out.MessageBody.ItemList))
-	for _, item := range out.MessageBody.ItemList {
+	return groupByStation(out.MessageBody.ItemList), nil
+}
+
+func groupByStation(items []busArrivalItem) map[string]BusArrival {
+	stops := make(map[string]BusArrival, len(items))
+	for _, item := range items {
 		arrival := BusArrival{Ended: strings.Contains(item.ArrivalMessage1, "운행종료")}
 		pairs := [][2]string{{item.ArrivalMessage1, item.ExpectedSeconds1}, {item.ArrivalMessage2, item.ExpectedSeconds2}}
 		for _, pair := range pairs {
-			if seconds, ok := busETA(pair[0], pair[1]); ok {
+			if seconds, ok := parseBusETA(pair[0], pair[1]); ok {
 				arrival.ExpectedSeconds = append(arrival.ExpectedSeconds, seconds)
 			}
 		}
 		stops[item.StationID] = arrival
 	}
-	return stops, nil
+	return stops
 }
 
 // withoutURL 은 요청 오류에서 키가 든 URL 을 떼고 원인만 남긴다.
@@ -165,9 +179,9 @@ func withoutURL(err error) error {
 	return err
 }
 
-// busETA 는 arrmsg("3분12초후[2번째 전]", "곧 도착", "출발대기", "운행종료")와 expectedSeconds(초)로 도착 초를 정한다.
+// parseBusETA 는 arrmsg("3분12초후[2번째 전]", "곧 도착", "출발대기", "운행종료")와 expectedSeconds(초)로 도착 초를 정한다.
 // 출발대기·운행종료·빈 값은 예측 없음. "곧 도착" 은 expectedSeconds 가 0 이어도 0초로 본다.
-func busETA(message, expectedSeconds string) (int, bool) {
+func parseBusETA(message, expectedSeconds string) (int, bool) {
 	message = strings.TrimSpace(message)
 	if message == "" || strings.Contains(message, "출발대기") || strings.Contains(message, "운행종료") {
 		return 0, false

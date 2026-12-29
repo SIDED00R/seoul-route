@@ -1,6 +1,6 @@
 import 'package:flutter/painting.dart';
 
-/// 여러 화면이 같이 쓰는 색. 노선 색은 서버가 준 값을 쓰고, 없으면 수단별 기본색을 쓴다(route/mode_icon.dart).
+/// 여러 화면이 같이 쓰는 색. 노선 색은 서버가 준 값을 쓰고, 없으면 수단별 기본색을 쓴다(itinerary/leg_style.dart).
 abstract final class AppColors {
   static const primary = Color(0xFF1B64DA);
   static const onPrimary = Color(0xFFFFFFFF);
@@ -25,6 +25,9 @@ abstract final class AppColors {
   static const via = Color(0xFFE58A00);
   static const destination = Color(0xFFE03E36);
   static const bike = Color(0xFF5A9E2F);
+  static const bus = Color(0xFF0068B7);
+  static const rail = Color(0xFF3D4DA5);
+  static const otherMode = Color(0xFF6A1B9A);
 
   static const walkFill = Color(0xFFE3E7EC);
   static const walkText = Color(0xFF56626F);

@@ -13,7 +13,7 @@ const _pickerHeadline = TextStyle(
   fontWeight: FontWeight.w700,
 );
 
-/// 앱과 안내 미니 지도(guide/guide_overlay.dart)가 같이 쓰는 테마.
+/// 앱과 안내 미니 지도(guide/guide_overlay_view.dart)가 같이 쓰는 테마.
 ThemeData buildAppTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: AppColors.primary).copyWith(
     primary: AppColors.primary,

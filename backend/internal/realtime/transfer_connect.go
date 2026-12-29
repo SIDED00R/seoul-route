@@ -36,21 +36,21 @@ func laterShifts(legs []otp.Leg, k int, delta time.Duration) ([]time.Duration, t
 // 직전 leg 가 체류 경유지에 닿는 leg(StaySeconds > 0)면 도착 뒤 체류 시간이 지나야 탈 수 있다.
 func connect(legs []otp.Leg, i int, current time.Duration) (time.Duration, bool) {
 	leg := legs[i]
-	end, err1 := time.Parse(time.RFC3339, legs[i-1].End)
-	boardStart, err2 := time.Parse(time.RFC3339, leg.Start)
-	if err1 != nil || err2 != nil {
+	end, endErr := time.Parse(time.RFC3339, legs[i-1].End)
+	boardStart, startErr := time.Parse(time.RFC3339, leg.Start)
+	if endErr != nil || startErr != nil {
 		return current, false
 	}
 	wait := boardWait(legs, i)
-	if stay := legs[i-1].StaySeconds; stay > 0 {
+	if staySeconds := legs[i-1].StaySeconds; staySeconds > 0 {
 		if legs[i-1].TransitLeg {
 			wait = 0
 		}
-		wait += time.Duration(stay * float64(time.Second))
+		wait += time.Duration(staySeconds * float64(time.Second))
 	}
 	// 앵커링된 경유지(체류 0)의 환승 여유. 직전 leg 가 대중교통이면 boardWait 의 환승 여유가 같은 값이다.
-	if via := legs[i-1].ViaTransferSeconds; via > 0 && !legs[i-1].TransitLeg {
-		wait += time.Duration(via * float64(time.Second))
+	if viaSeconds := legs[i-1].ViaTransferSeconds; viaSeconds > 0 && !legs[i-1].TransitLeg {
+		wait += time.Duration(viaSeconds * float64(time.Second))
 	}
 	ready := end.Add(current + wait)
 	if !ready.After(boardStart) {
@@ -87,9 +87,9 @@ func boardWait(legs []otp.Leg, i int) time.Duration {
 
 // continues 는 앞 leg 끝과 뒤 leg 시작이 같은 시각인지. 시각을 못 읽으면 이어진 것으로 본다.
 func continues(previousEnd, start string) bool {
-	end, err1 := time.Parse(time.RFC3339, previousEnd)
-	startTime, err2 := time.Parse(time.RFC3339, start)
-	return err1 != nil || err2 != nil || !startTime.After(end)
+	end, endErr := time.Parse(time.RFC3339, previousEnd)
+	startTime, startErr := time.Parse(time.RFC3339, start)
+	return endErr != nil || startErr != nil || !startTime.After(end)
 }
 
 // timetabled 는 시간표로 운행하는 지하철·철도 leg 인지. 생성 GTFS 의 철도 노선은 전부 route_type 1(SUBWAY)이다.

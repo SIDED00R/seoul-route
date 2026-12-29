@@ -37,7 +37,7 @@ func loadBoardPatterns(t *testing.T) *railpattern.Index {
 	return patterns
 }
 
-func TestArrivalBoardNext(t *testing.T) {
+func TestArrivalBoardFindNext(t *testing.T) {
 	// 신길에 있던 급행, 대방에 있던 완행(1분 전 위치), 반대 방면, 이미 떠난 열차, 일반으로 표시된 급행.
 	upstream := fixedResponse(t, `{"realtimeArrivalList":[
 	 {"subwayId":"1001","trainLineNm":"서울행 - 용산방면 (급행)","barvlDt":"0","arvlCd":"99",
@@ -59,22 +59,22 @@ func TestArrivalBoardNext(t *testing.T) {
 	express := Arrival{Seconds: 200, Estimated: true, Destination: "서울", Express: true, Platform: "3"}
 
 	t.Run("trains_estimated_from_their_location_in_arrival_order", func(t *testing.T) {
-		got, err := board.Next(context.Background(), "1호선", "노량진(1호선)", "용산", "서울역")
+		got, err := board.FindNext(context.Background(), "1호선", "노량진(1호선)", "용산", "서울역")
 		if want := []Arrival{local, express}; err != nil || !reflect.DeepEqual(got, want) {
-			t.Fatalf("Next = %+v, %v; want %+v, nil", got, err, want)
+			t.Fatalf("FindNext =%+v, %v; want %+v, nil", got, err, want)
 		}
 	})
 	t.Run("express_not_stopping_at_destination_excluded", func(t *testing.T) {
-		got, err := board.Next(context.Background(), "1호선", "노량진", "용산", "남영")
+		got, err := board.FindNext(context.Background(), "1호선", "노량진", "용산", "남영")
 		if want := []Arrival{local}; err != nil || !reflect.DeepEqual(got, want) {
-			t.Fatalf("Next = %+v, %v; want %+v, nil", got, err, want)
+			t.Fatalf("FindNext =%+v, %v; want %+v, nil", got, err, want)
 		}
 	})
 	t.Run("express_reported_as_local_estimated_with_express_time", func(t *testing.T) {
-		got, err := board.Next(context.Background(), "1호선", "노량진", "용산", "청량리")
+		got, err := board.FindNext(context.Background(), "1호선", "노량진", "용산", "청량리")
 		want := []Arrival{{Seconds: 200, Estimated: true, Destination: "청량리", Express: true}}
 		if err != nil || !reflect.DeepEqual(got, want) {
-			t.Fatalf("Next = %+v, %v; want %+v, nil", got, err, want)
+			t.Fatalf("FindNext =%+v, %v; want %+v, nil", got, err, want)
 		}
 	})
 }

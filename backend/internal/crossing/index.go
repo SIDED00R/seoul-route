@@ -234,8 +234,8 @@ func (ix *Index) merge(found []directedCrossing) []Crossing {
 	for _, next := range found {
 		if len(merged) > 0 {
 			previous := &merged[len(merged)-1]
-			gap := next.StartMeters - previous.EndMeters
-			if gap <= 0 || gap < mergeMeters && ix.crosswalks[last].parallel(ix.crosswalks[next.number]) {
+			gapMeters := next.StartMeters - previous.EndMeters
+			if gapMeters <= 0 || gapMeters < mergeMeters && ix.crosswalks[last].parallel(ix.crosswalks[next.number]) {
 				previous.EndMeters = math.Max(previous.EndMeters, next.EndMeters)
 				previous.Signalized = previous.Signalized || next.Signalized
 				last = next.number
@@ -251,11 +251,11 @@ func (ix *Index) merge(found []directedCrossing) []Crossing {
 func (c Crosswalk) endAt(point geo.Point) (int, bool) {
 	lineX, lineY := planeMeters(c.Start, c.End)
 	pointX, pointY := planeMeters(c.Start, point)
-	length := math.Hypot(lineX, lineY)
-	if length == 0 || math.Abs(pointY*lineX-pointX*lineY)/length > sideMeters {
+	lengthMeters := math.Hypot(lineX, lineY)
+	if lengthMeters == 0 || math.Abs(pointY*lineX-pointX*lineY)/lengthMeters > sideMeters {
 		return 0, false
 	}
-	switch ratio := (pointX*lineX + pointY*lineY) / (length * length); {
+	switch ratio := (pointX*lineX + pointY*lineY) / (lengthMeters * lengthMeters); {
 	case ratio <= endRatio:
 		return -1, true
 	case ratio >= 1-endRatio:
@@ -285,27 +285,27 @@ type sample struct {
 	belowRoad bool // 도로 아래 보행로 위의 점
 }
 
-// samplesAlong 은 경로를 sampleMeters 이하 간격의 점으로 나눈다. 거리는 안내 단계의 위치를 재는 stepStarts
+// samplesAlong 은 경로를 sampleMeters 이하 간격의 점으로 나눈다. 거리는 안내 단계의 위치를 재는 stepStartMeters
 // (otp/crosswalk_steps.go)와 같은 함수로 재야 회전과 횡단의 순서가 맞는다.
 func (ix *Index) samplesAlong(path []geo.Point) []sample {
 	if len(path) == 0 {
 		return nil
 	}
 	samples := []sample{{point: path[0]}}
-	walked := 0.0
+	walkedMeters := 0.0
 	for i := 1; i < len(path); i++ {
 		first, second := path[i-1], path[i]
-		length := geo.DistanceMeters(first.Latitude, first.Longitude, second.Latitude, second.Longitude)
+		lengthMeters := geo.DistanceMeters(first.Latitude, first.Longitude, second.Latitude, second.Longitude)
 		belowRoad := ix.underpasses[segmentKey(first, second)]
-		count := int(math.Ceil(length / sampleMeters))
+		count := int(math.Ceil(lengthMeters / sampleMeters))
 		for step := 1; step <= count; step++ {
 			fraction := float64(step) / float64(count)
 			samples = append(samples, sample{point: geo.Point{
 				Latitude:  first.Latitude + (second.Latitude-first.Latitude)*fraction,
 				Longitude: first.Longitude + (second.Longitude-first.Longitude)*fraction,
-			}, meters: walked + length*fraction, belowRoad: belowRoad})
+			}, meters: walkedMeters + lengthMeters*fraction, belowRoad: belowRoad})
 		}
-		walked += length
+		walkedMeters += lengthMeters
 	}
 	return samples
 }

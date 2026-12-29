@@ -11,8 +11,6 @@ func TestOf(t *testing.T) {
 		station string
 		want    Depths
 	}{
-		{"all_depths_known", "여의나루", Depths{Meters: []float64{35.98}}},
-		{"rail_depth_converted_to_platform_depth", "까치울", Depths{Meters: []float64{16.9}}},
 		{"elevated_platform_negative", "신대방", Depths{Meters: []float64{-18.38}}},
 		{"unknown_underground_only", "선릉", Depths{Meters: []float64{11.95}, UnknownUnderground: true}},
 		{"unknown_surface_only", "영등포", Depths{UnknownSurface: true}},

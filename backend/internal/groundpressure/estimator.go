@@ -75,13 +75,13 @@ func mustParseStations(data string) []station {
 	return parsed
 }
 
-// At 은 좌표에서 가장 가까운 역의 지상 기압(hPa)이다. 가까운 역이 없으면 ok 가 false 다.
-func (e *Estimator) At(ctx context.Context, latitude, longitude float64) (hpa float64, ok bool, err error) {
+// EstimateAt 은 좌표에서 가장 가까운 역의 지상 기압(hPa)이다. 가까운 역이 없으면 ok 가 false 다.
+func (e *Estimator) EstimateAt(ctx context.Context, latitude, longitude float64) (hpa float64, ok bool, err error) {
 	elevationMeters, ok := nearestElevation(latitude, longitude)
 	if !ok {
 		return 0, false, nil
 	}
-	now, err := e.currentWeather(ctx)
+	now, err := e.loadWeather(ctx)
 	if err != nil {
 		return 0, false, err
 	}
@@ -90,17 +90,17 @@ func (e *Estimator) At(ctx context.Context, latitude, longitude float64) (hpa fl
 }
 
 func nearestElevation(latitude, longitude float64) (meters float64, ok bool) {
-	nearest := float64(nearStationMeters)
+	nearestMeters := float64(nearStationMeters)
 	for _, candidate := range stations {
-		distance := geo.DistanceMeters(latitude, longitude, candidate.latitude, candidate.longitude)
-		if distance <= nearest {
-			nearest, meters, ok = distance, candidate.elevationMeters, true
+		distanceMeters := geo.DistanceMeters(latitude, longitude, candidate.latitude, candidate.longitude)
+		if distanceMeters <= nearestMeters {
+			nearestMeters, meters, ok = distanceMeters, candidate.elevationMeters, true
 		}
 	}
 	return meters, ok
 }
 
-func (e *Estimator) currentWeather(ctx context.Context) (weather, error) {
+func (e *Estimator) loadWeather(ctx context.Context) (weather, error) {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
 	if time.Now().Before(e.expires) {

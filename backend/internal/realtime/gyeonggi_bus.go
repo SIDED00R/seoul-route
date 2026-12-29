@@ -26,12 +26,12 @@ type GyeonggiBusClient struct {
 	cache map[string]busEntry // stationId → 노선별 도착
 }
 
-// Arrival 은 정류장 stationID 에 노선 routeID 의 다음 차가 도착할 예정을 돌려준다.
-func (c *GyeonggiBusClient) Arrival(ctx context.Context, routeID, stationID string) (BusArrival, bool, error) {
+// FetchArrival 은 정류장 stationID 에 노선 routeID 의 다음 차가 도착할 예정을 돌려준다.
+func (c *GyeonggiBusClient) FetchArrival(ctx context.Context, routeID, stationID string) (BusArrival, bool, error) {
 	c.mutex.Lock()
 	entry, ok := c.cache[stationID]
 	c.mutex.Unlock()
-	if !ok || !entry.isFresh() {
+	if !ok || !entry.isFresh(time.Now()) {
 		routes, err := c.fetch(ctx, stationID)
 		if err != nil {
 			return BusArrival{}, false, err
@@ -44,7 +44,7 @@ func (c *GyeonggiBusClient) Arrival(ctx context.Context, routeID, stationID stri
 		c.cache[stationID] = entry
 		c.mutex.Unlock()
 	}
-	arrival, ok := entry.arrival(routeID)
+	arrival, ok := entry.arrival(routeID, time.Now())
 	return arrival, ok, nil
 }
 

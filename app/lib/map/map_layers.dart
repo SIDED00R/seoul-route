@@ -32,7 +32,9 @@ class MapAttribution extends StatelessWidget {
 
   static const _left = 6.0;
   static const _gap = 4.0; // 가리는 시트와의 사이
-  static const _logoWidth = 46.0; // 카카오 로고와 그 오른쪽 틈. 로고 너비는 화면 밀도에 따라 33~43 이다
+
+  /// 카카오 로고와 그 오른쪽 틈. 로고 너비는 화면 밀도에 따라 33~43 이다(실측).
+  static const _logoWidth = 46.0;
 
   /// 출처를 밝힐 지도. null 이면 늘 VWorld 로 그리는 미니 지도다.
   final AppMapController? map;
