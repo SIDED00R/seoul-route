@@ -286,14 +286,14 @@ class Itinerary {
     labels: RouteLabel.parseAll(_readStrings(json, 'labels')),
   );
 
-  /// "횡단보도 +2분" 배지 문구. 대기가 30초 미만이면 null.
+  /// "횡단보도 대기 2분 포함" 배지 문구. 대기가 30초 미만이면 null.
   String? get crossingLabel {
     final minutes = (crossingWaitSeconds / 60).round();
-    return minutes >= 1 ? '횡단보도 +$minutes분' : null;
+    return minutes >= 1 ? '횡단보도 대기 $minutes분 포함' : null;
   }
 
-  /// 횡단보도 대기로 원래 탑승을 놓쳐 다시 탐색한 여정이면 "재탐색" 배지 문구, 아니면 null.
-  String? get replannedLabel => replanned ? '재탐색' : null;
+  /// 횡단보도 대기로 원래 탑승을 놓쳐 다시 탐색한 여정이면 배지 문구, 아니면 null.
+  String? get replannedLabel => replanned ? '환승 시각을 다시 맞춤' : null;
 
   /// "환승 1회, 걷기 113m". 걷지 않으면 앞부분만.
   String get transferWalkLabel {
@@ -326,11 +326,10 @@ class Itinerary {
 }
 
 class PlanResult {
-  const PlanResult({required this.itineraries, this.reason, this.note});
+  const PlanResult({required this.itineraries, this.reason});
 
   final List<Itinerary> itineraries;
   final String? reason; // 경로 없음 사유(있으면 itineraries 는 빈 목록)
-  final String? note;
 
   factory PlanResult.fromJson(Map<String, dynamic> json) => PlanResult(
     itineraries: ((json['itineraries'] as List<dynamic>?) ?? const [])
@@ -339,6 +338,5 @@ class PlanResult {
         )
         .toList(),
     reason: json['reason'] as String?,
-    note: json['note'] as String?,
   );
 }

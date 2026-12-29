@@ -95,7 +95,7 @@ class SettingsStore {
     }
     if (legacyToken != null) await preferences.remove(_legacyTokenKey);
     // prod 첫 실행 1회: flavor 가 없던 시절의 앱이 같은 패키지에 남긴 토큰(붙여 넣은 devtoken 일 수 있다)을 버린다.
-    // prod 는 Google 로그인만 허용하므로 출처를 모르는 토큰은 쓰지 않는다. 홈이 "먼저 설정하세요" 를 띄워 재로그인을 이끈다.
+    // prod 는 Google 로그인만 허용하므로 출처를 모르는 토큰은 쓰지 않는다. 홈이 다시 로그인하라고 알린다.
     // 레거시 평문 토큰 수입(위) 뒤에 둬야 지운 직후 되살아나지 않는다.
     if (BuildEnvironment.isProduction &&
         !(preferences.getBool(_productionTokenPurgedKey) ?? false)) {

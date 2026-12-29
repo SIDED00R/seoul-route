@@ -7,9 +7,12 @@ import 'api_client.dart';
 import 'auth/login_expired_message.dart';
 
 /// 서버 호출이 실패한 이유와 할 일을 사용자에게 알리는 문장. 예외 원문은 영어이고 서버 주소와 검색 좌표가 들어 있어
-/// 화면에 쓰지 않는다.
+/// 화면과 로그에 쓰지 않는다.
 String describeFailure(Object error) {
-  if (kDebugMode) debugPrint('request failed: $error');
+  if (kDebugMode) {
+    final reason = error is http.ClientException ? error.message : error;
+    debugPrint('request failed: $reason');
+  }
   return switch (error) {
     ApiException(status: 401) => loginExpiredMessage,
     ApiException(:final message) when message.isNotEmpty => message,

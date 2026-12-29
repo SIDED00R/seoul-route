@@ -34,8 +34,10 @@ class StationGroundPressure {
         here.longitude,
       );
     } catch (e) {
-      // 못 받으면 지상·지하를 모르는 채로 안내한다.
-      if (kDebugMode) debugPrint('station ground pressure failed: $e');
+      // 못 받으면 지상·지하를 모르는 채로 안내한다. 예외 원문에는 좌표가 든 주소가 있다.
+      if (kDebugMode) {
+        debugPrint('station ground pressure failed: ${e.runtimeType}');
+      }
     }
     if (identical(_triedAt, now)) hpa = received;
   }
