@@ -17,13 +17,15 @@ var walkedTransfersCSV string
 const (
 	surveyMetersPerSecond = 5.0 / 3.6 // 기사가 시간을 잰 걸음(시속 5km)
 	walkMetersPerSecond   = 1.23      // 경로 탐색의 기본 걸음(otp/router-config.json walk.speed)
-	// OTP 가 환승마다 통로 시간에 더하는 여유. backend/internal/otp 의 TransferSlackSeconds 와 같은 값이다.
-	transferSlackSeconds = 120
 )
+
+// TransferSlackSeconds 는 OTP 가 환승마다 min_transfer_time 에 더하는 여유다. 그래서 min_transfer_time 은 갈아타는 데 걸리는
+// 시간에서 이 값을 뺀 것이다. backend/internal/otp 의 TransferSlackSeconds 와 같은 값이다.
+const TransferSlackSeconds = 120
 
 type walkedTransfer struct {
 	fromStopID, toStopID string
-	passageSeconds       int // 걸리는 시간에서 transferSlackSeconds 를 뺀 값. GTFS 통로 시간은 양수라 최소 1이다.
+	minTransferSeconds   int // transfers.txt 의 min_transfer_time. 0 이하는 값이 없다는 뜻으로 읽혀 최소 1이다.
 }
 
 var walkedTransfers = mustParseWalkedTransfers(walkedTransfersCSV)
@@ -43,7 +45,7 @@ func mustParseWalkedTransfers(data string) []walkedTransfer {
 		// 최소와 최대는 내린 칸에 따른 차이라 가운데를 쓴다.
 		seconds := (least + most) / 2 * 60 * surveyMetersPerSecond / walkMetersPerSecond
 		out = append(out, walkedTransfer{fromStopID: record[3], toStopID: record[4],
-			passageSeconds: max(1, int(math.Round(seconds))-transferSlackSeconds)})
+			minTransferSeconds: max(1, int(math.Round(seconds))-TransferSlackSeconds)})
 	}
 	return out
 }
@@ -63,7 +65,7 @@ func applyWalkedTransfers(transfers []Row, walked []walkedTransfer) (missed []st
 			missed = append(missed, transfer.fromStopID+"↔"+transfer.toStopID)
 		}
 		for _, row := range rows {
-			row["min_transfer_time"] = strconv.Itoa(transfer.passageSeconds)
+			row["min_transfer_time"] = strconv.Itoa(transfer.minTransferSeconds)
 		}
 	}
 	return missed

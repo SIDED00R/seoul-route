@@ -1,5 +1,7 @@
 {
   "otpFeatures": {
-    "GtfsGraphQlApi": true
+    "GtfsGraphQlApi": true,
+    // 통로 시간에 환승 여유가 이미 들어 있다(gtfs/internal/build/pathways.go addTransfers). 끄면 여유 120초가 두 번 붙는다.
+    "MinimumTransferTimeIsDefinitive": true
   }
 }

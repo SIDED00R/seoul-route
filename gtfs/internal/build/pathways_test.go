@@ -64,8 +64,8 @@ func TestStationPathways(t *testing.T) {
 	sinchon2 := ktdb.Row{"stop_id": "RS_1", "stop_name": "신촌(2호선)", "stop_lat": "37.555172", "stop_lon": "126.937004"}
 	sinchonKJ := ktdb.Row{"stop_id": "RS_2", "stop_name": "신촌(경의중앙선)", "stop_lat": "37.559776", "stop_lon": "126.942150"}
 	// OSM 출입구가 없는 역은 자식 stop 이 2개 이상일 때만 승강장마다 같은 좌표 출입구 + 진입 120/이탈 60 단방향 통로,
-	// 승강장 쌍마다 양방향 walkway. 환승 통과시간은 transfers.txt 값이 있으면 그 값(역방향 행이라도), 없으면
-	// 거리÷1.0m/s + 60초(서울 직선 178m → 238). 단일 승강장 역(역삼)은 없음.
+	// 승강장 쌍마다 양방향 walkway. 환승 통과시간은 transfers.txt 값이 있으면 그 값 + OTP 여유 120초(역방향
+	// 행이라도), 없으면 거리÷1.0m/s + 60초(서울 직선 178m → 238). 단일 승강장 역(역삼)은 없음.
 	t.Run("multi_platform_station_without_osm_entrances_gets_platform_entrances", func(t *testing.T) {
 		checkStationPathwaysMultiPlatformGetsPlatformEntrances(t, gangnam2, gangnamSB, yeoksam, seoul1, seoul4)
 	})
@@ -108,7 +108,7 @@ PWI_RS_1,EN_RS_1,RS_1,1,0,120
 PWO_RS_1,RS_1,EN_RS_1,1,0,60
 PWI_RS_2,EN_RS_2,RS_2,1,0,120
 PWO_RS_2,RS_2,EN_RS_2,1,0,60
-PW_RS_1_RS_2,RS_1,RS_2,1,1,178
+PW_RS_1_RS_2,RS_1,RS_2,1,1,298
 PWI_RS_4,EN_RS_4,RS_4,1,0,120
 PWO_RS_4,RS_4,EN_RS_4,1,0,60
 PWI_RS_5,EN_RS_5,RS_5,1,0,120

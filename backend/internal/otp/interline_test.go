@@ -22,7 +22,8 @@ func planInterlinedItinerary(t *testing.T) Itinerary {
 	 {"mode":"SUBWAY","transitLeg":true,"interlineWithPreviousLeg":true,"headsign":"성수",
 	  "route":{"shortName":"2호선","gtfsId":"seoul:M_2"},"duration":180,"distance":1400,
 	  "start":{"scheduledTime":"2026-10-06T08:01:30+09:00"},"end":{"scheduledTime":"2026-10-06T08:04:30+09:00"},
-	  "from":{"name":"성수","stop":{"gtfsId":"seoul:RS_SS"}},"to":{"name":"구의(광진구청)"},
+	  "from":{"name":"성수","stop":{"gtfsId":"seoul:RS_SS"}},"to":{"name":"구의(광진구청)",
+	  "stop":{"gtfsId":"seoul:RS_G"}},
 	  "intermediatePlaces":[{"name":"건대입구(2호선)","arrival":{"scheduledTime":"2026-10-06T08:03:00+09:00"}}],
 	  "legGeometry":{"points":"w|cdF_snfWfYoqA"}},
 	 {"mode":"WALK","start":{"scheduledTime":"2026-10-06T08:04:30+09:00"},
@@ -46,7 +47,7 @@ func checkJoinInterlinedInterlinedLegMergedIntoPrevious(t *testing.T, itinerary 
 	joined := itinerary.Legs[1]
 	if joined.FromName != "왕십리(2호선)" || joined.ToName != "구의(광진구청)" || joined.End != "2026-10-06T08:04:30+09:00" ||
 		joined.DurationSeconds != 510 || joined.DistanceMeters != 3900 || joined.FromStopID != "seoul:RS_W" ||
-		joined.NextStop != "한양대" || joined.Headsign != "내선순환 잠실·강남" {
+		joined.ToStopID != "seoul:RS_G" || joined.NextStop != "한양대" || joined.Headsign != "내선순환 잠실·강남" {
 		t.Errorf("합친 구간: %+v", joined)
 	}
 	// 출발 07:56 기준: 성수 도착 08:00:30 = 270초, 이어 탄 뒤 건대입구 08:03:00 = 420초

@@ -59,7 +59,7 @@ type Leg struct {
 	StayVia     int     `json:"stay_via,omitempty"`
 	StaySeconds float64 `json:"stay_seconds,omitempty"`
 	// 이 leg 끝이 역 ID 로 앵커링된 경유지(체류 0)면 다음 구간 출발 전에 둔 환승 여유 초(route 의 viaTransferSeconds).
-	// 실시간 보정이 탑승 가능 시각에 더한다. 응답에는 싣지 않는다.
+	// 역 안 통로 leg 가 이어지면 그 소요에 들어 있어 비운다. 실시간 보정이 탑승 가능 시각에 더한다. 응답에는 싣지 않는다.
 	ViaTransferSeconds float64 `json:"-"`
 }
 

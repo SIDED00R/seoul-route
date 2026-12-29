@@ -65,8 +65,8 @@ func connect(legs []otp.Leg, i int, current time.Duration) (time.Duration, bool)
 	return best.Sub(boardStart), true
 }
 
-// boardWait 는 직전이 대중교통이면(같은 승강장에서 갈아타 걷는 leg 가 없다) 환승 여유를, 도보·자전거면 이어진 구간의
-// 횡단보도 대기를 돌려준다.
+// boardWait 는 직전이 대중교통이면(걷는 leg 없이 이어진 환승) 환승 여유를, 도보·자전거면 이어진 구간의 횡단보도 대기를
+// 돌려준다.
 // 재탐색으로 시각이 끊긴 지점 앞의 대기는 이미 반영됐으므로 합산하지 않는다.
 func boardWait(legs []otp.Leg, i int) time.Duration {
 	if legs[i-1].TransitLeg {

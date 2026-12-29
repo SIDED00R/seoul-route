@@ -140,12 +140,12 @@ func parseDeparture(at, on string) *time.Time {
 func newPlanner(ctx context.Context, settings config.Config) *route.Planner {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	otpClient := &otp.Client{URL: settings.OTPURL, HTTP: &http.Client{Timeout: 90 * time.Second}}
-	if transfers, err := otp.LoadMinTransferSeconds(settings.GTFSZip); err != nil {
+	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
+	if transfers, err := otp.LoadTransferTimes(settings.GTFSZip); err != nil {
 		log.Warn("transfer times disabled", "path", settings.GTFSZip, "err", err)
 	} else {
-		otpClient.MinTransferSeconds = transfers
+		otpClient.TransferTimes, planner.TransferTimes = transfers, transfers
 	}
-	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
 	if index, err := crossing.Load(settings.CrossingsCSV); err != nil {
 		log.Warn("crossing wait disabled", "path", settings.CrossingsCSV, "err", err)
 	} else {

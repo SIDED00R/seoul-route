@@ -102,7 +102,10 @@ Copy-Item out/seoul-gtfs.zip ../otp/data/seoul-gtfs.zip
 - 자료에 없는 짝은 파일럿 값 그대로입니다. 거리로 계산한 값에 OTP 여유 120초를 더하면 걸어 잰 시간과 평균이 비슷합니다.
 - 자료의 짝이 파일럿 `transfers.txt`에 없으면 빌드가 경고합니다.
 
-이 값은 `transfers.txt`의 `min_transfer_time`과 승강장 간 pathway 시간이 됩니다. OTP는 `min_transfer_time` + 120초 뒤에 떠나는 열차부터 태웁니다. 다만 OTP가 돌려주는 환승 걷기 시간은 다른 승강장이나 출입구를 거치는 더 짧은 통로의 시간일 수 있습니다. 그래서 백엔드가 `transfers.txt`를 읽어 `min_transfer_time` + 120초로 바꿉니다(`backend/internal/otp/transfer_time.go`).
+이 값은 `transfers.txt`의 `min_transfer_time`이 됩니다. 승강장 간 pathway에는 120초를 빼지 않은 시간을 넣습니다. 다른 노선 승강장을 지나 출입구로 드나드는 길에도 쓰이는데, 거기에는 OTP가 여유를 더하지 않기 때문입니다.
+
+- 탈 열차: OTP는 원래 `min_transfer_time`과 pathway 시간 중 긴 쪽에 여유를 더합니다. 그러면 여유가 두 번 붙으므로 `otp/otp-config.json`의 `MinimumTransferTimeIsDefinitive`를 켜서 `min_transfer_time` + 120초만 쓰게 합니다. 이 설정과 그래프는 함께 바꿉니다. 옛 그래프에 설정만 켜는 것은 괜찮지만, 새 그래프를 설정 없이 쓰면 환승이 120초 늦게 잡힙니다.
+- 보여 주는 시간: OTP가 돌려주는 환승 걷기 시간은 다른 승강장이나 출입구를 거치는 더 짧은 통로의 시간일 수 있어, 백엔드가 `transfers.txt`를 읽어 `min_transfer_time` + 120초로 바꿉니다(`backend/internal/otp/transfer_time.go`).
 
 파일럿 값이 없는 승강장 쌍은 거리와 역 구내 보행 상수로 pathway 시간을 계산하고, 500m를 넘으면 통로를 만들지 않고 보고서에 수만 남깁니다.
 

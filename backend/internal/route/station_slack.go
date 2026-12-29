@@ -13,7 +13,8 @@ const (
 	stationExitSeconds  = 60.0
 )
 
-// viaTransferSeconds 는 역 ID 로 앵커링된 경유지(체류 0)에서 구간별 탐색이 다음 구간 출발에 두는 환승 여유(초).
+// viaTransferSeconds 는 역 ID 로 앵커링된 경유지(체류 0)에서 구간별 탐색이 다음 구간 출발에 두는 환승 여유(초). 승강장을
+// 옮겨 갈아타면 addViaPassage 가 걸리는 시간으로 다시 거른다.
 const viaTransferSeconds = otp.TransferSlackSeconds
 
 // boardsStationFirst 는 첫 leg 가 그 역 승강장에서 바로 타는 지하철·철도인지. 앵커링된 출발지에서 OTP 는 이런 후보만
