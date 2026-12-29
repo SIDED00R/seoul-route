@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../map/map_layers.dart';
 import '../map/map_markers.dart';
@@ -61,11 +60,7 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
       );
       if (!mounted) return;
       setState(() => _snapshot = snapshot);
-      final center =
-          snapshot.here ??
-          snapshot.turn ??
-          (snapshot.points.isEmpty ? null : snapshot.points.first);
-      if (_mapReady && center != null) _map.move(center, 17);
+      if (_mapReady) _map.move(snapshot.here ?? snapshot.turn, 17);
     });
     unawaited(_channel.invokeMethod<void>('ready'));
   }
@@ -88,19 +83,13 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
         ),
       );
     }
-    final center =
-        snapshot.here ??
-        snapshot.turn ??
-        (snapshot.points.isEmpty
-            ? const LatLng(37.5665, 126.978)
-            : snapshot.points.first);
     return ColoredBox(
       color: const Color(0xE6FFFFFF),
       // 창 높이가 고정이라 문구가 필요한 높이를 먼저 쓰고 지도가 나머지를 채운다. 글꼴마다 줄 높이가 달라 문구 높이를
       // 고정하면 잘린다.
       child: Column(
         children: [
-          Expanded(child: _buildMap(snapshot, center)),
+          Expanded(child: _buildMap(snapshot)),
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 90),
             child: _buildInstruction(snapshot),
@@ -110,11 +99,11 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
     );
   }
 
-  Widget _buildMap(GuideOverlaySnapshot snapshot, LatLng center) {
+  Widget _buildMap(GuideOverlaySnapshot snapshot) {
     return FlutterMap(
       mapController: _map,
       options: MapOptions(
-        initialCenter: center,
+        initialCenter: snapshot.here ?? snapshot.turn,
         initialZoom: 17,
         interactionOptions: const InteractionOptions(
           flags: InteractiveFlag.none,
@@ -145,16 +134,15 @@ class _GuideOverlayViewState extends State<_GuideOverlayView> {
     );
   }
 
-  /// 다음 회전점과 내 위치. 아는 것만 찍는다.
+  /// 다음 회전점과 내 위치. 내 위치는 알 때만 찍는다.
   List<Marker> _buildMarkers(GuideOverlaySnapshot snapshot) {
     return [
-      if (snapshot.turn != null)
-        buildIconMarker(
-          snapshot.turn!,
-          _selectTurnIcon(snapshot.turnDirection),
-          AppColors.via,
-          size: 30,
-        ),
+      buildIconMarker(
+        snapshot.turn,
+        _selectTurnIcon(snapshot.turnDirection),
+        AppColors.via,
+        size: 30,
+      ),
       if (snapshot.here != null) buildMyLocationMarker(snapshot.here!),
     ];
   }

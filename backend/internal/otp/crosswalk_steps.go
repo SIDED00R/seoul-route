@@ -57,8 +57,8 @@ func (l *Leg) AddCrosswalkSteps(crossings []crossing.Crossing) {
 				(startMeters[i+1] - startMeters[i])
 			piece.DistanceMeters = offsetMeters - walkedMeters
 			steps = append(steps, piece)
-			piece = Step{Direction: "CONTINUE", AbsoluteDirection: step.AbsoluteDirection, Street: step.Street,
-				Latitude: crossings[next].Start.Latitude, Longitude: crossings[next].Start.Longitude, Crosswalk: true}
+			piece = Step{Direction: "CONTINUE", Street: step.Street, Latitude: crossings[next].Start.Latitude,
+				Longitude: crossings[next].Start.Longitude, Crosswalk: true}
 			walkedMeters = offsetMeters
 		}
 		piece.DistanceMeters = step.DistanceMeters - walkedMeters

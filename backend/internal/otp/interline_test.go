@@ -51,7 +51,7 @@ func checkJoinInterlinedInterlinedLegMergedIntoPrevious(t *testing.T, itinerary 
 	}
 	// 출발 07:56 기준: 성수 도착 08:00:30 = 270초, 이어 탄 뒤 건대입구 08:03:00 = 420초
 	wantStops := []Stop{{Name: "한양대", OffsetSeconds: 90}, {Name: "뚝섬", OffsetSeconds: 180},
-		{Name: "성수", Latitude: 37.5446, Longitude: 127.056, StopID: "seoul:RS_SS", OffsetSeconds: 270},
+		{Name: "성수", Latitude: 37.5446, Longitude: 127.056, OffsetSeconds: 270},
 		{Name: "건대입구(2호선)", OffsetSeconds: 420}}
 	if !reflect.DeepEqual(joined.Stops, wantStops) {
 		t.Errorf("Stops = %+v, want %+v", joined.Stops, wantStops)

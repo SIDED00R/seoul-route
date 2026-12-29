@@ -16,9 +16,9 @@ query Plan($origin: PlanLabeledLocationInput!, $destination: PlanLabeledLocation
              from { name lat lon stop { gtfsId parentStation { gtfsId } } }
              to { name lat lon stop { gtfsId parentStation { gtfsId } } } route { shortName gtfsId }
              trip { gtfsId }
-             headsign intermediatePlaces { name lat lon stop { gtfsId } arrival { scheduledTime } }
+             headsign intermediatePlaces { name lat lon arrival { scheduledTime } }
              legGeometry { points }
-             steps { relativeDirection absoluteDirection streetName bogusName distance lat lon exit
+             steps { relativeDirection streetName bogusName distance lat lon exit
                      feature { ... on Entrance { name } } }
              previousLegs(numberOfLegs: 5) { start { scheduledTime } duration }
              nextLegs(numberOfLegs: 7) { start { scheduledTime } duration } }

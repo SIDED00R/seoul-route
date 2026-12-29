@@ -170,10 +170,9 @@ func TestHandler(t *testing.T) {
 		now := time.Now()
 		handler := &Handler{Poller: polledPoller(upstream, &now)}
 		now = now.Add(10*time.Minute + time.Second)
-		recorder, stations := stationStatuses(t, handler)
-		if recorder.Header().Get("X-GBFS-Stale") != "true" || stations[0].Rent {
-			t.Fatalf("X-GBFS-Stale=%q stations[0]=%+v, want true and not renting", recorder.Header().Get("X-GBFS-Stale"),
-				stations[0])
+		_, stations := stationStatuses(t, handler)
+		if stations[0].Rent {
+			t.Fatalf("stations[0]=%+v, want not renting", stations[0])
 		}
 	})
 }

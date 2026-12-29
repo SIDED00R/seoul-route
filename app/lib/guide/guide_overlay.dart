@@ -66,7 +66,7 @@ class GuideOverlaySnapshot {
   final String token;
   final List<LatLng> points;
   final LatLng? here;
-  final LatLng? turn;
+  final LatLng turn;
   final String turnDirection;
   final String now;
   final String next;
@@ -81,7 +81,7 @@ class GuideOverlaySnapshot {
       for (final point in points) [point.latitude, point.longitude],
     ],
     if (here != null) 'here': [here!.latitude, here!.longitude],
-    if (turn != null) 'turn': [turn!.latitude, turn!.longitude],
+    'turn': [turn.latitude, turn.longitude],
     'turn_direction': turnDirection,
     'now': now,
     'next': next,
@@ -104,7 +104,7 @@ class GuideOverlaySnapshot {
           .whereType<LatLng>()
           .toList(),
       here: parsePoint(map['here']),
-      turn: parsePoint(map['turn']),
+      turn: parsePoint(map['turn'])!,
       turnDirection: map['turn_direction'] as String? ?? '',
       now: map['now'] as String? ?? '',
       next: map['next'] as String? ?? '',

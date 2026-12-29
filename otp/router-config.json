@@ -53,7 +53,7 @@
       "type": "vehicle-rental",
       "network": "ttareungi",
       "sourceType": "gbfs",
-      // 백엔드 GBFS 어댑터(실제 따릉이). 스파이크 fixture 는 otp/fixtures/gbfs 를 8090 에 띄우고 이 URL 을 바꾼다.
+      // 백엔드 GBFS 어댑터(실제 따릉이).
       // Compose 에서는 deploy/otp/router-config.json(url 이 http://api:8081)을 쓴다. routingDefaults·transit 을 고치면 그쪽도 맞춘다.
       "url": "http://localhost:8081/gbfs/gbfs.json",
       "frequency": "1m",

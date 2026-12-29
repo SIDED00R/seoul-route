@@ -49,19 +49,18 @@ func planDetailItinerary(t *testing.T) Itinerary {
 	 {"mode":"WALK","start":{"scheduledTime":"2026-09-18T09:00:00+09:00"},
 	  "end":{"scheduledTime":"2026-09-18T09:05:00+09:00"},
 	  "from":{"name":"Origin"},"to":{"name":"강남(2호선)"},
-	  "steps":[{"relativeDirection":"DEPART","absoluteDirection":"EAST","streetName":"테헤란로",
-	            "distance":120.4,"lat":37.5,"lon":127.0},
-	           {"relativeDirection":"RIGHT","absoluteDirection":"SOUTH","streetName":"sidewalk","bogusName":true,
+	  "steps":[{"relativeDirection":"DEPART","streetName":"테헤란로","distance":120.4,"lat":37.5,"lon":127.0},
+	           {"relativeDirection":"RIGHT","streetName":"sidewalk","bogusName":true,
 	            "distance":50.2,"lat":37.501,"lon":127.0},
-	           {"relativeDirection":"ENTER_STATION","absoluteDirection":"SOUTHEAST","streetName":"강남 8번 출구",
+	           {"relativeDirection":"ENTER_STATION","streetName":"강남 8번 출구",
 	            "distance":0,"lat":37.5011,"lon":127.0006,"feature":{"name":"강남 8번 출구"}}]},
 	 {"mode":"SUBWAY","transitLeg":true,"headsign":"성수",
 	  "start":{"scheduledTime":"2026-09-18T09:06:00+09:00"},
 	  "end":{"scheduledTime":"2026-09-18T09:20:00+09:00"},
 	  "from":{"name":"강남(2호선)"},"to":{"name":"성수"},
-	  "intermediatePlaces":[{"name":"역삼","lat":37.5,"lon":127.03,"stop":{"gtfsId":"seoul:RS_1"},
+	  "intermediatePlaces":[{"name":"역삼","lat":37.5,"lon":127.03,
 	                         "arrival":{"scheduledTime":"2026-09-18T09:08:00+09:00"}},
-	                        {"name":"선릉","lat":37.504,"lon":127.048,"stop":{"gtfsId":"seoul:RS_2"},
+	                        {"name":"선릉","lat":37.504,"lon":127.048,
 	                         "arrival":{"scheduledTime":"2026-09-18T09:10:00+09:00"}}]},
 	 {"mode":"BUS","transitLeg":true,"headsign":"서울역",
 	  "start":{"scheduledTime":"2026-09-18T09:21:00+09:00"},
@@ -93,23 +92,15 @@ func TestItinerary(t *testing.T) {
 
 func checkItineraryWalkStepsDropBogusStreetAndKeepEntrance(t *testing.T, detail Itinerary) {
 	want := []Step{
-		{
-			Direction:         "DEPART",
-			AbsoluteDirection: "EAST",
-			Street:            "테헤란로",
-			DistanceMeters:    120.4,
-			Latitude:          37.5,
-			Longitude:         127.0,
-		},
+		{Direction: "DEPART", Street: "테헤란로", DistanceMeters: 120.4, Latitude: 37.5, Longitude: 127.0},
 		// bogusName 인 생성 이름은 버린다
-		{Direction: "RIGHT", AbsoluteDirection: "SOUTH", DistanceMeters: 50.2, Latitude: 37.501, Longitude: 127.0},
+		{Direction: "RIGHT", DistanceMeters: 50.2, Latitude: 37.501, Longitude: 127.0},
 		{
-			Direction:         "ENTER_STATION",
-			AbsoluteDirection: "SOUTHEAST",
-			Street:            "강남 8번 출구",
-			Latitude:          37.5011,
-			Longitude:         127.0006,
-			Entrance:          "강남 8번 출구",
+			Direction: "ENTER_STATION",
+			Street:    "강남 8번 출구",
+			Latitude:  37.5011,
+			Longitude: 127.0006,
+			Entrance:  "강남 8번 출구",
 		},
 	}
 	if got := detail.Legs[0].Steps; !reflect.DeepEqual(got, want) {
@@ -119,8 +110,8 @@ func checkItineraryWalkStepsDropBogusStreetAndKeepEntrance(t *testing.T, detail 
 
 // OffsetSeconds 는 leg 출발(09:06) 기준. 09:08 → 120, 09:10 → 240.
 func checkItineraryTransitStopsOffsetFromLegStart(t *testing.T, detail Itinerary) {
-	want := []Stop{{Name: "역삼", Latitude: 37.5, Longitude: 127.03, StopID: "seoul:RS_1", OffsetSeconds: 120},
-		{Name: "선릉", Latitude: 37.504, Longitude: 127.048, StopID: "seoul:RS_2", OffsetSeconds: 240}}
+	want := []Stop{{Name: "역삼", Latitude: 37.5, Longitude: 127.03, OffsetSeconds: 120},
+		{Name: "선릉", Latitude: 37.504, Longitude: 127.048, OffsetSeconds: 240}}
 	if got := detail.Legs[1].Stops; !reflect.DeepEqual(got, want) {
 		t.Errorf("Stops = %+v, want %+v", got, want)
 	}

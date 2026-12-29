@@ -23,7 +23,6 @@ CLAUDE.md
 otp/data/
 otp/*.obj
 otp/*.jar
-otp/build.stats.txt
 gtfs/out/
 
 # python
@@ -52,7 +51,6 @@ app/android/.kotlin/
 Thumbs.db
 
 # API 표본 응답 (키 없음, 크기 때문에 제외)
-otp/spike/samples/
 gtfs/cache/
 
 # 데이터 갱신 기록·받기 전 파일(deploy/refresh)
