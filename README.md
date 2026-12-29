@@ -14,7 +14,7 @@ Set-Location app; flutter run --flavor dev                            # 앱
 ```text
 app/       Flutter Android 앱
 backend/   인증, 경로 보정, 외부 API 프록시, 궤적과 속도 학습
-gtfs/      서울·경기·인천 버스와 도시철도 데이터를 합치는 GTFS 생성기
+gtfs/      서울, 경기, 인천 버스와 도시철도 데이터를 합치는 GTFS 생성기
 otp/       OTP 설정과 데이터 전처리 스크립트
 deploy/    PostgreSQL, OTP, API Docker Compose와 배포 스크립트
 docs/      모델 근거, 운영 절차, 정확도 평가
@@ -32,7 +32,7 @@ docs/      모델 근거, 운영 절차, 정확도 평가
 - 결과 목록에 출발 시각과 도착 시각, 상세에 구간별 시각과 대중교통 방면, 정거장 수
 - 따릉이 이용권(1시간권, 2시간권) 한도를 넘는 대여는 중간 대여소에 반납하고 다시 빌리는 경로로 탐색
 - 결과 목록은 빠른 순이고, 전환하면 출발 대기와 환승, 대여 비용을 포함한 추천 순
-- 서울·경기 버스와 지하철 첫 탑승의 실시간 도착 보정
+- 서울과 경기도 버스, 지하철 첫 탑승의 실시간 도착 보정
 - 버스 배차, 지하철 앞뒤 열차, 따릉이 잔여 대수 표시
 - 도보 안내의 횡단보도 표시, 신호 횡단보도 기대 대기와, 대기로 차를 놓칠 때 일찍 출발하거나 재탐색
 - 위치와 활동 샘플로 배우는 개인 걷기 속도와 자전거 속도
@@ -65,7 +65,7 @@ Copy-Item .env.example .env
 | 변수 | 기능 |
 |---|---|
 | `SEOUL_OPENAPI_KEY` | 따릉이 GBFS, 에스컬레이터 방향 수집, 횡단보도 위치 수집 |
-| `DATA_GO_KR_KEY` | 서울 버스 데이터, 서울·경기 버스 실시간 도착, 빠른하차 정보 수집 |
+| `DATA_GO_KR_KEY` | 서울 버스 데이터, 서울과 경기도 버스 실시간 도착, 빠른하차 정보 수집 |
 | `SEOUL_SUBWAY_REALTIME_KEY` | 지하철 실시간 도착 |
 | `KRIC_API_KEY` | 코레일과 민자 노선 시간표 |
 | `KAKAO_REST_API_KEY` | 장소 검색과 역지오코딩 |
@@ -79,7 +79,13 @@ Copy-Item .env.example .env
 
 ## 데이터 준비
 
-OTP jar는 `otp/`에, South Korea OSM PBF와 국가교통DB GTFS 파일럿은 `otp/data/`에 준비한 뒤 필요한 데이터를 생성합니다.
+아래 세 가지를 먼저 받아 둡니다.
+
+- OTP: [GitHub 릴리스 v2.10.0](https://github.com/opentripplanner/OpenTripPlanner/releases/tag/v2.10.0)의 `otp-shaded-2.10.0.jar`를 `otp/`에 둡니다.
+- OSM: Geofabrik의 [south-korea-latest.osm.pbf](https://download.geofabrik.de/asia/south-korea-latest.osm.pbf)를 `otp/data/`에 둡니다.
+- 국가교통DB GTFS 파일럿: [국가교통DB](https://ktdb.go.kr)에 로그인해 "정보공개 > 자료신청 > 교통분석자료 신청 > 교통망 GIS DB > 대중교통"에서 "대중교통 GTFS(2025-03)"를 신청하고, 받은 zip을 `otp/data/202503_GTFS_DataSet/`에 풉니다.
+
+나머지 데이터는 루트에서 다음 순서로 만듭니다.
 
 ```powershell
 pip install osmium openpyxl certifi pytest   # OSM 전처리, 인천 버스 노선현황 엑셀, 레일포털 접속, otp 테스트용
@@ -116,7 +122,7 @@ python otp/fetch_fast_transfers.py   # 빠른 환승(없으면 갈아탈 때의 
 OTP 그래프를 빌드하고 실행합니다.
 
 ```powershell
-Set-Location ../otp
+Set-Location otp
 java -Xmx8G -jar otp-shaded-2.10.0.jar --build --save .
 java -Xmx5G -XX:+UseCompactObjectHeaders -jar otp-shaded-2.10.0.jar --load .
 ```
@@ -229,6 +235,8 @@ flutter test
 
 ## 문서
 
+- [경로 데이터 갱신](docs/data-refresh.md)
+- [DB 백업과 복구](docs/db-backup.md)
 - [GTFS 생성](docs/gtfs-generator.md)
 - [경로 정확도 평가](docs/routing-accuracy.md)
 - [도보 OSM 결함 점검](docs/walk-audit.md)
@@ -240,7 +248,7 @@ flutter test
 - [안내와 경로 이탈](docs/guide-navigation.md)
 - [속도 학습](docs/speed-learning.md)
 - [빠른 하차와 빠른 환승](docs/fast-exit.md)
-- [OTP와 외부 API 제약](docs/spike-report.md)
+- [OTP와 외부 API 제약](docs/external-api-limits.md)
 
 ## 라이선스
 

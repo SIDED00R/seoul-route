@@ -109,8 +109,14 @@ def build_stops(rows: list[dict[str, str]], locations: StopLocations) -> list[Bu
     """노선 하나의 정류장을 순서대로 만든다.
 
     좌표를 모르는 정류장은 빼고 그 거리를 다음 정류장에 더한다. 그곳이 회차 지점이면 앞 정류장을 회차 지점으로 둔다.
+    원본에는 정류장마다 같은 행이 연달아 두 번 든 노선이 있어 앞 행과 정류장이 같은 행은 뺀다.
     """
     rows = sorted(rows, key=lambda row: int(row["순번"]))
+    rows = [
+        row
+        for previous, row in zip([None, *rows], rows, strict=False)
+        if not previous or row["정류소아이디"] != previous["정류소아이디"]
+    ]
     stops, skipped_meters = [], 0
     for row, next_row in zip(rows, [*rows[1:], None], strict=True):
         meters = skipped_meters + int(row["정류소구간거리"] or 0)

@@ -18,13 +18,11 @@
 .codex/
 AGENTS.md
 CLAUDE.md
-docs/*-design-review-*.md
 
 # data (large, downloaded/generated) — otp/data 는 전부 산출물·원본 데이터
 otp/data/
 otp/*.obj
 otp/*.jar
-otp/graphs/
 otp/build.stats.txt
 gtfs/out/
 
@@ -47,7 +45,6 @@ app/build/
 app/.flutter-plugins*
 app/android/.gradle/
 app/android/.kotlin/
-app/ios/Pods/
 
 # misc
 *.log
@@ -57,7 +54,6 @@ Thumbs.db
 # API 표본 응답 (키 없음, 크기 때문에 제외)
 otp/spike/samples/
 gtfs/cache/
-gtfs/cache.prev/
 
 # 데이터 갱신 기록·받기 전 파일(deploy/refresh)
 otp/refresh/

@@ -11,7 +11,7 @@ import (
 )
 
 // 파일럿은 한 번 받은 파일이라 그 뒤 생긴 역과 바뀐 이름을 시각표에서 가져온다. 빠뜨리면 그 역의 정차가 조용히 사라진다.
-func TestStationsFollowTimetable(t *testing.T) {
+func TestStationUpdates(t *testing.T) {
 	out, report := buildZip(t, inputs{subway: newStationUpdatesSubway(), metro: newStationUpdatesMetro(),
 		kric: newStationUpdatesKRIC()})
 	stops := zipText(t, out, "stops.txt")
@@ -23,24 +23,19 @@ func TestStationsFollowTimetable(t *testing.T) {
 	})
 	// 7호선만 새 이름이다. 7호선 승강장만 고치면 부모역이 갈려 환승 통로가 사라진다.
 	t.Run("transfer_station_renamed_on_one_line_keeps_name", func(t *testing.T) {
-		if !strings.Contains(stops, "\nRS_ACC1_S-1-2738,환승(7호선),37.4869,126.9818,,ST_환승\n") {
-			t.Errorf("stops = %q", stops)
+		row := "\nRS_ACC1_S-1-2738,환승(7호선),37.4869,126.9818,,ST_환승\n"
+		if !strings.Contains(stops, row) {
+			t.Errorf("stops 에 %q 가 없다: %q", row, stops)
 		}
 	})
 	// 레일포털은 환승역 이름 끝에 "역" 을 붙이기도 한다. 떼지 않으면 다른 노선 승강장과 부모역이 갈린다.
 	t.Run("new_transfer_station_joins_existing_parent", func(t *testing.T) {
-		for _, row := range []string{
-			"\nRS_ACC1_S-1-0450,갈아타는곳(4호선),37.5600,126.7500,,ST_갈아타는곳\n",
-			"\nRS_KRIC_I1_108,갈아타는곳,37.560100,126.750100,,ST_갈아타는곳\n",
-		} {
-			if !strings.Contains(stops, row) {
-				t.Errorf("stops 에 %q 가 없다: %q", row, stops)
-			}
-		}
+		checkStationUpdatesNewTransferStation(t, stops)
 	})
 	t.Run("new_station_placed_on_existing_one_keeps_its_name", func(t *testing.T) {
-		if !strings.Contains(stops, "\nRS_ACC1_S-1-3110,계양,37.5715,126.7360,,ST_계양\n") {
-			t.Errorf("stops = %q", stops)
+		row := "\nRS_ACC1_S-1-3110,계양,37.5715,126.7360,,ST_계양\n"
+		if !strings.Contains(stops, row) {
+			t.Errorf("stops 에 %q 가 없다: %q", row, stops)
 		}
 	})
 	t.Run("report_lists_changes_and_stations_without_place", func(t *testing.T) {
@@ -62,8 +57,9 @@ func checkStationUpdatesNewStationAdded(t *testing.T, stops, stopTimes string, r
 			t.Errorf("stops 에 %q 가 없다: %q", row, stops)
 		}
 	}
-	if !strings.Contains(stopTimes, "\nK_I1_WEEKDAY_1001,05:00:00,05:00:00,RS_KRIC_I1_109,1,,,\n") {
-		t.Errorf("stop_times = %q", stopTimes)
+	row := "\nK_I1_WEEKDAY_1001,05:00:00,05:00:00,RS_KRIC_I1_109,1,,,\n"
+	if !strings.Contains(stopTimes, row) {
+		t.Errorf("stop_times 에 %q 가 없다: %q", row, stopTimes)
 	}
 	if report.KRICSkippedStopCount != 2 {
 		t.Errorf("KRICSkippedStopCount = %d, want 2(겹친곳, 먼역)", report.KRICSkippedStopCount)
@@ -76,6 +72,18 @@ func checkStationUpdatesRenamedStation(t *testing.T, stops string) {
 		"\nRS_ACC1_S-1-0409,새이름(4호선),37.6701,127.0789,,ST_새이름\n",
 		"\nRS_ACC1_S-1-1300,항공대,37.6028,126.8684,,ST_항공대\n",
 		"\nRS_ACC1_S-1-1301,4·19길,37.6128,126.8784,,ST_4·19길\n", // 표기만 다르다
+	} {
+		if !strings.Contains(stops, row) {
+			t.Errorf("stops 에 %q 가 없다: %q", row, stops)
+		}
+	}
+}
+
+func checkStationUpdatesNewTransferStation(t *testing.T, stops string) {
+	t.Helper()
+	for _, row := range []string{
+		"\nRS_ACC1_S-1-0450,갈아타는곳(4호선),37.5600,126.7500,,ST_갈아타는곳\n",
+		"\nRS_KRIC_I1_108,갈아타는곳,37.560100,126.750100,,ST_갈아타는곳\n",
 	} {
 		if !strings.Contains(stops, row) {
 			t.Errorf("stops 에 %q 가 없다: %q", row, stops)

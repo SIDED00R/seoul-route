@@ -3,10 +3,13 @@
 실행: cd deploy/refresh && python -m unittest discover tests
 """
 
+import contextlib
+import itertools
 import logging
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -28,10 +31,16 @@ class RefreshTest(unittest.TestCase):
             path.write_text("이전")
         self.refresh_directory = self.root / "refresh"
         self.restart = mock.Mock(return_value=True)
+        # 기록 폴더 이름이 초 단위 시각이라, 한 시험에서 두 번 돌려도 겹치지 않게 부를 때마다 1초씩 간다.
+        clock = (datetime(2026, 1, 3) + timedelta(seconds=i) for i in itertools.count())
+        self.patch(run_record, "datetime", mock.Mock(now=lambda: next(clock)))
         self.patch(run_record, "REFRESH_DIRECTORY", self.refresh_directory)
         self.patch(refresh_data, "REFRESH_DIRECTORY", self.refresh_directory)
         self.patch(backup, "LIVE_PATHS", self.live_paths)
         self.patch(backup, "GRAPH_PATH", self.live_paths["graph.obj"])
+        # 되돌리기 코드가 잘못되어도 시험이 진짜 받기와 배포로 이어지지 않게 모두 대역으로 둔다.
+        for name in ("steps", "compose_or_stop", "wait_until_healthy"):
+            self.patch(refresh_data, name, mock.Mock())
         self.patch(refresh_data, "is_docker_running", lambda: True)
         self.patch(refresh_data, "restart_with_restored_data", self.restart)
         self.show_notification = mock.Mock(return_value=True)
@@ -62,9 +71,19 @@ class RefreshTest(unittest.TestCase):
             (run_directory / marker).touch()
         return run_directory
 
+    def block_graph_restore(self) -> contextlib.AbstractContextManager:
+        """백업은 되고 graph.obj 를 제자리에 되돌리는 복사만 실패하게 한다."""
+        copy = backup.shutil.copy2
+
+        def copy_unless_graph(source: Path, target: Path) -> None:
+            if target == self.live_paths["graph.obj"]:
+                raise PermissionError
+            copy(source, target)
+
+        return mock.patch.object(backup.shutil, "copy2", copy_unless_graph)
+
     def test_main_step_fails_after_overwrite_restores_files(self):
         self.patch(refresh_data.steps, "download_osm", self.overwrite_live_files)
-        self.patch(refresh_data.steps, "fetch_crosswalks", mock.Mock())
         self.patch(refresh_data.steps, "extract_osm", mock.Mock(side_effect=RefreshError("급감")))
         self.assertEqual(self.run_main(), 1)
         self.assertEqual(self.read_live_files(), ["이전", "이전"])
@@ -95,12 +114,41 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual((run_directory / "done").read_text(), "recovered")
         self.restart.assert_called_once_with(mock.ANY, [DEVELOPMENT, PRODUCTION])
 
-    def test_main_recover_copy_fails_returns_failure(self):
+    def test_main_recover_copy_fails_returns_failure_and_retries_next_time(self):
         self.make_run("20260101-000000", "backup.ok")
-        self.patch(backup.shutil, "copy2", mock.Mock(side_effect=PermissionError))
-        self.assertEqual(self.run_main("--recover"), 1)
-        self.restart.assert_called_once_with(mock.ANY, [DEVELOPMENT, PRODUCTION])
+        self.overwrite_live_files()
+        with self.block_graph_restore():
+            self.assertEqual(self.run_main("--recover"), 1)
+        self.restart.assert_not_called()
         self.assertIn("실패: 되돌리지 못한 파일", self.show_notification.call_args.args[1][0])
+        self.assertEqual(self.run_main("--recover"), 3)
+        self.assertEqual(self.read_live_files(), ["이전", "이전"])
+        self.restart.assert_called_once_with(mock.ANY, [DEVELOPMENT, PRODUCTION])
+
+    def test_main_unchanged_file_locked_leaves_nothing_to_recover(self):
+        self.patch(refresh_data.steps, "download_osm", mock.Mock(side_effect=RefreshError("받기")))
+        with self.block_graph_restore():
+            self.assertEqual(self.run_main(), 1)
+        self.assertEqual(self.run_main("--recover"), 0)
+
+    def test_main_recovery_fails_starts_no_refresh_and_keeps_backup(self):
+        run_directory = self.make_run("20260101-000000", "backup.ok")
+        self.overwrite_live_files()
+        download = mock.Mock()
+        self.patch(refresh_data.steps, "download_osm", download)
+        with self.block_graph_restore():
+            self.assertEqual(self.run_main("--keep-runs", "1"), 1)
+        download.assert_not_called()
+        self.assertEqual((run_directory / "backup" / "graph.obj").read_text(), "이전")
+
+    def test_main_rollback_copy_fails_next_recover_restores_files(self):
+        self.patch(refresh_data.steps, "download_osm", self.overwrite_live_files)
+        self.patch(refresh_data.steps, "fetch_crosswalks", mock.Mock(side_effect=RefreshError("급감")))
+        with self.block_graph_restore():
+            self.assertEqual(self.run_main(), 1)
+        self.assertEqual(self.read_live_files(), ["이전", "새것"])
+        self.assertEqual(self.run_main("--recover"), 3)
+        self.assertEqual(self.read_live_files(), ["이전", "이전"])
 
     def test_main_recover_interrupted_keeps_unfinished_backup(self):
         run_directory = self.make_run("20260101-000000", "backup.ok")

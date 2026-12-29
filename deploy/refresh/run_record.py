@@ -42,7 +42,7 @@ def format_now() -> str:
 
 
 class RunRecord:
-    """기록 폴더에 로그와 단계별 출력을 남긴다. backup.ok 는 백업이 온전함, done 은 실행이 끝났음을 뜻한다."""
+    """기록 폴더에 로그와 단계별 출력을 남긴다. backup.ok 는 백업이 온전함, done 은 되돌릴 것 없이 끝났음을 뜻한다."""
 
     def __init__(self) -> None:
         self.directory = REFRESH_DIRECTORY / f"{datetime.now():%Y%m%d-%H%M%S}"
@@ -111,7 +111,7 @@ def _is_unfinished(run_directory: Path) -> bool:
 
 
 def find_unfinished_run() -> Path | None:
-    """PC 꺼짐이나 강제 종료로 끝나지 못해 검사받지 않은 데이터를 남긴 실행. 백업 전에 끊긴 실행은 바꾼 것이 없다."""
+    """PC 꺼짐이나 강제 종료, 되돌리기 실패로 검사받지 않은 데이터를 남긴 실행. 백업 전에 끊긴 실행은 바꾼 것이 없다."""
     for run_directory in _list_runs():
         if _is_unfinished(run_directory):
             return run_directory

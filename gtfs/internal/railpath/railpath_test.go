@@ -12,7 +12,7 @@ func way(id int64, nodes ...osm.RailNode) osm.RailWay {
 	return osm.RailWay{Reference: "2", ID: id, Nodes: nodes}
 }
 
-func n(id int64, latitude, longitude float64) osm.RailNode {
+func node(id int64, latitude, longitude float64) osm.RailNode {
 	return osm.RailNode{ID: id, Latitude: latitude, Longitude: longitude}
 }
 
@@ -29,8 +29,8 @@ func TestGraphPath(t *testing.T) {
 
 func checkGraphPathBentTrackFollowedThroughCorner(t *testing.T) {
 	graph := NewGraph([]osm.RailWay{
-		way(1, n(1, 37.500, 127.000), n(2, 37.505, 127.000)),
-		way(2, n(2, 37.505, 127.000), n(3, 37.505, 127.003), n(4, 37.510, 127.003)),
+		way(1, node(1, 37.500, 127.000), node(2, 37.505, 127.000)),
+		way(2, node(2, 37.505, 127.000), node(3, 37.505, 127.003), node(4, 37.510, 127.003)),
 	})
 	points, ok := graph.Path(
 		geo.Point{Latitude: 37.5001, Longitude: 127.0002},
@@ -49,8 +49,8 @@ func checkGraphPathBentTrackFollowedThroughCorner(t *testing.T) {
 
 func checkGraphPathParallelTracksJoinedOnOne(t *testing.T) {
 	graph := NewGraph([]osm.RailWay{
-		way(1, n(1, 37.500, 127.0000), n(2, 37.510, 127.0000)),
-		way(2, n(3, 37.500, 127.0001), n(4, 37.510, 127.0001)),
+		way(1, node(1, 37.500, 127.0000), node(2, 37.510, 127.0000)),
+		way(2, node(3, 37.500, 127.0001), node(4, 37.510, 127.0001)),
 	})
 	points, ok := graph.Path(
 		geo.Point{Latitude: 37.501, Longitude: 126.9999},
@@ -67,8 +67,8 @@ func checkGraphPathParallelTracksJoinedOnOne(t *testing.T) {
 
 func checkGraphPathDisconnectedTracksReturnFalse(t *testing.T) {
 	graph := NewGraph([]osm.RailWay{
-		way(1, n(1, 37.500, 127.000), n(2, 37.502, 127.000)),
-		way(2, n(3, 37.508, 127.000), n(4, 37.510, 127.000)),
+		way(1, node(1, 37.500, 127.000), node(2, 37.502, 127.000)),
+		way(2, node(3, 37.508, 127.000), node(4, 37.510, 127.000)),
 	})
 	from, to := geo.Point{Latitude: 37.5, Longitude: 127.0}, geo.Point{Latitude: 37.51, Longitude: 127.0}
 	if points, ok := graph.Path(from, to); ok {
@@ -77,7 +77,7 @@ func checkGraphPathDisconnectedTracksReturnFalse(t *testing.T) {
 }
 
 func checkGraphPathNoTrackNearDestinationReturnsFalse(t *testing.T) {
-	graph := NewGraph([]osm.RailWay{way(1, n(1, 37.500, 127.000), n(2, 37.502, 127.000))})
+	graph := NewGraph([]osm.RailWay{way(1, node(1, 37.500, 127.000), node(2, 37.502, 127.000))})
 	from, to := geo.Point{Latitude: 37.5, Longitude: 127.0}, geo.Point{Latitude: 37.6, Longitude: 127.0}
 	if points, ok := graph.Path(from, to); ok {
 		t.Errorf("Path = %v, want no path", points)
@@ -85,8 +85,8 @@ func checkGraphPathNoTrackNearDestinationReturnsFalse(t *testing.T) {
 }
 
 func checkGraphPathDetourOverLimitReturnsFalse(t *testing.T) {
-	graph := NewGraph([]osm.RailWay{way(1, n(1, 37.500, 127.000), n(2, 37.513, 127.000), n(3, 37.513, 127.0034),
-		n(4, 37.500, 127.0034))})
+	graph := NewGraph([]osm.RailWay{way(1, node(1, 37.500, 127.000), node(2, 37.513, 127.000),
+		node(3, 37.513, 127.0034), node(4, 37.500, 127.0034))})
 	from, to := geo.Point{Latitude: 37.5, Longitude: 127.0}, geo.Point{Latitude: 37.5, Longitude: 127.0034}
 	if points, ok := graph.Path(from, to); ok {
 		t.Errorf("Path = %v, want no path", points)

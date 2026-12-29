@@ -45,7 +45,11 @@ $backupPath = Join-Path $Dir $name
 docker cp "${container}:$containerPath" $backupPath | Out-Null
 $copyExitCode = $LASTEXITCODE
 docker exec $container rm -f $containerPath | Out-Null
-if ($copyExitCode -ne 0) { Write-Log '실패: docker cp'; exit 1 }
+if ($copyExitCode -ne 0) {
+    Remove-Item $backupPath -ErrorAction SilentlyContinue # 받다 만 파일이 정상 백업으로 남지 않게 한다
+    Write-Log '실패: docker cp'
+    exit 1
+}
 Write-Log "완료: $name ($([math]::Round((Get-Item $backupPath).Length / 1KB)) KB)"
 
 Get-ChildItem $Dir -Filter 'seoul_route-*.dump' | Sort-Object Name -Descending | Select-Object -Skip $Keep |

@@ -38,10 +38,27 @@ def test_find_express_patterns_reverse_loop_not_express():
     patterns = [
         RailPattern("2호선", loop, ()),
         RailPattern("2호선", loop[::-1], ()),
-        RailPattern("2호선", (loop[0], loop[3], loop[4]), ()),
-        RailPattern("5호선", (loop[0], loop[3]), ()),
+        RailPattern("2호선", (loop[0], loop[3], loop[4], loop[7]), ()),
+        RailPattern("5호선", (loop[0], loop[3], loop[4], loop[7]), ()),
     ]
     assert find_express_patterns(patterns) == {2}
+
+
+def test_find_express_patterns_single_gap_is_missing_station():
+    patterns = [
+        RailPattern("5호선", ("화곡", "까치산", "신정", "목동", "오목교", "양평"), ()),
+        RailPattern("5호선", ("화곡", "까치산", "목동", "오목교", "양평"), ()),
+        RailPattern("5호선", ("화곡", "신정", "오목교"), ()),
+    ]
+    assert find_express_patterns(patterns) == {2}
+
+
+def test_find_express_patterns_airport_nonstop_is_express():
+    patterns = [
+        RailPattern("공항철도", ("서울", "공덕", "홍대입구", "인천공항1터미널"), ()),
+        RailPattern("공항철도", ("서울", "인천공항1터미널"), ()),
+    ]
+    assert find_express_patterns(patterns) == {1}
 
 
 def test_find_express_patterns_station_visited_twice_not_express():

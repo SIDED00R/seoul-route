@@ -8,16 +8,15 @@ import (
 )
 
 func TestAddBusRoute(t *testing.T) {
-	// 방향마다 배차 trip 하나뿐이다. 막차는 frequencies 의 end_time 으로만 표현하고 절대시각 막차 trip(_LAST)은 만들지
-	// 않는다(OTP 2.10 은 frequencies 가 있는 패턴의 시각표 trip 을 경로 탐색에 쓰지 않는다).
+	// 방향마다 배차 trip 하나뿐이다. 막차는 frequencies 의 end_time 으로만 표현하고 절대시각 막차 trip(_LAST)은 만들지 않는다.
 	t.Run("route_without_turnaround_writes_one_frequency_trip", checkAddBusRouteWithoutTurnaroundWritesOneFrequencyTrip)
 	// 회차 지점(transYn=Y)에서 상행·하행 trip 으로 나뉜다. 하행 frequencies 는 회차지 도착 시각만큼 늦게 시작하고,
 	// 하행 stop_times 는 회차지 0초 기준.
 	t.Run("turnaround_stop_splits_directions_and_delays_return_frequency", checkAddBusRouteTurnaroundSplitsDirections)
 	// bbox 밖 정류장은 기록하지 않되 그 구간 주행시간은 누적된다.
 	t.Run("middle_stop_outside_bounding_box_dropped_keeping_cumulative_time", checkAddBusRouteMiddleStopOutsideDropped)
-	// 방향의 첫 정류장이 밖이면 배차 기준은 첫 안쪽 정류장: OTP 가 배차 trip 의 첫 stop_time 을 0 으로 정규화하므로
-	// frequencies 시작을 그만큼(첫차+74초) 늦추고 상대시각은 0 부터 시작해야 한다.
+	// 방향의 첫 정류장이 밖이면 배차 기준은 첫 안쪽 정류장이다. frequencies 시작을 그만큼(첫차+74초) 늦추고 상대시각은 0 부터
+	// 시작한다.
 	t.Run("first_stop_outside_bounding_box_delays_frequency_window", checkAddBusRouteFirstStopOutsideDelaysFrequency)
 	// 안쪽 정류장이 2개 미만인 방향은 빼고, 전 방향이 빠지면 trip 없는 route 행도 남기지 않는다.
 	t.Run("one_stop_inside_bounding_box_drops_route", checkAddBusRouteOneStopInsideDropsRoute)
