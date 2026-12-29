@@ -33,7 +33,8 @@ def _read_file(name: str) -> str:
         try:
             with urllib.request.urlopen(_FILE_URL.format(name, day), timeout=120) as response:
                 content = response.read()
-        except urllib.error.HTTPError:
+        except urllib.error.HTTPError as e:
+            print(f"경기 버스 {name} {day} 파일: HTTP {e.code}", file=sys.stderr)
             continue
         if content:
             return content.decode("utf-8-sig")

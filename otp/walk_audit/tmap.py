@@ -75,6 +75,7 @@ def add_tmap_walks(flagged: list[dict], limit: int) -> None:
     """TMap 키가 있으면 초과 거리가 큰 순으로 limit 쌍까지 TMap 도보 거리와 경로선을 붙인다."""
     key = _read_tmap_key()
     if not key:
+        print("TMAP_APP_KEY 없음 — TMap 대조를 건너뛴다", file=sys.stderr)
         return
     for pair in sorted(flagged, key=lambda pair: pair["straight_m"] - pair["otp_m"])[:limit]:
         origin, destination = {"lat": pair["o_lat"], "lon": pair["o_lon"]}, {"lat": pair["d_lat"], "lon": pair["d_lon"]}
