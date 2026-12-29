@@ -107,22 +107,8 @@ func busShape(path busPath, stops []seoulbus.Stop, inside []int) (
 		}
 		on := pointAt(points, cumulativeMeters, matches[i].alongMeters)
 		stop := geo.Point{Latitude: parseFloat(stops[i].Latitude), Longitude: parseFloat(stops[i].Longitude)}
-		// 어긋난 정류장은 경로선이 그 좌표를 들렀다 가게 한다(양 끝이면 끝에 붙인다). OTP 2.10 은 shape_dist_traveled 자리가
-		// 정류장에서 150m 넘게 떨어진 trip 을 통째로 직선으로 되돌린다(실측).
-		switch {
-		case matches[i].distanceMeters <= busSnapMeters:
-			shape = append(shape, on)
-			at[position] = len(shape) - 1
-		case i == first:
-			shape = append(shape, stop, on)
-			at[position] = len(shape) - 2
-		default:
-			shape = append(shape, on, stop)
-			at[position] = len(shape) - 1
-			if i != last {
-				shape = append(shape, on)
-			}
-		}
+		isOff := matches[i].distanceMeters > busSnapMeters
+		shape, at[position] = appendStopPoints(shape, on, stop, isOff, i == first, i == last)
 	}
 	// 거리는 shape 점을 이어 잰 값에서 읽는다 — shapes.txt 의 shape_dist_traveled 와 같은 계산이라 마지막 정류장이
 	// shape 길이를 넘지 않는다.
@@ -132,6 +118,22 @@ func busShape(path busPath, stops []seoulbus.Stop, inside []int) (
 		distancesMeters[position] = shapeCumulativeMeters[at[position]]
 	}
 	return shape, distancesMeters, true
+}
+
+// appendStopPoints 는 정류장 하나를 지나는 점을 shape 에 잇고 그 정류장 자리인 점의 번호를 돌려준다. on 은 정류장이 경로에 붙은
+// 자리다. 어긋난 정류장(isOff)은 railStopSnapMeters 와 같은 이유로 경로선이 그 좌표를 들렀다 가게 하고, 양 끝이면 끝에 붙인다.
+func appendStopPoints(shape []geo.Point, on, stop geo.Point, isOff, isFirst, isLast bool) ([]geo.Point, int) {
+	next := len(shape)
+	switch {
+	case !isOff:
+		return append(shape, on), next
+	case isFirst:
+		return append(shape, stop, on), next
+	case isLast:
+		return append(shape, on, stop), next + 1
+	default:
+		return append(shape, on, stop, on), next + 1
+	}
 }
 
 // busMatchesUsable 은 기록 정류장(inside)의 붙은 자리로 shape 를 만들 수 있는지 본다: busFarMeters 보다 먼 정류장이 없고,

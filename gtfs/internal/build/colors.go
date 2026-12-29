@@ -2,8 +2,7 @@ package build
 
 import "strings"
 
-// 이 파일의 색은 GTFS route_color 형식(# 없는 6자리 16진수)이고 2026-09-18 기준이다.
-// 노선이 새로 생기거나 색이 바뀌면 고친다.
+// 이 파일의 색은 GTFS route_color 형식(# 없는 6자리 16진수)이다. 노선이 새로 생기거나 색이 바뀌면 고친다.
 const (
 	colorWhite = "FFFFFF"
 	colorBlack = "000000"

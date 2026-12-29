@@ -194,19 +194,7 @@ func (l *busLine) addDirection(direction busDirection) {
 		l.report.NarrowedDirections++
 	}
 	tripID := l.routeID + "_T" + direction.suffix
-	shapeID := ""
-	shapePoints, shapeDistancesMeters, hasShape := busShape(l.path, l.bus.Stops, inside)
-	if !hasShape {
-		shapePoints, shapeDistancesMeters, hasShape = busShape(l.areaPath, l.bus.Stops, inside)
-	}
-	if hasShape {
-		shapeID = "BSH_" + l.bus.Route.ID + "_" + direction.id
-		*l.shapes = append(*l.shapes, shapeRows(shapeID, shapePoints)...)
-		l.report.Shapes++
-	} else {
-		l.report.NoShapeDirections++
-		shapeDistancesMeters = nil
-	}
+	shapeID, shapeDistancesMeters := l.addShape(direction, inside)
 	*l.trips = append(*l.trips, []string{l.routeID, "ALL", tripID, direction.headsign, direction.id, shapeID})
 	// exact_times 는 1 로 둔다. 0 이면 OTP 2.10 이 승차마다 배차간격 전체를 대기로 더한다(출발 위상과 무관, 실측).
 	// end_time 은 GTFS 에서 배타적이라 막차 시각 자체의 출발은 생기지 않는다. 막차만 따로 두는 시각표 trip 은 OTP 2.10 이
@@ -214,6 +202,23 @@ func (l *busLine) addDirection(direction busDirection) {
 	*l.frequencies = append(*l.frequencies,
 		[]string{tripID, formatTime(start), formatTime(end), strconv.Itoa(l.term * 60), "1"})
 	l.addStopTimes(tripID, inside, relative, shapeDistancesMeters)
+}
+
+// addShape 는 방향 하나의 shape 행을 덧붙이고 shape_id 와 정류장별 shape_dist_traveled 를 돌려준다. 노선 경로를 쓸 수 없으면
+// 경기도 자료의 경로로 만들고, 그것도 쓸 수 없으면 "" 과 nil 이다.
+func (l *busLine) addShape(direction busDirection, inside []int) (shapeID string, distancesMeters []float64) {
+	points, distancesMeters, ok := busShape(l.path, l.bus.Stops, inside)
+	if !ok {
+		points, distancesMeters, ok = busShape(l.areaPath, l.bus.Stops, inside)
+	}
+	if !ok {
+		l.report.NoShapeDirections++
+		return "", nil
+	}
+	shapeID = "BSH_" + l.bus.Route.ID + "_" + direction.id
+	*l.shapes = append(*l.shapes, shapeRows(shapeID, points)...)
+	l.report.Shapes++
+	return shapeID, distancesMeters
 }
 
 // serviceWindow 는 방향의 기록 정류장(inside)별 상대시각 relative, 기점에서 첫 기록 정류장까지의 소요 offset, frequencies

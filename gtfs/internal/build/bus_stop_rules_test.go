@@ -3,8 +3,6 @@ package build
 import (
 	"reflect"
 	"testing"
-
-	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulbus"
 )
 
 func TestBusStopClock(t *testing.T) {
@@ -36,9 +34,16 @@ B_100100047_T,00:03:32,00:03:32,BS_106000097,3,,1,1
 		}
 	})
 	t.Run("non_stop_marked_number_cannot_board", func(t *testing.T) {
-		stop := seoulbus.Stop{Name: "북인천IC", Number: "미정차"}
-		if !busNoBoarding(stop) {
-			t.Errorf("busNoBoarding(%+v) = false, want true", stop)
+		busRoute := sampleRoute()
+		busRoute.Stops[1].Name, busRoute.Stops[1].Number = "북인천IC", "미정차"
+		out, _ := buildZip(t, inputs{buses: []BusRoute{busRoute}})
+		want := `trip_id,arrival_time,departure_time,stop_id,stop_sequence,shape_dist_traveled,pickup_type,drop_off_type
+B_100100047_T,00:00:00,00:00:00,BS_106000101,1,,,
+B_100100047_T,00:01:14,00:01:14,BS_106000100,2,,1,1
+B_100100047_T,00:03:32,00:03:32,BS_106000097,3,,,
+`
+		if got := zipText(t, out, "stop_times.txt"); got != want {
+			t.Errorf("stop_times = %q, want %q", got, want)
 		}
 	})
 }

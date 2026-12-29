@@ -120,8 +120,7 @@ func loopRoute(turn bool, edit func(stops []seoulbus.Stop)) BusRoute {
 func TestBusShape(t *testing.T) {
 	// 방향마다 자기 쪽 길만 따라가는 shape 가 생기고, 정류장 거리는 그 shape 를 따라 잰 값이다.
 	t.Run("loop_route_gets_shape_per_direction_on_own_side", checkBusShapeLoopRouteGetsShapePerDirection)
-	// OTP 는 shape_dist_traveled 자리가 정류장에서 150m 넘게 떨어지면 그 trip 을 직선으로 되돌린다. 어긋난 정류장(기점
-	// 서쪽 250m·가운데 서쪽 150m·종점 동쪽 250m)도 경로선이 그 좌표를 지난다.
+	// 어긋난 정류장(기점 서쪽 250m·가운데 서쪽 150m·종점 동쪽 250m)도 경로선이 그 좌표를 지난다.
 	t.Run("off_path_stops_visited_by_shape", checkBusShapeOffPathStopsVisitedByShape)
 	// 어긋난 가운데 정류장이 1개를 넘거나, 어느 정류장이든 300m 보다 멀거나, 붙은 자리가 앞으로 나아가지 않으면 shape 없이 둔다.
 	cases := []struct {
