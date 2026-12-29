@@ -52,7 +52,8 @@ services:
       ESCALATOR_JSON: /data/escalator.json                    # 에스컬레이터 운행방향(아래 마운트, 없으면 계단만)
       RAIL_PATTERNS_JSON: /data/rail-patterns.json            # 승강장 번호와 다음 열차용(아래 마운트, 없으면 승강장 번호 없음)
       FAST_TRANSFER_JSON: /data/fast-transfer.json            # 갈아탈 때 가까운 칸 표시용(아래 마운트, 없으면 1~8호선 일부만)
-      SHOPS_CSV: /data/shop-places-seoul.csv                  # 장소 검색 부분 일치용 상가(아래 마운트, 없으면 카카오만)
+      RAIL_WAYS_CSV: /data/rail-ways.csv                      # 지상 열차를 탔는지 보는 선로(아래 마운트, 없으면 판정 안 함)
+      SHOPS_CSV: /data/shop-places-seoul.csv                # 장소 검색 부분 일치용 상가(아래 마운트, 없으면 카카오만)
       POPULAR_PLACES_CSV: /data/popular-places.csv            # 입력 중인 장소 이름 완성용(아래 마운트, 없으면 완성 안 함)
       PUBLIC_URL: http://api:8081               # OTP 컨테이너가 GBFS 하위 feed URL 을 이 주소로 받는다
       PORT: "8081"

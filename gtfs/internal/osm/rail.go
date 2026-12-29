@@ -22,7 +22,7 @@ type RailWay struct {
 	Nodes     []RailNode
 }
 
-// LoadRailWays 는 otp/extract_rail.py 가 만든 CSV(ref, way_id, seq, node_id, lat, lon 헤더, ref·way_id·seq 순 정렬)를 읽는다.
+// LoadRailWays 는 otp/extract_rail.py 가 만든 CSV(ref·way_id·seq 순 정렬)에서 ref, way_id, node_id, lat, lon 열을 읽는다.
 // 파일이 없으면 os.ErrNotExist 를 감싼 오류를 돌려준다.
 func LoadRailWays(path string) ([]RailWay, error) {
 	file, err := os.Open(path)

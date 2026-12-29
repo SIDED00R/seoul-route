@@ -58,6 +58,7 @@ services:
       ESCALATOR_JSON: /data/escalator.json
       RAIL_PATTERNS_JSON: /data/rail-patterns.json
       FAST_TRANSFER_JSON: /data/fast-transfer.json
+      RAIL_WAYS_CSV: /data/rail-ways.csv
       SHOPS_CSV: /data/shop-places-seoul.csv
       POPULAR_PLACES_CSV: /data/popular-places.csv
       PUBLIC_URL: http://api:8081

@@ -1,4 +1,4 @@
-// Package stationdepth 는 지하철역 승강장이 지상에서 얼마나 깊은지 알려 준다. 앱이 기압으로 잰 깊이와 견줘 승강장에 내려갔는지
+// Package stationdepth 는 지하철역 승강장이 지상에서 얼마나 깊은지 알려 준다. 앱이 기압으로 잰 깊이와 견줘 승강장에 있는지
 // 판정한다.
 package stationdepth
 

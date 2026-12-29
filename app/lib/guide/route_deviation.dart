@@ -146,7 +146,7 @@ class RouteDeviationDetector {
   }
 
   /// 지하철·철도 구간과 역 안 환승 통로에서 내려 걷기와 다른 열차를 판정한다. 열차에 타 있을 수 있는 앞뒤 도보 구간
-  /// (afterRail, beforeRail)에서는 다른 열차만 본다. 경유지가 있는 안내는 하지 않는다 — 체류 없는 경유지는 구간에
+  /// (LegTracker.mayRideRail)에서는 다른 열차만 본다. 경유지가 있는 안내는 하지 않는다 — 체류 없는 경유지는 구간에
   /// 표시가 없어 지금이 어느 경유지 앞인지 알 수 없다.
   TransitDeviation _checkTransitDeviation(
     Position position,
@@ -155,14 +155,8 @@ class RouteDeviationDetector {
     bool riding,
   ) {
     final leg = _tracker.current;
-    final i = _tracker.index;
     final watchWalk = leg.ridesRail || leg.inStation;
-    // 정차 중 표본이 하차역에 들어 구간이 먼저 넘어가도 열차에 남아 있을 수 있다.
-    final afterRail =
-        leg.mode == 'WALK' && i > 0 && _tracker.legs[i - 1].ridesRail;
-    // 역 안·열차 안에서 안내를 시작하면 첫 구간이 역 밖으로 걷는 도보다.
-    final beforeRail = _tracker.walksToBoardRail;
-    if (paused || !(watchWalk || afterRail || beforeRail) || _hasVia) {
+    if (paused || !_tracker.mayRideRail || _hasVia) {
       return TransitDeviation.none;
     }
     if (_shouldRetryOtherTrain(position, at)) {

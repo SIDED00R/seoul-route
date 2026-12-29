@@ -23,6 +23,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/realtime"
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
+	"github.com/SIDED00R/seoul-route/backend/internal/surfacetrack"
 )
 
 const (
@@ -67,6 +68,8 @@ type Server struct {
 	ArrivalBoard *realtime.ArrivalBoard
 	// GroundPressure 는 지하에서 안내를 처음 켠 앱이 지상 기준으로 쓸 기압이다.
 	GroundPressure *groundpressure.Estimator
+	// SurfaceTracks 는 앱이 지상 열차를 탔는지 판정할 때 견주는 선로다. nil 이면 /subway/surface-track 은 503.
+	SurfaceTracks *surfacetrack.Index
 	// Now 는 랜드마크 캐시가 쓰는 현재 시각이다. 비면 time.Now(테스트에서만 바꾼다)
 	Now func() time.Time
 
@@ -99,6 +102,7 @@ func (s *Server) Router() http.Handler {
 		router.With(short).Get("/subway/arrivals", s.handleSubwayArrivals)
 		router.With(short).Get("/subway/ground-pressure", s.handleSubwayGroundPressure)
 		router.With(short).Get("/subway/nearest-station", s.handleSubwayNearestStation)
+		router.With(short).Post("/subway/surface-track", s.handleSubwaySurfaceTrack)
 		router.With(short).Get(tilePattern, s.handleTile)
 		router.With(short).Get("/users/me/favorites", s.handleGetFavoritePlaces)
 		router.With(short).Post("/users/me/favorites", s.handleCreateFavoritePlace)

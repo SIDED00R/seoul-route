@@ -167,6 +167,15 @@ class LegTracker {
         !(before.transitLeg && !before.ridesRail);
   }
 
+  /// 계획한 지하철·철도에 타 있을 수 있는 구간이다 — 지하철·철도 구간, 역 안 환승 통로, 내려서 걷는 구간(정차 중 표본이 하차역에
+  /// 들어 구간이 먼저 넘어가도 열차에 남아 있을 수 있다), 타러 가는 도보 구간(역 안·열차 안에서 안내를 시작하면 첫 구간이 역 밖으로
+  /// 걷는 도보다).
+  bool get mayRideRail =>
+      current.ridesRail ||
+      current.inStation ||
+      (current.mode == 'WALK' && index > 0 && legs[index - 1].ridesRail) ||
+      walksToBoardRail;
+
   /// 지하철·철도를 타러 가는 도보 구간에서 다음 구간 열차를 이미 타고 가는 것으로 판정됐으면 판정 자리의 그 경로선 위
   /// 진행 거리, 아니면 null.
   double? _measureBoardedAlongMeters(

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 
 import 'guide/guide_landmark.dart';
 import 'guide/nearby_station.dart';
@@ -214,6 +215,25 @@ class ApiClient {
     return station == null
         ? null
         : NearbyStation.fromJson(station as Map<String, dynamic>);
+  }
+
+  /// 지나온 자리가 모두 도시철도 지상 선로 위인지.
+  Future<bool> isOnSurfaceTrack(List<LatLng> points) async {
+    final json = await _decode(
+      await http
+          .post(
+            Uri.parse('$baseUrl/subway/surface-track'),
+            headers: {..._headers, 'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'points': [
+                for (final point in points)
+                  {'latitude': point.latitude, 'longitude': point.longitude},
+              ],
+            }),
+          )
+          .timeout(const Duration(seconds: 10)),
+    );
+    return json['on_track'] as bool;
   }
 
   Future<List<FavoritePlace>> fetchFavoritePlaces() async {

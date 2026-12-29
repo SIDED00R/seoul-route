@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/guide/nearby_station.dart';
 import 'package:seoul_route/route/itinerary.dart';
@@ -58,6 +59,16 @@ class ReplanApi extends ApiClient {
     double latitude,
     double longitude,
   ) async => stationGroundHpa;
+
+  /// 지상 선로 위인지 물은 자리들과, 어디서 물어도 답하는 값.
+  final List<List<LatLng>> trackQueries = [];
+  bool onSurfaceTrack = false;
+
+  @override
+  Future<bool> isOnSurfaceTrack(List<LatLng> points) async {
+    trackQueries.add(points);
+    return onSurfaceTrack;
+  }
 
   @override
   Future<String> startTrip() async => 'T1';
