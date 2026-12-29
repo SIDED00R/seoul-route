@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,51 @@ func TestHandleTile(t *testing.T) {
 	t.Run("tile_response_with_renewed_token_is_private", func(t *testing.T) {
 		checkTileResponseWithRenewedTokenIsPrivate(t, base, pool)
 	})
+	t.Run("rejected_key_document_is_failure", func(t *testing.T) {
+		recorder, logs := requestTileAnsweredWith(t, base, token, tileException("InvalidParameterValue", "key"))
+		if recorder.Code != http.StatusBadGateway || !strings.Contains(logs, "InvalidParameterValue key") {
+			t.Fatalf("code=%d logs=%q, want 502 with InvalidParameterValue key", recorder.Code, logs)
+		}
+	})
+	t.Run("place_outside_coverage_is_not_found_without_warning", func(t *testing.T) {
+		recorder, logs := requestTileAnsweredWith(t, base, token, tileException("FileNotFound", ""))
+		if recorder.Code != http.StatusNotFound || strings.Contains(logs, "level=WARN") {
+			t.Fatalf("code=%d logs=%q, want 404 without warning", recorder.Code, logs)
+		}
+	})
+	t.Run("document_without_exception_code_is_failure", func(t *testing.T) {
+		recorder, logs := requestTileAnsweredWith(t, base, token, "<html><body></body></html>")
+		if recorder.Code != http.StatusBadGateway || !strings.Contains(logs, "not png") {
+			t.Fatalf("code=%d logs=%q, want 502 with not png", recorder.Code, logs)
+		}
+	})
+}
+
+// tileException 은 VWorld 가 타일 대신 200 으로 주는 오류 문서다.
+func tileException(code, locator string) string {
+	return `<?xml version="1.0" encoding="UTF-8"?>
+<ExceptionReport xmlns="http://www.opengis.net/ows/1.1" version="1.1.0" xml:lang="kor">
+	<Exception exceptionCode="` + code + `" locator="` + locator + `">
+		<ExceptionText><![CDATA[오류]]></ExceptionText>
+	</Exception>
+</ExceptionReport>`
+}
+
+// requestTileAnsweredWith 는 VWorld 가 200 에 body 를 줄 때의 타일 응답과 서버 로그를 돌려준다.
+func requestTileAnsweredWith(
+	t *testing.T, base *Server, token, body string,
+) (recorder *httptest.ResponseRecorder, logs string) {
+	t.Helper()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(body))
+	}))
+	t.Cleanup(upstream.Close)
+	var output bytes.Buffer
+	server := freshServer(base)
+	server.VWorldKey, server.VWorldBase = "KEY", upstream.URL
+	server.Log = slog.New(slog.NewTextHandler(&output, nil))
+	recorder, _ = do(t, server.Router(), http.MethodGet, "/tiles/15/27944/12693.png", "", token)
+	return recorder, output.String()
 }
 
 func checkTileUnreachableVWorldKeepsKeyOutOfLogs(t *testing.T, base *Server, token string) {
@@ -42,27 +88,28 @@ func checkTileUnreachableVWorldKeepsKeyOutOfLogs(t *testing.T, base *Server, tok
 
 func checkTileTruncatedTileRetried(t *testing.T, base *Server, token string) {
 	calls := 0
+	tile := "\x89PNG\r\n\x1a\nFULLTILE"
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		w.Header().Set("Content-Length", "8")
-		if calls == 1 { // 8바이트를 보낸다고 하고 3바이트에서 끊는다
-			w.Write([]byte("PNG"))
+		w.Header().Set("Content-Length", strconv.Itoa(len(tile)))
+		if calls == 1 { // 온전한 길이를 알리고 중간에서 끊는다
+			w.Write([]byte(tile[:8]))
 			return
 		}
-		w.Write([]byte("FULLTILE"))
+		w.Write([]byte(tile))
 	}))
 	t.Cleanup(upstream.Close)
 	server := freshServer(base)
 	server.VWorldKey, server.VWorldBase = "KEY", upstream.URL
 	recorder, _ := do(t, server.Router(), http.MethodGet, "/tiles/15/27944/12693.png", "", token)
-	if body := recorder.Body.String(); recorder.Code != http.StatusOK || body != "FULLTILE" {
-		t.Fatalf("code=%d body=%q, want 200 FULLTILE", recorder.Code, body)
+	if body := recorder.Body.String(); recorder.Code != http.StatusOK || body != tile {
+		t.Fatalf("code=%d body=%q, want 200 %q", recorder.Code, body, tile)
 	}
 }
 
 func checkTileResponseWithRenewedTokenIsPrivate(t *testing.T, base *Server, pool *pgxpool.Pool) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("PNG"))
+		w.Write([]byte("\x89PNG\r\n\x1a\n"))
 	}))
 	t.Cleanup(upstream.Close)
 	server := freshServer(base)

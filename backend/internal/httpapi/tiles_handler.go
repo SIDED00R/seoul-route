@@ -1,13 +1,16 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -22,6 +25,11 @@ const tileAttempts = 2
 // tileAttemptTimeout: 시도 하나에 주는 시간. 요청 전체 데드라인(server.go 의 defaultTimeout)을 그대로 쓰면
 // 첫 시도가 그 데드라인으로 끝났을 때 남은 시간이 없어 재시도가 상류에 닿지 못한다. 두 번을 시도하고도 남게 잡는다.
 const tileAttemptTimeout = 10 * time.Second
+
+const pngSignature = "\x89PNG\r\n\x1a\n"
+
+// tileOutsideCoverage 는 VWorld 가 제공하지 않는 자리의 타일을 물었을 때 오는 오류 코드다(실측).
+const tileOutsideCoverage = "FileNotFound"
 
 func (s *Server) vworldBase() string {
 	if s.VWorldBase != "" {
@@ -47,6 +55,10 @@ func (s *Server) handleTile(w http.ResponseWriter, r *http.Request) {
 	}
 	endpoint := fmt.Sprintf("%s/req/wmts/1.0.0/%s/Base/%d/%d/%d.png", s.vworldBase(), s.VWorldKey, zoom, y, x)
 	tile, kind, attempts := s.fetchTile(r.Context(), endpoint)
+	if kind == tileOutsideCoverage {
+		writeError(w, http.StatusNotFound, "지도를 제공하지 않는 곳")
+		return
+	}
 	if kind != "" {
 		// url.Error 에 키가 든 URL 이 실리므로 오류 원문 대신 종류만 남긴다. 앱이 요청을 거둔 것(지도를 넘김)은 실패가 아니다.
 		if kind != "canceled" {
@@ -63,8 +75,8 @@ func (s *Server) handleTile(w http.ResponseWriter, r *http.Request) {
 }
 
 // fetchTile 은 타일 본문과 실제 상류 요청 횟수를 돌려준다. 연결 오류·시간 초과·중간에 끊긴 본문·상류 5xx 면 한 번 더 보내고,
-// 끝내 실패하면 kind 가 실패 종류("timeout"·"transport"·"canceled"·"status 404" …)다. 4xx 는 다시 보내지 않는다. 시도마다
-// tileAttemptTimeout 을 따로 주되, 요청 전체가 끝났으면(앱이 거뒀거나 라우트 데드라인) 그만둔다.
+// 끝내 실패하면 kind 가 실패 종류("timeout"·"canceled"·"status 404"·VWorld 오류 코드 …)다. 4xx 와 PNG 가 아닌 200 은 다시
+// 보내지 않는다. 시도마다 tileAttemptTimeout 을 따로 주되, 요청 전체가 끝났으면(앱이 거뒀거나 라우트 데드라인) 그만둔다.
 func (s *Server) fetchTile(ctx context.Context, endpoint string) (tile []byte, kind string, attempts int) {
 	for attempts < tileAttempts {
 		if attempts > 0 {
@@ -78,8 +90,10 @@ func (s *Server) fetchTile(ctx context.Context, endpoint string) (tile []byte, k
 			if ctx.Err() != nil {
 				return nil, kind, attempts
 			}
-		case status == http.StatusOK:
+		case status == http.StatusOK && bytes.HasPrefix(body, []byte(pngSignature)):
 			return body, "", attempts
+		case status == http.StatusOK:
+			return nil, readTileException(body), attempts
 		default:
 			kind = "status " + strconv.Itoa(status)
 			if status < 500 {
@@ -108,6 +122,21 @@ func (s *Server) requestTile(ctx context.Context, endpoint string) (status int, 
 	}
 	body, err = io.ReadAll(io.LimitReader(response.Body, 2<<20))
 	return response.StatusCode, body, err
+}
+
+// readTileException 은 VWorld 가 200 에 타일 대신 싣는 오류 문서에서 코드와 문제가 된 인자를 읽는다("InvalidParameterValue
+// key"). 그 문서도 아니면 "not png".
+func readTileException(body []byte) string {
+	var report struct {
+		Exception struct {
+			Code    string `xml:"exceptionCode,attr"`
+			Locator string `xml:"locator,attr"`
+		} `xml:"Exception"`
+	}
+	if err := xml.Unmarshal(body, &report); err != nil || report.Exception.Code == "" {
+		return "not png"
+	}
+	return strings.TrimSpace(report.Exception.Code + " " + report.Exception.Locator)
 }
 
 func tileErrorKind(err error) string {
