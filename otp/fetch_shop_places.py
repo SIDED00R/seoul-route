@@ -19,6 +19,8 @@ import data_portal
 _DATASET_ID = "15083033"
 _OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "shop-places-seoul.csv")  # seoul 은 서비스 이름이다
 _REGIONS = ("서울", "경기", "인천")  # zip 안 파일 이름에 든 시도 이름
+# 길찾기가 되는 사각형(backend route.MinLongitude 등과 같은 값). 밖의 섬은 고르면 경로 검색이 거절한다.
+_MIN_LONGITUDE, _MIN_LATITUDE, _MAX_LONGITUDE, _MAX_LATITUDE = 126.20, 36.88, 127.86, 38.30
 
 # 원본 열(0부터): 상가업소번호 0, 상호명 1, 지점명 2, 상권업종소분류명 8, 지번주소 24, 도로명주소 31, 경도 37, 위도 38
 _COLUMNS = {"id": 0, "name": 1, "branch": 2, "category": 8, "jibun": 24, "road": 31, "lon": 37, "lat": 38}
@@ -40,7 +42,7 @@ def _decode_zip_name(entry: zipfile.ZipInfo) -> str:
 
 
 def _write_rows(rows: Iterable[list[str]], writer: _csv.Writer) -> tuple[int, int]:
-    """좌표와 이름이 있는 상가 행만 쓰고 (쓴 행 수, 건너뛴 행 수)를 돌려준다."""
+    """이름이 있고 좌표가 길찾기 범위 안인 상가 행만 쓰고 (쓴 행 수, 건너뛴 행 수)를 돌려준다."""
     kept = skipped = 0
     for row in rows:
         try:
@@ -48,7 +50,8 @@ def _write_rows(rows: Iterable[list[str]], writer: _csv.Writer) -> tuple[int, in
         except (ValueError, IndexError):
             skipped += 1
             continue
-        if not row[_COLUMNS["name"]].strip():
+        is_inside = _MIN_LONGITUDE <= longitude <= _MAX_LONGITUDE and _MIN_LATITUDE <= latitude <= _MAX_LATITUDE
+        if not is_inside or not row[_COLUMNS["name"]].strip():
             skipped += 1
             continue
         address = row[_COLUMNS["road"]].strip() or row[_COLUMNS["jibun"]].strip()
@@ -84,7 +87,7 @@ def _convert_region(archive: zipfile.ZipFile, region: str, writer: _csv.Writer) 
         kept, skipped = _write_rows(rows, writer)
     if kept == 0:
         raise SystemExit(f"{name}: 상가가 0곳(열 구성이 바뀌었을 수 있음)")
-    print(f"{name}: {kept}곳 (좌표·이름 없음 {skipped}곳 제외)")
+    print(f"{name}: {kept}곳 (좌표·이름이 없거나 길찾기 범위 밖인 {skipped}곳 제외)")
 
 
 def _convert(source_path: str) -> None:

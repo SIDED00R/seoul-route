@@ -57,7 +57,7 @@ func (p *Planner) viaBoth(ctx context.Context, request PlanRequest) ([]otp.Itine
 // planSingle 은 경유지 없는 요청의 탐색(singleVariants) 결과를 합친다.
 func (p *Planner) planSingle(ctx context.Context, request PlanRequest) ([]otp.Itinerary, error) {
 	base := p.singleRequest(request)
-	merged, firstErr, err := p.planVariants(ctx, base, singleVariants(request, base))
+	merged, firstErr, err := p.planVariants(ctx, base, p.singleVariants(request, base))
 	if err != nil {
 		return nil, err
 	}
@@ -118,9 +118,10 @@ type searchVariant struct {
 
 // singleVariants 는 고른 수단 그대로 찾는 탐색과, 목록에 고를 여정(labels.go)이 후보에 들게 하는 탐색이다. 첫 탐색의 오류가
 // 대표 오류다.
-func singleVariants(request PlanRequest, base otp.Request) []searchVariant {
+func (p *Planner) singleVariants(request PlanRequest, base otp.Request) []searchVariant {
 	mode := request.Modes[0]
-	variants := []searchVariant{{modes: modesFor(mode), arrive: base.Arrive}}
+	modes := p.modesBetween(mode, request.Origin, request.Destination)
+	variants := []searchVariant{{modes: modes, arrive: base.Arrive}}
 	railArrive := base.Arrive
 	if request.Arrive != nil && base.DestinationStop != "" {
 		// 승강장에서 내리는 후보는 이탈시간만큼 일찍 승강장에 닿아야 하므로 지정 시각 − 이탈시간으로 따로 찾는다.
@@ -128,7 +129,7 @@ func singleVariants(request PlanRequest, base otp.Request) []searchVariant {
 		exit := request.Arrive.Add(-time.Duration(stationExitSeconds) * time.Second)
 		railArrive = &exit
 		variants[0].keep = func(itinerary otp.Itinerary) bool { return !alightsStationLast(itinerary) }
-		variants = append(variants, searchVariant{modes: modesFor(mode), arrive: railArrive, keep: alightsStationLast})
+		variants = append(variants, searchVariant{modes: modes, arrive: railArrive, keep: alightsStationLast})
 	}
 	if opensVehicle(mode) {
 		variants = append(variants, searchVariant{modes: modesFor(ModeSubway), arrive: railArrive},
@@ -140,7 +141,9 @@ func singleVariants(request PlanRequest, base otp.Request) []searchVariant {
 	variants = append(variants, searchVariant{
 		modes: modesFor(transitModeOf(mode)), arrive: railArrive, walkReluctance: lowWalkReluctance})
 	if mode == ModeAny {
-		variants = append(variants, searchVariant{modes: modesFor(ModeBike), arrive: base.Arrive})
+		if p.canRentBetween(request.Origin, request.Destination) {
+			variants = append(variants, searchVariant{modes: modesFor(ModeBike), arrive: base.Arrive})
+		}
 		if canWalkOnly(request) {
 			variants = append(variants, searchVariant{modes: modesFor(ModeWalk), arrive: base.Arrive})
 		}

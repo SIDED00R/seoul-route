@@ -38,7 +38,6 @@ def test_parse_rows_reads_caret_rows_and_stops_when_column_is_missing():
         ({"NPEEK_ALLOC": "0"}, True),
         ({"NPEEK_ALLOC": "0", "PEEK_ALLOC": "0"}, False),
         ({"ROUTE_TP": "43"}, False),
-        ({"ROUTE_NM": "98(예약)"}, False),
         ({"UP_LAST_TIME": ""}, False),
     ],
 )
@@ -46,7 +45,7 @@ def test_is_usable(change, is_usable):
     assert fetch_gyeonggi_buses.is_usable({**_ROUTE_ROW, **change}) is is_usable
 
 
-def test_build_route_reads_distances_and_turnaround_from_station_points():
+def _build_route_inputs() -> tuple[list[dict[str, str]], list[dict[str, str]], dict[str, dict[str, str]]]:
     stop_rows = [
         {"STATION_ID": "3", "UPDOWN": "부", "STA_ORDER": "3"},
         {"STATION_ID": "1", "UPDOWN": "정", "STA_ORDER": "1"},
@@ -65,6 +64,11 @@ def test_build_route_reads_distances_and_turnaround_from_station_points():
         for i, (kind, station, meters) in enumerate(points)
     ]
     locations = {i: {"STATION_NM": f"정류장{i}", "X": f"127.{i}", "Y": f"37.{i}"} for i in "123"}
+    return stop_rows, point_rows, locations
+
+
+def test_build_route_reads_distances_and_turnaround_from_station_points():
+    stop_rows, point_rows, locations = _build_route_inputs()
 
     route = fetch_gyeonggi_buses.build_route(_ROUTE_ROW, stop_rows, point_rows, locations)
 
@@ -76,6 +80,12 @@ def test_build_route_reads_distances_and_turnaround_from_station_points():
     assert (route.term_minutes, len(route.points)) == (10, 4)
     with pytest.raises(ValueError, match="다르다"):
         fetch_gyeonggi_buses.build_route(_ROUTE_ROW, stop_rows[1:], point_rows, locations)
+
+
+def test_build_route_unknown_return_times_left_blank():
+    unknown_return = {**_ROUTE_ROW, "DOWN_FIRST_TIME": "00:00", "DOWN_LAST_TIME": "00:00"}
+    route = fetch_gyeonggi_buses.build_route(unknown_return, *_build_route_inputs())
+    assert (route.stops[2].first_time, route.stops[2].last_time) == ("", "")
 
 
 @pytest.mark.parametrize(
@@ -112,7 +122,7 @@ def test_read_schedules_uses_starting_stop_times_and_average_headway():
         fetch_incheon_buses.read_schedules(_build_schedule_file(rows, first_heading="운행시간"))
 
 
-def test_build_stops_finds_renumbered_stop_and_skips_unknown_stop_keeping_distance():
+def _build_stops(rows: list[tuple[str, ...]]) -> list[BusStop]:
     locations = fetch_incheon_buses.StopLocations(
         [
             {"정류장번호": "ICB165000001", "모바일단축번호": "36001", "위도": "37.41", "경도": "126.71"},
@@ -121,15 +131,27 @@ def test_build_stops_finds_renumbered_stop_and_skips_unknown_stop_keeping_distan
         ]
     )
     columns = ("순번", "정류소아이디", "정류소번호", "정류소명", "정류소구간거리", "상_하행")
+    return fetch_incheon_buses.build_stops([dict(zip(columns, row, strict=True)) for row in rows], locations)
+
+
+def test_build_stops_finds_renumbered_stop_and_skips_unknown_stop_keeping_distance():
     rows = [
         ("4", "100000003", "01003", "서울 정류장", "300", "하행"),
         ("1", "165000001", "36001", "기점", "0", "상행"),
         ("2", "165000009", "39999", "모르는 정류장", "200", "상행"),
         ("3", "165000002", "36002", "번호로 찾는 정류장", "400", "상행"),
     ]
-    stops = fetch_incheon_buses.build_stops([dict(zip(columns, row, strict=True)) for row in rows], locations)
-    assert stops == [
+    assert _build_stops(rows) == [
         BusStop("165000001", "기점", "37.41", "126.71", 0),
         BusStop("165000002", "번호로 찾는 정류장", "37.42", "126.72", 600, is_turnaround=True),
         BusStop("100000003", "서울 정류장", "37.43", "126.73", 300),
     ]
+
+
+def test_build_stops_unknown_turnaround_marks_previous_stop():
+    rows = [
+        ("1", "165000001", "36001", "기점", "0", "상행"),
+        ("2", "165000009", "39999", "모르는 회차 정류장", "200", "상행"),
+        ("3", "100000003", "01003", "서울 정류장", "300", "하행"),
+    ]
+    assert [(stop.name, stop.is_turnaround) for stop in _build_stops(rows)] == [("기점", True), ("서울 정류장", False)]

@@ -111,7 +111,7 @@ func (p *Planner) segmentRequest(planRequest PlanRequest, points []Point, segmen
 	request := otp.Request{
 		Origin:                   otpCoordinate(points[segment]),
 		Destination:              otpCoordinate(points[segment+1]),
-		Modes:                    modesFor(planRequest.Modes[segment]),
+		Modes:                    p.modesBetween(planRequest.Modes[segment], points[segment], points[segment+1]),
 		WalkSpeedMetersPerSecond: planRequest.WalkSpeedMetersPerSecond,
 		BikeSpeedMetersPerSecond: planRequest.BikeSpeedMetersPerSecond,
 		First:                    defaultFirst,

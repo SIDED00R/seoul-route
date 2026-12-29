@@ -106,17 +106,22 @@ class StopLocations:
 
 
 def build_stops(rows: list[dict[str, str]], locations: StopLocations) -> list[BusStop]:
-    """노선 하나의 정류장을 순서대로 만든다. 좌표를 모르는 정류장은 빼고 그 거리를 다음 정류장에 더한다."""
+    """노선 하나의 정류장을 순서대로 만든다.
+
+    좌표를 모르는 정류장은 빼고 그 거리를 다음 정류장에 더한다. 그곳이 회차 지점이면 앞 정류장을 회차 지점으로 둔다.
+    """
     rows = sorted(rows, key=lambda row: int(row["순번"]))
     stops, skipped_meters = [], 0
     for row, next_row in zip(rows, [*rows[1:], None], strict=True):
         meters = skipped_meters + int(row["정류소구간거리"] or 0)
         location = locations.find(row["정류소아이디"], row["정류소번호"])
+        is_turnaround = bool(next_row) and row["상_하행"] == "상행" and next_row["상_하행"] == "하행"
         if not location:
             skipped_meters = meters
+            if is_turnaround and stops:
+                stops[-1].is_turnaround = True
             continue
         skipped_meters = 0
-        is_turnaround = bool(next_row) and row["상_하행"] == "상행" and next_row["상_하행"] == "하행"
         stops.append(BusStop(row["정류소아이디"], row["정류소명"], *location, meters, is_turnaround=is_turnaround))
     return stops
 

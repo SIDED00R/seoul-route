@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,12 +17,22 @@ import (
 // incheonIDPrefix 는 서울 버스 API 의 노선 ID 와 정류장 ID 가운데 인천 것의 앞자리다.
 const incheonIDPrefix = "16"
 
-// 서울 버스 API 는 인천 정류장과 인천 노선 경로의 좌표를 옛 측지계 값으로 준다(실측). 인천과 경기 버스 자료의 같은 정류장과
-// 견준 차이의 중앙값이며, API 가 값을 바로잡으면 지운다.
+// 서울 버스 API 는 인천 정류장의 좌표를 옛 측지계 값으로 준다(실측). 서울과 경기 노선이 서지 않고 지나는 인천 지점은 맞는
+// 값이다(실측). 인천과 경기 버스 자료의 같은 정류장과 견준 차이의 중앙값이며, API 가 값을 바로잡으면 지운다.
 const (
 	incheonLatitudeShift  = 0.002785
 	incheonLongitudeShift = 0.000797
 )
+
+// unboardableRouteName 은 정류장에서 바로 탈 수 없는 노선의 이름이다: 예약 버스, 경기 프리미엄버스(P 와 숫자로 시작, 전 좌석
+// 예약제), 호출 버스, 학생 통학 버스.
+var unboardableRouteName = regexp.MustCompile(`예약|^P\d|콜버스|DRT|학생|통학|학통`)
+
+// intercityRouteIDs 는 서울 버스 API 에 시내버스처럼 들어 있는 동서울터미널 출발 시외버스다. API 에 시외버스 구분이 없어 ID 로
+// 적는다.
+var intercityRouteIDs = map[string]bool{
+	"241000820": true, "241000830": true, "241003280": true, "241006190": true, "241006200": true,
+}
 
 // LoadBusRoutes 는 한 줄에 노선 하나씩 담긴 JSON 파일(otp/bus_routes.py 산출)을 읽는다.
 func LoadBusRoutes(path string) ([]BusRoute, error) {
@@ -42,11 +54,13 @@ func LoadBusRoutes(path string) ([]BusRoute, error) {
 	}
 }
 
-// MergeBusRoutes 는 서울 버스 API 노선에 그 밖의 경기·인천 노선을 더한다. 양쪽에 있는 노선은 정류장별 첫차와 구간 속도가 있는
-// 서울 버스 API 것을 쓰고, 그 인천 좌표를 바로잡는다.
+// MergeBusRoutes 는 서울 버스 API 노선에 그 밖의 경기·인천 노선을 더하고 정류장에서 바로 탈 수 없는 노선을 뺀다. 양쪽에 있는
+// 노선은 정류장별 첫차와 구간 속도가 있는 서울 버스 API 것을 쓰고, 그 인천 정류장 좌표를 바로잡는다.
 func MergeBusRoutes(seoulRoutes, areaRoutes []BusRoute) []BusRoute {
 	areaStops := map[string]seoulbus.Stop{}
+	areaPaths := map[string][]seoulbus.PathPoint{}
 	for _, route := range areaRoutes {
+		areaPaths[route.Route.ID] = route.Path
 		for _, stop := range route.Stops {
 			areaStops[stop.StationID] = stop
 		}
@@ -54,7 +68,9 @@ func MergeBusRoutes(seoulRoutes, areaRoutes []BusRoute) []BusRoute {
 	merged := make([]BusRoute, 0, len(seoulRoutes)+len(areaRoutes))
 	isKnown := map[string]bool{}
 	for _, route := range seoulRoutes {
-		merged = append(merged, fixIncheonCoordinates(route, areaStops))
+		route = fixIncheonStops(route, areaStops)
+		route.AreaPath = areaPaths[route.Route.ID]
+		merged = append(merged, route)
 		isKnown[route.Route.ID] = true
 	}
 	for _, route := range areaRoutes {
@@ -62,30 +78,27 @@ func MergeBusRoutes(seoulRoutes, areaRoutes []BusRoute) []BusRoute {
 			merged = append(merged, route)
 		}
 	}
-	return merged
+	return slices.DeleteFunc(merged, func(route BusRoute) bool {
+		return intercityRouteIDs[route.Route.ID] || unboardableRouteName.MatchString(route.Route.Name)
+	})
 }
 
-func fixIncheonCoordinates(route BusRoute, areaStops map[string]seoulbus.Stop) BusRoute {
+// fixIncheonStops 는 인천 정류장의 좌표를 경기·인천 자료의 값으로 바꾼다. 그 자료는 서지 않는 곳을 이름에 적으므로
+// (busNoBoarding) 번호 자리의 미정차 표시는 지운다. 그 자료에 없으면 인천 노선의 정류장만 옮긴다.
+func fixIncheonStops(route BusRoute, areaStops map[string]seoulbus.Stop) BusRoute {
 	stops := make([]seoulbus.Stop, len(route.Stops))
 	for i, stop := range route.Stops {
 		if strings.HasPrefix(stop.StationID, incheonIDPrefix) {
 			if areaStop, ok := areaStops[stop.StationID]; ok {
 				stop.Latitude, stop.Longitude = areaStop.Latitude, areaStop.Longitude
-			} else {
+				stop.Number = ""
+			} else if strings.HasPrefix(route.Route.ID, incheonIDPrefix) {
 				stop.Latitude, stop.Longitude = shiftIncheon(stop.Latitude, stop.Longitude)
 			}
 		}
 		stops[i] = stop
 	}
 	route.Stops = stops
-	if strings.HasPrefix(route.Route.ID, incheonIDPrefix) {
-		path := make([]seoulbus.PathPoint, len(route.Path))
-		for i, point := range route.Path {
-			point.Latitude, point.Longitude = shiftIncheon(point.Latitude, point.Longitude)
-			path[i] = point
-		}
-		route.Path = path
-	}
 	return route
 }
 

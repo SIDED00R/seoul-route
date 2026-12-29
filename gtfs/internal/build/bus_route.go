@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/SIDED00R/seoul-route/gtfs/internal/geo"
 	"github.com/SIDED00R/seoul-route/gtfs/internal/ktdb"
 	"github.com/SIDED00R/seoul-route/gtfs/internal/seoulbus"
 )
@@ -73,11 +72,7 @@ func addBusRoute(bus BusRoute, routes [][]string, trips, stopTimes, frequencies,
 		route.StartName + " ~ " + route.EndName, "3", color, textColor(color)})
 	line.times = calculateBusTravelTimes(bus, &report)
 	report.TravelSeconds = line.times[len(line.times)-1]
-	line.pathPoints = busPathPoints(bus.Path)
-	if len(line.pathPoints) >= 2 {
-		line.pathCumulativeMeters = geo.CumulativeMeters(line.pathPoints)
-		line.matches = matchBusStops(line.pathPoints, line.pathCumulativeMeters, bus.Stops)
-	}
+	line.path, line.areaPath = newBusPath(bus.Path, bus.Stops), newBusPath(bus.AreaPath, bus.Stops)
 	directions := busDirections(bus)
 	for _, direction := range directions {
 		line.addDirection(direction)
@@ -94,15 +89,13 @@ func addBusRoute(bus BusRoute, routes [][]string, trips, stopTimes, frequencies,
 
 // busLine 은 addBusRoute 가 노선 하나를 행으로 바꾸는 동안 방향끼리 같이 쓰는 값.
 type busLine struct {
-	bus                  BusRoute
-	routeID              string
-	term                 int   // 배차간격(분)
-	first, last          int   // 기점 첫차·막차(초). 막차가 자정을 넘기면 24시간을 더한 값
-	times                []int // 기점부터 정류장까지 누적 소요(초)
-	pathPoints           []geo.Point
-	pathCumulativeMeters []float64
-	matches              []busStopMatch
-	report               *RouteReport
+	bus            BusRoute
+	routeID        string
+	term           int   // 배차간격(분)
+	first, last    int   // 기점 첫차·막차(초). 막차가 자정을 넘기면 24시간을 더한 값
+	times          []int // 기점부터 정류장까지 누적 소요(초)
+	path, areaPath busPath
+	report         *RouteReport
 
 	trips, stopTimes, frequencies, shapes *[][]string
 	stops                                 map[string][]string
@@ -202,8 +195,10 @@ func (l *busLine) addDirection(direction busDirection) {
 	}
 	tripID := l.routeID + "_T" + direction.suffix
 	shapeID := ""
-	shapePoints, shapeDistancesMeters, hasShape := busShape(l.pathPoints, l.pathCumulativeMeters, l.matches, l.bus.Stops,
-		inside)
+	shapePoints, shapeDistancesMeters, hasShape := busShape(l.path, l.bus.Stops, inside)
+	if !hasShape {
+		shapePoints, shapeDistancesMeters, hasShape = busShape(l.areaPath, l.bus.Stops, inside)
+	}
 	if hasShape {
 		shapeID = "BSH_" + l.bus.Route.ID + "_" + direction.id
 		*l.shapes = append(*l.shapes, shapeRows(shapeID, shapePoints)...)
@@ -254,7 +249,7 @@ func (l *busLine) addStopTimes(tripID string, inside, relative []int, shapeDista
 		}
 		sequence := strconv.Itoa(i + 1)
 		pickupDropOff := "" // pickup_type·drop_off_type: 비우면 0(승하차 가능)
-		if busNoBoarding(stop.Name) {
+		if busNoBoarding(stop) {
 			pickupDropOff = "1"
 			l.report.NoBoardingStops++
 		}

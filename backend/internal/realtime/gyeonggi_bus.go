@@ -118,11 +118,16 @@ func (c *GyeonggiBusClient) fetch(ctx context.Context, stationID string) (map[st
 	return groupByRoute(arrivals), nil
 }
 
+// groupByRoute 는 노선별 도착 예정이다. 한 정류장을 두 번 지나는 노선은 어느 쪽으로 가는 차인지 몰라 비운다.
 func groupByRoute(arrivals []gyeonggiArrival) map[string]BusArrival {
 	routes := make(map[string]BusArrival, len(arrivals))
 	for _, item := range arrivals {
 		routeID := strconv.FormatInt(item.RouteID, 10)
-		arrival := routes[routeID] // 순환 노선은 한 정류장이 두 번 온다
+		if _, seen := routes[routeID]; seen {
+			routes[routeID] = BusArrival{}
+			continue
+		}
+		var arrival BusArrival
 		for _, seconds := range []optionalSeconds{item.PredictedSecond1, item.PredictedSecond2} {
 			if seconds >= 0 {
 				arrival.ExpectedSeconds = append(arrival.ExpectedSeconds, int(seconds))

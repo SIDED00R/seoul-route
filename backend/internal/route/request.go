@@ -2,7 +2,10 @@ package route
 
 import (
 	"fmt"
+	"slices"
 
+	"github.com/SIDED00R/seoul-route/backend/internal/gbfs"
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
@@ -76,6 +79,37 @@ func modesFor(mode SegmentMode) otp.Modes {
 		return otp.Modes{Direct: []string{"WALK", "BICYCLE_RENTAL"}, Transit: &otp.Transit{
 			Access: []string{"BICYCLE_RENTAL", "WALK"}, Egress: []string{"BICYCLE_RENTAL", "WALK"}, Transfer: []string{"WALK"}}}
 	}
+}
+
+// maxDockMeters 는 따릉이로만 갈 때 출발지와 도착지에서 대여소까지 걸어갈 만한 직선거리다. 초기 제품값이고 실제 대여 기록이
+// 쌓이면 재보정한다.
+const maxDockMeters = 2000.0
+
+// modesBetween 은 from 에서 to 로 mode 로 갈 때의 수단 조건이다. 따릉이만으로 갈 수 없는 곳이면 그 탐색을 뺀다. OTP 는 반납할
+// 대여소가 없어도 제한 시간(5초)까지 찾는다(실측).
+func (p *Planner) modesBetween(mode SegmentMode, from, to Point) otp.Modes {
+	modes := modesFor(mode)
+	if !p.canRentBetween(from, to) {
+		modes.Direct = slices.DeleteFunc(modes.Direct, func(direct string) bool { return direct == "BICYCLE_RENTAL" })
+	}
+	return modes
+}
+
+// canRentBetween 은 두 곳 모두 maxDockMeters 안에 대여소가 있는지다. 대여소 위치를 모르면 있다고 본다.
+func (p *Planner) canRentBetween(from, to Point) bool {
+	if p.Bikes == nil {
+		return true
+	}
+	snapshot, _ := p.Bikes.Current() // 대여소 위치만 쓰므로 오래된 스냅샷이어도 된다
+	if snapshot == nil {
+		return true
+	}
+	hasDock := func(point Point) bool {
+		return slices.ContainsFunc(snapshot.Stations, func(station gbfs.Station) bool {
+			return geo.DistanceMeters(point.Latitude, point.Longitude, station.Latitude, station.Longitude) <= maxDockMeters
+		})
+	}
+	return hasDock(from) && hasDock(to)
 }
 
 func otpCoordinate(point Point) otp.Coordinate {

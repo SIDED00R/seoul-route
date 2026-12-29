@@ -27,10 +27,10 @@ func TestGyeonggiBusClientArrival(t *testing.T) {
 		{"single_route_arrives_as_object", okHeader +
 			`{"routeId":200000085,"flag":"PASS","predictTimeSec1":60,"predictTimeSec2":""}}}}`,
 			BusArrival{ExpectedSeconds: []int{60}}, true, false},
-		{"loop_route_passes_stop_twice", okHeader +
+		{"route_passing_stop_twice_has_no_prediction", okHeader +
 			`[{"routeId":200000085,"predictTimeSec1":60,"predictTimeSec2":""},
 			{"routeId":200000085,"predictTimeSec1":1500,"predictTimeSec2":""}]}}}`,
-			BusArrival{ExpectedSeconds: []int{60, 1500}}, true, false},
+			BusArrival{ExpectedSeconds: []int{}}, true, false},
 		{"no_result_is_not_an_error",
 			`{"response":{"msgHeader":{"resultCode":4,"resultMessage":"결과가 존재하지 않습니다."}}}`,
 			BusArrival{}, false, false},
@@ -49,7 +49,8 @@ func TestGyeonggiBusClientArrival(t *testing.T) {
 	}
 }
 
-// 서울 API 가 모르는 노선은 경기도 노선만 경기 API 로 묻고, 서울 API 에는 다시 묻지 않는다.
+// 서울 API 가 모르는 노선은 경기도 노선만 경기 API 로 묻고 서울 API 에는 다시 묻지 않는다. 그 밖의 노선은 cacheTTL 뒤에 다시
+// 묻는다.
 func TestBusClientArrivalUnknownRoute(t *testing.T) {
 	var seoulCalls int32
 	seoul := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -71,7 +72,17 @@ func TestBusClientArrivalUnknownRoute(t *testing.T) {
 	if calls := atomic.LoadInt32(&seoulCalls); calls != 1 {
 		t.Errorf("seoul calls = %d, want 1", calls)
 	}
-	if got, found, err := client.Arrival(ctx, "165000100", "165000001"); found || err != nil {
+	const incheonRouteID = "165000100"
+	if got, found, err := client.Arrival(ctx, incheonRouteID, "165000001"); found || err != nil {
 		t.Errorf("Arrival(incheon) = %+v, %v, %v; want not found, nil", got, found, err)
+	}
+	entry := client.cache[incheonRouteID]
+	entry.at = entry.at.Add(-2 * cacheTTL)
+	client.cache[incheonRouteID] = entry
+	if _, _, err := client.Arrival(ctx, incheonRouteID, "165000001"); err != nil {
+		t.Errorf("Arrival(incheon) again = %v, want nil", err)
+	}
+	if calls := atomic.LoadInt32(&seoulCalls); calls != 3 {
+		t.Errorf("seoul calls after cacheTTL = %d, want 3", calls)
 	}
 }

@@ -17,7 +17,7 @@ import (
 const (
 	// cacheTTL: 같은 노선·역의 도착정보를 이 시간 안에는 다시 부르지 않는다. 개발계정 하루 1,000콜 한도 대비.
 	cacheTTL = 30 * time.Second
-	// unknownRouteTTL: 서울 API 가 모른다고 한 노선을 이 시간 안에는 서울 API 에 다시 묻지 않는다.
+	// unknownRouteTTL: 서울 API 가 모른다고 한 경기 노선을 이 시간 안에는 서울 API 에 다시 묻지 않는다.
 	unknownRouteTTL = time.Hour
 	// noResultCode 는 서울과 경기도 버스 API 가 "결과가 없습니다" 로 답할 때의 코드다.
 	noResultCode = "4"
@@ -41,8 +41,8 @@ type BusClient struct {
 	cache map[string]busEntry // busRouteId → 정류장별 도착
 }
 
-// busEntry 는 한 번 부른 결과다. arrivals 의 키는 서울 API 면 정류장 ID, 경기 API 면 노선 ID 이고, 서울 API 가 모르는 노선이면
-// arrivals 가 nil 이다.
+// busEntry 는 한 번 부른 결과다. arrivals 의 키는 서울 API 면 정류장 ID, 경기 API 면 노선 ID 이고, 서울 API 가 모르는 경기
+// 노선이면 arrivals 가 nil 이다.
 type busEntry struct {
 	at       time.Time
 	arrivals map[string]BusArrival
@@ -87,7 +87,7 @@ func (c *BusClient) Arrival(ctx context.Context, routeID, stationID string) (Bus
 		c.cache[routeID] = entry
 		c.mutex.Unlock()
 	}
-	if entry.arrivals == nil && c.Gyeonggi != nil && strings.HasPrefix(routeID, gyeonggiRoutePrefix) {
+	if entry.arrivals == nil && c.Gyeonggi != nil {
 		return c.Gyeonggi.Arrival(ctx, routeID, stationID)
 	}
 	arrival, ok := entry.arrival(stationID)
@@ -110,7 +110,7 @@ type busArrivalResponse struct {
 	} `json:"msgBody"`
 }
 
-// fetch 는 노선의 정류장별 도착을 받는다. 서울 API 가 모르는 노선이면 nil 이다.
+// fetch 는 노선의 정류장별 도착을 받는다. 결과가 없다고 답하면 경기 노선은 nil, 물을 곳이 더 없는 그 밖의 노선은 빈 map 이다.
 func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusArrival, error) {
 	base := c.Base
 	if base == "" {
@@ -135,7 +135,10 @@ func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusAr
 	switch out.MessageHeader.HeaderCode {
 	case "0":
 	case noResultCode:
-		return nil, nil
+		if strings.HasPrefix(routeID, gyeonggiRoutePrefix) {
+			return nil, nil
+		}
+		return map[string]BusArrival{}, nil
 	default:
 		return nil, fmt.Errorf("bus arrival: %s (%s)", out.MessageHeader.HeaderMessage, out.MessageHeader.HeaderCode)
 	}

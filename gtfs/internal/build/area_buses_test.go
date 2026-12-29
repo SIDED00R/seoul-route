@@ -35,27 +35,46 @@ func TestLoadBusRoutes(t *testing.T) {
 
 func TestMergeBusRoutes(t *testing.T) {
 	seoulStop := seoulbus.Stop{StationID: "100000001", Latitude: "37.500000", Longitude: "127.000000"}
-	knownIncheonStop := seoulbus.Stop{StationID: "165000001", Latitude: "37.400000", Longitude: "126.700000"}
-	unknownIncheonStop := seoulbus.Stop{StationID: "165000002", Latitude: "37.400000", Longitude: "126.700000"}
+	knownIncheonStop := seoulbus.Stop{
+		StationID: "165000001", Number: "미정차", Latitude: "37.400000", Longitude: "126.700000"}
+	unknownIncheonStop := seoulbus.Stop{
+		StationID: "165000002", Number: "미정차", Latitude: "37.400000", Longitude: "126.700000"}
 	correctStop := seoulbus.Stop{StationID: "165000001", Latitude: "37.402800", Longitude: "126.700900"}
+	path := []seoulbus.PathPoint{{Latitude: "37.400000", Longitude: "126.700000"}}
+	areaPath := []seoulbus.PathPoint{{Latitude: "37.410000", Longitude: "126.710000"}}
 	seoulRoute := BusRoute{Route: seoulbus.Route{ID: "100100001"},
-		Stops: []seoulbus.Stop{seoulStop, knownIncheonStop, unknownIncheonStop},
-		Path:  []seoulbus.PathPoint{{Latitude: "37.500000", Longitude: "127.000000"}}}
+		Stops: []seoulbus.Stop{seoulStop, knownIncheonStop, unknownIncheonStop}, Path: path}
 	incheonRoute := BusRoute{Route: seoulbus.Route{ID: "165000100", Name: "서울 API"},
-		Path: []seoulbus.PathPoint{{Latitude: "37.400000", Longitude: "126.700000"}, {Latitude: "", Longitude: "126.7"}}}
-	sameRoute := BusRoute{Route: seoulbus.Route{ID: "165000100", Name: "인천 자료"}, Stops: []seoulbus.Stop{correctStop}}
+		Stops: []seoulbus.Stop{unknownIncheonStop}, Path: path}
+	sameRoute := BusRoute{Route: seoulbus.Route{ID: "165000100", Name: "인천 자료"}, Stops: []seoulbus.Stop{correctStop},
+		Path: areaPath}
 	newRoute := BusRoute{Route: seoulbus.Route{ID: "200000085"}, Stops: []seoulbus.Stop{correctStop}}
 
 	got := MergeBusRoutes([]BusRoute{seoulRoute, incheonRoute}, []BusRoute{sameRoute, newRoute})
 
-	shiftedStop := seoulbus.Stop{StationID: "165000002", Latitude: "37.402785", Longitude: "126.700797"}
+	shiftedStop := unknownIncheonStop
+	shiftedStop.Latitude, shiftedStop.Longitude = "37.402785", "126.700797"
 	want := []BusRoute{
-		{Route: seoulRoute.Route, Stops: []seoulbus.Stop{seoulStop, correctStop, shiftedStop}, Path: seoulRoute.Path},
-		{Route: incheonRoute.Route, Stops: []seoulbus.Stop{},
-			Path: []seoulbus.PathPoint{{Latitude: "37.402785", Longitude: "126.700797"}, {Latitude: "", Longitude: "126.7"}}},
+		{Route: seoulRoute.Route, Stops: []seoulbus.Stop{seoulStop, correctStop, unknownIncheonStop}, Path: path},
+		{Route: incheonRoute.Route, Stops: []seoulbus.Stop{shiftedStop}, Path: path, AreaPath: areaPath},
 		newRoute,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("MergeBusRoutes =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+func TestMergeBusRoutesDropsUnboardable(t *testing.T) {
+	route := func(id, name string) BusRoute { return BusRoute{Route: seoulbus.Route{ID: id, Name: name}} }
+	seoulRoutes := []BusRoute{route("100100001", "271"), route("200000001", "M4102(예약)성남"), route("241000820", "8147고양")}
+	areaRoutes := []BusRoute{route("200000002", "P9401(출근)광주"), route("200000003", "시흥광역콜버스"),
+		route("200000004", "수원MDRT"), route("200000005", "202(학통등교)"), route("200000006", "통학1(하교)"),
+		route("200000007", "학생04"), route("200000008", "70(출근)김포")}
+	var got []string
+	for _, merged := range MergeBusRoutes(seoulRoutes, areaRoutes) {
+		got = append(got, merged.Route.Name)
+	}
+	if want := []string{"271", "70(출근)김포"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("MergeBusRoutes = %v, want %v", got, want)
 	}
 }

@@ -1,4 +1,4 @@
-"""서울 OSM에서 운영 중인 지하철 출입구를 CSV로 추출한다."""
+"""seoul.osm.pbf 에서 운영 중인 지하철 출입구를 CSV로 추출한다."""
 
 import argparse
 import csv

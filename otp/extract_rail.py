@@ -1,4 +1,4 @@
-"""서울 OSM 추출본에서 철도 노선 관계의 선로를 rail-ways.csv 로 뽑는다.
+"""seoul.osm.pbf 에서 철도 노선 관계의 선로를 rail-ways.csv 로 뽑는다.
 
 GTFS 생성기가 역 사이 경로선(shapes.txt)을 만들 때 쓴다. 파일이 없으면 생성기는 도시철도 shape 를 쓰지 않고, OTP 는
 역 사이를 직선으로 잇는다.

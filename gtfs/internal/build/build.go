@@ -1,4 +1,4 @@
-// Package build 는 서울 버스 API 응답과 국가교통DB 도시철도를 합쳐 GTFS zip 을 만든다.
+// Package build 는 서울 버스 API 응답, 경기도와 인천 버스 노선, 국가교통DB 도시철도를 합쳐 GTFS zip 을 만든다.
 package build
 
 import (
@@ -24,8 +24,10 @@ const (
 type BusRoute struct {
 	Route seoulbus.Route  `json:"route"`
 	Stops []seoulbus.Stop `json:"stops"`
-	// 노선 경로(getRoutePath). 없으면 그 노선은 shape 없이 정류장 사이를 직선으로 잇는다
+	// 노선 경로(getRoutePath). 이것과 AreaPath 둘 다 쓸 수 없는 방향은 shape 없이 정류장 사이를 직선으로 잇는다
 	Path []seoulbus.PathPoint `json:"path"`
+	// 경기도 자료에 있는 같은 노선의 경로. Path 를 쓸 수 없는 방향에 쓴다
+	AreaPath []seoulbus.PathPoint `json:"-"`
 }
 
 // Build 는 out 에 GTFS zip 을 쓴다. 실패하면 out 을 건드리지 않는다. subway 가 nil 이면 버스만 쓰고, 아니면 subway.Stops 를

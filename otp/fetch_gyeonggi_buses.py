@@ -19,7 +19,8 @@ _OUTPUT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", 
 _TYPE_CODE = "8"
 # ROUTE_TP: 11 직행좌석, 12 좌석, 14 광역급행, 21·22 농어촌 직행좌석, 51~53 공항
 _EXPRESS_KINDS = {"11", "12", "14", "21", "22", "51", "52", "53"}
-# 43 시외버스와 50 호출 버스(똑버스)는 정류장에서 바로 탈 수 없다.
+# 43 시외버스와 50 호출 버스(똑버스)는 정류장에서 바로 탈 수 없다. 이름으로만 알 수 있는 예약 버스 등은 GTFS 생성기가 뺀다
+# (gtfs/internal/build/area_buses.go).
 _EXCLUDED_KINDS = {"43", "50"}
 _STATION_POINT = "1"  # routeline LOCATION_TP: 정류장 자리의 점
 
@@ -60,10 +61,9 @@ def _read_term_minutes(row: _Row) -> int:
 
 
 def is_usable(row: _Row) -> bool:
-    """정류장에서 바로 탈 수 있고 첫차와 막차, 배차 간격을 아는 노선인지."""
+    """시외버스와 호출 버스가 아니고 첫차와 막차, 배차 간격을 아는 노선인지."""
     has_hours = bool(row["UP_FIRST_TIME"] and row["UP_LAST_TIME"]) and row["UP_FIRST_TIME"] != row["UP_LAST_TIME"]
-    is_boardable = row["ROUTE_TP"] not in _EXCLUDED_KINDS and "예약" not in row["ROUTE_NM"]
-    return is_boardable and has_hours and _read_term_minutes(row) > 0
+    return row["ROUTE_TP"] not in _EXCLUDED_KINDS and has_hours and _read_term_minutes(row) > 0
 
 
 def build_route(row: _Row, stop_rows: list[_Row], point_rows: list[_Row], locations: dict[str, _Row]) -> BusRoute:
@@ -90,9 +90,11 @@ def build_route(row: _Row, stop_rows: list[_Row], point_rows: list[_Row], locati
     outbound_count = sum(stop_row["UPDOWN"] == "정" for stop_row in stop_rows)
     if 0 < outbound_count < len(stops):
         stops[outbound_count - 1].is_turnaround = True
-        # 되돌아오는 차의 첫차와 막차는 회차 지점 다음 정류장에 적는다. 회차 지점에 적으면 가는 방향까지 좁아진다.
-        stops[outbound_count].first_time = row["DOWN_FIRST_TIME"]
-        stops[outbound_count].last_time = row["DOWN_LAST_TIME"]
+        # 되돌아오는 차의 첫차와 막차는 회차 지점 다음 정류장에 적는다. 회차 지점에 적으면 가는 방향까지 좁아진다. 모르는 노선은
+        # 둘 다 비었거나 "00:00" 이라(실측) 다를 때만 적는다.
+        if row["DOWN_FIRST_TIME"] != row["DOWN_LAST_TIME"]:
+            stops[outbound_count].first_time = row["DOWN_FIRST_TIME"]
+            stops[outbound_count].last_time = row["DOWN_LAST_TIME"]
     return BusRoute(
         route_id=row["ROUTE_ID"],
         name=row["ROUTE_NM"],
@@ -131,9 +133,7 @@ def main() -> int:
     count = write_routes(
         _OUTPUT_PATH, (build_route(row, stops[row["ROUTE_ID"]], points[row["ROUTE_ID"]], locations) for row in rows)
     )
-    print(
-        f"경기 버스 노선 {count}개(시외·호출·예약 버스와 배차 정보 없는 {len(every_row) - count}개 제외) → {_OUTPUT_PATH}"
-    )
+    print(f"경기 버스 노선 {count}개(시외·호출 버스와 배차 정보 없는 {len(every_row) - count}개 제외) → {_OUTPUT_PATH}")
     return 0
 
 

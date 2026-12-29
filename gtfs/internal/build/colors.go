@@ -34,8 +34,8 @@ var kricColors = map[string]string{
 	"SH": "81A914", // 서해
 }
 
-// pilotSubwayColors 는 노선 코드 표에 없는 파일럿 노선(GTX-A)의 색. 노선 이름으로 찾는다.
-var pilotSubwayColors = map[string]string{"GTX-A": "9A6292"}
+// pilotSubwayColors 는 노선 코드 표에 없는 파일럿 노선의 색. 노선 이름으로 찾는다.
+var pilotSubwayColors = map[string]string{"GTX-A": "9A6292", "용인경전철": "509F22"}
 
 // busColors 는 서울 버스 API routeType 별 색. 서울시가 16진수 값을 공표하지 않아 통용값(리브레위키 「틀:버스 노선색」)을 쓴다.
 // 1 공항·7 인천·8 경기·10 관광·14 한강·0 공용은 비워 둔다(서울시 색 체계가 정한 유형이 아니다. 앱이 수단별 기본 팔레트를
