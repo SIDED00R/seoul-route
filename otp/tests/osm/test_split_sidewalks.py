@@ -32,16 +32,16 @@ _TWO_CARRIAGEWAY_NODES = {
     13: (127.001, _LATITUDE - 0.0007),
 }
 _TWO_CARRIAGEWAY_WAYS = {
-    1: ([3, 2, 1], {**_ROAD, "oneway": "yes"}),
+    1: ([3, 2, 1], {"highway": "primary", "oneway": "yes"}),
     2: ([10, 2], _ALLEY),
-    3: ([4, 5, 6], {**_ROAD, "oneway": "yes"}),
+    3: ([4, 5, 6], {"highway": "primary", "oneway": "yes"}),
     4: ([5, 13], _ALLEY),
 }
 # 같은 두 차도를 달리는 방향과 거꾸로 그린 것
 _BACKWARD_CARRIAGEWAY_WAYS = {
     **_TWO_CARRIAGEWAY_WAYS,
-    1: ([1, 2, 3], {**_ROAD, "oneway": "-1"}),
-    3: ([6, 5, 4], {**_ROAD, "oneway": "-1"}),
+    1: ([1, 2, 3], {"highway": "primary", "oneway": "-1"}),
+    3: ([6, 5, 4], {"highway": "primary", "oneway": "-1"}),
 }
 
 
