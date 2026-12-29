@@ -50,6 +50,15 @@ class ReplanApi extends ApiClient {
     double longitude,
   ) async => station;
 
+  /// 어디서 물어도 답하는 가까운 역 지상의 기압.
+  double? stationGroundHpa;
+
+  @override
+  Future<double?> fetchStationGroundPressure(
+    double latitude,
+    double longitude,
+  ) async => stationGroundHpa;
+
   @override
   Future<String> startTrip() async => 'T1';
 

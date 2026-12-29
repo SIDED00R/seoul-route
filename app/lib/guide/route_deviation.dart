@@ -75,8 +75,8 @@ class RouteDeviationDetector {
   }
 
   /// 표본 하나를 넣는다. paused 면(재탐색·종료·도착·체류 중) 판정하지 않는다. riding 은 아직 탈것 안(LegTracker.isRiding)이라는
-  /// 뜻이고, below 는 지상에서 내려와 있다(UndergroundDetector.staysBelow)는 뜻이다. 도보와 열차 판정이 나면 부르는 쪽이 바로 다시
-  /// 찾는 것으로 보고 _rerouteMinGap 동안 도보 판정을 막는다. 열차 판정은 앞선 열차 판정만 막는다. 따릉이 반납은 이 제한을 걸지도
+  /// 뜻이고, below 는 지하 역에 있을 수 있다(StationEntryDetector.mayBeInStation)는 뜻이다. 도보와 열차 판정이 나면 부르는 쪽이
+  /// 바로 다시 찾는 것으로 보고 _rerouteMinGap 동안 도보 판정을 막는다. 열차 판정은 앞선 열차 판정만 막는다. 따릉이 반납은 이 제한을 걸지도
   /// 받지도 않는다.
   RouteDeviation update(
     Position position,

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 )
 
@@ -65,4 +66,27 @@ func TestNearestStation(t *testing.T) {
 			t.Errorf("err = %v, want ErrNoRoute", err)
 		}
 	})
+	// 두 승강장이 남북으로 약 680m 떨어져 역 좌표(평균)가 어느 승강장과도 300m 넘게 떨어진 역.
+	south, north := geo.Point{Latitude: 37.5000, Longitude: 127}, geo.Point{Latitude: 37.5061, Longitude: 127}
+	planner := &Planner{}
+	planner.SetStations([]otp.Station{
+		{ID: "seoul:ST_가", Latitude: 37.50305, Longitude: 127, Platforms: []geo.Point{south, north}},
+		{ID: "seoul:ST_나", Latitude: 37.5090, Longitude: 127},
+	})
+	cases := []struct {
+		name string
+		from geo.Point
+	}{
+		{"at_platform_far_from_station_average", south},
+		{"at_station_average_far_from_platforms", geo.Point{Latitude: 37.50305, Longitude: 127}},
+		{"at_platform_between_two_stations", north},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			station, position, ok := planner.NearestStation(testCase.from.Latitude, testCase.from.Longitude)
+			if !ok || station.ID != "seoul:ST_가" || position != testCase.from {
+				t.Errorf("NearestStation = %s, %v, %v, want seoul:ST_가, %v, true", station.ID, position, ok, testCase.from)
+			}
+		})
+	}
 }

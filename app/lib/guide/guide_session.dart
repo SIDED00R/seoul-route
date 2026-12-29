@@ -85,6 +85,7 @@ class GuideSession extends ChangeNotifier {
   }
 
   void _initializeTrackers() {
+    _legIndex = tracker.index;
     _steps = _createStepTracker(tracker.current);
     _stops = StopTracker(
       tracker.current,
@@ -138,6 +139,8 @@ class GuideSession extends ChangeNotifier {
   /// 지금 어느 구간인가. 화면이 경로선·현재 구간을 그릴 때 읽는다.
   late final LegTracker tracker;
 
+  /// 마지막으로 들어온 구간의 번호.
+  late int _legIndex;
   late StepTracker _steps;
   late StopTracker _stops;
   late Instruction _instruction;
@@ -623,7 +626,7 @@ class GuideSession extends ChangeNotifier {
       riding:
           _wait.approaching ||
           tracker.isRiding(_activity.resolveRidingActivity(at)),
-      below: _underground.staysBelow,
+      below: _stationEntry?.mayBeInStation(at) ?? false,
     );
     final from = LatLng(position.latitude, position.longitude);
     switch (deviation) {
@@ -648,7 +651,10 @@ class GuideSession extends ChangeNotifier {
     if (_replanPaused) return;
     final station = _stationEntry?.findEntered(
       at,
-      riding: tracker.isRiding(_activity.resolveRidingActivity(at)),
+      // 버스 구간에서는 이동 속도로 정한 탈것도 본다. 걷는 구간까지 보면 버스에서 내린 뒤 2분 동안 판정하지 못한다.
+      riding:
+          tracker.isRiding(_activity.resolveRidingActivity(at)) ||
+          (tracker.current.transitLeg && _activity.current == 'vehicle'),
     );
     if (station == null) return;
     unawaited(_replan(_replanner.buildEnteredStationReplan(station)));
@@ -770,14 +776,28 @@ class GuideSession extends ChangeNotifier {
       mustArrive: ridesToStation,
     );
     _deviation.startLeg(_readClock(), here: here, trustBoard: !manual);
-    if (tracker.index > 0 && tracker.legs[tracker.index - 1].ridesRail) {
-      _underground.forgetGround();
-    }
+    _forgetGroundAfterRail();
     unawaited(_refreshNextTrains()); // 앞 구간의 다음 열차를 지운 뒤에 문구를 만든다
     _instruction = _buildInstruction();
     unawaited(_refreshLandmarks());
     _announce();
     _persist(); // 구간·밀린 시간이 바뀔 때만 남기면 된다(나머지는 안내 내내 그대로다)
+  }
+
+  /// 지하철·철도 구간을 마치고 넘어왔으면 앞서 잰 지상 기준을 버린다. 같은 자리에서 구간만 갈아 끼웠으면 그대로 둔다.
+  void _forgetGroundAfterRail() {
+    final from = _legIndex, to = tracker.index;
+    _legIndex = to;
+    if (to <= from) return;
+    final ridden = tracker.legs
+        .sublist(from, to)
+        .where((leg) => leg.ridesRail)
+        .lastOrNull;
+    if (ridden == null) return;
+    _underground.forgetGround(
+      alightedAt: LatLng(ridden.toLatitude, ridden.toLongitude),
+    );
+    _stationGround.forget();
   }
 
   /// 방금 들어온 구간 앞이 체류하는 경유지면 체류가 끝날 시각(지금 + 체류)을 돌려주고, 뒤 구간 예상 시각을 그 시각

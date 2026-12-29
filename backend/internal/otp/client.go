@@ -10,9 +10,11 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 )
 
-const stationsQuery = `{ stations { gtfsId name lat lon } }`
+const stationsQuery = `{ stations { gtfsId name lat lon stops { lat lon } } }`
 
 // noConnectionMessage 는 경유지 탐색에서 이어 탈 차가 없을 때 OTP 가 빈 결과 대신 돌려주는 오류 문구다(OTP 2.10 실측).
 const noConnectionMessage = "At least one connection must exist!"
@@ -46,12 +48,14 @@ func (c *Client) Plan(ctx context.Context, request Request) ([]Itinerary, error)
 	return itineraries, nil
 }
 
-// Station 은 GTFS 부모역(location_type=1). Name 은 괄호 없는 기준명("서울").
+// Station 은 GTFS 부모역(location_type=1). Name 은 괄호 없는 기준명("서울"). 좌표는 승강장들의 평균이라 신촌처럼 두 역이 한
+// 부모역이면 어느 승강장과도 멀다.
 type Station struct {
 	ID        string // gtfsId, 예 "seoul:ST_서울"
 	Name      string
 	Latitude  float64
 	Longitude float64
+	Platforms []geo.Point
 }
 
 // Stations 는 그래프의 부모역 전부를 돌려준다. 기동 시 한 번 불러 앵커링에 쓴다.
@@ -64,6 +68,10 @@ func (c *Client) Stations(ctx context.Context) ([]Station, error) {
 				Name      string
 				Latitude  float64 `json:"lat"`
 				Longitude float64 `json:"lon"`
+				Stops     []struct {
+					Latitude  float64 `json:"lat"`
+					Longitude float64 `json:"lon"`
+				}
 			}
 		} `json:"data"`
 	}
@@ -72,8 +80,14 @@ func (c *Client) Stations(ctx context.Context) ([]Station, error) {
 	}
 	stations := make([]Station, 0, len(out.Data.Stations))
 	for _, station := range out.Data.Stations {
-		stations = append(stations,
-			Station{ID: station.GtfsID, Name: station.Name, Latitude: station.Latitude, Longitude: station.Longitude})
+		platforms := make([]geo.Point, 0, len(station.Stops))
+		for _, stop := range station.Stops {
+			platforms = append(platforms, geo.Point{Latitude: stop.Latitude, Longitude: stop.Longitude})
+		}
+		stations = append(stations, Station{
+			ID: station.GtfsID, Name: station.Name,
+			Latitude: station.Latitude, Longitude: station.Longitude, Platforms: platforms,
+		})
 	}
 	return stations, nil
 }

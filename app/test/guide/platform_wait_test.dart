@@ -65,6 +65,18 @@ void _registerDeepPlatformTests() {
     final visit = _Visit()..stay(120, 6);
     expect(visit.isWaiting(_makeStation([18])), isFalse);
   });
+
+  test('PlatformWaitDetector 20 s in a passage a little above a platform does '
+      'not wait', () {
+    final visit = _Visit()..stay(21, 8.5, metersPerSecond: 1.2);
+    expect(visit.isWaiting(_makeStation([10])), isFalse);
+  });
+
+  test('PlatformWaitDetector 20 s at the depth of a platform just below the '
+      'passages waits', () {
+    final visit = _Visit()..stay(21, 9.5, metersPerSecond: 1.2);
+    expect(visit.isWaiting(_makeStation([10])), isTrue);
+  });
 }
 
 void _registerStandingTests() {

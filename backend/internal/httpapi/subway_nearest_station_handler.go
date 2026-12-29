@@ -9,7 +9,8 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/stationdepth"
 )
 
-// nearestStation 은 좌표에서 가까운 역이다. AllDepthsKnown 이 거짓이면 PlatformDepthsMeters 에 없는 노선의 승강장이 더 있다.
+// nearestStation 은 좌표에서 가까운 역이다. 좌표는 그 역에서 물은 곳과 가장 가까운 자리(승강장이나 역 좌표)다. AllDepthsKnown 이
+// 거짓이면 PlatformDepthsMeters 에 없는 노선의 승강장이 더 있다.
 type nearestStation struct {
 	Name                 string    `json:"name"`
 	Latitude             float64   `json:"latitude"`
@@ -30,7 +31,7 @@ func (s *Server) handleSubwayNearestStation(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "서울 범위의 latitude·longitude 가 필요하다")
 		return
 	}
-	station, ok := s.Planner.NearestStation(latitude, longitude)
+	station, position, ok := s.Planner.NearestStation(latitude, longitude)
 	if !ok {
 		writeJSON(w, http.StatusOK, map[string]any{"station": nil})
 		return
@@ -41,7 +42,7 @@ func (s *Server) handleSubwayNearestStation(w http.ResponseWriter, r *http.Reque
 		meters = []float64{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"station": nearestStation{
-		Name: station.Name, Latitude: station.Latitude, Longitude: station.Longitude,
+		Name: station.Name, Latitude: position.Latitude, Longitude: position.Longitude,
 		PlatformDepthsMeters: meters, AllDepthsKnown: depths.Complete,
 	}})
 }

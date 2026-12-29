@@ -38,19 +38,25 @@ class StationEntryDetector {
   /// 다시 찾지 못했을 때 이 간격보다 자주 다시 찾지 않는다.
   static const _replanGap = Duration(minutes: 1);
 
-  /// 타지 않고 나온 자리로 쓸 위치의 정확도.
+  /// 타지 않고 나온 자리로 쓸 위치의 정확도와, 나온 것으로 보는 연속 표본 수. 열차를 타고 가는 동안 지난 역 자리가 다시 찍히기도
+  /// 한다(실측).
   static const _leftAccuracyMeters = 50.0;
+  static const _leftFixes = 3;
 
   final ApiClient _api;
   final LegTracker _tracker;
   final UndergroundDetector _underground;
   final LatLng _destination;
 
-  /// 내려와 있는 동안의 판정기. 지상이거나 보지 않는 구간이면 null.
+  /// 내려와 있는 동안의 판정기. 지상이거나 보지 않는 구간이거나 폰이 잰 지상 기준이 없으면 null.
   PlatformWaitDetector? _platform;
+
+  /// 내려와 있지 않은 동안 계속 바뀌는 번호. 역을 물은 뒤에 값이 달라졌으면 늦게 온 답을 버린다.
+  int _visit = 0;
   NearbyStation? _station;
   LatLng? _here, _askedFrom;
   DateTime? _askedAt, _enteredAt, _leftAt;
+  int _leftCount = 0;
 
   void observePressure(double pressureHpa, DateTime at) =>
       _platform?.observePressure(pressureHpa, at);
@@ -60,22 +66,32 @@ class StationEntryDetector {
     _platform?.observePosition(here, accuracyMeters, at);
   }
 
-  /// 열차를 타러 들어간 계획에 없는 역. 아니면 null. riding 은 아직 탈것 안(LegTracker.isRiding)이라는 뜻이다.
+  /// 지하 역이나 그 둘레 지하도에 있을 수 있는지. 내려와 있고 지상 GNSS 가 끊겼으며, 근처에 역이 없다는 답을 받지 않았다.
+  bool mayBeInStation(DateTime at) =>
+      _underground.staysBelow &&
+      _underground.isGnssLost(at) &&
+      (_station != null || _askedFrom == null);
+
+  /// 열차를 타러 들어간 계획에 없는 역. 아니면 null. riding 은 아직 탈것 안이라는 뜻이다.
   NearbyStation? findEntered(DateTime at, {required bool riding}) {
-    final groundHpa = _underground.groundHpa;
-    if (groundHpa == null ||
-        !_underground.staysBelow ||
-        riding ||
-        !_watchesLeg) {
+    if (!_underground.staysBelow || riding || !_watchesLeg) {
+      _visit++;
       _platform = null;
       _station = null;
       _askedFrom = null;
       return null;
     }
+    // 폰이 잰 지상 기준이 없어 판정하지 못해도 mayBeInStation 이 쓰므로 묻는다.
+    unawaited(_askStation(at));
+    final groundHpa = _underground.groundHpa;
+    if (groundHpa == null) {
+      _platform = null;
+      return null;
+    }
     final platform = _platform ??= PlatformWaitDetector(groundHpa: groundHpa);
-    unawaited(_askStation(platform, at));
     final station = _station;
     if (station == null ||
+        !_underground.isGnssLost(at) ||
         _isPlanned(station) ||
         _measureMeters(station.position, _destination) < _walkableMeters ||
         _isWithin(_enteredAt, at, _replanGap) ||
@@ -100,8 +116,11 @@ class StationEntryDetector {
         accuracyMeters > _leftAccuracyMeters ||
         _underground.level != GroundLevel.ground ||
         _isWithin(_leftAt, at, _replanGap)) {
+      _leftCount = 0;
       return false;
     }
+    if (++_leftCount < _leftFixes) return false;
+    _leftCount = 0;
     _leftAt = at;
     return true;
   }
@@ -134,8 +153,8 @@ class StationEntryDetector {
             formatStation(legs[i - 1].toName) == name);
   }
 
-  Future<void> _askStation(PlatformWaitDetector platform, DateTime at) async {
-    final here = _here, askedFrom = _askedFrom;
+  Future<void> _askStation(DateTime at) async {
+    final visit = _visit, here = _here, askedFrom = _askedFrom;
     if (here == null || _isWithin(_askedAt, at, _askGap)) return;
     if (askedFrom != null &&
         _measureMeters(askedFrom, here) < _askAgainMeters) {
@@ -147,7 +166,7 @@ class StationEntryDetector {
         here.latitude,
         here.longitude,
       );
-      if (!identical(platform, _platform)) return;
+      if (visit != _visit) return;
       _station = station;
       _askedFrom = here;
     } catch (e) {

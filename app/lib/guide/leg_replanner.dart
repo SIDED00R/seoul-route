@@ -120,22 +120,12 @@ class LegReplanner {
   }
 
   /// 계획에 없는 역 station 에 열차를 타러 들어갔을 때, 지금 구간부터 그 역에서 지하철·철도를 바로 타는 여정으로 갈아 끼우는
-  /// Replan 을 만든다. 그런 여정이 없으면 원래 경로를 둔다. 버스나 도보, 따릉이만으로 찾은 안내면 대중교통으로 찾는다.
+  /// Replan 을 만든다. 그런 여정이 없으면 원래 경로를 둔다.
   Replan buildEnteredStationReplan(NearbyStation station) {
-    final mode = _request.segmentModes.firstOrNull;
     final name = formatStation(station.name);
     final text = '$name에서 지하철을 타는 경로로 바꿨습니다';
     return Replan(
-      plan: _buildTripRequest(
-        station.position,
-        onBoard: true,
-        segmentModes: switch (mode) {
-          SegmentMode.bus ||
-          SegmentMode.walk ||
-          SegmentMode.bike => const [SegmentMode.transit],
-          _ => null,
-        },
-      ),
+      plan: _buildTripRequest(station.position, onBoard: true),
       searching: '$name에서 지하철을 타는 경로를 찾는 중…',
       apply: (result) {
         if (_applyTrip(_findStartingOnRail(result), keepCurrent: false) ==
@@ -161,18 +151,25 @@ class LegReplanner {
           ),
   );
 
-  PlanRequest _buildTripRequest(
-    LatLng from, {
-    required bool onBoard,
-    List<SegmentMode>? segmentModes,
-  }) => PlanRequest(
-    origin: _buildHere(from),
-    originOnBoard: onBoard,
-    destination: _request.destination,
-    segmentModes: segmentModes ?? _request.segmentModes,
-    bikeLimitMinutes: _request.bikeLimitMinutes,
-    destinationBuildingSeconds: _request.destinationBuildingSeconds,
-  );
+  /// from 에서 목적지까지 처음 요청의 수단으로 찾는 요청. 버스나 도보, 따릉이만으로 찾은 안내에서 열차를 타면(onBoard) 그
+  /// 수단으로는 열차가 나오지 않아 대중교통으로 찾는다.
+  PlanRequest _buildTripRequest(LatLng from, {required bool onBoard}) {
+    final modes = _request.segmentModes;
+    final excludesRail = switch (modes.firstOrNull) {
+      SegmentMode.bus || SegmentMode.walk || SegmentMode.bike => true,
+      _ => false,
+    };
+    return PlanRequest(
+      origin: _buildHere(from),
+      originOnBoard: onBoard,
+      destination: _request.destination,
+      segmentModes: onBoard && excludesRail
+          ? const [SegmentMode.transit]
+          : modes,
+      bikeLimitMinutes: _request.bikeLimitMinutes,
+      destinationBuildingSeconds: _request.destinationBuildingSeconds,
+    );
+  }
 
   static Itinerary? _findFirst(PlanResult result) => result.itineraries
       .where((itinerary) => itinerary.legs.isNotEmpty)

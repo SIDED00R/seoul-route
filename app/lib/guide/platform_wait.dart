@@ -3,9 +3,9 @@ import 'package:latlong2/latlong.dart';
 import 'geo.dart' as geo;
 import 'nearby_station.dart';
 
-/// 지상에서 내려온 뒤 역 승강장에서 열차를 기다리는지 판정한다. 승강장 깊이를 알면 그 깊이에 머무는지로, 깊이를 모르거나 얕아
-/// 지하도와 구분되지 않으면 한자리에 서 있는지로 본다. 임계값의 근거는 docs/guide-navigation.md "계획에 없는 역에 들어갔을 때" 에
-/// 있다.
+/// 지상에서 내려온 뒤 역 승강장에서 열차를 기다리는지 판정한다. 승강장과 같은 깊이에 머무는지로 보고, 승강장 깊이를 모르거나
+/// 지하도와 구분되지 않을 만큼 얕게 내려왔으면 한자리에 서 있는지로 본다. 임계값의 근거는 docs/guide-navigation.md "계획에 없는
+/// 역에 들어갔을 때" 에 있다.
 class PlatformWaitDetector {
   PlatformWaitDetector({required this._groundHpa});
 
@@ -13,8 +13,8 @@ class PlatformWaitDetector {
   static const _metersPerHpa = 8.3;
   static const _depthToleranceMeters = 3.0;
 
-  /// 이보다 얕은 승강장은 지하 1층 지하도와 깊이가 비슷하다.
-  static const _deepMeters = 10.0;
+  /// 이보다 얕게 내려왔으면 지하 1층 지하도(5~7m)일 수 있다. 재는 오차 2m 를 더했다.
+  static const _passageMeters = 9.0;
   static const _platformStay = Duration(seconds: 20);
 
   static const _standStay = Duration(seconds: 60);
@@ -43,30 +43,32 @@ class PlatformWaitDetector {
   /// station 의 승강장에서 기다리고 있는지. canStand 가 거짓이면 한자리에 서 있는 것으로는 판정하지 않는다.
   bool isWaiting(NearbyStation station, DateTime at, {required bool canStand}) {
     final depths = station.platformDepthsMeters;
-    if (depths.any((meters) => meters >= _deepMeters && _staysAt(meters, at))) {
-      return true;
-    }
+    if (depths.any((meters) => _staysAt(meters, at))) return true;
     if (!canStand) return false;
-    final onShallow = depths.any(
-      (meters) => meters > 0 && meters < _deepMeters && _isAt(meters),
-    );
-    return (onShallow || !station.allDepthsKnown) && _isStanding(at);
+    final onPlatform = depths.any((meters) => meters > 0 && _isAt(meters));
+    return (onPlatform || !station.allDepthsKnown) && _isStanding(at);
   }
 
   bool _isAt(double meters) =>
-      _pressures.isNotEmpty && _isNearDepth(_pressures.last.$2, meters);
+      _pressures.isNotEmpty && _isNear(_measureDepth(_pressures.last), meters);
 
   bool _staysAt(double meters, DateTime at) {
     final recent = _pressures.where(
       (sample) => at.difference(sample.$1) <= _platformStay,
     );
     return _covers(recent.firstOrNull?.$1, at, _platformStay) &&
-        recent.every((sample) => _isNearDepth(sample.$2, meters));
+        recent
+            .map(_measureDepth)
+            .every(
+              (depth) => depth >= _passageMeters && _isNear(depth, meters),
+            );
   }
 
-  bool _isNearDepth(double pressureHpa, double meters) =>
-      ((pressureHpa - _groundHpa) * _metersPerHpa - meters).abs() <=
-      _depthToleranceMeters;
+  double _measureDepth((DateTime, double) sample) =>
+      (sample.$2 - _groundHpa) * _metersPerHpa;
+
+  static bool _isNear(double depth, double meters) =>
+      (depth - meters).abs() <= _depthToleranceMeters;
 
   bool _isStanding(DateTime at) {
     _fixes.removeWhere((fix) => at.difference(fix.$1) > _standStay);
