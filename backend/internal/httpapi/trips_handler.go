@@ -30,8 +30,14 @@ const maxActivityRawLength = 32
 func (s *Server) handleStartTrip(w http.ResponseWriter, r *http.Request) {
 	var id string
 	var startedAt time.Time
-	err := s.DB.QueryRow(r.Context(), `INSERT INTO trips(user_id) VALUES ($1) RETURNING id, started_at`,
+	// 사용자 행을 잠가 탈퇴(handleDeleteMe)와 순서를 정한다. 탈퇴한 뒤면 남길 trip 이 없다.
+	err := s.DB.QueryRow(r.Context(), `INSERT INTO trips(user_id)
+		SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE RETURNING id, started_at`,
 		userIDFrom(r.Context())).Scan(&id, &startedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusUnauthorized, "사용자 없음")
+		return
+	}
 	if err != nil {
 		s.Log.Error("start trip", "err", err)
 		writeError(w, http.StatusInternalServerError, "trip 발급 실패")

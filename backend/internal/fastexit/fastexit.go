@@ -149,7 +149,7 @@ func normalizeStationName(name string) string {
 // doorKey 는 "3-2" → 32. 첫 칸-문만 본다("3-2,3-3 사이" → 32).
 func doorKey(doorLabel string) int {
 	car, door, _ := strings.Cut(doorLabel, "-")
-	carNumber, _ := strconv.Atoi(strings.TrimSpace(car))
+	carNumber, _ := strconv.Atoi(strings.TrimSpace(car)) // 정렬에만 쓰므로 못 읽은 것은 맨 앞에 둔다
 	doorNumber := 0
 	for _, character := range door {
 		if character < '0' || character > '9' {

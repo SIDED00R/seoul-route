@@ -224,7 +224,7 @@ func newSubwayClient(settings config.Config, log *slog.Logger) *realtime.SubwayC
 
 // setRealtime 은 첫 탑승 실시간 보정을 키가 있는 수단만 켠다.
 func setRealtime(planner *route.Planner, settings config.Config, subway *realtime.SubwayClient, log *slog.Logger) {
-	corrector := &realtime.Corrector{Subway: subway, Log: log}
+	corrector := &realtime.Corrector{Subway: subway, Patterns: planner.RailPatterns, Log: log}
 	if settings.BusArrivalKey != "" {
 		busHTTP := &http.Client{Timeout: realtimeTimeout}
 		corrector.Bus = &realtime.BusClient{Key: settings.BusArrivalKey, HTTP: busHTTP,

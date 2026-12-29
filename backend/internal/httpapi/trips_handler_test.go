@@ -56,6 +56,34 @@ func storedTraces(t *testing.T, pool *pgxpool.Pool, tripID string) int {
 	return count
 }
 
+func TestHandleStartTripDuringAccountDeletionSavesNothing(t *testing.T) {
+	server, pool := testServer(t)
+	handler := server.Router()
+	ctx := context.Background()
+	token, userID := login(t, handler, pool, "")
+	deletion := beginAccountDeletion(t, pool, userID)
+	done := make(chan int, 1)
+	go func() {
+		recorder, _ := do(t, handler, http.MethodPost, "/trips", "", token)
+		done <- recorder.Code
+	}()
+	time.Sleep(200 * time.Millisecond)
+	if len(done) != 0 {
+		t.Fatalf("탈퇴가 잠근 행을 기다리지 않고 끝났다: code=%d", <-done)
+	}
+	if err := deletion.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	code := <-done
+	var count int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM trips WHERE user_id = $1`, userID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if code != http.StatusUnauthorized || count != 0 {
+		t.Fatalf("code=%d trips=%d, want 401 0", code, count)
+	}
+}
+
 func TestHandleUploadTraces(t *testing.T) {
 	server, pool := testServer(t)
 	handler := server.Router()

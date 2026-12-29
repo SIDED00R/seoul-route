@@ -31,10 +31,16 @@ func main() {
 	}
 	defer pool.Close()
 	var id string
+	var deleted bool
 	err = pool.QueryRow(ctx, `INSERT INTO users (google_sub) VALUES ($1)
-		ON CONFLICT (google_sub) DO UPDATE SET google_sub = EXCLUDED.google_sub RETURNING id`, "dev:"+os.Args[1]).Scan(&id)
+		ON CONFLICT (google_sub) DO UPDATE SET google_sub = EXCLUDED.google_sub
+		RETURNING id, deleted_at IS NOT NULL`, "dev:"+os.Args[1]).Scan(&id, &deleted)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if deleted {
+		fmt.Fprintln(os.Stderr, "탈퇴한 사용자라 토큰이 통하지 않는다. 다른 이름을 쓴다:", os.Args[1])
 		os.Exit(1)
 	}
 	token, err := auth.NewJWT(settings.JWTSecret).Issue(id)

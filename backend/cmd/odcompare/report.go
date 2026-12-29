@@ -30,7 +30,10 @@ func write(rows []row, started time.Time, depart *time.Time, reference string) e
 		return err
 	}
 	base := filepath.Join(directory, started.Format("2006-01-02-150405"))
-	encoded, _ := json.MarshalIndent(rows, "", "  ")
+	encoded, err := json.MarshalIndent(rows, "", "  ")
+	if err != nil {
+		return err
+	}
 	if err := os.WriteFile(base+".json", encoded, 0o644); err != nil {
 		return err
 	}

@@ -52,7 +52,7 @@ func (in *favoritePlaceInput) normalize() error {
 		return errors.New("kind 는 home·work·custom 중 하나")
 	}
 	if in.Label == "" || utf8.RuneCountInString(in.Label) > 20 {
-		return errors.New("label 은 1~20자")
+		return errors.New("이름은 1~20자로 입력하세요")
 	}
 	if in.Place.Name == "" || utf8.RuneCountInString(in.Place.Name) > 100 {
 		return errors.New("장소 이름은 1~100자")
@@ -73,7 +73,7 @@ func (s *Server) handleGetFavoritePlaces(w http.ResponseWriter, r *http.Request)
 		ORDER BY CASE kind WHEN 'home' THEN 0 WHEN 'work' THEN 1 ELSE 2 END, created_at`, userIDFrom(r.Context()))
 	if err != nil {
 		s.Log.Error("favorite places query", "err", err)
-		writeError(w, http.StatusInternalServerError, "즐겨찾기 조회 실패")
+		writeError(w, http.StatusInternalServerError, "자주 가는 곳 조회 실패")
 		return
 	}
 	defer rows.Close()
@@ -83,14 +83,14 @@ func (s *Server) handleGetFavoritePlaces(w http.ResponseWriter, r *http.Request)
 		if err := rows.Scan(&favorite.ID, &favorite.Kind, &favorite.Label, &favorite.Place.Name, &favorite.Place.Address,
 			&favorite.Place.Category, &favorite.Place.Latitude, &favorite.Place.Longitude); err != nil {
 			s.Log.Error("favorite places scan", "err", err)
-			writeError(w, http.StatusInternalServerError, "즐겨찾기 조회 실패")
+			writeError(w, http.StatusInternalServerError, "자주 가는 곳 조회 실패")
 			return
 		}
 		out = append(out, favorite)
 	}
 	if err := rows.Err(); err != nil {
 		s.Log.Error("favorite places rows", "err", err)
-		writeError(w, http.StatusInternalServerError, "즐겨찾기 조회 실패")
+		writeError(w, http.StatusInternalServerError, "자주 가는 곳 조회 실패")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"favorites": out})
@@ -118,7 +118,7 @@ func (s *Server) handleCreateFavoritePlace(w http.ResponseWriter, r *http.Reques
 	transaction, err := s.DB.Begin(r.Context())
 	if err != nil {
 		s.Log.Error("favorite place begin", "err", err)
-		writeError(w, http.StatusInternalServerError, "즐겨찾기 추가 실패")
+		writeError(w, http.StatusInternalServerError, "자주 가는 곳 추가 실패")
 		return
 	}
 	defer transaction.Rollback(r.Context())
@@ -135,16 +135,16 @@ func (s *Server) handleCreateFavoritePlace(w http.ResponseWriter, r *http.Reques
 			&favorite.Place.Category, &favorite.Place.Latitude, &favorite.Place.Longitude)
 	if err != nil {
 		if isFavoriteKindConflict(err) {
-			writeError(w, http.StatusConflict, "집·회사는 각각 하나만 저장할 수 있다")
+			writeError(w, http.StatusConflict, "집·회사는 각각 하나만 저장할 수 있습니다")
 			return
 		}
 		s.Log.Error("favorite place insert", "err", err)
-		writeError(w, http.StatusInternalServerError, "즐겨찾기 추가 실패")
+		writeError(w, http.StatusInternalServerError, "자주 가는 곳 추가 실패")
 		return
 	}
 	if err := transaction.Commit(r.Context()); err != nil {
 		s.Log.Error("favorite place commit", "err", err)
-		writeError(w, http.StatusInternalServerError, "즐겨찾기 추가 실패")
+		writeError(w, http.StatusInternalServerError, "자주 가는 곳 추가 실패")
 		return
 	}
 	writeJSON(w, http.StatusCreated, favorite)
@@ -166,18 +166,18 @@ func (s *Server) lockUserUnderFavoriteLimit(
 	}
 	if err != nil {
 		s.Log.Error("favorite place lock user", "err", err)
-		writeError(w, http.StatusInternalServerError, "즐겨찾기 추가 실패")
+		writeError(w, http.StatusInternalServerError, "자주 가는 곳 추가 실패")
 		return false
 	}
 	var count int
 	const countQuery = `SELECT count(*) FROM favorite_places WHERE user_id = $1`
 	if err := transaction.QueryRow(r.Context(), countQuery, userID).Scan(&count); err != nil {
 		s.Log.Error("favorite place count", "err", err)
-		writeError(w, http.StatusInternalServerError, "즐겨찾기 추가 실패")
+		writeError(w, http.StatusInternalServerError, "자주 가는 곳 추가 실패")
 		return false
 	}
 	if count >= favoritePlacesLimit {
-		writeError(w, http.StatusConflict, "즐겨찾기는 20개까지")
+		writeError(w, http.StatusConflict, "자주 가는 곳은 20개까지 저장할 수 있습니다")
 		return false
 	}
 	return true
@@ -198,16 +198,16 @@ func (s *Server) handleUpdateFavoritePlace(w http.ResponseWriter, r *http.Reques
 		Scan(&favorite.ID, &favorite.Kind, &favorite.Label, &favorite.Place.Name, &favorite.Place.Address,
 			&favorite.Place.Category, &favorite.Place.Latitude, &favorite.Place.Longitude)
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidUUID(err) {
-		writeError(w, http.StatusNotFound, "즐겨찾기 없음")
+		writeError(w, http.StatusNotFound, "자주 가는 곳 없음")
 		return
 	}
 	if err != nil {
 		if isFavoriteKindConflict(err) {
-			writeError(w, http.StatusConflict, "집·회사는 각각 하나만 저장할 수 있다")
+			writeError(w, http.StatusConflict, "집·회사는 각각 하나만 저장할 수 있습니다")
 			return
 		}
 		s.Log.Error("favorite place update", "err", err)
-		writeError(w, http.StatusInternalServerError, "즐겨찾기 수정 실패")
+		writeError(w, http.StatusInternalServerError, "자주 가는 곳 수정 실패")
 		return
 	}
 	writeJSON(w, http.StatusOK, favorite)
@@ -217,16 +217,16 @@ func (s *Server) handleDeleteFavoritePlace(w http.ResponseWriter, r *http.Reques
 	tag, err := s.DB.Exec(r.Context(), `DELETE FROM favorite_places WHERE id=$1 AND user_id=$2`,
 		chi.URLParam(r, "id"), userIDFrom(r.Context()))
 	if isInvalidUUID(err) {
-		writeError(w, http.StatusNotFound, "즐겨찾기 없음")
+		writeError(w, http.StatusNotFound, "자주 가는 곳 없음")
 		return
 	}
 	if err != nil {
 		s.Log.Error("favorite place delete", "err", err)
-		writeError(w, http.StatusInternalServerError, "즐겨찾기 삭제 실패")
+		writeError(w, http.StatusInternalServerError, "자주 가는 곳 삭제 실패")
 		return
 	}
 	if tag.RowsAffected() == 0 {
-		writeError(w, http.StatusNotFound, "즐겨찾기 없음")
+		writeError(w, http.StatusNotFound, "자주 가는 곳 없음")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

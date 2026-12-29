@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
+	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
 )
 
 // 실시간 API 는 역 이름이 글자까지 같아야 열차를 준다. 다르면 오류 없이 0건이라 겉으로 드러나지 않는다.
@@ -41,7 +42,8 @@ func TestSubwayETAUsesAPIStationNames(t *testing.T) {
 			}))
 			defer upstream.Close()
 			corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
-				Now: time.Now}
+				Patterns: &railpattern.Index{},
+				Now:      time.Now}
 			if got := corrector.subwayETA(context.Background(), test.leg); !reflect.DeepEqual(got, []int{180}) {
 				t.Errorf("subwayETA = %v, want [180]", got)
 			}

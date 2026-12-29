@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
+	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
 )
 
 // adjustTimeout 은 검색 하나가 실시간 도착정보를 기다리는 시간의 상한이다. 넘으면 도착정보를 받지 못한 후보는 시간표 값 그대로다.
@@ -15,10 +16,11 @@ const adjustTimeout = 10 * time.Second
 
 // Corrector 는 itinerary 의 첫 대중교통 탑승 대기를 실시간 도착으로 바꾼다. Bus/Subway 가 nil 이면 그 수단은 건너뛴다.
 type Corrector struct {
-	Bus    *BusClient
-	Subway *SubwayClient
-	Log    *slog.Logger
-	Now    func() time.Time // 테스트용. nil 이면 time.Now
+	Bus      *BusClient
+	Subway   *SubwayClient
+	Patterns *railpattern.Index // Subway 가 있으면 nil 이 아니어야 한다
+	Log      *slog.Logger
+	Now      func() time.Time // 테스트용. nil 이면 time.Now
 }
 
 // Adjust 는 "지금 출발" 후보들의 첫 탑승을 보정한 사본을 돌려준다. 일부만 보정하면 시간표 값 그대로인 후보가 더 빨라 보여
@@ -175,26 +177,19 @@ func (c *Corrector) busETA(ctx context.Context, leg otp.Leg) ([]int, bool) {
 	return arrival.ExpectedSeconds, arrival.Ended
 }
 
-// subwayETA: 역 기준명("서울(4호선)" → "서울")의 열차 중 같은 노선(subwayId)·같은 방면(다음 정차역)인 것.
+// subwayETA 는 leg 를 탈 수 있는 열차의 도착까지 남은 초다. 급행과 완행은 타고 가는 시간이 달라, leg 의 열차와 급행 여부가
+// 같은 열차만 쓴다.
 func (c *Corrector) subwayETA(ctx context.Context, leg otp.Leg) []int {
-	id := subwayIDFor(leg.Route)
-	if id == "" {
-		return nil
-	}
-	next := baseName(leg.NextStop)
-	nextInAPI := baseName(apiStationName(id, next))
-	trains, err := c.Subway.Trains(ctx, apiStationName(id, baseName(leg.FromName)))
+	ride := platformRide{leg.Route, leg.FromName, leg.NextStop, leg.ToName}
+	trains, err := fetchBoardableTrains(ctx, c.Subway, c.Patterns, ride)
 	if err != nil {
 		c.warn("subway arrival", err)
 		return nil
 	}
+	express, known := c.Patterns.Express(afterColon(leg.TripID))
 	var eta []int
 	for _, train := range trains {
-		if train.SubwayID != id || !train.Known {
-			continue
-		}
-		// GTX-A 는 역 이름이 "서울역" 인데 방면은 "서울" 로 온다.
-		if direction := baseName(train.NextStop); direction == next || direction == nextInAPI {
+		if train.Known && (!known || train.service.Express == express) {
 			eta = append(eta, train.ETASeconds)
 		}
 	}
