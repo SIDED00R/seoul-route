@@ -9,14 +9,17 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/stationdepth"
 )
 
-// nearestStation 은 좌표에서 가까운 역이다. 좌표는 그 역에서 물은 곳과 가장 가까운 자리(승강장이나 역 좌표)다. AllDepthsKnown 이
-// 거짓이면 PlatformDepthsMeters 에 없는 노선의 승강장이 더 있다.
+// nearestStation 은 좌표에서 가까운 역이다. 좌표는 그 역에서 물은 곳과 가장 가까운 자리(승강장이나 역 좌표)다. UnknownUnderground
+// 와 UnknownSurface 는 PlatformDepthsMeters 에 없는 지하 승강장과 지상 승강장이 더 있다는 뜻이다.
 type nearestStation struct {
 	Name                 string    `json:"name"`
 	Latitude             float64   `json:"latitude"`
 	Longitude            float64   `json:"longitude"`
 	PlatformDepthsMeters []float64 `json:"platform_depths_meters"`
-	AllDepthsKnown       bool      `json:"all_depths_known"`
+	UnknownUnderground   bool      `json:"unknown_underground"`
+	UnknownSurface       bool      `json:"unknown_surface"`
+	// AllDepthsKnown 은 위 두 값이 생기기 전에 설치된 앱이 읽는다.
+	AllDepthsKnown bool `json:"all_depths_known"`
 }
 
 // handleSubwayNearestStation 은 좌표에서 가장 가까운 역과 승강장 깊이를 돌려준다. 열차 안 출발지(on_board)로 경로를 찾을 때 고르는
@@ -43,6 +46,9 @@ func (s *Server) handleSubwayNearestStation(w http.ResponseWriter, r *http.Reque
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"station": nearestStation{
 		Name: station.Name, Latitude: position.Latitude, Longitude: position.Longitude,
-		PlatformDepthsMeters: meters, AllDepthsKnown: depths.Complete,
+		PlatformDepthsMeters: meters,
+		UnknownUnderground:   depths.UnknownUnderground,
+		UnknownSurface:       depths.UnknownSurface,
+		AllDepthsKnown:       !depths.UnknownUnderground && !depths.UnknownSurface,
 	}})
 }

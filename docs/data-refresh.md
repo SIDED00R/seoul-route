@@ -61,6 +61,13 @@ PC 가 꺼지거나, 실행 제한 3시간을 넘기거나, Ctrl+C 로 끊기면
 
 카카오가 늘 맞지는 않습니다. 고칠 때는 TMap 장소 검색의 출구 좌표와 위성사진으로 한 번 더 확인합니다. 카카오와 TMap 이 같고 우리만 다른 곳만 고칩니다. 카카오와 TMap 중 한쪽에만 있거나 어느 쪽이 맞는지 알 수 없는 출구는 그대로 둡니다.
 
+## 1년에 한 번 다시 맞추는 자료
+
+달마다 바뀌지 않아 매달 갱신에 넣지 않은 자료입니다. 매년 1월 갱신이 끝난 뒤와 새 역이 생긴 갱신 뒤에 다시 만들고, 바뀐 것이 있으면 커밋하고 API 를 배포합니다.
+
+- 승강장 깊이와 지하 여부: `python otp/fetch_platform_depths.py`(약 10초, 키 없음) → `backend/internal/stationdepth/platforms.csv`. 새 역은 다시 만들 때까지 깊이를 모르는 역으로 다룹니다. 원본의 역 이름이 GTFS 와 맞지 않으면 그 역을 적고 멈추므로 스크립트의 `_STATION_NAMES` 에 더합니다.
+- 공휴일: `gtfs/internal/build/holidays.go` 에 다음 해를 더합니다([GTFS 생성](gtfs-generator.md)).
+
 ## 역 이름 대조
 
 `otp/check_station_names.py` 는 두 가지를 봅니다. 둘 다 "확인할 역" 으로 경고합니다.

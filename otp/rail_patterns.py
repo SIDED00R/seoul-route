@@ -55,19 +55,10 @@ def normalize_station(name: str) -> str:
 def load_rail_patterns(gtfs_path: str = _GTFS_PATH) -> tuple[list[RailPattern], dict[str, int]]:
     """운행 순서 목록과 trip_id → 목록 번호를 돌려준다."""
     with zipfile.ZipFile(gtfs_path) as archive:
-        line_by_route = {
-            row["route_id"]: row["route_short_name"]
-            for row in _read_rows(archive, "routes.txt")
-            if row["route_type"] != _BUS_ROUTE_TYPE
-        }
-        line_by_trip = {
-            row["trip_id"]: line_by_route[row["route_id"]]
-            for row in _read_rows(archive, "trips.txt")
-            if row["route_id"] in line_by_route
-        }
-        name_by_stop = {row["stop_id"]: normalize_station(row["stop_name"]) for row in _read_rows(archive, "stops.txt")}
+        line_by_trip = read_rail_trips(archive)
+        name_by_stop = {row["stop_id"]: normalize_station(row["stop_name"]) for row in read_rows(archive, "stops.txt")}
         stops_by_trip = defaultdict(list)
-        for row in _read_rows(archive, "stop_times.txt"):
+        for row in read_rows(archive, "stop_times.txt"):
             if row["trip_id"] in line_by_trip:
                 stop = (int(row["stop_sequence"]), _to_seconds(row["arrival_time"]), name_by_stop[row["stop_id"]])
                 stops_by_trip[row["trip_id"]].append(stop)
@@ -84,7 +75,22 @@ def load_rail_patterns(gtfs_path: str = _GTFS_PATH) -> tuple[list[RailPattern], 
     return patterns, index_by_trip
 
 
-def _read_rows(archive: zipfile.ZipFile, name: str) -> Iterator[dict[str, str]]:
+def read_rail_trips(archive: zipfile.ZipFile) -> dict[str, str]:
+    """GTFS 의 지하철·철도 trip_id → 노선 이름."""
+    line_by_route = {
+        row["route_id"]: row["route_short_name"]
+        for row in read_rows(archive, "routes.txt")
+        if row["route_type"] != _BUS_ROUTE_TYPE
+    }
+    return {
+        row["trip_id"]: line_by_route[row["route_id"]]
+        for row in read_rows(archive, "trips.txt")
+        if row["route_id"] in line_by_route
+    }
+
+
+def read_rows(archive: zipfile.ZipFile, name: str) -> Iterator[dict[str, str]]:
+    """GTFS 의 name 파일을 한 행씩 읽는다."""
     with archive.open(name) as f:
         yield from csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig"))
 

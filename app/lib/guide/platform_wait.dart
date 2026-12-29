@@ -43,9 +43,9 @@ class PlatformWaitDetector {
     _fixes.add((at, here));
   }
 
-  /// station 에 고가 승강장이 있을 수 있는지. 깊이를 모르는 승강장도 고가일 수 있다.
+  /// station 에 고가 승강장이 있을 수 있는지. 높이를 모르는 지상 승강장도 고가일 수 있다.
   static bool mayBeElevated(NearbyStation station) =>
-      !station.allDepthsKnown || _findElevated(station).isNotEmpty;
+      station.unknownSurface || _findElevated(station).isNotEmpty;
 
   static Iterable<double> _findElevated(NearbyStation station) => station
       .platformDepthsMeters
@@ -61,7 +61,7 @@ class PlatformWaitDetector {
     if (depths.any((meters) => _staysAt(meters, at))) return true;
     if (!canStand) return false;
     final onPlatform = depths.any((meters) => meters > 0 && _isAt(meters));
-    return (onPlatform || !station.allDepthsKnown) && _isStanding(at);
+    return (onPlatform || station.unknownUnderground) && _isStanding(at);
   }
 
   bool _isAt(double meters) =>

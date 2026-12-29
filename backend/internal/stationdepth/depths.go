@@ -9,22 +9,29 @@ import (
 	"strings"
 )
 
-// platformsCSV 는 역 이름(GTFS 부모역), 노선, 승강장 깊이(m, 서울교통공사 역사 심도 정보의 승강장기준 깊이)다. 지상보다 높은 승강장은
-// 음수이고, 역의 일부 노선만 자료에 있으면 없는 노선은 깊이가 빈 행이다.
+// platformsCSV 는 역 이름(GTFS 부모역), 노선, 승강장 깊이(m), 지하 여부(1·0)다. 지상보다 높은 승강장은 깊이가 음수이고, 깊이가
+// 공개되지 않은 승강장은 비어 있다. otp/fetch_platform_depths.py 가 만든다.
 //
 //go:embed platforms.csv
 var platformsCSV string
 
 var depths = mustParseDepths(platformsCSV)
 
-// Depths 는 한 역의 승강장 깊이(m)다. Complete 는 그 역의 모든 노선이 자료에 있다는 뜻이다.
+// Depths 는 한 역의 승강장 깊이(m)다. UnknownUnderground 와 UnknownSurface 는 깊이를 모르는 지하 승강장과 지상(고가 포함)
+// 승강장이 더 있다는 뜻이다.
 type Depths struct {
-	Meters   []float64
-	Complete bool
+	Meters             []float64
+	UnknownUnderground bool
+	UnknownSurface     bool
 }
 
-// Of 는 stationName(GTFS 부모역 이름)의 승강장 깊이다. 자료에 없는 역은 빈 값이다.
-func Of(stationName string) Depths { return depths[stationName] }
+// Of 는 stationName(GTFS 부모역 이름)의 승강장 깊이다. 자료에 없는 역은 지하에도 지상에도 모르는 승강장이 있다고 본다.
+func Of(stationName string) Depths {
+	if station, ok := depths[stationName]; ok {
+		return station
+	}
+	return Depths{UnknownUnderground: true, UnknownSurface: true}
+}
 
 func mustParseDepths(data string) map[string]Depths {
 	rows, err := csv.NewReader(strings.NewReader(data)).ReadAll()
@@ -33,18 +40,18 @@ func mustParseDepths(data string) map[string]Depths {
 	}
 	parsed := map[string]Depths{}
 	for _, row := range rows[1:] {
-		station, ok := parsed[row[0]]
-		if !ok {
-			station.Complete = true
-		}
-		if row[2] == "" {
-			station.Complete = false
-		} else {
+		station := parsed[row[0]]
+		switch {
+		case row[2] != "":
 			meters, err := strconv.ParseFloat(row[2], 64)
 			if err != nil {
 				panic("platforms.csv " + row[0] + ": " + err.Error())
 			}
 			station.Meters = append(station.Meters, meters)
+		case row[3] == "1":
+			station.UnknownUnderground = true
+		default:
+			station.UnknownSurface = true
 		}
 		parsed[row[0]] = station
 	}
