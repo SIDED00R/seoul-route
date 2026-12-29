@@ -20,6 +20,8 @@ _SOURCE_PATH = os.path.join(_DATA_DIRECTORY, "seoul.osm.pbf")
 _CROSSINGS_PATH = os.path.join(_DATA_DIRECTORY, "crossings.csv")
 _OUTPUT_PATH = os.path.join(_DATA_DIRECTORY, "seoul-walk.osm.pbf")
 _ROADS = {"trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link", "tertiary", "tertiary_link"}
+# 큰길을 나눌 서울 둘레의 사각형. 횡단보도 자료가 적은 곳까지 나누면 먼 횡단보도로 돌아가는 길을 고른다.
+_MIN_LONGITUDE, _MIN_LATITUDE, _MAX_LONGITUDE, _MAX_LATITUDE = 126.70, 37.38, 127.25, 37.75
 _FOOTPATHS = {"footway", "path", "pedestrian", "cycleway", "steps", "corridor", "platform"}
 _PLATFORM_KEYS = ("public_transport", "railway")
 # 보행선은 골목과 보행 비용이 같은 태그로 둔다. footway 로 두면 골목보다 싸서 더 긴 큰길로 돌아간다.
@@ -71,7 +73,11 @@ class _Network:
             elif "highway" in item.tags or "platform" in [item.tags.get(key) for key in _PLATFORM_KEYS]:
                 nodes = [reference for reference, _ in itertools.groupby(node.ref for node in item.nodes)]
                 self.ways[item.id] = _Way(dict(item.tags), nodes)
-        self.roads = {way_id: way for way_id, way in self.ways.items() if _is_walkable_road(way.tags)}
+        self.roads = {
+            way_id: way
+            for way_id, way in self.ways.items()
+            if _is_walkable_road(way.tags) and any(_is_near_seoul(self.points[node]) for node in way.nodes)
+        }
 
     def add_node(self, point: _Point) -> int:
         node = _FIRST_ID + len(self.new_points)
@@ -89,6 +95,11 @@ class _Network:
 
 def _to_plane(latitude: float, longitude: float) -> _Point:
     return longitude * _METERS_PER_LONGITUDE, latitude * _METERS_PER_LATITUDE
+
+
+def _is_near_seoul(point: _Point) -> bool:
+    (west, south), (east, north) = _to_plane(_MIN_LATITUDE, _MIN_LONGITUDE), _to_plane(_MAX_LATITUDE, _MAX_LONGITUDE)
+    return west <= point[0] <= east and south <= point[1] <= north
 
 
 def _is_walkable_road(tags: dict[str, str]) -> bool:

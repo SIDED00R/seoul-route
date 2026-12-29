@@ -1,4 +1,4 @@
-"""소상공인시장진흥공단 상가(상권)정보에서 서울 상가를 뽑아 장소 부분 일치 검색용 CSV 로 저장한다.
+"""소상공인시장진흥공단 상가(상권)정보에서 서울, 경기도, 인천 상가를 뽑아 장소 부분 일치 검색용 CSV 로 저장한다.
 
 실행: python otp/fetch_shop_places.py [내려받은.zip]
 zip 을 주지 않으면 공공데이터포털에서 현재 판을 내려받는다(로그인 불필요, 전국 약 350MB).
@@ -17,10 +17,11 @@ from collections.abc import Iterable
 import data_portal
 
 _DATASET_ID = "15083033"
-_OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "shop-places-seoul.csv")
+_OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "shop-places-seoul.csv")  # seoul 은 서비스 이름이다
+_REGIONS = ("서울", "경기", "인천")  # zip 안 파일 이름에 든 시도 이름
 
-# 원본 열(0부터): 상가업소번호 0, 상호명 1, 지점명 2, 상권업종소분류명 8, 시도명 12, 지번주소 24, 도로명주소 31, 경도 37, 위도 38
-_COLUMNS = {"id": 0, "name": 1, "branch": 2, "category": 8, "sido": 12, "jibun": 24, "road": 31, "lon": 37, "lat": 38}
+# 원본 열(0부터): 상가업소번호 0, 상호명 1, 지점명 2, 상권업종소분류명 8, 지번주소 24, 도로명주소 31, 경도 37, 위도 38
+_COLUMNS = {"id": 0, "name": 1, "branch": 2, "category": 8, "jibun": 24, "road": 31, "lon": 37, "lat": 38}
 
 
 def _download(path: str) -> None:
@@ -38,17 +39,16 @@ def _decode_zip_name(entry: zipfile.ZipInfo) -> str:
         return entry.filename
 
 
-def _write_seoul_rows(rows: Iterable[list[str]], writer: _csv.Writer) -> tuple[int, int]:
-    """좌표와 이름이 있는 서울 상가 행만 쓰고 (쓴 행 수, 건너뛴 행 수)를 돌려준다."""
+def _write_rows(rows: Iterable[list[str]], writer: _csv.Writer) -> tuple[int, int]:
+    """좌표와 이름이 있는 상가 행만 쓰고 (쓴 행 수, 건너뛴 행 수)를 돌려준다."""
     kept = skipped = 0
-    writer.writerow(["id", "name", "branch", "category", "address", "lon", "lat"])
     for row in rows:
         try:
             longitude, latitude = float(row[_COLUMNS["lon"]]), float(row[_COLUMNS["lat"]])
         except (ValueError, IndexError):
             skipped += 1
             continue
-        if row[_COLUMNS["sido"]] != "서울특별시" or not row[_COLUMNS["name"]].strip():
+        if not row[_COLUMNS["name"]].strip():
             skipped += 1
             continue
         address = row[_COLUMNS["road"]].strip() or row[_COLUMNS["jibun"]].strip()
@@ -67,38 +67,46 @@ def _write_seoul_rows(rows: Iterable[list[str]], writer: _csv.Writer) -> tuple[i
     return kept, skipped
 
 
+def _convert_region(archive: zipfile.ZipFile, region: str, writer: _csv.Writer) -> None:
+    entries = {
+        name: entry
+        for entry in archive.infolist()
+        if f"_{region}_" in (name := _decode_zip_name(entry)) and name.endswith(".csv")
+    }
+    if len(entries) != 1:
+        raise SystemExit(f"zip 안에 {region} CSV 가 하나가 아님: {list(entries)}")
+    ((name, entry),) = entries.items()
+    with archive.open(entry) as f:
+        rows = csv.reader(io.TextIOWrapper(f, encoding="utf-8-sig"))
+        head = next(rows)
+        if head[_COLUMNS["name"]] != "상호명" or head[_COLUMNS["lat"]] != "위도":
+            raise SystemExit(f"열 구성이 바뀜: {head}")
+        kept, skipped = _write_rows(rows, writer)
+    if kept == 0:
+        raise SystemExit(f"{name}: 상가가 0곳(열 구성이 바뀌었을 수 있음)")
+    print(f"{name}: {kept}곳 (좌표·이름 없음 {skipped}곳 제외)")
+
+
 def _convert(source_path: str) -> None:
-    """zip 의 서울 CSV 를 _OUTPUT_PATH.part 에 끝까지 쓴 뒤 _OUTPUT_PATH 로 바꿔 넣는다. 도중에 실패하면 기존 파일은 그대로다."""
+    """_REGIONS 의 상가를 _OUTPUT_PATH.part 에 끝까지 쓴 뒤 _OUTPUT_PATH 로 바꿔 넣는다. 도중에 실패하면 기존 파일은 그대로다."""
     part = _OUTPUT_PATH + ".part"
     try:
-        with zipfile.ZipFile(source_path) as archive:
-            seoul = [
-                entry
-                for entry in archive.infolist()
-                if "_서울_" in _decode_zip_name(entry) and _decode_zip_name(entry).endswith(".csv")
-            ]
-            if len(seoul) != 1:
-                raise SystemExit(f"zip 안에 서울 CSV 가 하나가 아님: {[_decode_zip_name(entry) for entry in seoul]}")
-            name = _decode_zip_name(seoul[0])
-            with archive.open(seoul[0]) as f, open(part, "w", encoding="utf-8", newline="") as out:
-                rows = csv.reader(io.TextIOWrapper(f, encoding="utf-8-sig"))
-                head = next(rows)
-                if head[_COLUMNS["name"]] != "상호명" or head[_COLUMNS["lat"]] != "위도":
-                    raise SystemExit(f"열 구성이 바뀜: {head}")
-                kept, skipped = _write_seoul_rows(rows, csv.writer(out))
-        if kept == 0:
-            raise SystemExit(f"{name}: 서울 상가가 0곳(열 구성이 바뀌었을 수 있음)")
+        with zipfile.ZipFile(source_path) as archive, open(part, "w", encoding="utf-8", newline="") as out:
+            writer = csv.writer(out)
+            writer.writerow(["id", "name", "branch", "category", "address", "lon", "lat"])
+            for region in _REGIONS:
+                _convert_region(archive, region, writer)
         # 쓰기 파일을 닫은 뒤에 바꾼다. Windows 는 열린 파일을 바꿔 넣지 못한다.
         os.replace(part, _OUTPUT_PATH)
     except BaseException:
         if os.path.exists(part):
             os.remove(part)
         raise
-    print(f"{name}: {kept}곳 → {_OUTPUT_PATH} (좌표·이름 없음·서울 밖 {skipped}곳 제외)")
+    print(f"→ {_OUTPUT_PATH}")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="서울 상가를 뽑아 장소 부분 일치 검색용 CSV 로 저장한다")
+    parser = argparse.ArgumentParser(description="서울, 경기도, 인천 상가를 뽑아 장소 부분 일치 검색용 CSV 로 저장한다")
     parser.add_argument("zip_path", nargs="?", help="내려받은 zip. 주지 않으면 공공데이터포털에서 받는다(약 350MB)")
     source_path = parser.parse_args().zip_path
     temporary_path = None

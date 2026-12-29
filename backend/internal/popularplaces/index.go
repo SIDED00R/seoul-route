@@ -1,4 +1,4 @@
-// Package popularplaces 는 서울의 알려진 장소 이름(otp/extract_popular_places.py 산출)으로 입력 중인 검색어를 완성한다.
+// Package popularplaces 는 알려진 장소 이름(otp/extract_popular_places.py 산출)으로 입력 중인 검색어를 완성한다.
 // 카카오 키워드 검색은 덜 친 단어를 찾지 못한다("타임스퀘" → 0건, 실측).
 package popularplaces
 

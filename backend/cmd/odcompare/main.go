@@ -152,7 +152,8 @@ func newPlanner(ctx context.Context, settings config.Config) *route.Planner {
 	corrector := &realtime.Corrector{Log: log}
 	realtimeHTTP := &http.Client{Timeout: 5 * time.Second}
 	if settings.BusArrivalKey != "" {
-		corrector.Bus = &realtime.BusClient{Key: settings.BusArrivalKey, HTTP: realtimeHTTP}
+		corrector.Bus = &realtime.BusClient{Key: settings.BusArrivalKey, HTTP: realtimeHTTP,
+			Gyeonggi: &realtime.GyeonggiBusClient{Key: settings.BusArrivalKey, HTTP: realtimeHTTP}}
 	}
 	if settings.SubwayRealtimeKey != "" {
 		corrector.Subway = &realtime.SubwayClient{Key: settings.SubwayRealtimeKey, HTTP: realtimeHTTP}

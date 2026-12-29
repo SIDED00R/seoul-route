@@ -30,7 +30,7 @@ type Config struct {
 	EscalatorJSON       string // 에스컬레이터 운행방향(cmd/fastexit). 기본 <레포>/otp/data/escalator.json, 없으면 계단만
 	RailPatternsJSON    string // 열차 정차 순서와 승강장 번호(otp/rail_patterns.py). 기본 <레포>/otp/data/rail-patterns.json, 없으면 승강장 번호 없음
 	FastTransferJSON    string // 빠른 환승 자료(otp/fetch_fast_transfers.py). 기본 <레포>/otp/data/fast-transfer.json, 없으면 빠른하차 자료의 환승통로만
-	ShopsCSV            string // 서울 상가(otp/fetch_shop_places.py). 기본 <레포>/otp/data/shop-places-seoul.csv, 없으면 부분 일치 없음
+	ShopsCSV            string // 상가(otp/fetch_shop_places.py). 기본 <레포>/otp/data/shop-places-seoul.csv, 없으면 부분 일치 없음
 	PopularPlacesCSV    string // 알려진 장소 이름(otp/extract_popular_places.py). 기본 <레포>/otp/data/popular-places.csv, 없으면 완성 없음
 	ODsayKey            string // ODsay Lab 키. cmd/odcompare(정확도 대조)에서만 쓴다. 서버는 안 쓴다
 }

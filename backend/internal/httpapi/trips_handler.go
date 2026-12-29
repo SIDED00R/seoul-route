@@ -92,7 +92,7 @@ func (p traceSample) valid() bool {
 	return len(p.ActivityRaw) <= maxActivityRawLength && len(p.ActivityConfidence) <= maxActivityRawLength
 }
 
-// traceInserts 는 샘플을 INSERT 배치로 만든다. 서울 밖 좌표와 now 보다 maxClockSkew 넘게 미래인 ts 는 그 샘플만
+// traceInserts 는 샘플을 INSERT 배치로 만든다. 서비스 지역 밖 좌표와 now 보다 maxClockSkew 넘게 미래인 ts 는 그 샘플만
 // 건너뛰고 건너뛴 수를 돌려준다.
 func traceInserts(tripID string, samples []traceSample, now time.Time) (*pgx.Batch, int) {
 	latest := now.Add(maxClockSkew)

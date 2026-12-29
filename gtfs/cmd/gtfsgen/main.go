@@ -108,6 +108,9 @@ func buildAll(root, cache string) error {
 		return err
 	}
 	data := filepath.Join(root, "otp", "data")
+	if buses, err = addAreaBuses(data, buses); err != nil {
+		return err
+	}
 	subway, err := loadPilot(data)
 	if err != nil {
 		return err
@@ -177,6 +180,21 @@ func loadBuses(cache string) ([]build.BusRoute, error) {
 	return buses, nil
 }
 
+// addAreaBuses 는 경기도와 인천의 버스 노선(otp/fetch_gyeonggi_buses.py, otp/fetch_incheon_buses.py 산출)을 더한다.
+func addAreaBuses(data string, seoulBuses []build.BusRoute) ([]build.BusRoute, error) {
+	var areaBuses []build.BusRoute
+	for _, name := range []string{"gyeonggi", "incheon"} {
+		routes, err := build.LoadBusRoutes(filepath.Join(data, name+"-buses.jsonl"))
+		if errors.Is(err, os.ErrNotExist) {
+			fmt.Printf("경고: otp/data/%s-buses.jsonl 없음 — 그 지역 버스 없이 생성 (python otp/fetch_%s_buses.py)\n", name, name)
+		} else if err != nil {
+			return nil, err
+		}
+		areaBuses = append(areaBuses, routes...)
+	}
+	return build.MergeBusRoutes(seoulBuses, areaBuses), nil
+}
+
 // loadPilot 은 국가교통DB 도시철도 파일럿을 읽는다. 디렉터리가 없으면 nil 이다(버스만 생성).
 func loadPilot(data string) (*ktdb.Subway, error) {
 	pilot := filepath.Join(data, "202503_GTFS_DataSet")
@@ -185,7 +203,7 @@ func loadPilot(data string) (*ktdb.Subway, error) {
 		return nil, nil
 	}
 	fmt.Println("도시철도: 국가교통DB 파일럿 로드 중 (stop_times 1.4GB 2회 스캔)")
-	subway, err := ktdb.Load(pilot, build.SeoulBoundingBox)
+	subway, err := ktdb.Load(pilot, build.ServiceBoundingBox)
 	if err != nil {
 		return nil, err
 	}

@@ -17,13 +17,13 @@ const (
 	dwellBranchSeconds = 30 // routeType 4 지선. 미측정 유형(순환·인천·경기·심야 등)도 정류장 간격이 비슷해 이 값을 쓴다
 )
 
-// SeoulBoundingBox 는 서울 OSM 추출 bbox 다(otp/extract_seoul.py, backend route.MinLongitude 등과 같은 값). 밖의 버스
-// 정류장은 도로망이 없어 OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
-var SeoulBoundingBox = ktdb.BoundingBox{
-	MinLongitude: 126.70,
-	MinLatitude:  37.38,
-	MaxLongitude: 127.25,
-	MaxLatitude:  37.75,
+// ServiceBoundingBox 는 서울, 경기도, 인천을 담는 OSM 추출 bbox 다(otp/extract_seoul.py, backend route.MinLongitude 등과
+// 같은 값). 밖의 버스 정류장은 도로망이 없어 OTP 빌드에서 IsolatedStop 이 되므로 stop_times 에 넣지 않는다(실측).
+var ServiceBoundingBox = ktdb.BoundingBox{
+	MinLongitude: 126.20,
+	MinLatitude:  36.88,
+	MaxLongitude: 127.86,
+	MaxLatitude:  38.30,
 }
 
 func addBuses(feed *feed, buses []BusRoute, report *Report) {
@@ -85,7 +85,7 @@ func addBusRoute(bus BusRoute, routes [][]string, trips, stopTimes, frequencies,
 	// 전 방향이 빠지면 노선 자체를 제외
 	switch {
 	case report.DroppedDirections == len(directions):
-		report.Skipped = "서울 bbox 안 정류장 2개 미만"
+		report.Skipped = "bbox 안 정류장 2개 미만"
 	case report.DroppedDirections+report.NoServiceDirections == len(directions):
 		report.Skipped = "정류장별 첫차·막차로 좁힌 운행 시간대 없음"
 	}
@@ -181,7 +181,7 @@ func busDirections(bus BusRoute) []busDirection {
 
 // addDirection 은 방향 하나의 trip·frequencies·shape·stop_times 행을 덧붙인다.
 func (l *busLine) addDirection(direction busDirection) {
-	var inside []int // 서울 bbox 안의 정류장만 기록한다
+	var inside []int // bbox 안의 정류장만 기록한다
 	for i := direction.from; i <= direction.to; i++ {
 		if insideBoundingBox(l.bus.Stops[i]) {
 			inside = append(inside, i)
@@ -269,7 +269,7 @@ func insideBoundingBox(stop seoulbus.Stop) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	return SeoulBoundingBox.Contains(longitude, latitude)
+	return ServiceBoundingBox.Contains(longitude, latitude)
 }
 
 // dwellSeconds 는 노선유형(API routeType)별 정류장 정차시간이다.

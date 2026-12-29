@@ -1,6 +1,6 @@
 # seoul-route
 
-서울 안에서 대중교통, 따릉이, 도보를 조합하는 Android 길찾기입니다. Flutter 앱이 Go API를 호출하고, API가 OpenTripPlanner(OTP)의 후보에 실시간 첫 탑승 정보, 횡단보도 대기, 사용자별 이동 속도를 반영합니다.
+서울, 경기도, 인천에서 지하철과 버스, 도보를, 서울에서는 따릉이까지 조합하는 Android 길찾기입니다. Flutter 앱이 Go API를 호출하고, API가 OpenTripPlanner(OTP)의 후보에 실시간 첫 탑승 정보, 횡단보도 대기, 사용자별 이동 속도를 반영합니다.
 
 ```powershell
 docker compose --env-file .env.dev -f deploy/compose.dev.yml up -d   # 서버: PostgreSQL, OTP, API
@@ -14,7 +14,7 @@ Set-Location app; flutter run --flavor dev                            # 앱
 ```text
 app/       Flutter Android 앱
 backend/   인증, 경로 보정, 외부 API 프록시, 궤적과 속도 학습
-gtfs/      서울 버스와 도시철도 데이터를 합치는 GTFS 생성기
+gtfs/      서울·경기·인천 버스와 도시철도 데이터를 합치는 GTFS 생성기
 otp/       OTP 설정과 데이터 전처리 스크립트
 deploy/    PostgreSQL, OTP, API Docker Compose와 배포 스크립트
 docs/      모델 근거, 운영 절차, 정확도 평가
@@ -32,7 +32,7 @@ docs/      모델 근거, 운영 절차, 정확도 평가
 - 결과 목록에 출발 시각과 도착 시각, 상세에 구간별 시각과 대중교통 방면, 정거장 수
 - 따릉이 이용권(1시간권, 2시간권) 한도를 넘는 대여는 중간 대여소에 반납하고 다시 빌리는 경로로 탐색
 - 결과 목록은 빠른 순이고, 전환하면 출발 대기와 환승, 대여 비용을 포함한 추천 순
-- 서울 버스와 지하철 첫 탑승의 실시간 도착 보정
+- 서울·경기 버스와 지하철 첫 탑승의 실시간 도착 보정
 - 버스 배차, 지하철 앞뒤 열차, 따릉이 잔여 대수 표시
 - 도보 안내의 횡단보도 표시, 신호 횡단보도 기대 대기와, 대기로 차를 놓칠 때 일찍 출발하거나 재탐색
 - 위치와 활동 샘플로 배우는 개인 걷기 속도와 자전거 속도
@@ -52,7 +52,7 @@ docs/      모델 근거, 운영 절차, 정확도 평가
 | Flutter | 3.47.4 stable |
 | Android | API 36, Android 전용 |
 
-OTP 데이터와 그래프는 Git에 포함하지 않습니다. 그래프 빌드에는 약 8GB, 서빙에는 약 4GB의 Java heap 설정을 사용합니다.
+OTP 데이터와 그래프는 Git에 포함하지 않습니다. 그래프 빌드에는 약 8GB, 서빙에는 약 5GB의 Java heap 설정을 사용합니다. 서빙할 때 `-XX:+UseCompactObjectHeaders`를 켜서 5GB에 맞춥니다.
 
 ## 설정
 
@@ -65,7 +65,7 @@ Copy-Item .env.example .env
 | 변수 | 기능 |
 |---|---|
 | `SEOUL_OPENAPI_KEY` | 따릉이 GBFS, 에스컬레이터 방향 수집, 횡단보도 위치 수집 |
-| `DATA_GO_KR_KEY` | 서울 버스 데이터와 실시간 도착, 빠른하차 정보 수집 |
+| `DATA_GO_KR_KEY` | 서울 버스 데이터, 서울·경기 버스 실시간 도착, 빠른하차 정보 수집 |
 | `SEOUL_SUBWAY_REALTIME_KEY` | 지하철 실시간 도착 |
 | `KRIC_API_KEY` | 코레일과 민자 노선 시간표 |
 | `KAKAO_REST_API_KEY` | 장소 검색과 역지오코딩 |
@@ -82,7 +82,7 @@ Copy-Item .env.example .env
 OTP jar는 `otp/`에, South Korea OSM PBF와 국가교통DB GTFS 파일럿은 `otp/data/`에 준비한 뒤 필요한 데이터를 생성합니다.
 
 ```powershell
-pip install osmium pytest         # OSM 전처리와 otp 테스트용
+pip install osmium openpyxl pytest   # OSM 전처리, 인천 버스 노선현황 엑셀, otp 테스트용
 python otp/extract_seoul.py
 python otp/patch_osm.py           # otp/osm-overrides.json 적용(낡은 OSM 태그, 끊긴 길, 출입구 번호 보정). 추출 뒤 매번
 python otp/extract_entrances.py
@@ -93,7 +93,9 @@ python otp/split_sidewalks.py     # 큰길을 양쪽 보행선으로 나눈 그�
 python otp/extract_rail.py
 python otp/fetch_metro_timetable.py
 python otp/fetch_kric_timetable.py
-python otp/fetch_shop_places.py   # 장소 검색 부분 일치용 서울 상가(분기 갱신, 없으면 카카오 결과만)
+python otp/fetch_gyeonggi_buses.py   # 경기도 버스 노선(날마다 갱신)
+python otp/fetch_incheon_buses.py    # 인천 버스 노선
+python otp/fetch_shop_places.py   # 장소 검색 부분 일치용 상가(분기 갱신, 없으면 카카오 결과만)
 python otp/extract_popular_places.py   # 입력 중인 장소 이름 완성용. OSM 과 상가 목록에서 뽑는다
 
 Set-Location gtfs
@@ -116,7 +118,7 @@ OTP 그래프를 빌드하고 실행합니다.
 ```powershell
 Set-Location ../otp
 java -Xmx8G -jar otp-shaded-2.10.0.jar --build --save .
-java -Xmx4G -jar otp-shaded-2.10.0.jar --load .
+java -Xmx5G -XX:+UseCompactObjectHeaders -jar otp-shaded-2.10.0.jar --load .
 ```
 
 `Transit built. |Stops|=` 값이 0이면 GTFS가 빠진 그래프입니다.

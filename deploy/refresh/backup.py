@@ -21,6 +21,8 @@ _DATA_FILE_NAMES = (
     "seoul-metro-timetable.csv",
     "kric-stations.csv",
     "kric-timetable.csv",
+    "gyeonggi-buses.jsonl",
+    "incheon-buses.jsonl",
     "fast-exit.json",
     "escalator.json",
     "rail-patterns.json",

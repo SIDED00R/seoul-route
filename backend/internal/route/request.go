@@ -14,7 +14,7 @@ func validateCoordinates(request PlanRequest) error {
 	for _, point := range points {
 		if point.Longitude < MinLongitude || point.Longitude > MaxLongitude || point.Latitude < MinLatitude ||
 			point.Latitude > MaxLatitude {
-			return fmt.Errorf("%w: 서울 범위를 벗어난 곳이 있습니다", ErrBadRequest)
+			return fmt.Errorf("%w: 서울·경기·인천을 벗어난 곳이 있습니다", ErrBadRequest)
 		}
 	}
 	return nil

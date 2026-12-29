@@ -59,7 +59,7 @@ func (s *Server) handlePlacesLandmark(w http.ResponseWriter, r *http.Request) {
 		math.IsInf(latitude, 0) || math.IsInf(longitude, 0) ||
 		latitude < route.MinLatitude || latitude > route.MaxLatitude ||
 		longitude < route.MinLongitude || longitude > route.MaxLongitude {
-		writeError(w, http.StatusBadRequest, "서울 범위의 latitude·longitude 가 필요하다")
+		writeError(w, http.StatusBadRequest, "서울·경기·인천 안의 latitude·longitude 가 필요하다")
 		return
 	}
 	key := fmt.Sprintf("%.4f,%.4f", latitude, longitude)

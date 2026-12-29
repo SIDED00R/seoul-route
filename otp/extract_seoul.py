@@ -1,4 +1,4 @@
-"""Geofabrik south-korea pbf에서 서울 bbox만 잘라 seoul.osm.pbf 를 만든다.
+"""Geofabrik south-korea pbf에서 서울, 경기도, 인천을 담는 bbox만 잘라 seoul.osm.pbf 를 만든다.
 
 pyosmium 4.x 에는 bbox 필터가 없어 직접 자른다. osmium extract 의 complete_ways 처럼 bbox 에 걸친 way 는 밖의 노드까지
 통째로 남긴다. relation 은 재귀하지 않는다.
@@ -15,8 +15,8 @@ _SOURCE_PATH = os.path.join(os.path.dirname(__file__), "data", "south-korea-late
 _OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.osm.pbf")
 # osmium 이 확장자로 형식을 정하므로 임시 파일도 .osm.pbf 로 끝난다.
 _TEMPORARY_PATH = os.path.join(os.path.dirname(__file__), "data", "seoul.extracting.osm.pbf")
-# 서울시 행정경계에 5km 남짓 여유를 둔다. 경계 밖 정류장·대여소도 그래프에 연결되게 한다.
-_MIN_LONGITUDE, _MIN_LATITUDE, _MAX_LONGITUDE, _MAX_LATITUDE = 126.70, 37.38, 127.25, 37.75
+# 서울, 경기도, 인천(옹진군 먼 섬 제외)을 모두 담는 사각형이다.
+_MIN_LONGITUDE, _MIN_LATITUDE, _MAX_LONGITUDE, _MAX_LATITUDE = 126.20, 36.88, 127.86, 38.30
 
 
 def _log(message: str) -> None:

@@ -219,7 +219,9 @@ func newSubwayClient(settings config.Config, log *slog.Logger) *realtime.SubwayC
 func setRealtime(planner *route.Planner, settings config.Config, subway *realtime.SubwayClient, log *slog.Logger) {
 	corrector := &realtime.Corrector{Subway: subway, Log: log}
 	if settings.BusArrivalKey != "" {
-		corrector.Bus = &realtime.BusClient{Key: settings.BusArrivalKey, HTTP: &http.Client{Timeout: realtimeTimeout}}
+		busHTTP := &http.Client{Timeout: realtimeTimeout}
+		corrector.Bus = &realtime.BusClient{Key: settings.BusArrivalKey, HTTP: busHTTP,
+			Gyeonggi: &realtime.GyeonggiBusClient{Key: settings.BusArrivalKey, HTTP: busHTTP}}
 	} else {
 		log.Warn("bus realtime disabled", "reason", "DATA_GO_KR_KEY 없음")
 	}

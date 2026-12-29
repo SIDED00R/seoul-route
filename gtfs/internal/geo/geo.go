@@ -5,7 +5,7 @@ import "math"
 
 type Point struct{ Latitude, Longitude float64 }
 
-// DistanceMeters 는 두 점 사이 거리(m). 서울 범위에서 등장방형 근사.
+// DistanceMeters 는 두 점 사이 거리(m). 등장방형 근사라 수십 km 안에서만 쓴다.
 func DistanceMeters(first, second Point) float64 {
 	const earthRadiusMeters = 6371000.0
 	x := (second.Longitude - first.Longitude) * math.Pi / 180 * math.Cos((first.Latitude+second.Latitude)/2*math.Pi/180)

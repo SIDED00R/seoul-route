@@ -82,11 +82,11 @@ def fetch_timetables(record: RunRecord) -> None:
 
 
 def fetch_places(record: RunRecord) -> None:
-    """역 안 설비(빠른 하차, 에스컬레이터)와 서울 상가 목록을 받고 알려진 장소 이름을 뽑는다. api 가 기동 때 읽는다."""
+    """역 안 설비(빠른 하차, 에스컬레이터)와 상가 목록을 받고 알려진 장소 이름을 뽑는다. api 가 기동 때 읽는다."""
     names = ["fast-exit.json", "escalator.json"]
     command = ["go", "run", "./cmd/fastexit"]
     _fetch_or_keep_previous(record, "fastexit", command, names, "빠른 하차·에스컬레이터", ROOT / "backend")
-    _fetch_script_or_keep_previous(record, "fetch_shop_places.py", ["shop-places-seoul.csv"], "서울 상가")
+    _fetch_script_or_keep_previous(record, "fetch_shop_places.py", ["shop-places-seoul.csv"], "상가")
     # 새 OSM 의 장소 이름을 새 상가 목록에서 세므로 extract_osm 과 상가 받기 뒤에 뽑는다.
     _fetch_script_or_keep_previous(record, "extract_popular_places.py", ["popular-places.csv"], "알려진 장소")
 
@@ -116,7 +116,10 @@ def build_bus_fetch_command(budget: int) -> list[str]:
 
 
 def fetch_bus_routes(record: RunRecord, budget: int) -> None:
-    """버스 노선 목록은 새로, 정류장과 경로는 오래 받은 노선부터 budget 건까지 받는다. 실패한 노선은 이전 파일을 쓴다."""
+    """버스 노선을 받는다. 실패한 노선은 이전 파일을 쓴다.
+
+    서울 버스 API 는 노선 목록은 새로, 정류장과 경로는 오래 받은 노선부터 budget 건까지 받는다. 경기도와 인천은 전부 받는다.
+    """
     exit_code = record.run_step("gtfsgen_fetch", build_bus_fetch_command(budget), _GTFS_DIRECTORY)
     log_path = record.get_step_log_path("gtfsgen_fetch")
     log_text = record.read_step_log("gtfsgen_fetch")
@@ -127,6 +130,8 @@ def fetch_bus_routes(record: RunRecord, budget: int) -> None:
     if failed_count := checks.count_failed_bus_lookups(log_text):
         record.warn(f"버스 노선 조회 {failed_count}건 실패(이전 파일이 있는 노선은 그것을 씀, {log_path})")
     record.log(f"버스 노선: {' / '.join(checks.find_bus_fetch_totals(log_text))}")
+    _fetch_script_or_keep_previous(record, "fetch_gyeonggi_buses.py", ["gyeonggi-buses.jsonl"], "경기도 버스 노선")
+    _fetch_script_or_keep_previous(record, "fetch_incheon_buses.py", ["incheon-buses.jsonl"], "인천 버스 노선")
 
 
 def build_graph(record: RunRecord) -> checks.BuildCounts:

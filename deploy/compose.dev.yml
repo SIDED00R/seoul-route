@@ -26,14 +26,14 @@ services:
     restart: unless-stopped
     command: ["--load"]
     environment:
-      JAVA_TOOL_OPTIONS: "-Xmx4G"
+      JAVA_TOOL_OPTIONS: "-Xmx5G -XX:+UseCompactObjectHeaders"
     volumes:
       - ${OTP_DIR:-../otp}/graph.obj:/var/opentripplanner/graph.obj:ro
       - ./otp/router-config.json:/var/opentripplanner/router-config.json:ro # GBFS url 이 api 서비스명(이 스택 안의 api)
       - ${OTP_DIR:-../otp}/otp-config.json:/var/opentripplanner/otp-config.json:ro
     ports:
       - "127.0.0.1:8083:8080"
-    mem_limit: 5g
+    mem_limit: 6500m
 
   api:
     build:

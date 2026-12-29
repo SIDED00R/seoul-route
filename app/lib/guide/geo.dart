@@ -32,7 +32,7 @@ class Projection {
   final double alongMeters;
 }
 
-/// 점을 경로선의 각 선분에 투영해 가장 가까운 지점을 찾는다. 서울 범위(위도 37도대)에서만 쓰므로 위경도를
+/// 점을 경로선의 각 선분에 투영해 가장 가까운 지점을 찾는다. 좁은 범위의 경로선에만 쓰므로 위경도를
 /// 미터 평면으로 근사한다(위도 1도 = 111,195m, 경도는 cos(위도) 배).
 Projection projectOnPolyline(
   double latitude,
