@@ -79,6 +79,15 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
     }
   }
 
+  /// 마지막으로 보낸 검색이 끝났는데 결과가 없다. 검색어를 지웠을 때는 아니다.
+  bool get _foundNothing =>
+      !_busy &&
+      _error.isEmpty &&
+      _results.isEmpty &&
+      _generation > 0 &&
+      _shownGeneration == _generation &&
+      _controller.text.trim().isNotEmpty;
+
   @override
   void dispose() {
     _debounce?.cancel();
@@ -99,6 +108,11 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
           ),
           if (_error.isNotEmpty)
             Padding(padding: const EdgeInsets.all(20), child: Text(_error)),
+          if (_foundNothing)
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Text('검색 결과가 없습니다'),
+            ),
           Expanded(
             child: ListView.separated(
               itemCount: _results.length,

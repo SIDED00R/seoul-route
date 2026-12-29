@@ -121,10 +121,7 @@ func (p *Planner) segmentRequest(planRequest PlanRequest, points []Point, segmen
 		request.DestinationStop = p.anchor(points[segment+1])
 	}
 	if segment == 0 {
-		request.Depart = planRequest.Depart
-		if request.OriginStop != "" && entersStation(planRequest.Origin) {
-			request.Depart = entryDepart(planRequest.Depart, p.now())
-		}
+		request.Depart = p.originDepart(planRequest, planRequest.Modes[0])
 	} else {
 		depart := candidate.end.Add(stayOf(points[segment]))
 		if request.OriginStop != "" && points[segment].StayMinutes == 0 {
@@ -153,7 +150,7 @@ func appendSegment(
 	}
 	if stay := from.StayMinutes; segment > 0 && stay > 0 && len(candidate.legs) > 0 {
 		arrive := &next.legs[len(candidate.legs)-1]
-		arrive.StayVia, arrive.StaySeconds = segment, float64(stay*60)
+		arrive.StayVia, arrive.StaySeconds = from.number, float64(stay*60)
 	}
 	if segment > 0 && anchored && from.StayMinutes == 0 && len(candidate.legs) > 0 {
 		next.legs[len(candidate.legs)-1].ViaTransferSeconds = viaTransferSeconds

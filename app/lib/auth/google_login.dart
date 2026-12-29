@@ -25,9 +25,7 @@ class GoogleLogin {
   Future<String?> signIn() async {
     final clientId = await api.fetchGoogleClientId();
     if (clientId.isEmpty) {
-      throw const GoogleLoginException(
-        '서버에 Google 로그인이 설정돼 있지 않습니다(GOOGLE_OAUTH_CLIENT_ID)',
-      );
+      throw const GoogleLoginException('서버에 Google 로그인이 설정돼 있지 않습니다');
     }
     final google = GoogleSignIn.instance;
     await google.initialize(serverClientId: clientId);
@@ -37,11 +35,11 @@ class GoogleLogin {
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
       if (kDebugMode) debugPrint('google sign-in failed: $e');
-      throw GoogleLoginException('Google 로그인을 마치지 못했습니다(${e.code.name})');
+      throw const GoogleLoginException('Google 로그인을 마치지 못했습니다');
     }
     final idToken = account.authentication.idToken;
     if (idToken == null) {
-      throw const GoogleLoginException('Google 이 ID 토큰을 주지 않았습니다');
+      throw const GoogleLoginException('Google 로그인 정보를 받지 못했습니다');
     }
     return api.loginGoogle(idToken);
   }

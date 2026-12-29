@@ -156,7 +156,7 @@ class GuidePanel extends StatelessWidget {
 
   Widget _buildButtons() {
     final tracker = session.tracker;
-    final canMove = !session.ending && !session.ended;
+    final canMove = session.canChangeLeg;
     return Row(
       spacing: 8,
       children: [

@@ -59,18 +59,18 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	case errors.Is(err, otp.ErrNoRoute):
-		writeJSON(w, http.StatusOK, map[string]any{"itineraries": []any{}, "reason": err.Error()})
+		s.Log.Info("plan no route", "err", err)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"itineraries": []any{}, "reason": "조건에 맞는 경로가 없습니다. 시각이나 수단을 바꿔 보세요."})
 		return
 	case err != nil:
 		s.Log.Error("plan", "err", err)
-		writeError(w, http.StatusBadGateway, "경로 엔진 오류")
+		writeError(w, http.StatusBadGateway, "지금은 경로를 찾을 수 없습니다. 잠시 뒤 다시 시도해 주세요")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"itineraries":    itineraries,
 		"walk_speed_mps": request.WalkSpeedMetersPerSecond,
 		"bike_speed_mps": request.BikeSpeedMetersPerSecond,
-		"note": "경유지가 있으면 구간 제약을 순차 적용한 후보가 섞이며 전역 최적이 아니다. " +
-			"고정한 수단으로 경로가 없으면 빈 목록이다. 따릉이 잔여대수는 지금 출발일 때만 반영된다.",
 	})
 }

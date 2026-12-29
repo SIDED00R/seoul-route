@@ -30,8 +30,14 @@ const maxActivityRawLength = 32
 func (s *Server) handleStartTrip(w http.ResponseWriter, r *http.Request) {
 	var id string
 	var startedAt time.Time
-	err := s.DB.QueryRow(r.Context(), `INSERT INTO trips(user_id) VALUES ($1) RETURNING id, started_at`,
+	// 사용자 행을 잠가 탈퇴(handleDeleteMe)와 순서를 정한다. 탈퇴한 뒤면 남길 trip 이 없다.
+	err := s.DB.QueryRow(r.Context(), `INSERT INTO trips(user_id)
+		SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE RETURNING id, started_at`,
 		userIDFrom(r.Context())).Scan(&id, &startedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusUnauthorized, "사용자 없음")
+		return
+	}
 	if err != nil {
 		s.Log.Error("start trip", "err", err)
 		writeError(w, http.StatusInternalServerError, "trip 발급 실패")
@@ -208,7 +214,7 @@ func tripSummary(estimates map[string]speed.Estimate) map[string]any {
 	return out
 }
 
-// closeTrip 은 한 트랜잭션에서 프로파일 반영과 종료를 한다. 이미 닫힌 trip 이면 false 다.
+// closeTrip 은 한 트랜잭션에서 프로파일 반영과 종료를 한다. 이미 닫힌 trip 이거나 탈퇴한 사용자면 false 다.
 func (s *Server) closeTrip(ctx context.Context, id, userID string, estimates map[string]speed.Estimate) (bool, error) {
 	transaction, err := s.DB.Begin(ctx)
 	if err != nil {

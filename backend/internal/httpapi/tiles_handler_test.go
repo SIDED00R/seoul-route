@@ -20,6 +20,7 @@ func TestHandleTile(t *testing.T) {
 	t.Run("unreachable_vworld_keeps_key_out_of_logs", func(t *testing.T) {
 		checkTileUnreachableVWorldKeepsKeyOutOfLogs(t, base, token)
 	})
+	t.Run("truncated_tile_retried", func(t *testing.T) { checkTileTruncatedTileRetried(t, base, token) })
 	t.Run("tile_response_with_renewed_token_is_private", func(t *testing.T) {
 		checkTileResponseWithRenewedTokenIsPrivate(t, base, pool)
 	})
@@ -36,6 +37,26 @@ func checkTileUnreachableVWorldKeepsKeyOutOfLogs(t *testing.T, base *Server, tok
 	}
 	if got := logs.String(); strings.Contains(got, "SECRETKEY") {
 		t.Fatalf("로그에 키가 남았다: %s", got)
+	}
+}
+
+func checkTileTruncatedTileRetried(t *testing.T, base *Server, token string) {
+	calls := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Length", "8")
+		if calls == 1 { // 8바이트를 보낸다고 하고 3바이트에서 끊는다
+			w.Write([]byte("PNG"))
+			return
+		}
+		w.Write([]byte("FULLTILE"))
+	}))
+	t.Cleanup(upstream.Close)
+	server := freshServer(base)
+	server.VWorldKey, server.VWorldBase = "KEY", upstream.URL
+	recorder, _ := do(t, server.Router(), http.MethodGet, "/tiles/15/27944/12693.png", "", token)
+	if body := recorder.Body.String(); recorder.Code != http.StatusOK || body != "FULLTILE" {
+		t.Fatalf("code=%d body=%q, want 200 FULLTILE", recorder.Code, body)
 	}
 }
 

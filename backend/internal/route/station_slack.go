@@ -46,9 +46,9 @@ func applyStationSlack(itineraries []otp.Itinerary, originAnchored, destinationA
 					itinerary.DurationSeconds += stationEntrySeconds
 				}
 			case base == nil:
-				// 도착 시각 요청은 entryDepart 로 밀지 않았으므로 되돌릴 것이 없다.
+				// 도착 시각 요청은 originDepart 가 밀지 않았으므로 되돌릴 것이 없다.
 			case !hasTransit(*itinerary):
-				// 승강장에 가지 않으므로 entryDepart 로 밀린 만큼(최대 진입시간) 앞당겨 요청 시각에 출발하게 한다.
+				// 승강장에 가지 않으므로 originDepart 로 밀린 만큼(최대 진입시간) 앞당겨 요청 시각에 출발하게 한다.
 				if start, err := time.Parse(time.RFC3339, itinerary.Legs[0].Start); err == nil {
 					back := start.Sub(*base)
 					if back > time.Duration(stationEntrySeconds)*time.Second {
@@ -79,12 +79,17 @@ func shiftItinerary(itinerary *otp.Itinerary, delta time.Duration) {
 	}
 }
 
-// entryDepart 는 앵커링된 출발지의 OTP 요청 시각. 출입구에서 승강장까지 가는 동안 떠나는 차는 못 타므로
-// 요청 시각(nil 이면 now)을 진입시간만큼 뒤로 민다. OTP 는 이 정도 차이는 "지금 출발" 로 보고 따릉이 잔여대수를 계속 반영한다.
-func entryDepart(depart *time.Time, now time.Time) *time.Time {
-	base := now
-	if depart != nil {
-		base = *depart
+// originDepart 는 출발지에서 mode 로 떠나는 탐색의 OTP 요청 시각이다. 앵커링된 출발지에서는 출입구에서 승강장까지 가는 동안
+// 떠나는 차를 못 타므로 요청 시각(없으면 지금)을 진입시간만큼 뒤로 민다. 승강장에 가지 않는 버스 탐색은 밀지 않는다.
+func (p *Planner) originDepart(request PlanRequest, mode SegmentMode) *time.Time {
+	entersPlatform := anchorsSegment(mode) && mode != ModeBus && entersStation(request.Origin) &&
+		p.anchor(request.Origin) != ""
+	if !entersPlatform || request.Arrive != nil {
+		return request.Depart
+	}
+	base := p.now()
+	if request.Depart != nil {
+		base = *request.Depart
 	}
 	base = base.Add(time.Duration(stationEntrySeconds) * time.Second)
 	return &base

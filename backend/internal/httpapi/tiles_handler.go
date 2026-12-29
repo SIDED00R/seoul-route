@@ -30,18 +30,6 @@ func (s *Server) vworldBase() string {
 	return vworldBaseURL
 }
 
-// tileBody 는 본문을 다 읽고 닫을 때 그 시도의 컨텍스트를 거둔다.
-type tileBody struct {
-	io.ReadCloser
-	cancel context.CancelFunc
-}
-
-func (b tileBody) Close() error {
-	err := b.ReadCloser.Close()
-	b.cancel()
-	return err
-}
-
 // handleTile 은 VWorld WMTS Base 타일을 대신 받아 앱에 넘긴다. VWorld 키는 서버에만 둔다.
 // 경로: /tiles/{z}/{x}/{y}.png (XYZ 순서). VWorld 는 {z}/{y}/{x} 순서라 여기서 바꿔 끼운다.
 func (s *Server) handleTile(w http.ResponseWriter, r *http.Request) {
@@ -58,8 +46,8 @@ func (s *Server) handleTile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	endpoint := fmt.Sprintf("%s/req/wmts/1.0.0/%s/Base/%d/%d/%d.png", s.vworldBase(), s.VWorldKey, zoom, y, x)
-	response, kind, attempts := s.fetchTile(r.Context(), endpoint)
-	if response == nil {
+	tile, kind, attempts := s.fetchTile(r.Context(), endpoint)
+	if kind != "" {
 		// url.Error 에 키가 든 URL 이 실리므로 오류 원문 대신 종류만 남긴다. 앱이 요청을 거둔 것(지도를 넘김)은 실패가 아니다.
 		if kind != "canceled" {
 			s.Log.Warn("vworld tile", "z", zoom, "err", kind, "attempts", attempts)
@@ -67,52 +55,59 @@ func (s *Server) handleTile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "지도 타일 실패")
 		return
 	}
-	defer response.Body.Close()
 	w.Header().Set("Content-Type", "image/png")
 	// 인증한 사용자에게만 주는 응답이고 연장 토큰(requireAuth 의 Renewed-Token)이 실릴 수 있어 공유 캐시는 저장하지 못하게 한다.
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.WriteHeader(http.StatusOK)
-	io.Copy(w, io.LimitReader(response.Body, 2<<20))
+	w.Write(tile)
 }
 
-// fetchTile 은 타일을 받아 200 응답과 실제 상류 요청 횟수를 돌려준다. 연결 오류·시간 초과·상류 5xx 면 한 번 더
-// 보내고, 끝내 실패하면 nil 과 실패 종류("timeout"·"transport"·"canceled"·"status 404" …)를 돌려준다. 4xx 는 다시
-// 보내지 않는다. 시도마다 tileAttemptTimeout 을 따로 주되, 요청 전체가 끝났으면(앱이 거뒀거나 라우트 데드라인) 그만둔다.
-func (s *Server) fetchTile(ctx context.Context, endpoint string) (*http.Response, string, int) {
-	kind := ""
-	attempts := 0
+// fetchTile 은 타일 본문과 실제 상류 요청 횟수를 돌려준다. 연결 오류·시간 초과·중간에 끊긴 본문·상류 5xx 면 한 번 더 보내고,
+// 끝내 실패하면 kind 가 실패 종류("timeout"·"transport"·"canceled"·"status 404" …)다. 4xx 는 다시 보내지 않는다. 시도마다
+// tileAttemptTimeout 을 따로 주되, 요청 전체가 끝났으면(앱이 거뒀거나 라우트 데드라인) 그만둔다.
+func (s *Server) fetchTile(ctx context.Context, endpoint string) (tile []byte, kind string, attempts int) {
 	for attempts < tileAttempts {
 		if attempts > 0 {
 			s.Log.Warn("vworld tile retry", "attempts", attempts, "err", kind)
 		}
 		attempts++
-		try, cancel := context.WithTimeout(ctx, tileAttemptTimeout)
-		request, err := http.NewRequestWithContext(try, http.MethodGet, endpoint, nil)
-		if err != nil {
-			cancel()
-			return nil, "request", attempts
-		}
-		response, err := s.HTTP.Do(request)
-		if err != nil {
-			cancel()
+		status, body, err := s.requestTile(ctx, endpoint)
+		switch {
+		case err != nil:
 			kind = tileErrorKind(err)
 			if ctx.Err() != nil {
 				return nil, kind, attempts
 			}
-			continue
-		}
-		if response.StatusCode == http.StatusOK {
-			response.Body = tileBody{response.Body, cancel}
-			return response, "", attempts
-		}
-		response.Body.Close()
-		cancel()
-		kind = "status " + strconv.Itoa(response.StatusCode)
-		if response.StatusCode < 500 {
-			return nil, kind, attempts
+		case status == http.StatusOK:
+			return body, "", attempts
+		default:
+			kind = "status " + strconv.Itoa(status)
+			if status < 500 {
+				return nil, kind, attempts
+			}
 		}
 	}
 	return nil, kind, attempts
+}
+
+// requestTile 은 타일을 한 번 요청해, 200 이면 본문까지 다 읽는다.
+func (s *Server) requestTile(ctx context.Context, endpoint string) (status int, body []byte, err error) {
+	ctx, cancel := context.WithTimeout(ctx, tileAttemptTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+	response, err := s.HTTP.Do(request)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return response.StatusCode, nil, nil
+	}
+	body, err = io.ReadAll(io.LimitReader(response.Body, 2<<20))
+	return response.StatusCode, body, err
 }
 
 func tileErrorKind(err error) string {

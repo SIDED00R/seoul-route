@@ -79,8 +79,8 @@ type Server struct {
 
 func (s *Server) Router() http.Handler {
 	router := chi.NewRouter()
-	router.Use(middleware.RequestID, middleware.Recoverer)
-	router.Use(s.logRequests)
+	// Recoverer 가 logRequests 안쪽이어야 panic 난 요청도 상태 500 으로 접근 로그에 남는다.
+	router.Use(middleware.RequestID, s.logRequests, middleware.Recoverer)
 	// chi Timeout 은 부모 컨텍스트 데드라인을 늘릴 수 없으므로 전역에 걸지 않고 라우트별로 건다.
 	short := middleware.Timeout(defaultTimeout)
 	router.With(short).Get("/health", s.handleHealth)
@@ -186,7 +186,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(value)
+	json.NewEncoder(w).Encode(value) // 상태를 이미 보내 되돌릴 수 없고, 실패는 대개 앱이 연결을 끊은 것이다
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {

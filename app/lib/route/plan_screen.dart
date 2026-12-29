@@ -86,8 +86,8 @@ class _PlanScreenState extends State<PlanScreen> {
     }
   }
 
-  /// 현재 위치를 출발지로 넣고 찾는다. 받는 동안 출발지를 직접 골랐으면 늦게 온 위치로 덮지 않는다.
-  /// quiet 면 실패해도 이유를 보이지 않는다(사용자가 누른 것이 아니다).
+  /// 현재 위치를 출발지로 넣고 찾는다. 받는 동안 출발·도착을 맞바꿔 도착지가 비었으면 도착지로 넣고, 출발지를 직접 골랐으면
+  /// 늦게 온 위치로 덮지 않는다. quiet 면 실패해도 이유를 보이지 않는다(사용자가 누른 것이 아니다).
   Future<void> _fillOrigin(
     Future<Place> Function(ApiClient api) locate, {
     bool quiet = false,
@@ -99,8 +99,14 @@ class _PlanScreenState extends State<PlanScreen> {
     });
     try {
       final place = await locate(widget.api);
-      if (!mounted || !identical(_draft.origin, before)) return;
-      _draft.origin = place;
+      if (!mounted) return;
+      if (identical(_draft.origin, before)) {
+        _draft.origin = place;
+      } else if (before == null && _draft.destination == null) {
+        _draft.destination = place;
+      } else {
+        return;
+      }
       _search();
     } catch (e) {
       if (!mounted || quiet) return;
@@ -342,8 +348,7 @@ class _PlanScreenState extends State<PlanScreen> {
   );
 
   Widget _buildList(PlanRequest request, List<Itinerary> itineraries) {
-    final stayMinutes = request.totalStayMinutes;
-    final note = _result?.note ?? '';
+    final stayMinutes = itineraries.first.stayMinutes;
     return ListView(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       children: [
@@ -356,7 +361,6 @@ class _PlanScreenState extends State<PlanScreen> {
             onSelect: () => setState(() => _selected = itinerary),
             onOpen: () => _open(request, itinerary),
           ),
-        if (note.isNotEmpty) _buildNote(note),
       ],
     );
   }

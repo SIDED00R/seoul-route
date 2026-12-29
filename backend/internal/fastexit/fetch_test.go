@@ -18,6 +18,7 @@ func pageBody(total int, items ...string) string {
 func TestFetch(t *testing.T) {
 	t.Run("pages_until_total_count_collected", checkFetchPagesUntilTotalCountCollected)
 	t.Run("non_00_result_code_returns_error", checkFetchNon00ResultCodeReturnsError)
+	t.Run("zero_rows_returns_error", checkFetchZeroRowsReturnsError)
 	t.Run("connection_error_omits_key_and_url", checkFetchConnectionErrorOmitsKeyAndURL)
 }
 
@@ -56,6 +57,17 @@ func checkFetchNon00ResultCodeReturnsError(t *testing.T) {
 	}))
 	defer upstream.Close()
 	if rows, err := Fetch(upstream.Client(), upstream.URL, "secret-key"); err == nil {
+		t.Errorf("Fetch = %s, nil; want error", rows)
+	}
+}
+
+// 0행을 그대로 주면 cmd/fastexit 이 쓰던 자료를 빈 파일로 덮어쓴다.
+func checkFetchZeroRowsReturnsError(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, pageBody(0))
+	}))
+	defer upstream.Close()
+	if rows, err := Fetch(upstream.Client(), upstream.URL, "k"); err == nil {
 		t.Errorf("Fetch = %s, nil; want error", rows)
 	}
 }

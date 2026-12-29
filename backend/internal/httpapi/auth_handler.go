@@ -3,7 +3,10 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+
+	"github.com/SIDED00R/seoul-route/backend/internal/auth"
 )
 
 // handleAuthConfig 는 앱이 Google 로그인에 쓸 웹 클라이언트 ID 를 돌려준다(무인증). 미설정이면 빈 문자열.
@@ -25,9 +28,8 @@ func (s *Server) handleAuthGoogle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "id_token 필요")
 		return
 	}
-	identity, err := s.Google.Verify(r.Context(), in.IDToken)
-	if err != nil {
-		writeError(w, http.StatusUnauthorized, "Google 토큰 무효")
+	identity, ok := s.verifyGoogleToken(w, r, in.IDToken)
+	if !ok {
 		return
 	}
 	// 환경별 허용 계정(AUTH_ALLOWED_EMAILS) 밖이면 사용자 행을 만들지 않고 403. 이메일은 로그에도 남기지 않는다.
@@ -48,10 +50,27 @@ func (s *Server) handleAuthGoogle(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := s.JWT.Issue(userID)
 	if err != nil {
+		s.Log.Error("issue token", "err", err)
 		writeError(w, http.StatusInternalServerError, "토큰 발급 실패")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"token": token, "user_id": userID})
+}
+
+// verifyGoogleToken 은 Google ID 토큰을 검증한다. 실패하면 오류로 응답하고 ok 가 false 다.
+func (s *Server) verifyGoogleToken(
+	w http.ResponseWriter, r *http.Request, idToken string,
+) (identity auth.Identity, ok bool) {
+	identity, err := s.Google.Verify(r.Context(), idToken)
+	switch {
+	case errors.Is(err, auth.ErrGoogleKeysUnavailable):
+		s.Log.Warn("google login", "err", err)
+		writeError(w, http.StatusServiceUnavailable, "지금은 Google 로그인을 확인할 수 없습니다. 잠시 뒤 다시 시도해 주세요")
+	case err != nil:
+		s.Log.Warn("google login rejected", "err", err)
+		writeError(w, http.StatusUnauthorized, "Google 토큰 무효")
+	}
+	return identity, err == nil
 }
 
 // upsertGoogleUser 는 Google sub 의 사용자 행을 만들거나 찾아 id 와 탈퇴 여부를 돌려준다.

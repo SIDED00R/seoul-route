@@ -43,7 +43,7 @@ func Load(zipPath string) (map[string]int, error) {
 		}
 		seconds, err := strconv.Atoi(strings.TrimSpace(row["headway_secs"]))
 		if err != nil || seconds <= 0 {
-			continue
+			continue // 배차간격이 없는 노선은 화면에 간격만 보이지 않는다
 		}
 		if current, ok := out[route]; !ok || seconds < current {
 			out[route] = seconds

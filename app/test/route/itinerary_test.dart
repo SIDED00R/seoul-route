@@ -39,7 +39,6 @@ void _registerItineraryFieldTests() {
           'legs': [_walkLeg],
         },
       ],
-      'note': 'n',
     });
 
     final itinerary = result.itineraries.single;
@@ -56,7 +55,6 @@ void _registerItineraryFieldTests() {
     expect(itinerary.labels, [RouteLabel.fastest, RouteLabel.leastWalking]);
     expect(itinerary.minutes, 32);
     expect(itinerary.legs.single.mode, 'WALK');
-    expect(result.note, 'n');
     expect(result.reason, isNull);
   });
 }
@@ -65,11 +63,11 @@ void _registerReasonTests() {
   test('PlanResult fromJson with no itineraries reads the reason', () {
     final result = PlanResult.fromJson({
       'itineraries': <dynamic>[],
-      'reason': '경로 없음: 구간 1',
+      'reason': '조건에 맞는 경로가 없습니다.',
     });
 
     expect(result.itineraries, isEmpty);
-    expect(result.reason, '경로 없음: 구간 1');
+    expect(result.reason, '조건에 맞는 경로가 없습니다.');
   });
 }
 

@@ -66,7 +66,7 @@ func (s *Server) fetchBuildingsNear(ctx context.Context, latitude, longitude flo
 	defer cancel()
 	request, err := s.buildingRequest(ctx, latitude, longitude)
 	if err != nil {
-		return nil
+		return nil // 주소가 고정이라 나지 않는다. 오류 원문에는 키와 좌표가 든 URL 이 실려 남기지 않는다
 	}
 	response, err := s.HTTP.Do(request)
 	if err != nil {

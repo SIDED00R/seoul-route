@@ -74,7 +74,7 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('최근 경로를 모두 지울까요?'),
-        content: const Text('계정에 저장된 지난 검색 기록이 사라집니다. 되돌릴 수 없습니다.'),
+        content: const Text('계정에 저장된 열어 본 경로 기록이 사라집니다. 되돌릴 수 없습니다.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),

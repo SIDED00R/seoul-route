@@ -4,6 +4,7 @@ package realtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -124,8 +125,7 @@ func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusAr
 	}
 	response, err := c.HTTP.Do(request)
 	if err != nil {
-		// url.Error 에 키가 든 URL 이 실리므로 원문은 남기지 않는다.
-		return nil, fmt.Errorf("bus arrival: 요청 실패")
+		return nil, fmt.Errorf("bus arrival: %w", withoutURL(err))
 	}
 	defer response.Body.Close()
 	var out busArrivalResponse
@@ -154,6 +154,15 @@ func (c *BusClient) fetch(ctx context.Context, routeID string) (map[string]BusAr
 		stops[item.StationID] = arrival
 	}
 	return stops, nil
+}
+
+// withoutURL 은 요청 오류에서 키가 든 URL 을 떼고 원인만 남긴다.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
 }
 
 // busETA 는 arrmsg("3분12초후[2번째 전]", "곧 도착", "출발대기", "운행종료")와 expectedSeconds(초)로 도착 초를 정한다.

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
+	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
 )
 
 // 서울역 4호선 회현방면 열차 하나가 eta 초 뒤에 온다.
@@ -19,7 +20,8 @@ func line4Arrival(t *testing.T, eta int) *Corrector {
 	}))
 	t.Cleanup(upstream.Close)
 	return &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
-		Now: func() time.Time { return now }}
+		Patterns: &railpattern.Index{},
+		Now:      func() time.Time { return now }}
 }
 
 // 서울역에서 회현방면으로 타는 4호선 leg. 실시간 도착은 line4Arrival 이 준다.

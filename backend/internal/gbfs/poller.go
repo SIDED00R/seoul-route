@@ -195,7 +195,7 @@ func (p *Poller) fetchPage(ctx context.Context, start, end int) ([]row, error) {
 	}
 	var body bikeListResponse
 	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&body); err != nil {
-		return nil, errors.New("JSON 아님")
+		return nil, fmt.Errorf("응답 해석 실패: %w", err)
 	}
 	if body.Code == "INFO-200" {
 		return nil, nil // 빈 페이지. 총수가 1,000 의 배수면 마지막 꽉 찬 페이지 다음에 이게 온다.

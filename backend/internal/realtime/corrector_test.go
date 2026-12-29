@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
+	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
 )
 
 var now = time.Date(2026, 9, 14, 14, 0, 0, 0, time.FixedZone("KST", 9*3600))
@@ -182,7 +183,8 @@ func checkAdjustSubwayTrainMatchedByLineAndDirection(t *testing.T, line4 otp.Leg
 	upstream := fakeSubway(t, &calls)
 	defer upstream.Close()
 	corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
-		Now: func() time.Time { return now }}
+		Patterns: &railpattern.Index{},
+		Now:      func() time.Time { return now }}
 	if got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})[0]; !got.Realtime ||
 		got.RealtimeDeltaSeconds != -420 {
 		t.Fatalf("지하철 보정: %+v", got)
@@ -195,7 +197,8 @@ func checkAdjustSubwayTrainWithoutETALeftUncorrected(t *testing.T, line1 otp.Leg
 	upstream := fakeSubway(t, &calls)
 	defer upstream.Close()
 	corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
-		Now: func() time.Time { return now }}
+		Patterns: &railpattern.Index{},
+		Now:      func() time.Time { return now }}
 	if got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(0, line1)})[0]; got.Realtime {
 		t.Fatalf("미정 열차는 무보정: %+v", got)
 	}
@@ -206,7 +209,8 @@ func checkAdjustSameStationReusesCachedArrivals(t *testing.T, line4 otp.Leg, lin
 	upstream := fakeSubway(t, &calls)
 	defer upstream.Close()
 	corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
-		Now: func() time.Time { return now }}
+		Patterns: &railpattern.Index{},
+		Now:      func() time.Time { return now }}
 	corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})
 	corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line1)})
 	if got := atomic.LoadInt32(&calls); got != 1 {
@@ -220,7 +224,8 @@ func checkAdjustArrivalsSortedBeforeChoosingTrain(t *testing.T, line4 otp.Leg) {
 	 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"600","arvlCd":"99"},
 	 {"subwayId":"1004","trainLineNm":"불암산행 - 회현방면","barvlDt":"180","arvlCd":"99"}]}`)
 	corrector := &Corrector{Subway: &SubwayClient{Key: "s", HTTP: upstream.Client(), Base: upstream.URL},
-		Now: func() time.Time { return now }}
+		Patterns: &railpattern.Index{},
+		Now:      func() time.Time { return now }}
 	got := corrector.Adjust(context.Background(), []otp.Itinerary{itinerary(60, line4)})[0]
 	if got.Legs[1].Start != at(180) || !reflect.DeepEqual(got.Legs[1].RealtimeArrivalsSeconds, []int{180, 600}) {
 		t.Fatalf("이른 열차 선택과 시간순 목록이 필요함: %+v", got.Legs[1])

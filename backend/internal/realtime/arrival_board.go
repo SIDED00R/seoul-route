@@ -35,34 +35,18 @@ type ArrivalBoard struct {
 // Next 는 line 의 station 에서 next 방면으로 가서 to 에 서는 열차를 이른 순으로 최대 arrivalsMax 편 돌려준다. 실시간
 // 도착정보가 없는 노선이면 비어 있다.
 func (b *ArrivalBoard) Next(ctx context.Context, line, station, next, to string) ([]Arrival, error) {
-	id := subwayIDFor(line)
-	if id == "" {
-		return nil, nil
-	}
-	trains, err := b.Subway.Trains(ctx, apiStationName(id, baseName(station)))
+	trains, err := fetchBoardableTrains(ctx, b.Subway, b.Patterns, platformRide{line, station, next, to})
 	if err != nil {
 		return nil, err
 	}
 	var arrivals []Arrival
 	for _, train := range trains {
-		direction := gtfsStationName(id, train.NextStop)
-		if train.SubwayID != id || direction == "" ||
-			!b.Patterns.SameDirection(line, station, next, direction) {
-			continue
-		}
-		service := b.Patterns.FindService(railpattern.Train{Line: line, Station: station, Next: direction,
-			Destination: gtfsStationName(id, train.Destination), Location: gtfsStationName(id, train.Location),
-			Express: train.Express}, to)
-		if !service.Stops {
-			continue
-		}
-		train.Express = service.Express // 실시간 도착정보는 급행을 일반으로 주기도 한다(실측)
-		seconds, ok := b.secondsUntil(line, station, id, train)
+		seconds, ok := b.secondsUntil(line, station, train)
 		if !ok {
 			continue
 		}
 		arrivals = append(arrivals, Arrival{Seconds: seconds, Estimated: !train.Known,
-			Destination: baseName(train.Destination), Express: service.Express, Platform: service.Platform})
+			Destination: baseName(train.Destination), Express: train.service.Express, Platform: train.service.Platform})
 	}
 	sort.SliceStable(arrivals, func(i, j int) bool { return arrivals[i].Seconds < arrivals[j].Seconds })
 	return arrivals[:min(len(arrivals), arrivalsMax)], nil
@@ -70,10 +54,11 @@ func (b *ArrivalBoard) Next(ctx context.Context, line, station, next, to string)
 
 // secondsUntil 은 train 이 station 에 닿기까지의 초다. 실시간 값이 없으면 열차가 있는 역부터의 시간표 소요 시간에서 그
 // 위치를 받은 뒤 지난 시간을 뺀다. 알 수 없거나 이미 지나간 열차면 false.
-func (b *ArrivalBoard) secondsUntil(line, station, id string, train SubwayTrain) (int, bool) {
+func (b *ArrivalBoard) secondsUntil(line, station string, train boardableTrain) (int, bool) {
 	seconds := train.ETASeconds
 	if !train.Known {
-		travel, ok := b.Patterns.TravelSeconds(line, gtfsStationName(id, train.Location), station, train.Express)
+		location := gtfsStationName(train.SubwayID, train.Location)
+		travel, ok := b.Patterns.TravelSeconds(line, location, station, train.service.Express)
 		if !ok {
 			return 0, false
 		}
