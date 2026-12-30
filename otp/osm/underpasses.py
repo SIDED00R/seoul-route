@@ -48,12 +48,13 @@ def find_bypassed_underpasses(
             roads_by_node[node].add(way_id)
     closed = set()
     for group in _group_connected({way_id: ways[way_id].nodes for way_id in below}):
-        ramp_nodes = _find_ramps(_connect([ways[way_id].nodes for way_id in group], points), surface)
-        if ramp_nodes is None:
+        ramps = _find_ramps(_connect([ways[way_id].nodes for way_id in group], points), surface)
+        if ramps is None:
             continue
         closed |= group
-        ramps = set(itertools.chain.from_iterable(roads_by_node[node] for node in ramp_nodes))
-        closed |= {way_id for way_id in ramps if ramp_nodes.issuperset(ways[way_id].nodes)}
+        for nodes in ramps:
+            beside = set(itertools.chain.from_iterable(roads_by_node[node] for node in nodes))
+            closed |= {way_id for way_id in beside if set(nodes).issuperset(ways[way_id].nodes)}
     return closed
 
 
@@ -110,8 +111,8 @@ def _group_connected(nodes_by_way: dict[int, list[int]]) -> list[set[int]]:
     return groups
 
 
-def _find_ramps(below: _Edges, surface: _Edges) -> set[int] | None:
-    """지하차도 한 줄기의 모든 끝 사이를 지상으로 비슷한 거리에 갈 수 있으면 진입로 노드들을, 아니면 None."""
+def _find_ramps(below: _Edges, surface: _Edges) -> list[list[int]] | None:
+    """지하차도 한 줄기의 모든 끝 사이를 지상으로 비슷한 거리에 갈 수 있으면 끝마다 진입로 노드들을, 아니면 None."""
     ends = [node for node, neighbors in below.items() if len(neighbors) == 1 or node in surface]
     if not 2 <= len(ends) <= _MAXIMUM_ENDS:
         return None
@@ -122,7 +123,7 @@ def _find_ramps(below: _Edges, surface: _Edges) -> set[int] | None:
         limit_meters = max(through_meters * _BYPASS_RATIO, through_meters + _BYPASS_EXTRA_METERS)
         if _measure_shortest(surface, start_nodes[-1], end_nodes[-1], limit_meters) > limit_meters:
             return None
-    return set(itertools.chain.from_iterable(nodes for nodes, _ in ramps.values()))
+    return [nodes for nodes, _ in ramps.values()]
 
 
 def _trace_ramp(end: int, surface: _Edges) -> tuple[list[int], float]:

@@ -56,6 +56,8 @@ def extract_osm(record: RunRecord) -> None:
         record.warn(f"대상이 없어 건너뛴 OSM 오버라이드 {len(skipped)}개 — {', '.join(skipped)}")
     for module in ("osm.extract_entrances", "osm.extract_stations", "osm.extract_crossings", "osm.extract_rail"):
         _run_required_script(record, module)
+    if regions := checks.find_newly_dropped_regions(record.read_step_log("extract_crossings.py")):
+        record.warn(f"좌표가 차도에서 벗어나 횡단보도를 뺀 시군구 — {', '.join(regions)}")
     for name in ("subway-stations.csv", "crossings.csv", "rail-ways.csv"):
         if drop := _find_drop(record, name, _MINIMUM_EXTRACT_RATIO):
             raise RefreshError(f"급감: {drop}")

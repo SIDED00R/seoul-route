@@ -27,6 +27,8 @@ _UNDERPASS_NODES = {21: (127.0200050, 37.5000050), 22: (127.0210098, 37.5010050)
 
 # 간선도로 옆을 나란히 지나는 지하차도
 _ROAD_TUNNEL_NODES = {31: (127.000, 37.50005), 32: (127.005, 37.50005)}
+# layer 가 음수지만 횡단보도가 있는 지상 버스전용도로
+_BUSWAY_NODES = {41: (127.030, {}), 42: (127.0302, {"highway": "crossing"}), 43: (127.0304, {})}
 
 
 def _make_line_across_road(longitude: float) -> str:
@@ -45,10 +47,12 @@ def run_merge(tmp_path):
 
     def run(seoul_lines: list[str], kind: str = "crosswalk", local_lines: tuple[str, ...] = ()) -> list[dict[str, str]]:
         with osmium.SimpleWriter(str(osm_path)) as writer:
-            for node_id, (longitude, tags) in {**_MAJOR_NODES, **_ALLEY_NODES}.items():
+            for node_id, (longitude, tags) in {**_MAJOR_NODES, **_ALLEY_NODES, **_BUSWAY_NODES}.items():
                 writer.add(osmium.osm.mutable.Node(id=node_id, location=(longitude, _LATITUDE), tags=tags))
             writer.add(osmium.osm.mutable.Way(id=1, nodes=list(_MAJOR_NODES), tags={"highway": "primary"}))
             writer.add(osmium.osm.mutable.Way(id=2, nodes=list(_ALLEY_NODES), tags={"highway": "residential"}))
+            busway_tags = {"highway": "busway", "layer": "-1"}
+            writer.add(osmium.osm.mutable.Way(id=7, nodes=list(_BUSWAY_NODES), tags=busway_tags))
             for node_id, location in {**_UNDERPASS_NODES, **_ROAD_TUNNEL_NODES}.items():
                 writer.add(osmium.osm.mutable.Node(id=node_id, location=location))
             writer.add(osmium.osm.mutable.Way(id=3, nodes=[21, 22], tags={"highway": "footway", "layer": "-1"}))
@@ -131,6 +135,12 @@ def test_merge_crossings_surface_roads_beside_crosswalks_written_in_short_pieces
     # 횡단보도는 127.0005, 127.001, 127.003, 127.004, 127.012 에 있다. 노드 사이 88m 는 반으로 자른다.
     longitudes = [127.0, 127.0005, 127.001, 127.0025, 127.003, 127.0035, 127.004, 127.0115]
     assert [(row["start_lat"], row["start_lon"]) for row in rows] == [("37.500000", f"{x:.6f}") for x in longitudes]
+
+
+def test_merge_crossings_busway_with_crosswalk_below_layer_zero_written_as_surface_road(run_merge):
+    rows = run_merge([_make_line_across_road(127.0302)], kind="road")
+
+    assert {"127.030000", "127.030200"} <= {row["start_lon"] for row in rows}
 
 
 def test_merge_crossings_seoul_crosswalk_at_right_angle_keeps_osm_crossing(run_merge):

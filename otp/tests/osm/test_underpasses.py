@@ -15,13 +15,17 @@ _ROADS = {11: [1, 2], _WEST_RAMP: [2, 3], _UNDERPASS: [3, 4], _EAST_RAMP: [4, 5]
 def _find(surface_nodes: list[int], underpass_tags: dict[str, str]) -> set[int]:
     ways = {way_id: SimpleNamespace(tags=_ROAD, nodes=nodes) for way_id, nodes in _ROADS.items()}
     ways[_UNDERPASS].tags = {**_ROAD, **underpass_tags}
-    ways[_SURFACE] = SimpleNamespace(tags={"highway": "residential"}, nodes=surface_nodes)
-    return find_bypassed_underpasses(ways, set(_ROADS), _POINTS)
+    ways[_SURFACE] = SimpleNamespace(tags=_ROAD, nodes=surface_nodes)
+    return find_bypassed_underpasses(ways, set(ways), _POINTS)
 
 
 @pytest.mark.parametrize("tags", [{"tunnel": "yes"}, {"layer": "-1"}], ids=["tunnel", "layer"])
 def test_find_bypassed_underpasses_surface_road_closes_underpass_and_ramps(tags):
     assert _find([2, 7, 5], tags) == {_WEST_RAMP, _UNDERPASS, _EAST_RAMP}
+
+
+def test_find_bypassed_underpasses_direct_surface_road_keeps_surface_road():
+    assert _find([2, 5], {"tunnel": "yes"}) == {_WEST_RAMP, _UNDERPASS, _EAST_RAMP}
 
 
 @pytest.mark.parametrize("surface_nodes", [[2, 7], [2, 8, 5]], ids=["dead_end", "too_far"])

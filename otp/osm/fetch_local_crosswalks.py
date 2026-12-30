@@ -6,12 +6,16 @@
 
 import argparse
 import csv
+import http.client
 import io
 import itertools
 import os
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 import data_portal
@@ -24,6 +28,21 @@ _FILE_PATTERN = re.compile(r'data-public-pk="(uddi:[^"]+)"[^>]*>\s*<span[^>]*>[^
 _PROVINCES = ("경기도_", "인천광역시_")
 _SIGNALS = {"Y": "1", "N": "0"}
 _WORKER_COUNT = 4
+_MAXIMUM_ATTEMPTS = 3
+
+
+def _read(label: str, open_response: Callable[[], http.client.HTTPResponse]) -> bytes:
+    """응답을 열어 끝까지 읽는다. 통신 오류와 서버 오류는 다시 시도하고, 429 를 뺀 4xx 는 바로 실패한다."""
+    for attempt in itertools.count(1):
+        try:
+            with open_response() as response:
+                return response.read()
+        except (OSError, http.client.HTTPException) as e:
+            is_rejected = isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429
+            if is_rejected or attempt == _MAXIMUM_ATTEMPTS:
+                raise SystemExit(f"{label} 받기 실패: {type(e).__name__}: {e}") from e
+            print(f"{label} 다시 시도({attempt}/{_MAXIMUM_ATTEMPTS}): {type(e).__name__}: {e}", file=sys.stderr)
+            time.sleep(2 ** (attempt - 1))
 
 
 def _list_standard_files() -> dict[str, str]:
@@ -32,8 +51,8 @@ def _list_standard_files() -> dict[str, str]:
     for page_number in itertools.count(1):
         url = _LIST_URL.format(_STANDARD_DATASET_ID, page_number)
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(request, timeout=60) as response:
-            found = _FILE_PATTERN.findall(response.read().decode("utf-8"))
+        page = _read(f"목록 {page_number}쪽", lambda request=request: urllib.request.urlopen(request, timeout=60))
+        found = _FILE_PATTERN.findall(page.decode("utf-8"))
         if not found:
             return files
         files |= {region: detail_id for detail_id, region in found if region.startswith(_PROVINCES)}
@@ -43,12 +62,15 @@ def _parse_crosswalks(region: str, content: bytes) -> list[tuple[str, float, flo
     """(시군구, 위도, 경도, 길이 m, 신호 유무) 목록. 길이를 적지 않았으면 0, 신호 유무를 적지 않았으면 빈 문자열이다."""
     crosswalks = []
     for row in csv.DictReader(io.StringIO(content.decode("utf-8-sig"))):
-        length = row.get("횡단보도연장") or row.get("횡단보도길이") or "0"
+        length = row["횡단보도연장" if "횡단보도연장" in row else "횡단보도길이"] or "0"
         signal = _SIGNALS.get(row.get("보행자신호등유무", ""), "")
         try:
             crosswalks.append((region, float(row["위도"]), float(row["경도"]), float(length), signal))
         except ValueError:  # 좌표나 길이를 빠뜨리거나 잘못 적은 행
             continue
+    if not crosswalks:
+        # 행이 적은 시군구는 통째로 비어도 전체가 조금만 줄어 월간 갱신의 급감 검사에 걸리지 않는다.
+        raise SystemExit(f"{region} 파일에서 횡단보도를 한 곳도 읽지 못했다")
     return crosswalks
 
 
@@ -60,13 +82,13 @@ def fetch_crosswalks(output_path: str) -> int:
         return 1
 
     def fetch(region: str) -> list[tuple[str, float, float, float, str]]:
-        with data_portal.open_file(_STANDARD_DATASET_ID, files[region]) as response:
-            return _parse_crosswalks(region, response.read())
+        content = _read(region, lambda: data_portal.open_file(_STANDARD_DATASET_ID, files[region]))
+        return _parse_crosswalks(region, content)
 
     with ThreadPoolExecutor(_WORKER_COUNT) as executor:
         crosswalks = list(itertools.chain.from_iterable(executor.map(fetch, sorted(files))))
-    with data_portal.open_current_file(_ANYANG_DATASET_ID) as response:
-        crosswalks += _parse_crosswalks("경기도_안양시", response.read())
+    content = _read("경기도_안양시", lambda: data_portal.open_current_file(_ANYANG_DATASET_ID))
+    crosswalks += _parse_crosswalks("경기도_안양시", content)
     with open(output_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["region", "lat", "lon", "length_meters", "signal"])

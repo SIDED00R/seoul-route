@@ -26,7 +26,7 @@ const (
 	mergeMeters  = 15.0
 	sampleMeters = 2.0
 	// roadMeters: 경로가 차도 가운데선에서 이 거리 안에 들면 그 차도를 지난 것이다. 경로 좌표의 내림(약 1m)과 표본 간격을
-	// 더한 값이고, 도로를 따라가는 보행선(가운데선에서 7m)은 닿지 않는다.
+	// 더한 값이다. 큰길 옆 보행선(가운데선에서 7m)은 닿지 않고, 다리와 굴의 보행선(0.5m)은 닿는다.
 	roadMeters = 3.0
 )
 
@@ -252,10 +252,10 @@ func (ix *Index) FindAlong(path []geo.Point) []Crossing {
 // crossesRoad 는 표본 first 에서 last 까지와 그 앞뒤로 횡단보도 옆을 지나는 동안 횡단보도와 나란하지 않은 지상 차도에
 // 닿는지. 삼거리나 지하차도 위에서 길 건너편 횡단보도와 나란히 걷기만 한 것을 가려낸다.
 func (ix *Index) crossesRoad(samples []sample, first, last int, crosswalk Crosswalk) bool {
-	for first > 0 && crosswalk.spans(samples[first-1].point) {
+	for first > 0 && !samples[first-1].belowRoad && crosswalk.spans(samples[first-1].point) {
 		first--
 	}
-	for last < len(samples)-1 && crosswalk.spans(samples[last+1].point) {
+	for last < len(samples)-1 && !samples[last+1].belowRoad && crosswalk.spans(samples[last+1].point) {
 		last++
 	}
 	for _, at := range samples[first : last+1] {

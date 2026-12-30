@@ -22,7 +22,8 @@ _LOCAL_PATH = os.path.join(_DATA_DIRECTORY, "local-crosswalks.csv")
 _OUTPUT_PATH = os.path.join(_DATA_DIRECTORY, "crossings.csv")
 _MAJOR = {"trunk", "primary", "secondary", "tertiary"}
 _FOOTPATHS = {"footway", "path", "pedestrian", "cycleway", "steps", "corridor"}
-_DRIVABLE = {*_MAJOR, *(f"{kind}_link" for kind in _MAJOR), "unclassified", "residential", "living_street", "service"}
+_LINKS = {f"{kind}_link" for kind in ("motorway", *_MAJOR)}
+_DRIVABLE = {*_MAJOR, *_LINKS, "unclassified", "residential", "living_street", "service", "busway"}
 # 백엔드가 횡단보도 옆으로 보는 거리(backend/internal/crossing 의 sideMeters)보다 조금 넓게 잡는다.
 _BESIDE_METERS = 30.0
 _ROAD_PIECE_METERS = 50.0  # 백엔드 격자의 짧은 쪽(약 88m)보다 짧아야 가운데 점의 칸으로 찾을 수 있다
@@ -86,7 +87,7 @@ class _RoadHandler(osmium.SimpleHandler):
         super().__init__()
         self.nodes = nodes
         self.major_segments = _Grid()
-        self.surface_roads = _Grid()  # 지하차도를 뺀 차도를 _ROAD_PIECE_METERS 이하로 자른 선분
+        self.surface_roads = _Grid()  # 지상 차도를 _ROAD_PIECE_METERS 이하로 자른 선분
         self.underpasses: set[tuple[int, int, int, int]] = set()  # 양 끝 위도·경도(0.00001도 단위)
 
     def way(self, way: osmium.osm.Way) -> None:
@@ -104,7 +105,10 @@ class _RoadHandler(osmium.SimpleHandler):
         if is_major:
             for segment in zip(points, points[1:], strict=False):
                 self.major_segments.add(segment, None)
-        if kind in _DRIVABLE and not _is_underpass(way.tags):
+        # 터널이 아니면 layer 가 음수여도 횡단보도가 있는 길은 지상 도로다.
+        is_tunnel = way.tags.get("tunnel", "no") != "no"
+        has_crosswalk = not is_tunnel and any(node.ref in self.nodes for node in way.nodes)
+        if kind in _DRIVABLE and (has_crosswalk or not _is_underpass(way.tags)):
             for piece in itertools.chain.from_iterable(map(_cut_road, points, points[1:])):
                 self.surface_roads.add(piece, None)
         for i, reference in enumerate(way.nodes):

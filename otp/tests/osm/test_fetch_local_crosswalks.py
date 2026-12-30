@@ -52,3 +52,22 @@ def test_fetch_crosswalks_no_files_listed_keeps_previous_file(output_path, monke
 
     assert fetch_crosswalks(str(output_path)) == 1
     assert output_path.read_text(encoding="utf-8") == "이전"
+
+
+@pytest.mark.parametrize(
+    ("content", "error"),
+    [
+        ("위도,경도,횡단보도연장,보행자신호등유무\n,,12,Y\n", SystemExit),
+        ("위도,경도,횡단보도연장(m),보행자신호등유무\n37.46,126.73,12,Y\n", KeyError),
+    ],
+    ids=["no_usable_rows", "length_column_renamed"],
+)
+def test_fetch_crosswalks_unreadable_region_keeps_previous_file(content, error, output_path, monkeypatch):
+    _answer_with(
+        monkeypatch, [_ITEM.format("gwacheon", "경기도_과천시") + _ITEM.format("namdong", "인천광역시_남동구")]
+    )
+    monkeypatch.setitem(_FILES, "uddi:namdong", content)
+
+    with pytest.raises(error):
+        fetch_crosswalks(str(output_path))
+    assert output_path.read_text(encoding="utf-8") == "이전"

@@ -121,6 +121,19 @@ func TestIndexFind(t *testing.T) {
 			t.Errorf("found = %+v, want none on the path below the road", found)
 		}
 	})
+
+	t.Run("road_reached_only_below_ground_not_found", func(t *testing.T) {
+		// 횡단보도 끝 30% 자리에서 지하보도로 내려가 차도 밑을 지난다.
+		start, stairs := geo.Point{Latitude: 37.5, Longitude: 127.0300}, geo.Point{Latitude: 37.5, Longitude: 127.03064}
+		end := geo.Point{Latitude: 37.5, Longitude: 127.0310}
+		index := New([]Crosswalk{crosswalkBetween(37.5001, 127.0304, 37.5001, 127.0307, true)},
+			[]Segment{roadAt(127.0307)}, Segment{stairs, end})
+		for _, path := range [][]geo.Point{{start, stairs, end}, {end, stairs, start}} {
+			if found := index.FindAlong(path); len(found) != 0 {
+				t.Errorf("path %v: found = %+v, want none", path, found)
+			}
+		}
+	})
 }
 
 func writeCSV(t *testing.T, content string) string {
