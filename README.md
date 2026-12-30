@@ -94,7 +94,8 @@ python -m osm.extract_seoul
 python -m osm.patch_osm           # otp/osm/osm-overrides.json 적용(낡은 OSM 태그, 끊긴 길, 출입구 번호 보정). 추출 뒤 매번
 python -m osm.extract_entrances
 python -m osm.extract_stations    # 출입구 통로 거리를 잴 승강장 중심(OSM 역 노드)
-python -m osm.fetch_seoul_crosswalks   # 서울시 횡단보도. 아래 스크립트가 OSM 과 합친다
+python -m osm.fetch_seoul_crosswalks   # 서울시 횡단보도. 아래 extract_crossings 가 OSM 과 합친다
+python -m osm.fetch_local_crosswalks   # 경기도와 인천의 시군구가 낸 횡단보도
 python -m osm.extract_crossings
 python -m osm.split_sidewalks     # 큰길을 양쪽 보행선으로 나눈 그래프 빌드용 OSM
 python -m osm.extract_rail

@@ -22,10 +22,16 @@ def open_current_file(dataset_id: str) -> HTTPResponse:
     match = re.search(rf"fn_fileDataDown\('{dataset_id}',\s*'(uddi:[0-9a-f-]+)'", page)
     if not match:
         raise SystemExit(f"데이터 페이지에서 파일 정보를 찾지 못함: {page_url}")
+    return open_file(dataset_id, match.group(1))
+
+
+def open_file(dataset_id: str, detail_id: str) -> HTTPResponse:
+    """데이터에 딸린 파일 하나를 내려받는 응답을 연다. detail_id 는 데이터 페이지에 있는 "uddi:" 로 시작하는 번호다."""
+    headers = {"User-Agent": "Mozilla/5.0", "Referer": _PAGE_URL.format(dataset_id)}
     form = urllib.parse.urlencode(
         {
             "publicDataPk": dataset_id,
-            "publicDataDetailPk": match.group(1),
+            "publicDataDetailPk": detail_id,
             "atchFileId": "",
             "fileDetailSn": "1",
             "publicDataTyCode": "PR0051",

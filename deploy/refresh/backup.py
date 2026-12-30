@@ -17,6 +17,7 @@ _DATA_FILE_NAMES = (
     "subway-entrances.csv",
     "subway-stations.csv",
     "seoul-crosswalks.csv",
+    "local-crosswalks.csv",
     "crossings.csv",
     "rail-ways.csv",
     "seoul-metro-timetable.csv",

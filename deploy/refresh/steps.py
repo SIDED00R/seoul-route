@@ -79,8 +79,9 @@ def _find_drop(record: RunRecord, name: str, minimum_ratio: float) -> str | None
 
 
 def fetch_crosswalks(record: RunRecord) -> None:
-    """서울시 횡단보도를 받는다. extract_osm 이 OSM 횡단보도와 합치므로 그보다 먼저 부른다."""
+    """서울시와 시군구의 횡단보도를 받는다. extract_osm 이 OSM 횡단보도와 합치므로 그보다 먼저 부른다."""
     _fetch_script_or_keep_previous(record, "osm.fetch_seoul_crosswalks", ["seoul-crosswalks.csv"], "서울시 횡단보도")
+    _fetch_script_or_keep_previous(record, "osm.fetch_local_crosswalks", ["local-crosswalks.csv"], "시군구 횡단보도")
 
 
 def fetch_timetables(record: RunRecord) -> None:
