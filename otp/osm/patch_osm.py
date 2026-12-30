@@ -74,11 +74,11 @@ def load_overrides(path: str) -> Overrides:
         items = json.load(f)
     overrides = Overrides()
     for item in items:
-        if "way" in item:
-            way_id = int(item["way"])
-            if way_id in overrides.tags:
-                raise ValueError(f"way {way_id} 가 목록에 두 번 있다")
-            overrides.tags[way_id] = _check_tags(f"way {way_id}", item["tags"])
+        if "way" in item or "ways" in item:
+            for way_id in map(int, item.get("ways") or [item["way"]]):
+                if way_id in overrides.tags:
+                    raise ValueError(f"way {way_id} 가 목록에 두 번 있다")
+                overrides.tags[way_id] = _check_tags(f"way {way_id}", item["tags"])
         elif "add_way" in item:
             way_id = int(item["add_way"])
             nodes = [int(node) for node in item["nodes"]]
@@ -103,7 +103,7 @@ def load_overrides(path: str) -> Overrides:
                 raise ValueError(f"add_node {node_id}: id 중복이거나 {_NEW_ID_MIN} 미만이거나 좌표가 범위 밖")
             overrides.add_nodes[node_id] = (latitude, longitude, _check_tags(f"add_node {node_id}", item["tags"]))
         else:
-            raise ValueError(f"항목에 way·add_way·rule·node·add_node 가 없다: {item}")
+            raise ValueError(f"항목에 way·ways·add_way·rule·node·add_node 가 없다: {item}")
     linked = set().union(*(nodes for nodes, _ in overrides.add.values())) & set(overrides.add_nodes)
     if linked:
         raise ValueError(

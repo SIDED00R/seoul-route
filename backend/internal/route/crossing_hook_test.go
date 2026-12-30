@@ -24,7 +24,18 @@ func crossingIndex(countByName map[string]int) (*crossing.Index, map[string]stri
 		}
 		latitude += 0.001
 	}
-	return crossing.New(crosswalks), polylineByName
+	return indexCrosswalks(crosswalks...), polylineByName
+}
+
+// indexCrosswalks 는 crosswalkAt 이 만든 횡단보도마다 가운데를 남북으로 지나는 차도를 놓은 색인이다.
+func indexCrosswalks(crosswalks ...crossing.Crosswalk) *crossing.Index {
+	var roads []crossing.Segment
+	for _, crosswalk := range crosswalks {
+		longitude := (crosswalk.Start.Longitude + crosswalk.End.Longitude) / 2
+		roads = append(roads, crossing.Segment{{Latitude: crosswalk.Start.Latitude - 0.0002, Longitude: longitude},
+			{Latitude: crosswalk.Start.Latitude + 0.0002, Longitude: longitude}})
+	}
+	return crossing.New(crosswalks, roads)
 }
 
 // crosswalkAt 은 동서로 놓인 약 18m 길이의 신호 횡단보도다. 위도와 경도는 그 가운데 점이다.
@@ -66,7 +77,7 @@ func checkAddCrossingWaitsWithoutSignalNoWait(t *testing.T) {
 	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
 		return []otp.Itinerary{itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:05:00+09:00", leg)}, nil
 	}}
-	index := crossing.New([]crossing.Crosswalk{withoutSignal, crosswalkAt(37.5, 127.005)})
+	index := indexCrosswalks(withoutSignal, crosswalkAt(37.5, 127.005))
 	planner := &Planner{OTP: fake, Crossings: index, CrossingSeconds: 38}
 	itineraries, err := planner.Plan(context.Background(), PlanRequest{Origin: seoul, Destination: gangnam})
 	if err != nil || len(itineraries) != 1 {
