@@ -25,7 +25,7 @@ var ErrNoRoute = errors.New("경로 없음")
 type Client struct {
 	URL  string // 예: http://localhost:8080
 	HTTP *http.Client
-	// TransferTimes 에 없는 환승(nil 이면 모두)은 OTP 가 준 통로 시간에 여유를 더해 쓴다.
+	// TransferTimes 에 없는 환승은 OTP 가 준 통로 시간에 여유를 더해 쓴다. nil 이면 모두 OTP 가 준 시간 그대로다.
 	TransferTimes TransferTimes
 }
 

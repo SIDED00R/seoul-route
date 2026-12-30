@@ -14,6 +14,7 @@ import (
 // 재보정한다. entrySeconds·exitSeconds 는 승강장 좌표 출입구의 진입·이탈 시간이고,
 // backend/internal/route/station_slack.go 의 stationEntrySeconds·stationExitSeconds 와 같은 값이다.
 const (
+	// 아래 둘은 backend/internal/route/in_station_transfer.go 의 passageMetersPerSecond, passageStairSeconds 와 같은 값이다.
 	pathwayWalkMetersPerSecond = 1.0
 	pathwayStairSeconds        = 60
 	// transfers 값이 없는 승강장 쌍과 출입구↔승강장 쌍을 잇는 최대 거리. 실제로 이어진 환승역의 승강장 거리보다 크고,

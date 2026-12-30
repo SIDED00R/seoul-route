@@ -183,7 +183,7 @@ func TestPrune(t *testing.T) {
 }
 
 func checkPruneSameSignatureKeepsEarliestEnd(t *testing.T, walkLocked PlanRequest) {
-	// 늦게 출발해 먼저 도착하는 402 를 남겨야 한다. 마지막 중복 정리는 먼저 출발하는 쪽을 남기므로 결과가 갈린다.
+	// 늦게 출발해 먼저 도착하는 402 를 남겨야 한다.
 	fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
 		return []otp.Itinerary{
 			itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:40:00+09:00",

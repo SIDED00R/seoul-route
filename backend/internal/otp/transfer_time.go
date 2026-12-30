@@ -9,7 +9,8 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/gtfszip"
 )
 
-// TransferSlackSeconds: OTP 가 환승마다 내린 뒤 다음 탑승까지 더 두는 여유(초). leg 시간에는 들어 있지 않다.
+// TransferSlackSeconds: OTP 가 환승마다 내린 뒤 다음 탑승까지 더 두는 여유(초). transfers.txt 에 행이 있는 승강장끼리
+// 바로 잇는 통로의 시간에는 이미 들어 있고, 출입구를 거치는 통로와 그 밖의 leg 시간에는 들어 있지 않다.
 // OTP 2.10 기본 transferSlack PT2M — router-config 에서 바꾸면 같이 바꾼다.
 const TransferSlackSeconds = 120
 
@@ -51,8 +52,12 @@ func (t TransferTimes) Seconds(fromStopID, toStopID string) (float64, bool) {
 }
 
 // setTransferTimes 는 대중교통에서 내려 걷는 역 안 통로 leg 의 소요와 끝 시각을 갈아타는 데 걸리는 시간으로 바꾼다. OTP 는
-// 다른 승강장이나 출입구를 거치는 가장 짧은 통로의 시간을 여유 없이 싣는다. 첫 leg 인 통로는 환승이 아니라 그대로 둔다.
+// 다른 승강장이나 출입구를 거치는 가장 짧은 통로의 시간을 싣는다. 첫 leg 인 통로는 환승이 아니라 그대로 둔다.
+// TransferTimes 가 nil 이면 바꾸지 않는다. 승강장끼리 바로 잇는 통로의 시간에는 여유가 들어 있어, 더하면 두 번 붙는다.
 func (c *Client) setTransferTimes(legs []Leg) {
+	if c.TransferTimes == nil {
+		return
+	}
 	for i := 1; i < len(legs); i++ {
 		leg := &legs[i]
 		if !leg.InStation || !legs[i-1].TransitLeg {

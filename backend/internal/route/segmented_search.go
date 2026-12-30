@@ -97,8 +97,8 @@ func (p *Planner) extend(
 		if !satisfies(planRequest.Modes[segment], itinerary) {
 			continue
 		}
-		if len(candidate.legs) > 0 && points[segment].StayMinutes == 0 &&
-			!p.addViaPassage(candidate.legs[len(candidate.legs)-1], &itinerary) {
+		if len(candidate.legs) > 0 &&
+			!p.addViaPassage(candidate.legs[len(candidate.legs)-1], stayOf(points[segment]), &itinerary) {
 			continue
 		}
 		end, err := time.Parse(time.RFC3339, itinerary.End)
