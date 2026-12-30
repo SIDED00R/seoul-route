@@ -19,6 +19,8 @@ _EXPECTED_MISMATCHES = 3
 # 같은 ODsay 값으로 잰 이전 데이터보다 일치가 이만큼까지 줄어도 받아들인다. 측정 없이 정한 값이다.
 _ALLOWED_MATCH_LOSS = 2
 _WEDNESDAY = 2
+# 횡단보도 좌표가 차도에서 벗어나 늘 빠지는 시군구.
+_KNOWN_DROPPED_REGIONS = {"경기도_광명시", "경기도_성남시", "경기도_수원시", "경기도_파주시"}
 
 
 @dataclass(frozen=True)
@@ -125,6 +127,12 @@ def _drop_measurements(mismatch: str) -> str:
 
 def find_skipped_overrides(patch_log: str) -> list[str]:
     return re.findall(r"건너뜀\(OSM 에 대상 없음\): (.+)", patch_log)
+
+
+def find_newly_dropped_regions(extract_log: str) -> list[str]:
+    """extract_crossings 가 횡단보도 자료를 뺀 시군구 가운데 이미 아는 곳이 아닌 것."""
+    dropped = re.findall(r"^뺀 시군구: (\S+)\. ", extract_log, re.MULTILINE)
+    return [region for region in dropped if region not in _KNOWN_DROPPED_REGIONS]
 
 
 def find_outdated_transfer_overrides(fetch_log: str) -> list[str]:

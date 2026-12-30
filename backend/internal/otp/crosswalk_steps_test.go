@@ -82,7 +82,8 @@ func checkAddCrosswalkStepsRightAfterTurn(t *testing.T) {
 		{Direction: "DEPART", DistanceMeters: 500, Latitude: start.Latitude, Longitude: start.Longitude},
 		{Direction: "RIGHT", DistanceMeters: 70, Latitude: corner.Latitude, Longitude: corner.Longitude}}}
 	index := crossing.New([]crossing.Crosswalk{
-		{Start: corner, End: geo.Point{Latitude: 37.5045, Longitude: 127.0001}, Signalized: true}})
+		{Start: corner, End: geo.Point{Latitude: 37.5045, Longitude: 127.0001}, Signalized: true}},
+		[]crossing.Segment{{{Latitude: 37.5043, Longitude: 127.00005}, {Latitude: 37.5047, Longitude: 127.00005}}})
 	leg.AddCrosswalkSteps(index.Find(leg.Polyline))
 	if len(leg.Steps) != 3 || leg.Steps[1].Direction != "RIGHT" || !leg.Steps[2].Crosswalk {
 		t.Errorf("steps = %+v, want DEPART, RIGHT, crosswalk", leg.Steps)

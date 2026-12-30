@@ -56,6 +56,8 @@ def extract_osm(record: RunRecord) -> None:
         record.warn(f"대상이 없어 건너뛴 OSM 오버라이드 {len(skipped)}개 — {', '.join(skipped)}")
     for module in ("osm.extract_entrances", "osm.extract_stations", "osm.extract_crossings", "osm.extract_rail"):
         _run_required_script(record, module)
+    if regions := checks.find_newly_dropped_regions(record.read_step_log("extract_crossings.py")):
+        record.warn(f"좌표가 차도에서 벗어나 횡단보도를 뺀 시군구 — {', '.join(regions)}")
     for name in ("subway-stations.csv", "crossings.csv", "rail-ways.csv"):
         if drop := _find_drop(record, name, _MINIMUM_EXTRACT_RATIO):
             raise RefreshError(f"급감: {drop}")
@@ -79,8 +81,9 @@ def _find_drop(record: RunRecord, name: str, minimum_ratio: float) -> str | None
 
 
 def fetch_crosswalks(record: RunRecord) -> None:
-    """서울시 횡단보도를 받는다. extract_osm 이 OSM 횡단보도와 합치므로 그보다 먼저 부른다."""
+    """서울시와 시군구의 횡단보도를 받는다. extract_osm 이 OSM 횡단보도와 합치므로 그보다 먼저 부른다."""
     _fetch_script_or_keep_previous(record, "osm.fetch_seoul_crosswalks", ["seoul-crosswalks.csv"], "서울시 횡단보도")
+    _fetch_script_or_keep_previous(record, "osm.fetch_local_crosswalks", ["local-crosswalks.csv"], "시군구 횡단보도")
 
 
 def fetch_timetables(record: RunRecord) -> None:

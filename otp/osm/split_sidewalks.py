@@ -15,6 +15,8 @@ from dataclasses import dataclass
 
 import osmium
 
+from osm.underpasses import find_bypassed_underpasses
+
 _DATA_DIRECTORY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 _SOURCE_PATH = os.path.join(_DATA_DIRECTORY, "seoul.osm.pbf")
 _CROSSINGS_PATH = os.path.join(_DATA_DIRECTORY, "crossings.csv")
@@ -57,7 +59,10 @@ class _Way:
 
 
 class _Network:
-    """OSM 의 길과 노드. roads 는 나눌 큰길이고, 새로 만든 노드와 길은 new_points 와 new_ways 에 모은다."""
+    """OSM 의 길과 노드. 지상으로 갈 수 있는 지하차도(underpasses)는 걷지 못하게 한다.
+
+    roads 는 나눌 큰길이고, 새로 만든 노드와 길은 new_points 와 new_ways 에 모은다.
+    """
 
     def __init__(self, source_path: str):
         self.points: dict[int, _Point] = {}
@@ -73,10 +78,14 @@ class _Network:
             elif "highway" in item.tags or "platform" in [item.tags.get(key) for key in _PLATFORM_KEYS]:
                 nodes = [reference for reference, _ in itertools.groupby(node.ref for node in item.nodes)]
                 self.ways[item.id] = _Way(dict(item.tags), nodes)
+        roads = {way_id for way_id, way in self.ways.items() if _is_walkable_road(way.tags)}
+        self.underpasses = find_bypassed_underpasses(self.ways, roads, self.points)
+        for way_id in self.underpasses:
+            self.ways[way_id].tags["foot"] = "no"
         self.roads = {
-            way_id: way
-            for way_id, way in self.ways.items()
-            if _is_walkable_road(way.tags) and any(_is_near_seoul(self.points[node]) for node in way.nodes)
+            way_id: self.ways[way_id]
+            for way_id in sorted(roads - self.underpasses)
+            if any(_is_near_seoul(self.points[node]) for node in self.ways[way_id].nodes)
         }
 
     def add_node(self, point: _Point) -> int:
@@ -139,7 +148,7 @@ def _list_cells(start: _Point, end: _Point) -> itertools.product:
 
 
 class _CrosswalkInserter:
-    """서울시 횡단보도 선이 큰길을 가로지르는 곳에 횡단보도 노드를 넣는다."""
+    """서울시와 시군구의 횡단보도 선이 큰길을 가로지르는 곳에 횡단보도 노드를 넣는다."""
 
     def __init__(self, network: _Network):
         self._network = network
@@ -158,7 +167,7 @@ class _CrosswalkInserter:
         with open(crossings_path, newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 # OSM 에서 온 횡단보도는 이미 highway=crossing 노드다.
-                if row["kind"] == "crosswalk" and row["source"] == "seoul":
+                if row["kind"] == "crosswalk" and row["source"] != "osm":
                     start = _to_plane(float(row["start_lat"]), float(row["start_lon"]))
                     end = _to_plane(float(row["end_lat"]), float(row["end_lon"]))
                     chains.append([self._mark(*hit) for _, *hit in self._find_roads(start, end)])
@@ -431,8 +440,8 @@ def split_roads(source_path: str, crossings_path: str, output_path: str) -> None
     _Splitter(network, _Corners(network)).split(chains)
     _write(network, source_path, output_path)
     print(
-        f"큰길 {len(network.roads)}개를 나눔, 새 노드 {len(network.new_points)}개, "
-        f"새 길 {len(network.new_ways)}개 → {output_path}"
+        f"큰길 {len(network.roads)}개를 나눔, 걷지 못하게 한 지하차도 {len(network.underpasses)}개, "
+        f"새 노드 {len(network.new_points)}개, 새 길 {len(network.new_ways)}개 → {output_path}"
     )
 
 

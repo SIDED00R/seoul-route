@@ -219,6 +219,15 @@ def test_split_bridge_sidewalk_stays_on_bridge(split):
     assert offsets == [pytest.approx(0.5, abs=0.1)]
 
 
+@pytest.mark.parametrize(("foot", "sidewalk_count"), [({}, 0), ({"foot": "yes"}, 2)], ids=["unknown", "walkable"])
+def test_split_underpass_beside_surface_road_has_no_sidewalks(split, foot, sidewalk_count):
+    # 지하차도 1-2 옆의 지상을 골목 1-20-2 가 지난다.
+    ways = {1: ([1, 2], {**_ROAD, "tunnel": "yes", **foot}), 2: ([1, 20, 2], _ALLEY)}
+    _, result = split({**_NODES, 20: (127.0005, _LATITUDE + 0.0002)}, ways, [])
+    assert result[1][1]["foot"] == "no"
+    assert len([tags for _, tags in result.values() if "oneway:bicycle" in tags]) == sidewalk_count
+
+
 def test_split_plaza_on_road_keeps_shape(split):
     plaza = [2, 10, 12, 3, 2]
     _, ways = split(_NODES, {**_WAYS, 5: (plaza, {"highway": "pedestrian", "area": "yes"})}, [])

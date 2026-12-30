@@ -323,6 +323,7 @@ class LoadOverridesTest(unittest.TestCase):
         path = self.write(
             [
                 {"way": 10, "tags": {"foot": "yes"}, "reason": "r", "checked": "2026-10-01"},
+                {"ways": [20, 30], "tags": {"foot": "no"}},
                 {"add_way": 900000000001, "nodes": [1, 2], "tags": {"highway": "footway"}},
                 {
                     "rule": {"match": {"highway": "cycleway"}, "name_regex": "출입로", "unset": ["foot"]},
@@ -333,7 +334,7 @@ class LoadOverridesTest(unittest.TestCase):
             ]
         )
         overrides = patch_osm.load_overrides(path)
-        self.assertEqual(overrides.tags, {10: {"foot": "yes"}})
+        self.assertEqual(overrides.tags, {10: {"foot": "yes"}, 20: {"foot": "no"}, 30: {"foot": "no"}})
         self.assertEqual(overrides.add, {900000000001: ([1, 2], {"highway": "footway"})})
         self.assertEqual(overrides.node_tags, {4: {"ref": "11"}})
         self.assertEqual(overrides.add_nodes, {900000000001: (37.6, 127.0, {"ref": "7"})})
