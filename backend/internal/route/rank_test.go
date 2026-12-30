@@ -93,13 +93,13 @@ func checkRankDepartureWaitCountedInTotal(t *testing.T) {
 }
 
 func TestDedupe(t *testing.T) {
-	t.Run("depart_same_legs_keeps_earliest_start", func(t *testing.T) {
+	t.Run("depart_same_legs_keeps_earliest_end_then_latest_start", func(t *testing.T) {
 		bus := otp.Leg{Mode: "BUS", Route: "402", FromName: "서울역", ToName: "강남역"}
 		fake := &fakeOTP{answer: func(otp.Request) ([]otp.Itinerary, error) {
 			return []otp.Itinerary{
-				itineraryBetween("2026-09-14T14:02:00+09:00", "2026-09-14T14:41:00+09:00", bus),
-				itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:39:00+09:00", bus),
-				itineraryBetween("2026-09-14T14:01:00+09:00", "2026-09-14T14:40:00+09:00", bus),
+				itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:40:00+09:00", bus),
+				itineraryBetween("2026-09-14T14:09:00+09:00", "2026-09-14T14:40:00+09:00", bus),
+				itineraryBetween("2026-09-14T14:12:00+09:00", "2026-09-14T14:45:00+09:00", bus),
 				itineraryBetween("2026-09-14T14:00:00+09:00", "2026-09-14T14:50:00+09:00",
 					otp.Leg{Mode: "SUBWAY", Route: "4", FromName: "서울역", ToName: "사당", TransitLeg: true}),
 			}, nil
@@ -108,9 +108,9 @@ func TestDedupe(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(itineraries) != 2 || itineraries[0].Start != "2026-09-14T14:00:00+09:00" ||
+		if len(itineraries) != 2 || itineraries[0].Start != "2026-09-14T14:09:00+09:00" ||
 			itineraries[0].Legs[0].Route != "402" {
-			t.Errorf("itineraries = %+v, want 402 starting 2026-09-14T14:00:00+09:00 and the subway", itineraries)
+			t.Errorf("itineraries = %+v, want 402 starting 2026-09-14T14:09:00+09:00 and the subway", itineraries)
 		}
 	})
 

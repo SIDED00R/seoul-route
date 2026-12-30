@@ -26,6 +26,8 @@ type Subway struct {
 	Transfers []Row
 	// CoordinateFixMissed: stopCoordinateFixes 중 stop 이 없거나 원본 좌표가 from 과 달라 적용하지 않은 stop_id.
 	CoordinateFixMissed []string
+	// WalkedTransferMissed: walked_transfers.csv 의 짝 중 transfers 행이 없어 넣지 않은 짝(stop_id 두 개).
+	WalkedTransferMissed []string
 }
 
 type BoundingBox struct{ MinLongitude, MinLatitude, MaxLongitude, MaxLatitude float64 }
@@ -68,6 +70,7 @@ func Load(directory string, boundingBox BoundingBox) (*Subway, error) {
 	}
 	subway.Transfers = filter(transfers,
 		func(row Row) bool { return usedStops[row["from_stop_id"]] && usedStops[row["to_stop_id"]] })
+	subway.WalkedTransferMissed = applyWalkedTransfers(subway.Transfers, walkedTransfers)
 	if len(subway.Trips) == 0 {
 		return nil, fmt.Errorf("ktdb: bbox 안 도시철도 trip 이 없다 (%s)", directory)
 	}

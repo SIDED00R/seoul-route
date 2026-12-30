@@ -50,6 +50,7 @@ type Leg struct {
 	// 이 leg 의 GTFS trip(gtfsId). 두 열차를 이어 탄 leg 는 TripID 가 탄 열차, LastTripID 가 내리는 열차다.
 	TripID     string `json:"-"`
 	LastTripID string `json:"-"`
+	ToStopID   string `json:"-"` // 하차 정류장 gtfsId
 	// 하차역에서 설비(계단·상행 에스컬레이터)나 갈아타는 통로와 가까운 칸-문. 설비는 1~8호선, 갈아타는 통로는 자료가 있는
 	// 모든 노선에서 채운다.
 	FastExit []fastexit.Facility `json:"fast_exit,omitempty"`
@@ -58,7 +59,7 @@ type Leg struct {
 	StayVia     int     `json:"stay_via,omitempty"`
 	StaySeconds float64 `json:"stay_seconds,omitempty"`
 	// 이 leg 끝이 역 ID 로 앵커링된 경유지(체류 0)면 다음 구간 출발 전에 둔 환승 여유 초(route 의 viaTransferSeconds).
-	// 실시간 보정이 탑승 가능 시각에 더한다. 응답에는 싣지 않는다.
+	// 역 안 통로 leg 가 이어지면 그 소요에 들어 있어 비운다. 실시간 보정이 탑승 가능 시각에 더한다. 응답에는 싣지 않는다.
 	ViaTransferSeconds float64 `json:"-"`
 }
 

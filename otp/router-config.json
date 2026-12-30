@@ -1,10 +1,12 @@
-// transferSlack 은 설정하지 않아 OTP 기본 2분이다. 백엔드 realtime.TransferSlackSeconds(120) 가 이 값을 가정하므로
-// 여기서 바꾸면 그 상수도 같이 바꾼다(deploy/otp/router-config.json 도 같다).
+// transferSlack 은 설정하지 않아 OTP 기본 2분이다. 백엔드 otp.TransferSlackSeconds(120)와 GTFS 생성기의
+// gtfs/internal/ktdb/walked_transfers.go 가 이 값을 가정하므로 여기서 바꾸면 그 상수들도 같이 바꾼다
+// (deploy/otp/router-config.json 도 같다).
 {
   "routingDefaults": {
     "walk": {
       // 1.23 m/s: 학습 사전값(이동 중 평균 1.2)을 route.WalkOTPSpeed 로 바꾼 값. 이 speed 는 평지 최대속도라
       // 평균을 그대로 넣으면 예상이 길어진다. speed_profiles 값이 있으면 백엔드가 요청마다 덮어쓴다.
+      // gtfs/internal/ktdb/walked_transfers.go 의 walkMetersPerSecond 도 같은 값이다.
       "speed": 1.23,
       // 0.7: OTP 기본값에서는 횡단보도 없는 좁은 길 하나를 피하려고 큰길로 100m 넘게 돌아간다. 더 낮추면
       // 횡단보도 없이 큰길을 건너는 경로가 늘어난다(docs/crossing-wait.md).

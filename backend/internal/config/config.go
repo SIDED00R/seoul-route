@@ -25,7 +25,7 @@ type Config struct {
 	VWorldKey           string // 비어 있으면 /tiles/* 가 503, /places/reverse 는 VWorld 건물 이름 없이 답한다
 	BusArrivalKey       string // 공공데이터포털 키(DATA_GO_KR_KEY). 비면 버스 첫 탑승 실시간 보정 없음
 	SubwayRealtimeKey   string // 열린데이터광장 지하철 실시간 키. 비면 지하철 첫 탑승 실시간 보정 없음
-	GTFSZip             string // 생성 GTFS zip(배차간격과 노선 색). 없으면 둘 다 표시 없음
+	GTFSZip             string // 생성 GTFS zip(배차간격, 노선 색, 역 안 환승 시간). 없으면 앞 둘은 표시 없음, 환승 시간은 OTP 값이나 거리로 잰 값
 	CrossingsCSV        string // 횡단보도 좌표(otp/osm/extract_crossings.py). 없으면 안내·대기 미반영
 	FastExitJSON        string // 빠른하차 자료(cmd/fastexit). 없으면 하차 칸 표시 없음
 	EscalatorJSON       string // 에스컬레이터 운행방향(cmd/fastexit). 없으면 계단만

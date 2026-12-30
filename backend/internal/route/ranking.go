@@ -71,14 +71,20 @@ func legSignature(legs []otp.Leg) string {
 	return signature.String()
 }
 
-// dedupe 는 구간 열(legSignature)이 같은 여정 중 하나만 남긴다: 먼저 출발하는 것, latest 면(도착 시각 요청) 늦게 출발하는 것.
+// dedupe 는 구간 열(legSignature)이 같은 여정 중 하나만 남긴다: 먼저 도착하는 것, 도착이 같으면 늦게 출발하는 것.
+// latest 면(도착 시각 요청) 늦게 출발하는 것.
 func dedupe(itineraries []otp.Itinerary, latest bool) []otp.Itinerary {
 	seen := map[string]int{}
 	var out []otp.Itinerary
 	for _, itinerary := range itineraries {
 		signature := legSignature(itinerary.Legs)
 		if index, ok := seen[signature]; ok {
-			if latest && itinerary.Start > out[index].Start || !latest && itinerary.Start < out[index].Start {
+			kept := out[index]
+			better := itinerary.End < kept.End || itinerary.End == kept.End && itinerary.Start > kept.Start
+			if latest {
+				better = itinerary.Start > kept.Start
+			}
+			if better {
 				out[index] = itinerary
 			}
 			continue

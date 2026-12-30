@@ -97,6 +97,10 @@ func (p *Planner) extend(
 		if !satisfies(planRequest.Modes[segment], itinerary) {
 			continue
 		}
+		if len(candidate.legs) > 0 &&
+			!p.addViaPassage(candidate.legs[len(candidate.legs)-1], stayOf(points[segment]), &itinerary) {
+			continue
+		}
 		end, err := time.Parse(time.RFC3339, itinerary.End)
 		if err != nil {
 			continue
@@ -152,7 +156,7 @@ func appendSegment(
 		arrive := &next.legs[len(candidate.legs)-1]
 		arrive.StayVia, arrive.StaySeconds = from.number, float64(stay*60)
 	}
-	if segment > 0 && anchored && from.StayMinutes == 0 && len(candidate.legs) > 0 {
+	if segment > 0 && anchored && from.StayMinutes == 0 && len(candidate.legs) > 0 && !itinerary.Legs[0].InStation {
 		next.legs[len(candidate.legs)-1].ViaTransferSeconds = viaTransferSeconds
 	}
 	if len(candidate.legs) > 0 && from.StayMinutes == 0 &&

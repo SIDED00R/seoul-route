@@ -79,6 +79,7 @@ type Planner struct {
 	Realtime interface {
 		Adjust(context.Context, []otp.Itinerary) []otp.Itinerary
 	}
+	TransferTimes   otp.TransferTimes
 	Crossings       Crossings
 	CrossingSeconds float64
 	Now             func() time.Time
@@ -131,6 +132,7 @@ func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerar
 	p.annotateFastExits(itineraries)
 	p.annotateFastTransfers(itineraries)
 	p.annotateRail(itineraries)
+	endPassagesBeforeBoarding(itineraries)
 	return itineraries, nil
 }
 
@@ -185,7 +187,8 @@ func (p *Planner) applyTimes(
 		itineraries = p.applyCrossings(ctx, itineraries, request, p.CrossingSeconds, destinationAnchored)
 	}
 	if request.Arrive != nil {
-		itineraries = dedupe(byArrival(itineraries, now.Add(originBuilding), *request.Arrive), true)
+		itineraries = byArrival(dropMissedTransfers(itineraries), now.Add(originBuilding), *request.Arrive)
+		itineraries = dedupe(itineraries, true)
 		if len(itineraries) == 0 {
 			return nil, fmt.Errorf("%w: 그 시각까지 도착하는 경로가 없습니다", otp.ErrNoRoute)
 		}

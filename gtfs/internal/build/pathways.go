@@ -14,6 +14,7 @@ import (
 // 재보정한다. entrySeconds·exitSeconds 는 승강장 좌표 출입구의 진입·이탈 시간이고,
 // backend/internal/route/station_slack.go 의 stationEntrySeconds·stationExitSeconds 와 같은 값이다.
 const (
+	// 아래 둘은 backend/internal/route/in_station_transfer.go 의 passageMetersPerSecond, passageStairSeconds 와 같은 값이다.
 	pathwayWalkMetersPerSecond = 1.0
 	pathwayStairSeconds        = 60
 	// transfers 값이 없는 승강장 쌍과 출입구↔승강장 쌍을 잇는 최대 거리. 실제로 이어진 환승역의 승강장 거리보다 크고,
@@ -48,10 +49,11 @@ type pathwayStatistics struct {
 func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]string, transfers []ktdb.Row,
 	osmEntrances []osm.Entrance, stations []osm.Station,
 	lightStops map[string]bool) (entrances, pathways [][]string, statistics pathwayStatistics) {
-	builder := pathwayBuilder{minTime: map[[2]string]int{}, baseOf: map[string]string{}, lightStops: lightStops}
+	builder := pathwayBuilder{transferSeconds: map[[2]string]int{}, baseOf: map[string]string{}, lightStops: lightStops}
 	for _, transfer := range transfers {
 		if seconds, err := strconv.Atoi(transfer["min_transfer_time"]); err == nil && seconds > 0 {
-			builder.minTime[[2]string{transfer["from_stop_id"], transfer["to_stop_id"]}] = seconds
+			builder.transferSeconds[[2]string{transfer["from_stop_id"], transfer["to_stop_id"]}] =
+				seconds + ktdb.TransferSlackSeconds
 		}
 	}
 	byParent := map[string][]ktdb.Row{}
@@ -89,10 +91,10 @@ func stationPathways(stops []ktdb.Row, parents [][]string, parentOf map[string]s
 
 // pathwayBuilder 는 stationPathways 가 부모역을 돌며 모으는 행과 같이 쓰는 조회표.
 type pathwayBuilder struct {
-	minTime    map[[2]string]int     // (from_stop_id, to_stop_id) → transfers 의 min_transfer_time(초)
-	baseOf     map[string]string     // 부모역 stop_id → 역명
-	centers    map[string][2]float64 // 승강장 stop_id → 출입구 통로 거리를 잴 중심(platformCenters)
-	lightStops map[string]bool
+	transferSeconds map[[2]string]int     // (from_stop_id, to_stop_id) → transfers 가 있는 짝을 갈아타는 데 걸리는 시간
+	baseOf          map[string]string     // 부모역 stop_id → 역명
+	centers         map[string][2]float64 // 승강장 stop_id → 출입구 통로 거리를 잴 중심(platformCenters)
+	lightStops      map[string]bool
 
 	entrances, pathways [][]string
 	statistics          pathwayStatistics
@@ -146,14 +148,15 @@ func (b *pathwayBuilder) addPlatformEntrances(parent string, children []ktdb.Row
 	}
 }
 
-// addTransfers 는 같은 부모역 승강장 쌍마다 양방향 통로를 넣는다. 시간은 transfers 값, 없으면 직선거리로 잰다.
+// addTransfers 는 같은 부모역 승강장 쌍마다 양방향 통로를 넣는다. 시간은 transferSeconds, 없으면 직선거리로 잰다. 다른 노선
+// 승강장을 지나 출입구로 드나드는 길에도 쓰이고 거기에는 OTP 여유가 붙지 않으므로, 여유를 빼지 않은 시간을 넣는다.
 func (b *pathwayBuilder) addTransfers(children []ktdb.Row) {
 	for i := 0; i < len(children); i++ {
 		for j := i + 1; j < len(children); j++ {
 			from, to := children[i], children[j]
-			seconds, ok := b.minTime[[2]string{from["stop_id"], to["stop_id"]}]
+			seconds, ok := b.transferSeconds[[2]string{from["stop_id"], to["stop_id"]}]
 			if !ok {
-				seconds, ok = b.minTime[[2]string{to["stop_id"], from["stop_id"]}]
+				seconds, ok = b.transferSeconds[[2]string{to["stop_id"], from["stop_id"]}]
 			}
 			if !ok {
 				meters := haversineMeters(parseFloat(from["stop_lat"]), parseFloat(from["stop_lon"]),

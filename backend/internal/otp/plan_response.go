@@ -165,6 +165,9 @@ func (l nodeLeg) leg() Leg {
 	if l.From.Stop != nil {
 		leg.FromStopID = l.From.Stop.GtfsID
 	}
+	if l.To.Stop != nil {
+		leg.ToStopID = l.To.Stop.GtfsID
+	}
 	leg.InStation = l.Mode == "WALK" && sameParentStation(l.From.Stop, l.To.Stop) && !leavesStation(l.Steps)
 	if len(l.IntermediatePlaces) > 0 {
 		leg.NextStop = l.IntermediatePlaces[0].Name

@@ -136,11 +136,16 @@ func parseDeparture(at, on string) *time.Time {
 	return depart
 }
 
-// newPlanner 는 서버(cmd/api)와 같은 조건(횡단보도 대기, 역 앵커링, 실시간 보정)의 Planner 를 만든다.
+// newPlanner 는 서버(cmd/api)와 같은 조건(역 안 환승 시간, 횡단보도 대기, 역 앵커링, 실시간 보정)의 Planner 를 만든다.
 func newPlanner(ctx context.Context, settings config.Config) *route.Planner {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	otpClient := &otp.Client{URL: settings.OTPURL, HTTP: &http.Client{Timeout: 90 * time.Second}}
 	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
+	if transfers, err := otp.LoadTransferTimes(settings.GTFSZip); err != nil {
+		log.Warn("transfer times disabled", "path", settings.GTFSZip, "err", err)
+	} else {
+		otpClient.TransferTimes, planner.TransferTimes = transfers, transfers
+	}
 	if index, err := crossing.Load(settings.CrossingsCSV); err != nil {
 		log.Warn("crossing wait disabled", "path", settings.CrossingsCSV, "err", err)
 	} else {
