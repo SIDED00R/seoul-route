@@ -2,6 +2,10 @@
 
 서울, 경기도, 인천에서 지하철과 버스, 도보를, 서울에서는 따릉이까지 조합하는 Android 길찾기입니다. Flutter 앱이 Go API를 호출하고, API가 OpenTripPlanner(OTP)의 후보에 실시간 첫 탑승 정보, 횡단보도 대기, 사용자별 이동 속도를 반영합니다.
 
+https://github.com/user-attachments/assets/4305a293-c67a-4db2-b571-4aa72df5474c
+
+정부서울청사에서 코엑스까지 가는 경로를 골라 안내를 시작하고 첫 역까지 걷는 과정입니다. 에뮬레이터에 위치를 넣어 찍었고, 걷는 구간은 8배속입니다.
+
 ```powershell
 docker compose --env-file .env.dev -f deploy/compose.dev.yml up -d   # 서버: PostgreSQL, OTP, API
 Set-Location app; flutter run --flavor dev                            # 앱
