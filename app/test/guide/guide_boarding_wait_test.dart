@@ -39,6 +39,7 @@ void main() {
 
   _registerWaitingTests();
   _registerLeavingTests();
+  _registerEarlierTrainTests();
   _registerResumedRideTests();
 }
 
@@ -92,8 +93,45 @@ void _registerLeavingTests() {
 
     clock = _departure.add(const Duration(minutes: 2));
     await push(makePosition(37.504, 127.0));
+    clock = clock.add(const Duration(seconds: 10));
+    await push(makePosition(37.506, 127.0));
     expect(session.waitingToBoard, isFalse);
     expect(session.tracker.shift, const Duration(minutes: 2));
+  });
+
+  test('GuideSession first positioned away from the station measures the delay '
+      'from there', () async {
+    var clock = _departure;
+    api.liveArrivals = [_departure.add(const Duration(minutes: 9))];
+    final session = await startSession([_fourStops], clock: () => clock);
+
+    clock = _departure.add(const Duration(minutes: 2));
+    await push(makePosition(37.504, 127.0));
+    clock = clock.add(const Duration(seconds: 10));
+    await push(makePosition(37.506, 127.0));
+    expect(session.tracker.shift, const Duration(minutes: 2));
+  });
+}
+
+void _registerEarlierTrainTests() {
+  // 계획한 출발 30초 뒤에 들어와 시간표의 다음 열차(10분)로 잡았다가, 3분에 오는 늦은 앞 열차로 바뀐다.
+  testWidgets('GuideSession with an earlier live train counts the stops from '
+      'it', (tester) async {
+    var clock = _departure.add(const Duration(seconds: 30));
+    api.liveArrivals = [_departure.add(const Duration(minutes: 3))];
+    final session = await startTicking(tester, [
+      {
+        ..._fourStops,
+        'next_departures': ['2026-09-20T09:10:00+09:00'],
+      },
+    ], () => clock);
+    await tester.pump(GuideSession.tickInterval);
+    expect(session.tracker.shift, const Duration(minutes: 3));
+
+    clock = _departure.add(const Duration(minutes: 9, seconds: 30));
+    await tester.pump(GuideSession.tickInterval);
+    expect(session.instruction.headline, startsWith('다음 역에서'));
+    ActiveGuide.instance.clear();
   });
 }
 

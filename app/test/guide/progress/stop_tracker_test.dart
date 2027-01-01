@@ -54,6 +54,7 @@ void main() {
   _registerPlatformWaitTests();
   _registerOnScheduleTests();
   _registerDelayTrackingTests();
+  _registerUpdateShiftTests();
   _registerTimetableDecreaseTests();
   _registerStopProximityTests();
   _registerBackwardJumpTests();
@@ -172,6 +173,20 @@ void _registerDelayTrackingTests() {
       4,
     ); // 계획(60초)보다 190초 늦은 지점 — 240초를 줄이지 않는다
     expect(tracker.countRemainingStops(null, null, 0, _makeTime(330)), 4);
+  });
+}
+
+void _registerUpdateShiftTests() {
+  test('StopTracker updateShift to an earlier train keeps the passed '
+      'stops', () {
+    final tracker = StopTracker(
+      _leg,
+      _line,
+      shift: const Duration(minutes: 10),
+    );
+    expect(tracker.countRemainingStops(37.5025, 127.0, 8, _makeTime(240)), 2);
+    tracker.updateShift(const Duration(minutes: 3));
+    expect(tracker.countRemainingStops(null, null, 0, _makeTime(240)), 2);
   });
 }
 

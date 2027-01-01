@@ -11,6 +11,9 @@ class BoardingWait {
 
   /// 정류장에서 이만큼 떨어졌으면 버스로 떠난 것이다. 정류장 근처를 서성이는 거리보다 길고 정류장 간격보다 짧게 잡았다.
   static const _leftStopMeters = 100.0;
+
+  /// 타는 곳 밖에서 처음 잡힌 자리보다 이만큼 더 멀어졌으면 차를 타고 떠난 것이다.
+  static const _leavingMeters = 100.0;
   static const _maxAccuracyMeters = 100.0;
 
   /// 위치가 이만큼 끊기고 탈 차가 떠난 지 _departedMargin 이 지나면 탄 것으로 본다.
@@ -43,10 +46,14 @@ class BoardingWait {
   /// 고른 차가 오는 시각.
   DateTime? _rideAt;
 
-  /// 위치가 타는 곳을 벗어난 것을 본 시각. 타는 곳에서 다시 잡히면 null.
+  /// 타는 곳 밖에서 잡히기 시작한(또는 끊겼다 다시 잡힌) 시각과 그때의 거리. 타는 곳에서 잡히면 null.
+  DateTime? _awaySince;
+  double _awayMeters = 0;
+
+  /// 차가 떠난 시각. 떠난 것으로 확인되기 전이면 null.
   DateTime? _leftAt;
 
-  /// 타는 곳에서 잡혔거나 이미 탔을 수 있는지. 거짓일 때 타는 곳 밖에서 잡히면 걸어오는 중으로 본다.
+  /// 타는 곳에서 잡혔거나 이미 탔을 수 있는지. 거짓일 때 타는 곳 밖에서 잡히면 걸어오는 중일 수 있다.
   bool _mayHaveBoarded = false;
 
   bool get waiting => _waitingSince != null;
@@ -70,6 +77,7 @@ class BoardingWait {
     _waitingSince = _mustBoard ? at : null;
     _mustArrive = mustArrive;
     _lastFixAt = null;
+    _awaySince = null;
     _leftAt = null;
     _mayHaveBoarded = mayHaveBoarded;
     final start = DateTime.tryParse(leg.start);
@@ -85,24 +93,44 @@ class BoardingWait {
   /// 위치 표본을 넣는다. 탑승역에서 차를 기다리는 표본이면 true.
   bool update(LatLng here, double accuracyMeters, DateTime at) {
     if (accuracyMeters > _maxAccuracyMeters) return false;
+    final previousAt = _lastFixAt;
     _lastFixAt = at;
     final atStation = !isAway(_leg!, here, accuracyMeters);
     if (atStation) _mustArrive = false;
-    if (!_mustBoard || _mustArrive) return _mustBoard && atStation;
+    if (!_mustBoard || _mustArrive) return false;
     if (atStation) {
+      // 걸어오는 동안 떠난 차는 놓친 것이다.
+      final walkedIn = !_mayHaveBoarded && _awaySince != null;
+      if (walkedIn && (_rideAt?.isBefore(at) ?? false)) _rideAt = null;
       _mayHaveBoarded = true;
+      _awaySince = null;
       _leftAt = null;
       _waitingSince ??= at;
-    } else if (waiting) {
-      _waitingSince = null;
-      _leftAt = at;
-      if (!_mayHaveBoarded) _rideAt = null;
+      return true;
     }
-    return atStation;
+    _waitingSince = null;
+    _observeAway(
+      _measureFromBoarding(_leg!, here),
+      at,
+      wasBlind: previousAt == null || at.difference(previousAt) >= _blindAfter,
+    );
+    return false;
+  }
+
+  /// 타는 곳에서 점점 멀어질 때만 떠난 것으로 본다. 한자리로 튄 표본과 역으로 걸어오는 표본은 멀어지지 않는다. 위치가 끊겼다
+  /// 돌아왔으면(wasBlind) 앞 표본이 튄 것일 수 있어 지금 시각을 쓴다.
+  void _observeAway(double meters, DateTime at, {required bool wasBlind}) {
+    final since = _awaySince;
+    if (since != null && meters > _awayMeters + _leavingMeters) {
+      _leftAt ??= wasBlind ? at : since;
+    } else if (since == null || wasBlind) {
+      _awaySince = at;
+      _awayMeters = meters;
+    }
   }
 
   /// 실시간 도착 시각들(이른 순)에서 탈 차를 골라 그 차가 오는 시각을 돌려준다. 모르면 null. 고른 차가 온 뒤에는 목록에서 사라져도
-  /// 그 시각을 유지하고, 떠난 뒤에는 떠난 것을 본 시각보다 늦게 잡지 않는다.
+  /// 그 시각을 유지하고, 떠난 뒤에는 떠난 시각보다 늦게 잡지 않는다.
   DateTime? chooseRide(List<DateTime> arrivals, DateTime at) {
     if (!_mustBoard || _mustArrive) return null;
     final from = _catchableFrom, chosen = _rideAt, since = _waitingSince;
@@ -138,14 +166,16 @@ class BoardingWait {
 
   /// here 가 leg 를 타는 역이나 정류장을 벗어난 곳인지.
   static bool isAway(Leg leg, LatLng here, double accuracyMeters) =>
-      measureDistanceMeters(
-            here.latitude,
-            here.longitude,
-            leg.fromLatitude,
-            leg.fromLongitude,
-          ) -
-          accuracyMeters >
+      _measureFromBoarding(leg, here) - accuracyMeters >
       (leg.ridesRail ? _leftStationMeters : _leftStopMeters);
+
+  static double _measureFromBoarding(Leg leg, LatLng here) =>
+      measureDistanceMeters(
+        here.latitude,
+        here.longitude,
+        leg.fromLatitude,
+        leg.fromLongitude,
+      );
 
   static DateTime _pickLater(DateTime a, DateTime b) => a.isAfter(b) ? a : b;
 }

@@ -47,6 +47,7 @@ void main() {
   _registerLateArrivalTests();
   _registerLateEntryTests();
   _registerLeftRideTests();
+  _registerJumpedFixTests();
 }
 
 void _registerUpdateTests() {
@@ -150,6 +151,18 @@ void _registerLateArrivalTests() {
     final rideAt = wait.chooseRide([_makeTimeAfter(600)], _makeTimeAfter(241));
     expect(rideAt, _makeTimeAfter(600));
   });
+
+  test('BoardingWait chooseRide while walking to the station keeps the coming '
+      'train', () {
+    final wait = _enterOnTime();
+    wait.chooseRide([_makeTimeAfter(240)], _makeTimeAfter(-180));
+    wait.update(_makePointNorth(-600), 20, _makeTimeAfter(-170));
+    wait.update(_makePointNorth(-450), 20, _makeTimeAfter(-70));
+    wait.update(_makePointNorth(-300), 20, _makeTimeAfter(30));
+    expect(wait.chooseRide([], _makeTimeAfter(30)), _makeTimeAfter(240));
+    wait.update(_makePointNorth(-100), 20, _makeTimeAfter(160));
+    expect(wait.chooseRide([], _makeTimeAfter(160)), _makeTimeAfter(240));
+  });
 }
 
 void _registerLateEntryTests() {
@@ -187,27 +200,16 @@ void _registerLateEntryTests() {
 
 void _registerLeftRideTests() {
   // 탄 버스가 정류장 앞 신호에 서 있는 동안 다음 버스를 고른다. 떠난 뒤에도 남으면 도착 예정이 한 배차 늦다.
-  test('BoardingWait chooseRide after leaving is not later than the time seen '
-      'leaving', () {
+  test('BoardingWait chooseRide after leaving is not later than the first fix '
+      'away', () {
     final wait = _enterOnTime();
     wait.chooseRide([_makeTimeAfter(0)], _makeTimeAfter(-180));
     wait.update(_makePointNorth(70), 10, _makeTimeAfter(70));
     wait.chooseRide([_makeTimeAfter(720)], _makeTimeAfter(70));
     wait.update(_makePointNorth(400), 10, _makeTimeAfter(100));
-    final rideAt = wait.chooseRide([], _makeTimeAfter(100));
+    wait.update(_makePointNorth(550), 10, _makeTimeAfter(110));
+    final rideAt = wait.chooseRide([], _makeTimeAfter(110));
     expect(rideAt, _makeTimeAfter(100));
-  });
-
-  test('BoardingWait chooseRide on a late train after a jumped fix on the '
-      'platform keeps the train time', () {
-    final wait = _enterOnTime();
-    wait.update(_makePointNorth(0), 20, _makeTimeAfter(-170));
-    wait.chooseRide([_makeTimeAfter(240)], _makeTimeAfter(-170));
-    wait.update(_makePointNorth(900), 20, _makeTimeAfter(-160));
-    wait.update(_makePointNorth(0), 20, _makeTimeAfter(-150));
-    wait.tick(_makeTimeAfter(271), const Duration(seconds: 240));
-    final rideAt = wait.chooseRide([], _makeTimeAfter(271));
-    expect(rideAt, _makeTimeAfter(240));
   });
 
   // 지하에서 위치가 잡힐 때 지난 역 자리가 다시 찍힌다.
@@ -219,5 +221,44 @@ void _registerLeftRideTests() {
     wait.update(_makePointNorth(0), 20, _makeTimeAfter(150));
     final rideAt = wait.chooseRide([_makeTimeAfter(600)], _makeTimeAfter(160));
     expect(rideAt, _makeTimeAfter(0));
+  });
+}
+
+void _registerJumpedFixTests() {
+  // 지난 역 자리로 튄 표본이 이어진 뒤 위치가 끊기고, 늦게 온 열차로 떠난 뒤 더 먼 자리에서 돌아온다.
+  test('BoardingWait chooseRide after fixes jumped to one place keeps the late '
+      'train', () {
+    final wait = _enterOnTime();
+    wait.update(_makePointNorth(0), 20, _makeTimeAfter(-170));
+    wait.chooseRide([_makeTimeAfter(240)], _makeTimeAfter(-170));
+    wait.update(_makePointNorth(-1000), 20, _makeTimeAfter(-160));
+    wait.update(_makePointNorth(-1000), 20, _makeTimeAfter(-158));
+    expect(wait.chooseRide([], _makeTimeAfter(-150)), _makeTimeAfter(240));
+    wait.update(_makePointNorth(1200), 20, _makeTimeAfter(300));
+    expect(wait.chooseRide([], _makeTimeAfter(300)), _makeTimeAfter(240));
+  });
+
+  test('BoardingWait chooseRide on a late train first seen nearer than the '
+      'jumped fix keeps the train time', () {
+    final wait = _enterOnTime();
+    wait.update(_makePointNorth(0), 20, _makeTimeAfter(-170));
+    wait.chooseRide([_makeTimeAfter(240)], _makeTimeAfter(-170));
+    wait.update(_makePointNorth(-1000), 20, _makeTimeAfter(-160));
+    wait.update(_makePointNorth(600), 20, _makeTimeAfter(280));
+    wait.update(_makePointNorth(1150), 20, _makeTimeAfter(295));
+    expect(wait.chooseRide([], _makeTimeAfter(295)), _makeTimeAfter(240));
+  });
+
+  test('BoardingWait chooseRide on a late train after fixes jumped further and '
+      'came back keeps the train time', () {
+    final wait = _enterOnTime();
+    wait.update(_makePointNorth(0), 20, _makeTimeAfter(-170));
+    wait.chooseRide([_makeTimeAfter(240)], _makeTimeAfter(-170));
+    wait.update(_makePointNorth(900), 20, _makeTimeAfter(-160));
+    wait.update(_makePointNorth(1100), 20, _makeTimeAfter(-158));
+    wait.update(_makePointNorth(0), 20, _makeTimeAfter(-150));
+    wait.tick(_makeTimeAfter(271), const Duration(seconds: 240));
+    final rideAt = wait.chooseRide([], _makeTimeAfter(271));
+    expect(rideAt, _makeTimeAfter(240));
   });
 }

@@ -898,10 +898,9 @@ class GuideSession extends ChangeNotifier {
     if (rideAt == null) return;
     final before = tracker.shift;
     tracker.expectDeparture(rideAt);
-    if (tracker.shift != before) _persist();
-    if (!_wait.waiting) return;
-    // 차가 올 때까지는 타는 곳에 있다. 위치가 끊겨도 시간표로 센 정거장이 앞서가지 않게 한다.
-    _stops.observeWaiting(at.isBefore(rideAt) ? at : rideAt);
+    if (tracker.shift == before) return;
+    _stops.updateShift(tracker.shift);
+    _persist();
   }
 
   void _observeGroundLevel(LatLng here, double accuracyMeters, DateTime at) {

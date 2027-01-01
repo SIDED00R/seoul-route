@@ -11,6 +11,7 @@ class StopTracker {
   /// shift 는 계획보다 밀린 시간(LegTracker.shift) — 다음 차를 탔으면 정차 시각도 그만큼 늦다.
   StopTracker(Leg leg, List<LatLng> points, {Duration shift = Duration.zero})
     : stops = leg.stops,
+      _plannedStart = DateTime.tryParse(leg.start),
       _legStart = DateTime.tryParse(leg.start)?.add(shift),
       _stopAlongMeters = [
         for (final stop in leg.stops)
@@ -19,7 +20,10 @@ class StopTracker {
       _points = points;
 
   final List<TransitStop> stops;
-  final DateTime? _legStart;
+  final DateTime? _plannedStart;
+
+  /// 밀린 시간을 더한 출발 시각.
+  DateTime? _legStart;
   final List<double> _stopAlongMeters;
   final List<LatLng> _points;
 
@@ -40,6 +44,12 @@ class StopTracker {
   /// 탑승역에서 열차를 기다리는 표본을 받았다. 경로선에 대기에는 부정확한 위치라도 기다린 시간을 지연으로 잡아, 시간표로 센
   /// 정거장이 앞서가지 않게 한다.
   void observeWaiting(DateTime now) => _observeDelay(0, now);
+
+  /// 기다리는 차가 바뀌어 밀린 시간이 달라졌다. 정차 시각만 옮기고 위치로 확인한 통과 정차는 그대로 둔다.
+  void updateShift(Duration shift) {
+    _legStart = _plannedStart?.add(shift);
+    _delay = Duration.zero;
+  }
 
   /// 남은 정거장 수(하차역 포함). 위치가 없으면 시간표로 센다.
   int countRemainingStops(
