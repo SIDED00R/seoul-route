@@ -93,7 +93,13 @@ class GuideSession extends ChangeNotifier {
     _remainingStopCount = tracker.current.transitLeg
         ? tracker.current.stops.length + 1
         : 0;
-    _wait.enter(tracker.current, riding: false, shift: tracker.shift);
+    _wait.enter(
+      tracker.current,
+      riding: false,
+      at: _readClock(),
+      mayHaveBoarded: _resumedTripId != null,
+      shift: tracker.shift,
+    );
     _replanTrigger.startLeg(_readClock(), here: null, trustBoard: false);
     _instruction = _buildInstruction();
   }
@@ -670,24 +676,26 @@ class GuideSession extends ChangeNotifier {
     _steps = _createStepTracker(leg);
     _stops = StopTracker(leg, tracker.currentPoints, shift: tracker.shift);
     _remainingStopCount = leg.transitLeg ? leg.stops.length + 1 : 0;
-    final here = _here;
+    final here = _here, now = _readClock();
     _wait.enter(
       leg,
-      // 손으로 옮긴 자리가 타는 곳 밖이면 이미 타고 가는 중이다.
-      riding:
-          staysOnTrain ||
-          tracker.boardedByPosition ||
-          (manual && here != null && BoardingWait.isAway(leg, here, 0)),
+      riding: staysOnTrain || tracker.boardedByPosition,
+      at: now,
+      mayHaveBoarded: manual,
       shift: tracker.shift,
       mustArrive: ridesToStation,
     );
-    _replanTrigger.startLeg(_readClock(), here: here, trustBoard: !manual);
+    // 손으로 옮긴 자리가 타는 곳 밖이면 타고 가는 중으로 시작하고, 타는 곳에서 잡히면 기다리는 중으로 바꾼다.
+    if (manual && here != null && BoardingWait.isAway(leg, here, 0)) {
+      _wait.update(here, 0, now);
+    }
+    _replanTrigger.startLeg(now, here: here, trustBoard: !manual);
     _forgetGroundAfterRail();
     unawaited(_refreshNextArrivals()); // 앞 구간의 다음 차를 지운 뒤에 문구를 만든다
     _instruction = _buildInstruction();
     unawaited(_refreshLandmarks());
     _announce();
-    _persist(); // 구간·밀린 시간이 바뀔 때만 남기면 된다(나머지는 안내 내내 그대로다)
+    _persist(); // 구간·밀린 시간이 바뀔 때만 남기면 된다(_followNextRide 도 남긴다). 나머지는 안내 내내 그대로다
   }
 
   /// 지하철·철도 구간을 마치고 넘어왔으면 앞서 잰 지상 기준을 버린다. 같은 자리에서 구간만 갈아 끼웠으면 그대로 둔다.
@@ -715,6 +723,13 @@ class GuideSession extends ChangeNotifier {
       tracker.currentPoints,
       shift: tracker.shift,
     );
+    _wait.enter(
+      tracker.current,
+      riding: false,
+      at: _readClock(),
+      shift: tracker.shift,
+    );
+    unawaited(_refreshNextArrivals());
     _instruction = buildStayOverInstruction(_buildInstruction());
     _announce();
     _persist();
@@ -876,12 +891,15 @@ class GuideSession extends ChangeNotifier {
     _notify();
   }
 
-  /// 기다리는 동안 밀린 시간(도착 예정과 시간표 판정)을 실시간으로 올 차에 맞춘다.
+  /// 밀린 시간(도착 예정과 시간표 판정)을 실시간으로 올 차에 맞춘다. 떠난 뒤에는 떠난 시각에 맞춘다.
   void _followNextRide(DateTime at) {
-    if (!waitingToBoard) return;
+    if (staying) return;
     final rideAt = _wait.chooseRide(_nextArrivals.liveTimes, at);
     if (rideAt == null) return;
+    final before = tracker.shift;
     tracker.expectDeparture(rideAt);
+    if (tracker.shift != before) _persist();
+    if (!_wait.waiting) return;
     // 차가 올 때까지는 타는 곳에 있다. 위치가 끊겨도 시간표로 센 정거장이 앞서가지 않게 한다.
     _stops.observeWaiting(at.isBefore(rideAt) ? at : rideAt);
   }

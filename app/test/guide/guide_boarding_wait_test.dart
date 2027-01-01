@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_session.dart';
+import 'package:seoul_route/guide/guide_store.dart';
+import 'package:seoul_route/itinerary/itinerary.dart';
 
 import '../support/guide_harness.dart';
 import '../support/guide_lifecycle_fixture.dart';
@@ -33,6 +37,12 @@ Map<String, dynamic> _makeStop(
 void main() {
   useGuideFixture();
 
+  _registerWaitingTests();
+  _registerLeavingTests();
+  _registerResumedRideTests();
+}
+
+void _registerWaitingTests() {
   // 정확도 70m 는 기다리는지 판정하기에는 충분하지만 경로선에 대어 정거장을 세기에는 부정확하다.
   test('GuideSession leaving the platform after waiting past the planned stops '
       'with imprecise positions counts every stop', () async {
@@ -58,11 +68,70 @@ void main() {
     await tester.pump(GuideSession.tickInterval);
     expect(session.waitingToBoard, isTrue);
     expect(session.arrival, _departure.add(const Duration(minutes: 9)));
+    // 앱이 죽었다 살아나도 늦은 만큼을 잃지 않는다.
+    final saved = await store.load(now: clock);
+    expect(saved!.shift, const Duration(minutes: 4));
 
     clock = _departure.add(const Duration(minutes: 5));
     await tester.pump(GuideSession.tickInterval);
     expect(session.waitingToBoard, isFalse);
     expect(session.instruction.headline, contains('4정거장'));
+    ActiveGuide.instance.clear();
+  });
+}
+
+void _registerLeavingTests() {
+  // 탄 차가 목록에서 사라져 9분 뒤의 다음 차만 보이는데 2분에 떠난다.
+  test('GuideSession leaving before the listed ride measures the delay from '
+      'the leaving', () async {
+    var clock = _departure;
+    api.liveArrivals = [_departure.add(const Duration(minutes: 9))];
+    final session = await startSession([_fourStops], clock: () => clock);
+    await push(makePosition(37.5, 127.0));
+    expect(session.tracker.shift, const Duration(minutes: 9));
+
+    clock = _departure.add(const Duration(minutes: 2));
+    await push(makePosition(37.504, 127.0));
+    expect(session.waitingToBoard, isFalse);
+    expect(session.tracker.shift, const Duration(minutes: 2));
+  });
+}
+
+void _registerResumedRideTests() {
+  // 되살린 안내는 기기 시계를 쓴다. 도착 정보는 아직 승강장에 있는 것처럼 다음 열차를 준다.
+  testWidgets('GuideSession resumed ten minutes into the ride keeps the ride '
+      'and its delay', (tester) async {
+    final now = DateTime.now();
+    final itinerary = Itinerary.fromJson(
+      makeItineraryJson([
+        {
+          ..._fourStops,
+          'start': now.subtract(const Duration(minutes: 10)).toIso8601String(),
+          'end': now.add(const Duration(minutes: 10)).toIso8601String(),
+        },
+      ]),
+    );
+    api.liveArrivals = [now.add(const Duration(minutes: 4))];
+    final session = GuideSession.resume(
+      GuideSnapshot(
+        tripId: 'T1',
+        request: guideRequest,
+        itinerary: itinerary,
+        legs: itinerary.legs,
+        legIndex: 0,
+        shift: Duration.zero,
+        startedAt: now.subtract(const Duration(minutes: 15)),
+      ),
+      api: api,
+      speak: (_) async {},
+    );
+    ActiveGuide.instance.set(session);
+    unawaited(session.start());
+    await settle(tester);
+    await tester.pump(GuideSession.tickInterval);
+
+    expect(session.waitingToBoard, isFalse);
+    expect(session.tracker.shift, Duration.zero);
     ActiveGuide.instance.clear();
   });
 }

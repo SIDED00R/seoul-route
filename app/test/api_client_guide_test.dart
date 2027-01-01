@@ -82,7 +82,8 @@ void _registerNextArrivalTests() {
   test('ApiClient fetchNextArrivals for a bus reads the times and the end of '
       'service', () async {
     final reply = await _callWithReply(
-      '/bus/arrivals?route_id=seoul%3AB_100100063&stop_id=seoul%3ABS_101000001',
+      '/bus/arrivals?route_id=seoul%3AB_100100063&stop_id=seoul%3ABS_101000001'
+          '&route=402',
       '{"arrivals":[{"seconds":95}],"ended":true}',
       (api) => api.fetchNextArrivals(_busLeg, () => DateTime(2026, 9, 18, 9)),
     );

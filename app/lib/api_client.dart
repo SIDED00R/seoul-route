@@ -171,6 +171,7 @@ class ApiClient {
             queryParameters: {
               'route_id': leg.routeId,
               'stop_id': leg.fromStopId,
+              'route': leg.route,
             },
           );
     final json = await _decode(

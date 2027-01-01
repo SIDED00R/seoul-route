@@ -103,6 +103,7 @@ Instruction _buildStayInstruction({
 /// 체류가 끝났을 때 한 번 읽을 안내. after 의 안내 시점(cueKey)으로 읽어 같은 안내를 다시 읽지 않게 한다.
 Instruction buildStayOverInstruction(Instruction after) => Instruction(
   headline: after.headline,
+  nextArrivals: after.nextArrivals,
   details: after.details,
   next: after.next,
   utterance: after.utterance == null

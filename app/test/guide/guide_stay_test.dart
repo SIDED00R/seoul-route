@@ -40,6 +40,7 @@ void _registerStayTests() {
   group('Stay at a via place', () {
     _registerStayStartTests();
     _registerStayEndTests();
+    _registerStayBeforeRideTests();
     _registerStayResumeTests();
     _registerStayTripTests();
     _registerStayExitTests();
@@ -164,6 +165,36 @@ void _registerStayEndTests() {
 
     expect(session.staying, isFalse);
     expect(session.arrival, DateTime(2026, 9, 20, 9, 40));
+  });
+}
+
+void _registerStayBeforeRideTests() {
+  // 09:10 에 닿아 체류 끝은 09:40 이다. 계획(09:35)보다 늦은 09:36 에 끝내면 그 뒤 첫 열차(09:38)를 탄다.
+  test('GuideSession endStay after walking away from the station waits for the '
+      'first train after now', () async {
+    api.liveArrivals = [
+      DateTime(2026, 9, 20, 9, 38),
+      DateTime(2026, 9, 20, 9, 48),
+    ];
+    final session = await _stayAtVia(
+      route: _makeViaItinerary([
+        _makeWalkLegJson('코엑스', 37.5, 37.501, 0, 5, stay: true),
+        {
+          ..._makeWalkLegJson('도착지', 37.501, 37.55, 35, 45),
+          'mode': 'SUBWAY',
+          'transit_leg': true,
+          'route': '2호선',
+          'next_stop': '역1',
+        },
+      ], 45),
+    );
+    await push(makePosition(37.5065, 127.0)); // 머무는 동안 역에서 약 600m 떨어진 곳에 다녀온다
+    _clock = _makeTime(36);
+    session.endStay();
+    await pumpEventQueue();
+
+    expect(session.waitingToBoard, isTrue);
+    expect(session.arrival, DateTime(2026, 9, 20, 9, 48));
   });
 }
 
