@@ -298,6 +298,14 @@ class LegTracker {
     shift = board.difference(start);
   }
 
+  /// 기다리는 차가 실시간으로 departure 에 온다. 계획보다 늦은 만큼을 밀린 시간으로 잡고, 이르면 계획대로 둔다.
+  void expectDeparture(DateTime departure) {
+    final start = DateTime.tryParse(current.start);
+    if (start == null) return;
+    final late = departure.difference(start);
+    shift = late.isNegative ? Duration.zero : late;
+  }
+
   void goToNext({DateTime? now}) {
     if (!isLast) _goto(index + 1, now ?? DateTime.now(), manual: true);
   }

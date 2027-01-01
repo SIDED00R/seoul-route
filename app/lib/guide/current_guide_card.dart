@@ -64,6 +64,8 @@ class CurrentGuideCard extends StatelessWidget {
               color: AppColors.onPrimary,
             ),
           ),
+          if (session.instruction.nextArrivals.isNotEmpty)
+            Text(session.instruction.nextArrivals),
           Text(
             [
               if (arrival != null) '${formatClock(arrival.toLocal())} 도착',

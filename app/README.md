@@ -127,7 +127,7 @@ lib/auth/       Google 로그인과 JWT 저장
 lib/guide/      안내 세션과 안내 화면, 홈의 안내 카드, 알림, 미니 지도
 lib/guide/progress/     지금 구간과 걸음, 정차, 승차와 도착 판정
 lib/guide/deviation/    계획과 다르게 움직였는지 판정과 다시 찾기
-lib/guide/instruction/  지금 할 일과 다음 할 일 문구, 다음 열차
+lib/guide/instruction/  지금 할 일과 다음 할 일 문구, 다음 열차와 버스
 lib/guide/voice/        안내 문장 읽기와 목소리
 lib/guide/sensing/      기압과 활동 인식으로 하는 판정(지상과 지하, 탈것, 건물 나오기)
 lib/guide/trace/        위치 샘플 업로드와 속도 프로파일

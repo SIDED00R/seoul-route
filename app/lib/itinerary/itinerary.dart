@@ -42,6 +42,8 @@ class Leg {
     required this.toLatitude,
     required this.toLongitude,
     required this.route,
+    this.routeId = '',
+    this.fromStopId = '',
     required this.rentedBike,
     required this.transitLeg,
     required this.polyline,
@@ -79,6 +81,8 @@ class Leg {
   final double toLatitude;
   final double toLongitude;
   final String route; // 버스 번호·호선
+  final String routeId; // 노선과 타는 정류장의 ID. 버스의 다음 차를 물을 때 쓴다
+  final String fromStopId;
   final bool rentedBike; // 따릉이 leg
   final bool transitLeg;
   final String polyline; // Google encoded polyline
@@ -122,6 +126,8 @@ class Leg {
     toLatitude: (json['to_latitude'] as num).toDouble(),
     toLongitude: (json['to_longitude'] as num).toDouble(),
     route: (json['route'] as String?) ?? '',
+    routeId: (json['route_id'] as String?) ?? '',
+    fromStopId: (json['from_stop_id'] as String?) ?? '',
     rentedBike: (json['rented_bike'] as bool?) ?? false,
     transitLeg: (json['transit_leg'] as bool?) ?? false,
     polyline: (json['polyline'] as String?) ?? '',
@@ -161,6 +167,11 @@ class Leg {
 
   /// 지하철·철도 탑승 구간.
   bool get ridesRail => transitLeg && (mode == 'SUBWAY' || mode == 'RAIL');
+
+  /// 타는 곳의 다음 차를 서버에 물을 수 있는 구간인지.
+  bool get hasLiveArrivals => ridesRail
+      ? nextStop.isNotEmpty
+      : transitLeg && routeId.isNotEmpty && fromStopId.isNotEmpty;
 
   /// "검색 당시 자전거 3대". 실시간 대수를 모르면 null.
   /// 경로를 찾은 순간의 값이고 그 뒤로 갱신되지 않는다 — 서버는 10분 넘게 낡은 스냅샷이면 아예 안 내려주지만,

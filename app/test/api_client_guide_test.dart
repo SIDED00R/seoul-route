@@ -20,7 +20,7 @@ final _leg = Leg.fromJson(const {
   'next_stop': '시청',
 });
 
-/// path 요청에만 body 를 주고 나머지는 404 인 서버에 call 을 보낸다.
+/// 주소가 path 로 시작하는 요청에만 body 를 주고 나머지는 404 인 서버에 call 을 보낸다.
 Future<T> _callWithReply<T>(
   String path,
   String body,
@@ -28,7 +28,7 @@ Future<T> _callWithReply<T>(
 ) => http.runWithClient(
   () => call(ApiClient(baseUrl: 'http://server', token: 't')),
   () => MockClient(
-    (request) async => request.url.path == path
+    (request) async => '${request.url}'.startsWith('http://server$path')
         ? http.Response(
             body,
             200,
@@ -38,28 +38,58 @@ Future<T> _callWithReply<T>(
   ),
 );
 
-// 이 네 요청을 부르는 쪽은 오류를 삼킨다. 응답 키가 어긋나면 기능만 조용히 꺼진다.
+final _busLeg = Leg.fromJson(const {
+  'mode': 'BUS',
+  'duration_seconds': 300,
+  'distance_meters': 1100,
+  'from_name': '서울역버스환승센터',
+  'to_name': '시청앞',
+  'from_latitude': 37.5547,
+  'from_longitude': 126.9707,
+  'to_latitude': 37.5637,
+  'to_longitude': 126.977,
+  'route': '402',
+  'route_id': 'seoul:B_100100063',
+  'from_stop_id': 'seoul:BS_101000001',
+  'transit_leg': true,
+});
+
+// 이 요청들을 부르는 쪽은 오류를 삼킨다. 응답 키가 어긋나면 기능만 조용히 꺼진다.
 void main() {
-  _registerNextTrainTests();
+  _registerNextArrivalTests();
   _registerGroundPressureTests();
   _registerNearestStationTests();
   _registerSurfaceTrackTests();
 }
 
-void _registerNextTrainTests() {
-  test('ApiClient fetchNextTrains with an arriving train reads every '
+void _registerNextArrivalTests() {
+  test('ApiClient fetchNextArrivals with an arriving train reads every '
       'field', () async {
-    final trains = await _callWithReply(
+    final reply = await _callWithReply(
       '/subway/arrivals',
       '{"arrivals":[{"seconds":95,"destination":"인천","express":true,'
           '"platform":"2"}]}',
-      (api) => api.fetchNextTrains(_leg, () => DateTime(2026, 9, 18, 9)),
+      (api) => api.fetchNextArrivals(_leg, () => DateTime(2026, 9, 18, 9)),
     );
 
-    expect(trains.single.arrivesAt, DateTime(2026, 9, 18, 9, 1, 35));
-    expect(trains.single.destination, '인천');
-    expect(trains.single.express, isTrue);
-    expect(trains.single.platform, '2');
+    final train = reply.arrivals.single;
+    expect(train.arrivesAt, DateTime(2026, 9, 18, 9, 1, 35));
+    expect(train.destination, '인천');
+    expect(train.express, isTrue);
+    expect(train.platform, '2');
+  });
+
+  test('ApiClient fetchNextArrivals for a bus reads the times and the end of '
+      'service', () async {
+    final reply = await _callWithReply(
+      '/bus/arrivals?route_id=seoul%3AB_100100063&stop_id=seoul%3ABS_101000001'
+          '&route=402',
+      '{"arrivals":[{"seconds":95}],"ended":true}',
+      (api) => api.fetchNextArrivals(_busLeg, () => DateTime(2026, 9, 18, 9)),
+    );
+
+    expect(reply.arrivals.single.arrivesAt, DateTime(2026, 9, 18, 9, 1, 35));
+    expect(reply.ended, isTrue);
   });
 }
 

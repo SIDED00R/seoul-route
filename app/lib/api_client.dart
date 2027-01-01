@@ -6,7 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 import 'auth/token_storage.dart';
 import 'guide/deviation/nearby_station.dart';
-import 'guide/instruction/next_train.dart';
+import 'guide/instruction/next_arrival.dart';
 import 'guide/trace/speed_profile.dart';
 import 'guide/trace/trace_sample.dart';
 import 'itinerary/itinerary.dart';
@@ -152,29 +152,41 @@ class ApiClient {
     return landmark == null ? null : landmark['name'] as String;
   }
 
-  /// 지하철·철도 구간 leg 를 탈 수 있는 다음 열차(이른 순). readClock 은 응답을 받은 시각을 잰다.
-  Future<List<NextTrain>> fetchNextTrains(
+  /// 대중교통 구간 leg 를 탈 수 있는 다음 열차나 버스(이른 순). ended 는 지금 운행하지 않는 버스라는 뜻이다. readClock 은 응답을
+  /// 받은 시각을 잰다.
+  Future<({List<NextArrival> arrivals, bool ended})> fetchNextArrivals(
     Leg leg,
     DateTime Function() readClock,
   ) async {
-    final uri = Uri.parse('$baseUrl/subway/arrivals').replace(
-      queryParameters: {
-        'line': leg.route,
-        'station': leg.fromName,
-        'next': leg.nextStop,
-        'to': leg.toName,
-      },
-    );
+    final uri = leg.ridesRail
+        ? Uri.parse('$baseUrl/subway/arrivals').replace(
+            queryParameters: {
+              'line': leg.route,
+              'station': leg.fromName,
+              'next': leg.nextStop,
+              'to': leg.toName,
+            },
+          )
+        : Uri.parse('$baseUrl/bus/arrivals').replace(
+            queryParameters: {
+              'route_id': leg.routeId,
+              'stop_id': leg.fromStopId,
+              'route': leg.route,
+            },
+          );
     final json = await _decode(
       await http
           .get(uri, headers: _headers)
           .timeout(const Duration(seconds: 10)),
     );
     final receivedAt = readClock();
-    return [
-      for (final train in json['arrivals'] as List<dynamic>)
-        NextTrain.fromJson(train as Map<String, dynamic>, receivedAt),
-    ];
+    return (
+      arrivals: [
+        for (final arrival in json['arrivals'] as List<dynamic>)
+          NextArrival.fromJson(arrival as Map<String, dynamic>, receivedAt),
+      ],
+      ended: (json['ended'] as bool?) ?? false,
+    );
   }
 
   /// 좌표에서 가까운 지하철역 지상의 지금 기압(hPa). 근처에 높이를 아는 역이 없으면 null.

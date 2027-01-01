@@ -25,7 +25,7 @@ type Corrector struct {
 
 // Adjust 는 "지금 출발" 후보들의 첫 탑승을 보정한 사본을 돌려준다. 일부만 보정하면 시간표 값 그대로인 후보가 더 빨라 보여
 // 목록에 뽑히므로 모두 보정한다. 실패한 후보는 시간표 값 그대로다. 첫 탑승 버스가 그 정류장에서 실시간 "운행종료" 인 후보는
-// 뺀다(막차대·심야버스 조건 shouldDropEndedBus).
+// 뺀다(막차대·심야버스 조건 TrustsBusEnded).
 func (c *Corrector) Adjust(ctx context.Context, itineraries []otp.Itinerary) []otp.Itinerary {
 	ctx, cancel := context.WithTimeout(ctx, adjustTimeout)
 	defer cancel()
@@ -42,7 +42,7 @@ func (c *Corrector) Adjust(ctx context.Context, itineraries []otp.Itinerary) []o
 	return out
 }
 
-// adjustOne 은 첫 탑승을 보정한 사본과, 첫 탑승 버스가 shouldDropEndedBus 조건에서 "운행종료" 인지를 돌려준다.
+// adjustOne 은 첫 탑승을 보정한 사본과, 첫 탑승 버스가 TrustsBusEnded 조건에서 "운행종료" 인지를 돌려준다.
 func (c *Corrector) adjustOne(ctx context.Context, now time.Time, itinerary otp.Itinerary) (otp.Itinerary, bool) {
 	k := firstTransit(itinerary.Legs)
 	if k < 0 {
@@ -59,7 +59,7 @@ func (c *Corrector) adjustOne(ctx context.Context, now time.Time, itinerary otp.
 	switch {
 	case leg.Mode == "BUS" && c.Bus != nil:
 		var ended bool
-		if etaSeconds, ended = c.fetchBusETA(ctx, leg); ended && shouldDropEndedBus(leg, scheduled) {
+		if etaSeconds, ended = c.fetchBusETA(ctx, leg); ended && TrustsBusEnded(leg.Route, scheduled) {
 			return itinerary, true
 		}
 	case (leg.Mode == "SUBWAY" || leg.Mode == "RAIL") && c.Subway != nil:
@@ -159,15 +159,10 @@ func shiftToBoarding(itinerary otp.Itinerary, k int, delta time.Duration, now ti
 	return itinerary
 }
 
-// fetchBusETA: RouteID "seoul:B_100100063" → busRouteId, FromStopID "seoul:BS_123000354" → stId. 두 번째 값은 그 정류장이
-// "운행종료" 인지(조회 실패·정보 없음이면 false).
+// fetchBusETA 는 leg 를 탈 정류장에 다음 차가 오기까지의 초다. 두 번째 값은 그 정류장이 "운행종료" 인지(조회 실패·정보 없음이면
+// false).
 func (c *Corrector) fetchBusETA(ctx context.Context, leg otp.Leg) ([]int, bool) {
-	routeID, isBusRoute := strings.CutPrefix(afterColon(leg.RouteID), "B_")
-	stopID, isBusStop := strings.CutPrefix(afterColon(leg.FromStopID), "BS_")
-	if !isBusRoute || !isBusStop {
-		return nil, false
-	}
-	arrival, found, err := c.Bus.FetchArrival(ctx, routeID, stopID)
+	arrival, found, err := c.Bus.FetchArrivalByGTFSID(ctx, leg.RouteID, leg.FromStopID)
 	if err != nil {
 		c.warn("bus arrival", err)
 		return nil, false

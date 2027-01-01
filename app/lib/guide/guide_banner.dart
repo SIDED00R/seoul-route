@@ -70,6 +70,13 @@ class GuideBanner extends StatelessWidget {
           instruction.headline,
           style: AppTextStyles.headline.copyWith(color: AppColors.onPrimary),
         ),
+        if (instruction.nextArrivals.isNotEmpty)
+          Text(
+            instruction.nextArrivals,
+            style: AppTextStyles.sectionTitle.copyWith(
+              color: AppColors.onPrimary,
+            ),
+          ),
         for (final detail in instruction.details) Text(detail),
       ],
     ),

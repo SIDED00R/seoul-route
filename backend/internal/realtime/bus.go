@@ -27,7 +27,7 @@ const (
 // BusArrival 은 한 정류장의 다음 차 도착 예정(초). 값이 없으면 nil.
 type BusArrival struct {
 	ExpectedSeconds []int // 첫 차, 둘째 차 순. "출발대기"·"운행종료" 는 제외. 캐시 경과시간을 뺀 값이라 음수(이미 지나감)일 수 있다
-	Ended           bool  // 첫 차 자리가 "운행종료": 이 정류장에 오늘 더 올 차가 없다
+	Ended           bool  // 첫 차 자리가 "운행종료". 첫차 전에도 이렇게 온다(TrustsBusEnded)
 }
 
 // BusClient 는 서울 버스 도착정보 getArrInfoByRouteAll(노선 전체 정류장) 클라이언트.
@@ -101,6 +101,17 @@ func (c *BusClient) FetchArrival(ctx context.Context, routeID, stationID string)
 	}
 	arrival, ok := entry.arrival(stationID, c.now())
 	return arrival, ok, nil
+}
+
+// FetchArrivalByGTFSID 는 경로 응답의 노선 ID("seoul:B_100100063")와 정류장 ID("seoul:BS_123000354")로 FetchArrival 을
+// 부른다. 버스의 ID 가 아니면 false.
+func (c *BusClient) FetchArrivalByGTFSID(ctx context.Context, routeID, stopID string) (BusArrival, bool, error) {
+	busRouteID, isBusRoute := strings.CutPrefix(afterColon(routeID), "B_")
+	stationID, isBusStop := strings.CutPrefix(afterColon(stopID), "BS_")
+	if !isBusRoute || !isBusStop {
+		return BusArrival{}, false, nil
+	}
+	return c.FetchArrival(ctx, busRouteID, stationID)
 }
 
 type busArrivalResponse struct {

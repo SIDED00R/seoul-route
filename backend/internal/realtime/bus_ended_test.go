@@ -43,6 +43,25 @@ func TestCorrectorAdjustEndedBus(t *testing.T) {
 	}
 }
 
+// 컨테이너 시계는 UTC 다. 그대로 시를 읽으면 첫차 전과 낮이 뒤바뀐다.
+func TestTrustsBusEndedOnUTCClock(t *testing.T) {
+	for _, testCase := range []struct {
+		at   string
+		want bool
+	}{
+		{"2026-09-14T18:30:00Z", false}, // KST 03:30
+		{"2026-09-15T04:00:00Z", true},  // KST 13:00
+	} {
+		clock, err := time.Parse(time.RFC3339, testCase.at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := TrustsBusEnded("402", clock); got != testCase.want {
+			t.Errorf("TrustsBusEnded(402, %s)=%v, want %v", testCase.at, got, testCase.want)
+		}
+	}
+}
+
 // 출발대기(아직 첫차 전)는 남긴다. 순서는 그대로.
 func checkAdjustEndedBusDroppedAndOthersKeptInOrder(t *testing.T, ctx context.Context) {
 	upstream := fixedResponse(t, `{"msgHeader":{"headerCd":"0","headerMsg":"ok"},"msgBody":{"itemList":[

@@ -127,7 +127,7 @@ class StationEntryDetector {
   }
 
   /// 역에 들어가 갈아 끼운 구간 boarding 의 열차를 기다리다 타지 않고 지상으로 나왔는지. waiting 은 아직 그 역에서 기다리는
-  /// 중(TrainWait.waiting)이라는 뜻이다.
+  /// 중(BoardingWait.waiting)이라는 뜻이다.
   bool hasLeftUnboarded(
     Leg? boarding,
     double accuracyMeters,
