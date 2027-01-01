@@ -69,8 +69,8 @@ func (s *Server) handlePlacesSearch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"places": placesFromDocuments(rankPlaces(search))})
 }
 
-// searchKakaoPlaces 는 본 검색과, 순서를 보태는 보조 검색(역, 검색어를 완성한 알려진 장소)을 동시에 부른다.
-// 보조 검색은 실패하거나 boostTimeout 안에 답하지 않으면 결과가 없는 것으로 본다.
+// searchKakaoPlaces 는 본 검색과, 순서를 보태는 보조 검색(역, 검색어를 완성한 알려진 장소)을 동시에 부른다. 본 검색이 장소 한 곳
+// 근처로 좁혀졌으면 넓혀 다시 찾는다. 보조 검색은 실패하거나 boostTimeout 안에 답하지 않으면 결과가 없는 것으로 본다.
 func (s *Server) searchKakaoPlaces(ctx context.Context, query string, at searchPoint) (placeSearch, kakaoFail) {
 	search := placeSearch{query: query}
 	var stations <-chan kakaoKeywordResult
@@ -89,12 +89,18 @@ func (s *Server) searchKakaoPlaces(ctx context.Context, query string, at searchP
 	if failure != kakaoOK {
 		return search, failure
 	}
+	widened := s.startWidenedSearches(ctx, search.main, at)
 	if needsStationBoost(query, search.main) {
 		search.stations = (<-stations).Documents
 	}
 	for i, completion := range completions {
 		search.completed = append(search.completed, completedSearch{Place: completion, result: <-results[i]})
 	}
+	var found []kakaoPlaceDocument
+	for _, result := range widened {
+		found = append(found, (<-result).Documents...)
+	}
+	search.widened = pickWidened(query, search.main.Documents, found, at)
 	return search, kakaoOK
 }
 
@@ -115,9 +121,9 @@ func (s *Server) startBoostSearch(
 }
 
 // shopDocuments 는 상가 이름 부분 일치를 카카오 문서 형태로 돌려준다. 카카오가 검색어를 다른 단어로 쪼개 읽었을 때만(입력 중인
-// 단어) 찾는다.
+// 단어) 찾는다. 넓혀 다시 찾은 곳이 있으면 줄여 쓴 검색어를 알아들은 것이다.
 func (s *Server) shopDocuments(search placeSearch, at searchPoint) []kakaoPlaceDocument {
-	if s.Shops == nil || kakaoUnderstood(search.query, search.understandingDocuments()) {
+	if s.Shops == nil || len(search.widened) > 0 || kakaoUnderstood(search.query, search.understandingDocuments()) {
 		return nil
 	}
 	var documents []kakaoPlaceDocument
