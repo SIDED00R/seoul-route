@@ -128,6 +128,7 @@ type placeSearch struct {
 	stations   []kakaoPlaceDocument
 	completed  []completedSearch // 인지도 점수가 높은 순
 	exactScore int               // 검색어 자체가 알려진 장소 이름일 때 그 점수
+	widened    []kakaoPlaceDocument
 	shops      []kakaoPlaceDocument
 }
 
@@ -194,7 +195,7 @@ func (l *placeList) addTargets(completed []completedSearch) {
 func rankPlaces(search placeSearch) []kakaoPlaceDocument {
 	list := &placeList{seenID: map[string]bool{}, seenStation: map[string]bool{}}
 	list.add(boostedStations(search)...)
-	main := search.main.Documents
+	main := insertWidened(search)
 	leading, following := splitCompleted(search)
 	list.addTargets(leading)
 	// 가장 유력한 이름이 지역 이름이면 다 쳤을 때 나올 그 지역의 명소로 채운다.

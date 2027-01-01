@@ -15,11 +15,11 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 )
 
-// kakaoSearch 는 본 검색, 지하철역 검색(category_group_code=SW8), 완성한 이름의 검색을 가려 답하는 카카오 대역이다. 역 검색
-// 쿼리를 모은다.
+// kakaoSearch 는 본 검색, 지하철역 검색(category_group_code=SW8), 완성한 이름의 검색과 넓혀 다시 찾는 검색을 가려 답하는 카카오
+// 대역이다. 역 검색 쿼리를 모은다.
 type kakaoSearch struct {
 	main, stations string
-	completed      map[string]string // 완성한 이름별 응답
+	completed      map[string]string // 완성한 이름이나 다시 찾는 검색어별 응답
 	stationQueries []url.Values
 }
 

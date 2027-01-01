@@ -20,7 +20,7 @@ from dataclasses import dataclass
 _CASES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "place-search-cases.csv")
 _TOKEN_VARIABLE = "SEOUL_ROUTE_TOKEN"
 _VISIBLE_RANK = 3
-# 카카오는 초당 호출이 많으면 400(code -10)을 준다(실측). 검색 한 번이 최대 5번 부른다.
+# 카카오는 초당 호출이 많으면 400(code -10)을 준다(실측). 검색 한 번이 최대 7번 부른다.
 _WORKERS = 2
 _FIRST_SYLLABLE = ord("가")
 _VOWEL_COUNT = 21
