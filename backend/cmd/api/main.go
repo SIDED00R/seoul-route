@@ -70,7 +70,6 @@ func newServer(ctx context.Context, pool *pgxpool.Pool, settings config.Config, 
 	otpClient := &otp.Client{URL: settings.OTPURL, HTTP: &http.Client{Timeout: httpapi.PlanTimeout}}
 	subway := newSubwayClient(settings, log)
 	planner := newPlanner(settings, otpClient, subway, log)
-	go loadStations(ctx, otpClient, planner, log)
 	apiServer.Planner = planner
 	if subway != nil {
 		apiServer.ArrivalBoard = &realtime.ArrivalBoard{Subway: subway, Patterns: planner.RailPatterns}
@@ -83,6 +82,10 @@ func newServer(ctx context.Context, pool *pgxpool.Pool, settings config.Config, 
 		log.Info("surface tracks loaded", "segments", tracks.Len())
 	}
 	setPlaceSources(ctx, apiServer, planner, settings, log)
+	go func() { // planner 의 필드를 모두 채운 뒤에 시작한다. keepWarm 이 그 필드를 읽는다
+		loadStations(ctx, otpClient, planner, log)
+		keepWarm(ctx, planner, log)
+	}()
 	return apiServer
 }
 
