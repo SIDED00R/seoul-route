@@ -7,6 +7,7 @@ import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_session.dart';
 import 'package:seoul_route/guide/guide_store.dart';
+import 'package:seoul_route/guide/instruction/next_arrival.dart';
 import 'package:seoul_route/guide/trace/trace_sample.dart';
 import 'package:seoul_route/itinerary/itinerary.dart';
 import 'package:seoul_route/place/place.dart';
@@ -79,6 +80,18 @@ class LifecycleApi extends ApiClient {
     if (endFails) throw ApiException(503, '서버 없음');
     return const {'samples': 3};
   }
+
+  /// 어느 구간을 물어도 답하는 다음 차들의 도착 시각.
+  List<DateTime> liveArrivals = const [];
+
+  @override
+  Future<({List<NextArrival> arrivals, bool ended})> fetchNextArrivals(
+    Leg leg,
+    DateTime Function() readClock,
+  ) async => (
+    arrivals: [for (final time in liveArrivals) NextArrival(arrivesAt: time)],
+    ended: false,
+  );
 
   @override
   Future<PlanResult> plan(PlanRequest request) async {

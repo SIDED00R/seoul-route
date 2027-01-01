@@ -159,15 +159,10 @@ func shiftToBoarding(itinerary otp.Itinerary, k int, delta time.Duration, now ti
 	return itinerary
 }
 
-// fetchBusETA: RouteID "seoul:B_100100063" → busRouteId, FromStopID "seoul:BS_123000354" → stId. 두 번째 값은 그 정류장이
-// "운행종료" 인지(조회 실패·정보 없음이면 false).
+// fetchBusETA 는 leg 를 탈 정류장에 다음 차가 오기까지의 초다. 두 번째 값은 그 정류장이 "운행종료" 인지(조회 실패·정보 없음이면
+// false).
 func (c *Corrector) fetchBusETA(ctx context.Context, leg otp.Leg) ([]int, bool) {
-	routeID, isBusRoute := strings.CutPrefix(afterColon(leg.RouteID), "B_")
-	stopID, isBusStop := strings.CutPrefix(afterColon(leg.FromStopID), "BS_")
-	if !isBusRoute || !isBusStop {
-		return nil, false
-	}
-	arrival, found, err := c.Bus.FetchArrival(ctx, routeID, stopID)
+	arrival, found, err := c.Bus.FetchArrivalByGTFSID(ctx, leg.RouteID, leg.FromStopID)
 	if err != nil {
 		c.warn("bus arrival", err)
 		return nil, false

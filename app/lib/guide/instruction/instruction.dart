@@ -10,6 +10,7 @@ import '../../plan/plan_request.dart';
 class Instruction {
   const Instruction({
     required this.headline,
+    this.nextArrivals = '',
     this.details = const [],
     required this.next,
     this.utterance,
@@ -17,10 +18,17 @@ class Instruction {
   });
 
   final String headline;
+
+  /// 기다리는 차가 오는 시간("다음 열차 3분 뒤 …"). 기다리는 중이 아니거나 모르면 빈 문자열.
+  final String nextArrivals;
   final List<String> details;
 
-  /// 자리가 한 덩어리뿐인 곳(알림창, 미니 지도)에 쓰는 지금 할 일.
-  String get now => [headline, ...details].join(' · ');
+  /// 자리가 한 덩어리뿐인 곳(알림창, 미니 지도)에 쓰는 지금 할 일. 뒤가 잘리므로 차가 오는 시간을 앞에 둔다.
+  String get now => [
+    if (nextArrivals.isNotEmpty) nextArrivals,
+    headline,
+    ...details,
+  ].join(' · ');
 
   final String next;
   final String? utterance;
@@ -105,9 +113,9 @@ Instruction buildInstruction({
   int remainingStopCount = 0,
   String? nextStopName,
 
-  /// 지하철·철도 구간에 들어왔지만 아직 열차를 타지 않았다(TrainWait).
-  bool waitingForTrain = false,
-  String nextTrains = '', // "다음 열차 3분 뒤 …"(NextTrainBoard.describe)
+  /// 대중교통 구간에 들어왔지만 아직 타지 않았다(BoardingWait).
+  bool waitingToBoard = false,
+  String nextArrivals = '', // "다음 열차 3분 뒤 …"(NextArrivalBoard.describe)
   String landmark = '',
 }) {
   final leg = legs[legIndex];
@@ -119,14 +127,14 @@ Instruction buildInstruction({
       legs: legs,
       legIndex: legIndex,
       next: next,
-      boarded: leg.ridesRail && !waitingForTrain,
-      remainingStopCount: waitingForTrain
+      boarded: !waitingToBoard,
+      remainingStopCount: waitingToBoard
           ? leg.stops.length + 1
           : remainingStopCount,
       nextStopName: nextStopName,
     );
-    return waitingForTrain
-        ? _buildWaitInstruction(request, legs, legIndex, ride, nextTrains)
+    return waitingToBoard
+        ? _buildWaitInstruction(request, legs, legIndex, ride, nextArrivals)
         : ride;
   }
   return _buildWalkInstruction(
@@ -141,21 +149,27 @@ Instruction buildInstruction({
   );
 }
 
-/// 열차를 기다리는 동안의 문구. 읽는 문장은 탈 때의 안내(ride)와 같다. 한 정거장짜리 구간은 타고 나서 내릴 안내를 또 읽도록 안내
-/// 시점을 탑승으로 둔다.
+/// 열차나 버스를 기다리는 동안의 문구. 읽는 문장은 탈 때의 안내(ride)와 같다. 한 정거장짜리 구간은 타고 나서 내릴 안내를 또 읽도록
+/// 안내 시점을 탑승으로 둔다.
 Instruction _buildWaitInstruction(
   PlanRequest request,
   List<Leg> legs,
   int legIndex,
   Instruction ride,
-  String nextTrains,
+  String nextArrivals,
 ) {
   final leg = legs[legIndex];
-  final board = resolveLegEndpointName(
+  final from = resolveLegEndpointName(
     request,
     leg.fromName,
     leg.fromLatitude,
     leg.fromLongitude,
+  );
+  final to = resolveLegEndpointName(
+    request,
+    leg.toName,
+    leg.toLatitude,
+    leg.toLongitude,
   );
   final where = [
     if (leg.platform.isNotEmpty) leg.platformLabel,
@@ -167,11 +181,11 @@ Instruction _buildWaitInstruction(
   final stopCount = leg.stops.length + 1;
   return Instruction(
     headline:
-        '${formatStation(board)}에서 ${leg.label}${_formatHeadsignText(leg)} 타기',
+        '${leg.ridesRail ? formatStation(from) : from}에서 ${leg.label}${_formatHeadsignText(leg)} 타기',
+    nextArrivals: nextArrivals,
     details: [
-      if (nextTrains.isNotEmpty) nextTrains,
       if (where.isNotEmpty) where,
-      '$stopCount정거장 뒤 ${formatStation(leg.toName)}에서 내리기',
+      '$stopCount정거장 뒤 ${leg.ridesRail ? formatStation(to) : to}에서 내리기',
     ],
     next: ride.next,
     utterance: ride.utterance,
@@ -179,7 +193,7 @@ Instruction _buildWaitInstruction(
   );
 }
 
-/// boarded 는 이미 타고 가는 것을 안다는 뜻이다. 버스는 탔는지 알 수 없어 늘 거짓이다.
+/// boarded 는 이미 타고 간다는 뜻이다.
 Instruction _buildTransitInstruction({
   required PlanRequest request,
   required List<Leg> legs,

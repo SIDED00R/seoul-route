@@ -18,14 +18,14 @@ import 'guide_overlay.dart';
 import 'guide_sensors.dart';
 import 'guide_store.dart';
 import 'instruction/instruction.dart';
-import 'instruction/next_train_board.dart';
+import 'instruction/next_arrival_board.dart';
 import 'instruction/turn_landmarks.dart';
 import 'instruction/via_stay.dart';
 import 'progress/arrival_detector.dart';
+import 'progress/boarding_wait.dart';
 import 'progress/leg_tracker.dart';
 import 'progress/step_tracker.dart';
 import 'progress/stop_tracker.dart';
-import 'progress/train_wait.dart';
 import 'sensing/activity_classifier.dart';
 import 'sensing/building_exit_recorder.dart';
 import 'sensing/station_ground_pressure.dart';
@@ -93,7 +93,7 @@ class GuideSession extends ChangeNotifier {
     _remainingStopCount = tracker.current.transitLeg
         ? tracker.current.stops.length + 1
         : 0;
-    _wait.enter(tracker.current, riding: false);
+    _wait.enter(tracker.current, riding: false, shift: tracker.shift);
     _replanTrigger.startLeg(_readClock(), here: null, trustBoard: false);
     _instruction = _buildInstruction();
   }
@@ -107,8 +107,8 @@ class GuideSession extends ChangeNotifier {
   /// 도착 자동 종료를 다시 보내는 기한(_endOnArrival).
   static const _arrivalRetryFor = Duration(minutes: 5);
 
-  /// 탈 역에서 이 안으로 걸어오면 다음 열차 도착 시각을 보여 준다.
-  static const _nearStationMeters = 500.0;
+  /// 탈 역이나 정류장에서 이 안으로 걸어오면 다음 차가 오는 시간을 보여 준다.
+  static const _nearBoardingMeters = 500.0;
 
   final ApiClient api;
   final PlanRequest request;
@@ -154,8 +154,8 @@ class GuideSession extends ChangeNotifier {
           plannedStart: DateTime.tryParse(itinerary.start),
         )
       : null;
-  final TrainWait _wait = TrainWait();
-  late final NextTrainBoard _nextTrains = NextTrainBoard(api, _readClock);
+  final BoardingWait _wait = BoardingWait();
+  late final NextArrivalBoard _nextArrivals = NextArrivalBoard(api, _readClock);
   final ArrivalDetector _arrival = ArrivalDetector();
 
   /// 도착을 확정한 시각. 구간이 바뀌면 지운다. 값이 있는 동안 표본을 서버에 올리지 않고, 경로 이탈 재탐색을
@@ -216,11 +216,11 @@ class GuideSession extends ChangeNotifier {
   DateTime? get stayUntil => _stay.until;
   bool get activityOn => _activityOn;
 
-  /// 지하철·철도 구간에서 아직 열차를 기다리는 중이다.
-  bool get waitingForTrain => !staying && _wait.waiting;
+  /// 대중교통 구간에서 아직 열차나 버스를 기다리는 중이다.
+  bool get waitingToBoard => !staying && _wait.waiting;
 
-  /// 기다리거나 곧 탈 열차의 도착 문구("다음 열차 3분 뒤 …"). 없으면 빈 문자열.
-  String get nextTrains => _nextTrains.describe();
+  /// 기다리거나 곧 탈 열차나 버스의 도착 문구("다음 열차 3분 뒤 …"). 없으면 빈 문자열.
+  String get nextArrivals => _nextArrivals.describe();
   String get activity => _activity.current;
 
   TraceUploader? get uploader => _uploader;
@@ -275,6 +275,7 @@ class GuideSession extends ChangeNotifier {
     // trip 발급을 기다리는 동안 위치 스트림이 실패했으면 그 이유를 남겨 둔다.
     if (_status != _noPositionStatus) _set(() => _status = '안내 중');
     _ticker = Timer.periodic(tickInterval, (_) => _onTick());
+    unawaited(_refreshNextArrivals());
     _sensors.listenPressure(_onPressure);
     // 첫 발화부터 랜드마크를 쓰되 2초만 기다린다.
     // 늦게 도착한 결과는 진행 중인 안내에 비동기로 반영하고, 실패하면 거리 안내로 계속한다.
@@ -406,6 +407,7 @@ class GuideSession extends ChangeNotifier {
     if (_stay.isOver(at)) endStay();
     final refreshLandmarks = _advance(position, at);
     if (_wait.update(here, position.accuracy, at)) _stops.observeWaiting(at);
+    _followNextRide(at);
     _replanOnUnplannedRail(here, position.accuracy, at);
     _remainingStopCount = tracker.current.transitLeg
         ? _stops.countRemainingStops(
@@ -419,7 +421,7 @@ class GuideSession extends ChangeNotifier {
     _here = here;
     _accuracyMeters = position.accuracy;
     _sampleCount++;
-    unawaited(_refreshNextTrains());
+    unawaited(_refreshNextArrivals());
     _instruction = _buildInstruction();
     _announce();
     _notify();
@@ -529,6 +531,7 @@ class GuideSession extends ChangeNotifier {
     // 위치가 아예 끊긴 지하에서도 활동 판정이 흐르게 한다.
     _activity.settle(at);
     if (_stay.isOver(at)) endStay();
+    _followNextRide(at);
     if (!staying &&
         tracker.tick(at, activity: _activity.resolveRidingActivity(at))) {
       _enterLeg(arrived: true);
@@ -538,7 +541,7 @@ class GuideSession extends ChangeNotifier {
     }
     _wait.tick(at, tracker.shift);
     _startReplan(_replanTrigger.checkStationEntry(at, paused: _replanPaused));
-    unawaited(_refreshNextTrains());
+    unawaited(_refreshNextArrivals());
     _instruction = _buildInstruction();
     _announce();
     _notify();
@@ -670,16 +673,17 @@ class GuideSession extends ChangeNotifier {
     final here = _here;
     _wait.enter(
       leg,
-      // 손으로 옮긴 자리가 탑승역 밖이면 이미 타고 가는 중이다.
+      // 손으로 옮긴 자리가 타는 곳 밖이면 이미 타고 가는 중이다.
       riding:
           staysOnTrain ||
           tracker.boardedByPosition ||
-          (manual && here != null && TrainWait.isAway(leg, here, 0)),
+          (manual && here != null && BoardingWait.isAway(leg, here, 0)),
+      shift: tracker.shift,
       mustArrive: ridesToStation,
     );
     _replanTrigger.startLeg(_readClock(), here: here, trustBoard: !manual);
     _forgetGroundAfterRail();
-    unawaited(_refreshNextTrains()); // 앞 구간의 다음 열차를 지운 뒤에 문구를 만든다
+    unawaited(_refreshNextArrivals()); // 앞 구간의 다음 차를 지운 뒤에 문구를 만든다
     _instruction = _buildInstruction();
     unawaited(_refreshLandmarks());
     _announce();
@@ -837,16 +841,16 @@ class GuideSession extends ChangeNotifier {
           : _steps.measurePassedMeters(here.latitude, here.longitude),
       remainingStopCount: _remainingStopCount,
       nextStopName: _stops.findNextStopName(),
-      waitingForTrain: waitingForTrain,
-      nextTrains: nextTrains,
+      waitingToBoard: waitingToBoard,
+      nextArrivals: nextArrivals,
       landmark: landmark,
     );
   }
 
-  /// 지금 기다리는 지하철·철도 구간. 타러 걷는 중이면 탑승역에 가까울 때(역 안 환승 통로면 늘) 그 구간이고, 아니면 null 이다.
+  /// 지금 기다리는 대중교통 구간. 타러 걷는 중이면 타는 곳에 가까울 때(역 안 환승 통로면 늘) 그 구간이고, 아니면 null 이다.
   Leg? get _boardingLeg {
     final leg = tracker.current;
-    if (waitingForTrain) return leg;
+    if (waitingToBoard) return leg;
     if (leg.mode != 'WALK' || tracker.isLast) return null;
     final next = tracker.legs[tracker.index + 1];
     final here = _here;
@@ -859,14 +863,27 @@ class GuideSession extends ChangeNotifier {
                   next.fromLatitude,
                   next.fromLongitude,
                 ) <=
-                _nearStationMeters);
-    return next.ridesRail && isNear ? next : null;
+                _nearBoardingMeters);
+    return next.transitLeg && isNear ? next : null;
   }
 
-  Future<void> _refreshNextTrains() async {
-    if (!await _nextTrains.refresh(_boardingLeg) || _closed || _ending) return;
+  Future<void> _refreshNextArrivals() async {
+    if (!await _nextArrivals.refresh(_boardingLeg) || _closed || _ending) {
+      return;
+    }
+    _followNextRide(_readClock());
     _instruction = _buildInstruction();
     _notify();
+  }
+
+  /// 기다리는 동안 밀린 시간(도착 예정과 시간표 판정)을 실시간으로 올 차에 맞춘다.
+  void _followNextRide(DateTime at) {
+    if (!waitingToBoard) return;
+    final rideAt = _wait.chooseRide(_nextArrivals.liveTimes, at);
+    if (rideAt == null) return;
+    tracker.expectDeparture(rideAt);
+    // 차가 올 때까지는 타는 곳에 있다. 위치가 끊겨도 시간표로 센 정거장이 앞서가지 않게 한다.
+    _stops.observeWaiting(at.isBefore(rideAt) ? at : rideAt);
   }
 
   void _observeGroundLevel(LatLng here, double accuracyMeters, DateTime at) {

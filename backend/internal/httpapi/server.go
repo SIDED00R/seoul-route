@@ -67,6 +67,8 @@ type Server struct {
 	PopularPlaces *popularplaces.Index
 	// ArrivalBoard 는 역에서 기다리는 동안 보여 줄 다음 열차다. nil 이면 /subway/arrivals 는 503.
 	ArrivalBoard *realtime.ArrivalBoard
+	// Bus 는 정류장에서 기다리는 동안 보여 줄 다음 버스를 묻는 곳이다. nil 이면 /bus/arrivals 는 503.
+	Bus *realtime.BusClient
 	// GroundPressure 는 지하에서 안내를 처음 켠 앱이 지상 기준으로 쓸 기압이다.
 	GroundPressure *groundpressure.Estimator
 	// SurfaceTracks 는 앱이 지상 열차를 탔는지 판정할 때 견주는 선로다. nil 이면 /subway/surface-track 은 503.
@@ -100,6 +102,7 @@ func (s *Server) Router() http.Handler {
 		router.With(short).Get("/places/search", s.handlePlacesSearch)
 		router.With(short).Get("/places/reverse", s.handlePlacesReverse)
 		router.With(short).Get("/places/landmark", s.handlePlacesLandmark)
+		router.With(short).Get("/bus/arrivals", s.handleBusArrivals)
 		router.With(short).Get("/subway/arrivals", s.handleSubwayArrivals)
 		router.With(short).Get("/subway/ground-pressure", s.handleSubwayGroundPressure)
 		router.With(short).Get("/subway/nearest-station", s.handleSubwayNearestStation)

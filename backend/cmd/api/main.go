@@ -68,9 +68,11 @@ func newServer(ctx context.Context, pool *pgxpool.Pool, settings config.Config, 
 	setGoogleLogin(apiServer, settings, log)
 	apiServer.HTTP = &http.Client{Timeout: 30 * time.Second, Transport: newPlaceTransport()}
 	otpClient := &otp.Client{URL: settings.OTPURL, HTTP: &http.Client{Timeout: httpapi.PlanTimeout}}
-	subway := newSubwayClient(settings, log)
-	planner := newPlanner(settings, otpClient, subway, log)
+	// 경로 검색과 안내가 같은 클라이언트를 써야 도착정보 캐시를 나눠 쓴다.
+	bus, subway := newBusClient(settings, log), newSubwayClient(settings, log)
+	planner := newPlanner(settings, otpClient, bus, subway, log)
 	apiServer.Planner = planner
+	apiServer.Bus = bus
 	if subway != nil {
 		apiServer.ArrivalBoard = &realtime.ArrivalBoard{Subway: subway, Patterns: planner.RailPatterns}
 	}

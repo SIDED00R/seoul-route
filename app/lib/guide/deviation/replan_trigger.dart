@@ -3,8 +3,8 @@ import 'package:latlong2/latlong.dart';
 
 import '../../api_client.dart';
 import '../../plan/plan_request.dart';
+import '../progress/boarding_wait.dart';
 import '../progress/leg_tracker.dart';
-import '../progress/train_wait.dart';
 import '../sensing/activity_classifier.dart';
 import '../sensing/underground_detector.dart';
 import 'leg_replanner.dart';
@@ -44,7 +44,7 @@ class ReplanTrigger {
 
   final LegTracker _tracker;
   final LegReplanner _replanner;
-  final TrainWait _wait;
+  final BoardingWait _wait;
   final ActivityClassifier _activity;
   final RouteDeviationDetector _deviation;
 

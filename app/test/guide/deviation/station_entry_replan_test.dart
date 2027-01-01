@@ -301,7 +301,7 @@ void _registerEnteredStationTests() {
     expect(sent.origin.latitude, _stationLatitude);
     expect(sent.segmentModes, [SegmentMode.transit]);
     expect(walker.session.tracker.legs.map((leg) => leg.mode), ['SUBWAY']);
-    expect(walker.session.waitingForTrain, isTrue);
+    expect(walker.session.waitingToBoard, isTrue);
     await walker.close();
   });
 

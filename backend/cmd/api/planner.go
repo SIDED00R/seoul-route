@@ -18,7 +18,7 @@ import (
 )
 
 // newPlanner 는 경로 계산기를 만들고 있는 데이터 파일만 붙인다. 파일이 없으면 그 표시·보정만 빠진다.
-func newPlanner(settings config.Config, otpClient *otp.Client, subway *realtime.SubwayClient,
+func newPlanner(settings config.Config, otpClient *otp.Client, bus *realtime.BusClient, subway *realtime.SubwayClient,
 	log *slog.Logger) *route.Planner {
 	planner := &route.Planner{OTP: otpClient, CrossingSeconds: crossing.ExpectedWaitSeconds}
 	if index, err := crossing.Load(settings.CrossingsCSV); err != nil {
@@ -56,7 +56,7 @@ func newPlanner(settings config.Config, otpClient *otp.Client, subway *realtime.
 		log.Info("fast exits loaded", "stations", fastExits.Len())
 	}
 	setRailPatterns(planner, settings, log)
-	setRealtime(planner, settings, subway, log)
+	setRealtime(planner, bus, subway, log)
 	return planner
 }
 
@@ -90,18 +90,21 @@ func newSubwayClient(settings config.Config, log *slog.Logger) *realtime.SubwayC
 	return &realtime.SubwayClient{Key: settings.SubwayRealtimeKey, HTTP: &http.Client{Timeout: realtimeTimeout}}
 }
 
-// setRealtime 은 첫 탑승 실시간 보정을 키가 있는 수단만 켠다.
-func setRealtime(planner *route.Planner, settings config.Config, subway *realtime.SubwayClient, log *slog.Logger) {
-	corrector := &realtime.Corrector{Subway: subway, Patterns: planner.RailPatterns, Log: log}
-	if settings.BusArrivalKey != "" {
-		busHTTP := &http.Client{Timeout: realtimeTimeout}
-		corrector.Bus = &realtime.BusClient{Key: settings.BusArrivalKey, HTTP: busHTTP,
-			Gyeonggi: &realtime.GyeonggiBusClient{Key: settings.BusArrivalKey, HTTP: busHTTP}}
-	} else {
+// newBusClient 는 버스 실시간 도착정보 클라이언트다. 키가 없으면 nil.
+func newBusClient(settings config.Config, log *slog.Logger) *realtime.BusClient {
+	if settings.BusArrivalKey == "" {
 		log.Warn("bus realtime disabled", "reason", "DATA_GO_KR_KEY 없음")
+		return nil
 	}
-	if corrector.Bus != nil || corrector.Subway != nil {
-		planner.Realtime = corrector
+	busHTTP := &http.Client{Timeout: realtimeTimeout}
+	return &realtime.BusClient{Key: settings.BusArrivalKey, HTTP: busHTTP,
+		Gyeonggi: &realtime.GyeonggiBusClient{Key: settings.BusArrivalKey, HTTP: busHTTP}}
+}
+
+// setRealtime 은 첫 탑승 실시간 보정을 키가 있는 수단만 켠다.
+func setRealtime(planner *route.Planner, bus *realtime.BusClient, subway *realtime.SubwayClient, log *slog.Logger) {
+	if bus != nil || subway != nil {
+		planner.Realtime = &realtime.Corrector{Bus: bus, Subway: subway, Patterns: planner.RailPatterns, Log: log}
 	}
 }
 

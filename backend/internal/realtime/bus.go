@@ -103,6 +103,17 @@ func (c *BusClient) FetchArrival(ctx context.Context, routeID, stationID string)
 	return arrival, ok, nil
 }
 
+// FetchArrivalByGTFSID 는 경로 응답의 노선 ID("seoul:B_100100063")와 정류장 ID("seoul:BS_123000354")로 FetchArrival 을
+// 부른다. 버스의 ID 가 아니면 false.
+func (c *BusClient) FetchArrivalByGTFSID(ctx context.Context, routeID, stopID string) (BusArrival, bool, error) {
+	busRouteID, isBusRoute := strings.CutPrefix(afterColon(routeID), "B_")
+	stationID, isBusStop := strings.CutPrefix(afterColon(stopID), "BS_")
+	if !isBusRoute || !isBusStop {
+		return BusArrival{}, false, nil
+	}
+	return c.FetchArrival(ctx, busRouteID, stationID)
+}
+
 type busArrivalResponse struct {
 	MessageHeader struct {
 		HeaderCode    string `json:"headerCd"`

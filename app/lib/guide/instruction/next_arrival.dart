@@ -1,6 +1,6 @@
-/// 승강장에 들어올 열차 하나(서버 GET /subway/arrivals 의 arrivals[]).
-class NextTrain {
-  const NextTrain({
+/// 타는 역이나 정류장에 올 열차나 버스 하나(서버 GET /subway/arrivals, /bus/arrivals 의 arrivals[]). 버스는 시각만 온다.
+class NextArrival {
+  const NextArrival({
     required this.arrivesAt,
     this.destination = '',
     this.express = false,
@@ -8,15 +8,17 @@ class NextTrain {
   });
 
   /// receivedAt 은 응답을 받은 시각이다. 서버는 그때부터 도착까지 남은 초를 준다.
-  factory NextTrain.fromJson(Map<String, dynamic> json, DateTime receivedAt) =>
-      NextTrain(
-        arrivesAt: receivedAt.add(
-          Duration(seconds: (json['seconds'] as num).toInt()),
-        ),
-        destination: (json['destination'] as String?) ?? '',
-        express: (json['express'] as bool?) ?? false,
-        platform: (json['platform'] as String?) ?? '',
-      );
+  factory NextArrival.fromJson(
+    Map<String, dynamic> json,
+    DateTime receivedAt,
+  ) => NextArrival(
+    arrivesAt: receivedAt.add(
+      Duration(seconds: (json['seconds'] as num).toInt()),
+    ),
+    destination: (json['destination'] as String?) ?? '',
+    express: (json['express'] as bool?) ?? false,
+    platform: (json['platform'] as String?) ?? '',
+  );
 
   final DateTime arrivesAt;
   final String destination;
