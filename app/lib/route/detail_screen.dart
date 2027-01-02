@@ -1,6 +1,9 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
+import '../departure/departure_alarm_button.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_screen.dart';
 import '../guide/replace_guide_confirm.dart';
@@ -122,11 +125,23 @@ class DetailScreen extends StatelessWidget {
     ),
   );
 
+  /// 출발까지 남은 초. 여정에 든 값은 검색 당시 것이라 알림으로 나중에 열면 맞지 않는다.
+  double get _waitSeconds {
+    final leaveAt = DateTime.tryParse(itinerary.start);
+    if (leaveAt == null || itinerary.departInSeconds == 0) {
+      return itinerary.departInSeconds;
+    }
+    return max(0, leaveAt.difference(DateTime.now()).inSeconds).toDouble();
+  }
+
   Widget _buildTimes() => Row(
     crossAxisAlignment: CrossAxisAlignment.baseline,
     textBaseline: TextBaseline.alphabetic,
     children: [
-      Text('${itinerary.minutes}분', style: AppTextStyles.hugeTime),
+      Text(
+        '${((_waitSeconds + itinerary.durationSeconds) / 60).round()}분',
+        style: AppTextStyles.hugeTime,
+      ),
       if (itinerary.startClock.isNotEmpty)
         Expanded(
           child: Text(
@@ -145,7 +160,7 @@ class DetailScreen extends StatelessWidget {
         child: ItineraryFacts(
           facts: [
             itinerary.transferWalkLabel,
-            ?itinerary.departLabel,
+            if (_waitSeconds >= 30) '${(_waitSeconds / 60).round()}분 후 출발',
             ?itinerary.crossingLabel,
             ?itinerary.replannedLabel,
           ],
@@ -160,11 +175,18 @@ class DetailScreen extends StatelessWidget {
     color: AppColors.surface,
     child: Padding(
       padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + bottomInset),
-      child: FilledButton.icon(
-        style: wideButtonStyle,
-        onPressed: () => _startGuide(context),
-        icon: const Icon(AppIcons.navigation),
-        label: const Text('안내 시작'),
+      child: Row(
+        children: [
+          DepartureAlarmButton(request: request, itinerary: itinerary),
+          Expanded(
+            child: FilledButton.icon(
+              style: wideButtonStyle,
+              onPressed: () => _startGuide(context),
+              icon: const Icon(AppIcons.navigation),
+              label: const Text('안내 시작'),
+            ),
+          ),
+        ],
       ),
     ),
   );

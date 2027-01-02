@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
@@ -18,7 +19,7 @@ import kr.seoulroute.seoulroute.voice.GuideAudioFocus
 import kr.seoulroute.seoulroute.voice.GuideVoicePlayer
 import kr.seoulroute.seoulroute.voice.SpeechSynthesizer
 
-/** 앱의 플랫폼 채널(오디오 포커스, 안내 목소리, 안내 진행 알림, 뒤로 보내기, 미니 지도, 알림 권한)을 등록하는 Activity. */
+/** 앱의 플랫폼 채널(오디오 포커스, 안내 목소리, 안내 진행 알림, 뒤로 보내기, 미니 지도, 알림 권한, 나갈 시각 알림)을 등록하는 Activity. */
 class MainActivity : FlutterActivity() {
     private var pendingNotification: MethodChannel.Result? = null
     private var pendingOverlayPermission: MethodChannel.Result? = null
@@ -26,6 +27,14 @@ class MainActivity : FlutterActivity() {
     private lateinit var audioFocus: GuideAudioFocus
     private lateinit var guideVoice: GuideVoicePlayer
     private var guideStatus: GuideStatusNotification? = null
+    private var departureChannel: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // 시스템은 Activity 를 되살리거나 최근 앱에서 열 때도 처음 인텐트를 다시 준다. 그때는 알림을 누른 것이 아니다.
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState != null || fromHistory) intent.action = null
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -39,6 +48,7 @@ class MainActivity : FlutterActivity() {
         registerTaskChannel(messenger)
         registerOverlayChannel(messenger)
         registerNotificationPermissionChannel(messenger)
+        registerDepartureAlarmChannel(messenger)
     }
 
     /** 안내 음성 동안 다른 앱 소리 줄이기(lib/guide/voice/audio_focus.dart). */
@@ -179,7 +189,7 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * 안내 알림을 알림창에 띄우는 POST_NOTIFICATIONS 권한 요청(lib/guide/status_notification.dart).
+     * 알림창에 알림을 띄우는 POST_NOTIFICATIONS 권한 요청(lib/guide/status_notification.dart).
      * Android 13(API 33) 미만은 이 런타임 권한이 없어 바로 true 를 돌려준다.
      */
     private fun registerNotificationPermissionChannel(messenger: BinaryMessenger) {
@@ -203,6 +213,48 @@ class MainActivity : FlutterActivity() {
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * 나갈 시각 알림(lib/departure/departure_alarm.dart). onNewIntent 로 온 누름은 opened 로 알리고, 처음 인텐트로 온
+     * 누름은 앱이 takeOpened 로 묻는다.
+     */
+    private fun registerDepartureAlarmChannel(messenger: BinaryMessenger) {
+        val alarm = DepartureAlarm(applicationContext)
+        val channel = MethodChannel(messenger, DEPARTURE_ALARM_CHANNEL)
+        departureChannel = channel
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "schedule" -> {
+                    alarm.schedule(
+                        ringAt = call.argument<Long>("ring_at") ?: 0,
+                        leaveAt = call.argument<Long>("leave_at") ?: 0,
+                        title = call.argument<String>("title") ?: "",
+                        text = call.argument<String>("text") ?: ""
+                    )
+                    result.success(null)
+                }
+
+                "cancel" -> {
+                    alarm.cancel()
+                    result.success(null)
+                }
+
+                "takeOpened" -> {
+                    result.success(intent.action == DepartureAlarm.ACTION_OPEN)
+                    intent.action = null
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == DepartureAlarm.ACTION_OPEN) {
+            departureChannel?.invokeMethod("opened", null)
         }
     }
 
@@ -283,6 +335,7 @@ class MainActivity : FlutterActivity() {
         private const val OVERLAY_CHANNEL = "seoul_route/guide_overlay"
         private const val AUDIO_FOCUS_CHANNEL = "seoul_route/audio_focus"
         private const val GUIDE_VOICE_CHANNEL = "seoul_route/guide_voice"
+        private const val DEPARTURE_ALARM_CHANNEL = "seoul_route/departure_alarm"
         private const val NOTIFICATION_REQUEST_CODE = 7301
         private const val OVERLAY_REQUEST_CODE = 7303
     }

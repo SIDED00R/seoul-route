@@ -2,14 +2,14 @@ import 'package:flutter/services.dart';
 
 const _permissionChannel = MethodChannel('seoul_route/notification_permission');
 
-/// 안내 알림을 알림창에 띄우는 권한(Android 13+ POST_NOTIFICATIONS)을 요청한다.
-Future<void> requestNotificationPermission() async {
+/// 알림창에 알림을 띄우는 권한(Android 13+ POST_NOTIFICATIONS)을 요청한다. 허용되지 않았으면 false.
+Future<bool> requestNotificationPermission() async {
   try {
-    await _permissionChannel.invokeMethod<bool>('request');
+    return await _permissionChannel.invokeMethod<bool>('request') ?? false;
   } on MissingPluginException {
-    // 알림 없이 진행
+    return false;
   } on PlatformException {
-    // 알림 없이 진행
+    return false;
   }
 }
 

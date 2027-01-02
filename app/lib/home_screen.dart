@@ -8,6 +8,8 @@ import 'package:latlong2/latlong.dart';
 import 'api_client.dart';
 import 'application_task.dart';
 import 'build_environment.dart';
+import 'departure/departure_alarm.dart';
+import 'departure/departure_alarm_card.dart';
 import 'guide/active_guide.dart';
 import 'guide/current_guide_card.dart';
 import 'guide/guide_restore.dart';
@@ -24,6 +26,7 @@ import 'place/place.dart';
 import 'place/place_search_screen.dart';
 import 'plan/plan_draft.dart';
 import 'plan/recent_destinations_section.dart';
+import 'route/detail_screen.dart';
 import 'route/plan_screen.dart';
 import 'settings/settings_screen.dart';
 import 'settings/settings_store.dart';
@@ -83,6 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _onResume);
+    unawaited(_restoreDeparture());
     if (!_settings.ready) return;
     // 앱이 죽어 있는 동안에도 안내는 끝나지 않는다 — 남아 있으면 이어받는다.
     unawaited(widget.restore(_api));
@@ -92,7 +96,33 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _onResume() {
     _refreshOldLocation();
+    unawaited(DepartureAlarms.instance.dropExpired());
     if (_settings.ready) unawaited(const UnsentTraces().send(_api));
+  }
+
+  Future<void> _restoreDeparture() async {
+    final alarms = DepartureAlarms.instance;
+    await alarms.load();
+    await alarms.listenOpened(() {
+      final alarm = alarms.current.value;
+      if (alarm != null) _openDeparture(alarm);
+    });
+  }
+
+  void _openDeparture(DepartureAlarm alarm) {
+    if (!mounted) return;
+    unawaited(
+      Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => DetailScreen(
+            api: _api,
+            request: alarm.request,
+            itinerary: alarm.itinerary,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -301,6 +331,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           const SheetGrip(),
           const CurrentGuideCard(),
+          DepartureAlarmCard(onOpen: _openDeparture),
           if (_settings.ready)
             RecentDestinationsSection(
               api: _api,

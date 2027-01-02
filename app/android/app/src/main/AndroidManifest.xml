@@ -7,6 +7,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- 나갈 시각 알림을 제때 울리고, 폰이 다시 켜지면 예약을 되살린다. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- 안내 중 다른 앱 위에 터치 통과 미니 지도를 표시한다. 사용자가 설정에서 별도로 허용해야 한다. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <!-- 이동 수단과 다른 위치 표본을 속도 학습에서 빼고, 아직 타고 있으면 다음 구간으로 넘기지 않는다. -->
@@ -38,6 +44,13 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <receiver
+            android:name=".DepartureAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            </intent-filter>
+        </receiver>
         <!-- Flutter 플러그인 등록에 필요한 임베딩 버전. -->
         <meta-data
             android:name="flutterEmbedding"
