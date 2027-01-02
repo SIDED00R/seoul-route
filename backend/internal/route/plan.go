@@ -89,6 +89,7 @@ type Planner struct {
 	FastExits       *fastexit.Index
 	FastTransfers   *fastexit.TransferIndex
 	RailPatterns    *railpattern.Index
+	Notices         SubwayNotices
 	mutex           sync.RWMutex
 	stations        []otp.Station
 }
@@ -132,6 +133,7 @@ func (p *Planner) Plan(ctx context.Context, request PlanRequest) ([]otp.Itinerar
 	p.annotateFastExits(itineraries)
 	p.annotateFastTransfers(itineraries)
 	p.annotateRail(itineraries)
+	p.annotateSubwayNotices(itineraries)
 	endPassagesBeforeBoarding(itineraries)
 	return itineraries, nil
 }

@@ -84,6 +84,8 @@ class LegTimeline extends StatelessWidget {
       Text(_describeMove(i)),
       if (leg.realtimeArrivalsSeconds.isNotEmpty)
         LiveArrivals(api: api, leg: leg),
+      for (final notice in leg.notices)
+        Text(notice.label, style: AppTextStyles.smallAlert),
       for (final label in [
         leg.scheduleLabel,
         leg.fastExitLabel,

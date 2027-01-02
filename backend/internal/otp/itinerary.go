@@ -1,6 +1,9 @@
 package otp
 
-import "github.com/SIDED00R/seoul-route/backend/internal/fastexit"
+import (
+	"github.com/SIDED00R/seoul-route/backend/internal/fastexit"
+	"github.com/SIDED00R/seoul-route/backend/internal/subwaynotice"
+)
 
 type Leg struct {
 	Mode            string  `json:"mode"`
@@ -54,6 +57,8 @@ type Leg struct {
 	// 하차역에서 설비(계단·상행 에스컬레이터)나 갈아타는 통로와 가까운 칸-문. 설비는 1~8호선, 갈아타는 통로는 자료가 있는
 	// 모든 노선에서 채운다.
 	FastExit []fastexit.Facility `json:"fast_exit,omitempty"`
+	// 이 leg 를 타는 동안 볼 지하철 공지(지연, 무정차 통과 등). 서울교통공사가 알리는 노선에만 있다.
+	Notices []subwaynotice.Notice `json:"notices,omitempty"`
 	// 이 leg 끝이 체류하는 경유지면 그 경유지 번호(1부터)와 체류 초. 구간별 탐색이 경유지 이음에서 붙인다
 	// (route/segmented_search.go). 앱 안내가 이 leg 를 마치면 체류 상태로 들어간다.
 	StayVia     int     `json:"stay_via,omitempty"`

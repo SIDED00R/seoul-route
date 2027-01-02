@@ -16,6 +16,14 @@
 - 따릉이 `bikeList`는 한 요청 최대 1,000행입니다.
 - `list_total_count`는 전체 수가 아니므로 짧은 페이지가 나올 때까지 조회합니다.
 - API 키가 URL 경로에 들어가므로 요청 URL을 로그에 남기지 않습니다.
+- 키가 잘못되면 JSON을 요청해도 상태 코드 200에 XML로 답합니다.
+
+지하철 공지 `getNtceList`([자료 설명](https://data.seoul.go.kr/dataList/OA-22718/A/1/datasetView.do))는 이렇게 읽습니다(`backend/internal/subwaynotice`).
+
+- 올린 시각(`noftOcrnDt`)은 시간대 표기가 없는 한국 시각이고, 시작과 끝 시각(`xcseSitnBgngDt`, `xcseSitnEndDt`)은 UTC이며 비어 있는 때가 많습니다.
+- 상황이 끝나면 앞 공지를 고치지 않고 새 공지를 올립니다. 앞 공지를 가리키는 값이 없어서, 같은 노선에 끝났다는 공지가 나오면 그보다 먼저 시작한 공지를 모두 숨깁니다.
+- 끝났다는 공지가 아예 없는 것도 있어, 끝 시각이 없는 공지는 시작하고 3시간 동안만 보여 줍니다.
+- 정규 시간표 변경(`noftSeCd` 7)과 노선이 비어 있는 공지는 쓰지 않습니다.
 
 ## T-data 신호 잔여시간
 

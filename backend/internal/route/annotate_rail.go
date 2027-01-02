@@ -2,10 +2,12 @@ package route
 
 import (
 	"math"
+	"time"
 
 	"github.com/SIDED00R/seoul-route/backend/internal/geo"
 	"github.com/SIDED00R/seoul-route/backend/internal/otp"
 	"github.com/SIDED00R/seoul-route/backend/internal/railpattern"
+	"github.com/SIDED00R/seoul-route/backend/internal/subwaynotice"
 )
 
 // laterStopsMax 는 하차역 뒤의 역을 응답에 싣는 상한이다. 더 멀리 지나치면 앱이 위치로 역을 찾는다.
@@ -24,6 +26,28 @@ func (p *Planner) annotateRail(itineraries []otp.Itinerary) {
 			}
 			leg.Platform = p.RailPatterns.Platform(localRouteID(leg.TripID), leg.FromName)
 			leg.LaterStops = p.laterStops(*leg)
+		}
+	}
+}
+
+// SubwayNotices 는 노선을 타는 시간에 걸친 지하철 공지를 주는 쪽(subwaynotice.Poller)이다.
+type SubwayNotices interface {
+	Active(line string, from, to time.Time) []subwaynotice.Notice
+}
+
+// annotateSubwayNotices 는 지하철·철도 leg 에 그 노선의 공지를 붙인다.
+func (p *Planner) annotateSubwayNotices(itineraries []otp.Itinerary) {
+	if p.Notices == nil {
+		return
+	}
+	for i := range itineraries {
+		for j := range itineraries[i].Legs {
+			leg := &itineraries[i].Legs[j]
+			start, startErr := time.Parse(time.RFC3339, leg.Start)
+			end, endErr := time.Parse(time.RFC3339, leg.End)
+			if railMode(leg.Mode) && startErr == nil && endErr == nil {
+				leg.Notices = p.Notices.Active(leg.Route, start, end)
+			}
 		}
 	}
 }

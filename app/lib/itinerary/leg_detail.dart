@@ -1,3 +1,5 @@
+import '../display_format.dart';
+
 /// 도보·자전거 구간의 안내 단계 하나(서버 leg.steps[]). direction 은 이 단계 시작점에서의 회전(OTP relativeDirection),
 /// distanceMeters 는 그 뒤로 가는 거리. street 는 이름 있는 길에만 있고, entrance 는 역 출입구를 지나는 단계에만 있다.
 class WalkStep {
@@ -56,6 +58,23 @@ class TransitStop {
   final double latitude;
   final double longitude;
   final int offsetSeconds;
+}
+
+/// 지하철 구간을 타는 동안 볼 공지 하나(서버 leg.notices[]): 지연, 무정차 통과 등.
+class SubwayNotice {
+  const SubwayNotice({required this.title, required this.postedAt});
+
+  factory SubwayNotice.fromJson(Map<String, dynamic> json) => SubwayNotice(
+    title: json['title'] as String,
+    postedAt: DateTime.parse(json['at'] as String).toLocal(),
+  );
+
+  final String title;
+  final DateTime postedAt;
+
+  /// "4호선 혜화역 무정차 통과 (1월 4일 08:43 공지)". 끝났다는 공지가 늦을 수 있어 언제 올린 것인지 함께 적는다.
+  String get label =>
+      '$title (${postedAt.month}월 ${postedAt.day}일 ${formatClock(postedAt)} 공지)';
 }
 
 /// 지하철 하차역의 설비 하나(서버 leg.fast_exit[]): 계단·에스컬레이터·엘리베이터와 그 앞 칸-문("3-3") 목록.
