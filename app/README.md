@@ -116,7 +116,7 @@ python tool/build_voice_assets.py
 ## 구조
 
 ```text
-lib/home_screen.dart        홈(지도 위의 검색창, 자주 가는 곳, 안내 카드와 최근 경로 시트)
+lib/home_screen.dart        홈(지도 위의 검색창, 자주 가는 곳, 안내 카드와 최근 목적지 시트)
 lib/api_client.dart         서버 HTTP 호출
 lib/application_task.dart   안내 중 뒤로가기 때 앱을 뒤로 보내는 Android 채널
 lib/build_environment.dart  빌드 때 정해지는 flavor 와 서버 주소
@@ -130,12 +130,12 @@ lib/guide/deviation/    계획과 다르게 움직였는지 판정과 다시 찾
 lib/guide/instruction/  지금 할 일과 다음 할 일 문구, 다음 열차와 버스
 lib/guide/voice/        안내 문장 읽기와 목소리
 lib/guide/sensing/      기압과 활동 인식으로 하는 판정(지상과 지하, 탈것, 건물 나오기)
-lib/guide/trace/        위치 샘플 업로드와 속도 프로파일
+lib/guide/trace/        위치 샘플 업로드와 못 보낸 샘플 보관, 속도 프로파일
 lib/itinerary/  경로 결과의 여정과 구간, OTP 경로선 풀기, 구간의 색과 이름
 lib/location/   현재 위치 선택
 lib/map/        여러 화면이 같이 쓰는 지도(카카오 지도와 VWorld 타일), 경로선, 표시, 지도 위 버튼과 시트
 lib/place/      장소 검색 결과와 검색 화면, 자주 가는 곳과 그 화면
-lib/plan/       경로 찾기 요청과 그 조건(곳, 시각, 수단, 체류)을 고르는 위젯, 홈의 최근 경로
+lib/plan/       경로 찾기 요청과 그 조건(곳, 시각, 수단, 체류)을 고르는 위젯, 홈의 최근 목적지
 lib/route/      경로 목록 화면과 정렬, 상세 화면
 lib/settings/   설정값 저장, 설정 화면, 안내 목소리 고르기 화면
 lib/theme/      여러 화면이 같이 쓰는 색, 글자 모양, 아이콘 코드
@@ -169,7 +169,7 @@ test/support/   여러 테스트가 쓰는 대역과 픽스처
 3. 안내 시작 후 위치, 알림, 활동 권한 확인
 4. 오버레이를 켠 경우 홈으로 이동해 미니 지도 표시, 터치 통과, 앱 복귀 시 숨김 확인
 5. 화면을 끄거나 홈으로 이동한 뒤에도 샘플 업로드 확인
-6. 안내 종료 후 남은 샘플 전송과 속도 프로파일 확인
+6. 안내 종료 후 남은 샘플 전송과 속도 프로파일 확인. 비행기 모드로 시작하고 끝낸 안내는 연결한 뒤 앱을 다시 열면 전송되는지 확인
 7. `flutter run`과 `adb logcat -s flutter:E AndroidRuntime:E`에서 예외 확인
 
 에뮬레이터 위치는 `adb emu geo fix <longitude> <latitude>`로 주입할 수 있습니다.

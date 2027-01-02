@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/auth/token_storage.dart';
 import 'package:seoul_route/home_screen.dart';
+import 'package:seoul_route/place/place.dart';
 import 'package:seoul_route/settings/settings_screen.dart';
 import 'package:seoul_route/settings/settings_store.dart';
 import 'package:seoul_route/theme/app_icons.dart';
@@ -18,11 +19,18 @@ import 'support/memory_token_storage.dart';
 
 const _responseBody = '{"user_id":"u","favorites":[],"routes":[]}';
 
+const _here = Place(
+  name: '현재 위치',
+  address: '',
+  latitude: 37.5547,
+  longitude: 126.9707,
+);
+
 /// 연장 토큰 NEW 를 헤더에 실은 응답.
 http.Response _makeRenewedResponse() =>
     http.Response(_responseBody, 200, headers: {'renewed-token': 'NEW'});
 
-/// 최근 경로가 하나 있는 응답.
+/// 최근 목적지가 하나 있는 응답.
 http.Response _makeRecentRoutesResponse() => http.Response(
   '{"routes":[{"request":{'
   '"origin":{"latitude":37.5547,"longitude":126.9707,"name":"서울역"},'
@@ -32,11 +40,14 @@ http.Response _makeRecentRoutesResponse() => http.Response(
   headers: const {'content-type': 'application/json; charset=utf-8'},
 );
 
-/// 토큰 OLD 로 열린 홈. 위치는 받지 않고 남은 안내도 없다.
-Widget _buildHome(MemoryTokenStorage storage) => MaterialApp(
+/// 토큰 OLD 로 열린 홈. locate 를 주지 않으면 위치를 받지 않는다. 남은 안내도 없다.
+Widget _buildHome(
+  MemoryTokenStorage storage, {
+  Future<Place> Function(ApiClient api)? locate,
+}) => MaterialApp(
   home: HomeScreen(
     settings: const Settings(baseUrl: 'http://server', token: 'OLD'),
-    locateOnOpen: null,
+    locateOnOpen: locate,
     settingsStore: SettingsStore(tokenStorage: storage),
     restore: (_) async => false,
   ),
@@ -104,13 +115,15 @@ void _registerTileHeaderTests() {
 
 void _registerHomeRenewalTests() {
   testWidgets('HomeScreen after a renewal in the plan screen loads recent '
-      'routes with the new token', (tester) async {
+      'destinations with the new token', (tester) async {
     final recentAuthorizations = <String?>[];
     await http.runWithClient(
       () async {
-        await tester.pumpWidget(_buildHome(MemoryTokenStorage()));
+        await tester.pumpWidget(
+          _buildHome(MemoryTokenStorage(), locate: (_) async => _here),
+        );
         await tester.pumpAndSettle();
-        await _tap(tester, find.text('서울역 → 강남역'));
+        await _tap(tester, find.text('강남역'));
         await _tap(tester, find.byType(BackButton));
       },
       () => MockClient((request) async {

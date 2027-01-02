@@ -153,6 +153,29 @@ class LegReplanner {
           ),
   );
 
+  /// 사용자가 다시 찾기를 눌렀을 때, 지금 구간부터 지금 자리에서 다시 찾은 여정으로 갈아 끼우는 Replan 을 만든다. 지하철·철도
+  /// 구간과 역 안 환승 통로에서는 가까운 역 안에서 출발하는 것으로 찾고, 거기서 열차를 바로 타는 여정을 먼저 고른다.
+  Replan buildRequestedReplan(LatLng from) {
+    final current = _tracker.current;
+    final insideStation = current.ridesRail || current.inStation;
+    return Replan(
+      plan: _buildTripRequest(from, onBoard: insideStation),
+      searching: '지금 위치에서 다시 찾는 중…',
+      notFound: insideStation
+          ? '다시 찾은 경로가 없습니다 — 열차가 역에 섰을 때 다시 눌러 주세요'
+          : '다시 찾은 경로가 없습니다 — 원래 경로로 안내합니다',
+      apply: (result) {
+        final onRail = insideStation ? _findStartingOnRail(result) : null;
+        final chosen = onRail ?? _findFirst(result);
+        if (_applyTrip(chosen, keepCurrent: false) == null) return null;
+        return const ReplanNotice(
+          status: '지금 위치에서 다시 찾았습니다',
+          utterance: '지금 위치에서 경로를 다시 찾았습니다',
+        );
+      },
+    );
+  }
+
   /// from 에서 목적지까지 처음 요청의 수단으로 찾는 요청. 버스나 도보, 따릉이만으로 찾은 안내에서 열차를 타면(onBoard) 그
   /// 수단으로는 열차가 나오지 않아 대중교통으로 찾는다.
   PlanRequest _buildTripRequest(LatLng from, {required bool onBoard}) {

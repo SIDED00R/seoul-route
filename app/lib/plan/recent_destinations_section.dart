@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../api_client.dart';
 import '../failure_message.dart';
+import '../place/place.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import 'plan_request.dart';
-import 'recent_route.dart';
+import 'recent_destination.dart';
 
-/// 홈 시트의 최근 경로. 계정에 쌓인 지난 검색을 새 것부터 보여 주고, 고르면 같은 조건으로 다시 찾게 한다.
+/// 홈 시트의 최근 목적지. 계정에 쌓인 것을 새 것부터 보여 주고, 고르면 지금 위치에서 그곳까지 찾게 한다.
 /// 스스로 스크롤하지 않는다. 시트의 목록 안에 넣는다.
-class RecentRoutesSection extends StatefulWidget {
-  const RecentRoutesSection({
+class RecentDestinationsSection extends StatefulWidget {
+  const RecentDestinationsSection({
     super.key,
     required this.api,
     required this.onPick,
@@ -20,17 +20,18 @@ class RecentRoutesSection extends StatefulWidget {
 
   final ApiClient api;
 
-  /// 홈이 다른 화면에서 돌아올 때마다 올린다. 값이 바뀌면 목록을 새로 받는다 — 방금 열어 본 경로가 바로 보이게.
+  /// 홈이 다른 화면에서 돌아올 때마다 올린다. 값이 바뀌면 목록을 새로 받는다 — 방금 찾은 목적지가 바로 보이게.
   final int refreshKey;
 
-  final void Function(PlanRequest request) onPick;
+  final void Function(Place destination) onPick;
 
   @override
-  State<RecentRoutesSection> createState() => _RecentRoutesSectionState();
+  State<RecentDestinationsSection> createState() =>
+      _RecentDestinationsSectionState();
 }
 
-class _RecentRoutesSectionState extends State<RecentRoutesSection> {
-  List<RecentRoute>? _routes;
+class _RecentDestinationsSectionState extends State<RecentDestinationsSection> {
+  List<RecentDestination>? _destinations;
   String _error = '';
   int _generation = 0; // 조회 세대. 요청이 겹치면 마지막 것만 화면에 반영한다
 
@@ -41,12 +42,12 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
   }
 
   @override
-  void didUpdateWidget(RecentRoutesSection old) {
+  void didUpdateWidget(RecentDestinationsSection old) {
     super.didUpdateWidget(old);
     if (widget.api.token != old.api.token ||
         widget.api.baseUrl != old.api.baseUrl) {
       // 계정이나 서버가 바뀌면 남아 있는 목록은 남의 기록이다. 먼저 비우고 새로 받는다.
-      _routes = null;
+      _destinations = null;
       _load();
     } else if (widget.refreshKey != old.refreshKey) {
       _load();
@@ -55,16 +56,16 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
 
   Future<void> _load() async {
     final generation = ++_generation;
-    List<RecentRoute>? routes;
+    List<RecentDestination>? destinations;
     var error = '';
     try {
-      routes = await widget.api.fetchRecentRoutes();
+      destinations = await widget.api.fetchRecentDestinations();
     } catch (e) {
       error = describeFailure(e);
     }
     if (!mounted || generation != _generation) return;
     setState(() {
-      _routes = routes ?? _routes;
+      _destinations = destinations ?? _destinations;
       _error = error;
     });
   }
@@ -73,8 +74,8 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('최근 경로를 모두 지울까요?'),
-        content: const Text('계정에 저장된 열어 본 경로 기록이 사라집니다. 되돌릴 수 없습니다.'),
+        title: const Text('최근 목적지를 모두 지울까요?'),
+        content: const Text('계정에 저장된 기록이 사라집니다. 되돌릴 수 없습니다.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -92,11 +93,11 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
     // 한 번 더 올린다.
     _generation++;
     try {
-      await widget.api.clearRecentRoutes();
+      await widget.api.clearRecentDestinations();
       _generation++;
       if (mounted) {
         setState(() {
-          _routes = [];
+          _destinations = [];
           _error = '';
         });
       }
@@ -107,25 +108,25 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
 
   @override
   Widget build(BuildContext context) {
-    final routes = _routes;
+    final destinations = _destinations;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildTitle(canClear: routes != null && routes.isNotEmpty),
+        _buildTitle(canClear: destinations != null && destinations.isNotEmpty),
         if (_error.isNotEmpty)
           _buildError()
-        else if (routes == null)
+        else if (destinations == null)
           const Padding(
             padding: EdgeInsets.all(24),
             child: Center(child: CircularProgressIndicator()),
           )
-        else if (routes.isEmpty)
+        else if (destinations.isEmpty)
           const Padding(
             padding: EdgeInsets.fromLTRB(20, 8, 20, 24),
-            child: Text('열어 본 경로가 여기에 쌓입니다.', style: AppTextStyles.small),
+            child: Text('열어 본 경로의 목적지가 여기에 쌓입니다.', style: AppTextStyles.small),
           ),
-        for (final route in routes ?? const <RecentRoute>[])
-          _buildRouteTile(route),
+        for (final destination in destinations ?? const <RecentDestination>[])
+          _buildTile(destination),
       ],
     );
   }
@@ -136,7 +137,7 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
       padding: const EdgeInsets.only(left: 20, right: 10),
       child: Row(
         children: [
-          const Text('최근 경로', style: AppTextStyles.sectionTitle),
+          const Text('최근 목적지', style: AppTextStyles.sectionTitle),
           const Spacer(),
           if (canClear)
             TextButton(
@@ -166,8 +167,8 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
     ),
   );
 
-  Widget _buildRouteTile(RecentRoute route) => InkWell(
-    onTap: () => widget.onPick(route.request),
+  Widget _buildTile(RecentDestination destination) => InkWell(
+    onTap: () => widget.onPick(destination.place),
     child: Container(
       margin: const EdgeInsets.symmetric(horizontal: 20),
       padding: const EdgeInsets.symmetric(vertical: 13),
@@ -178,18 +179,12 @@ class _RecentRoutesSectionState extends State<RecentRoutesSection> {
         spacing: 11,
         children: [
           const Icon(AppIcons.history, size: 19, color: AppColors.faintIcon),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(route.label, style: AppTextStyles.strong),
-                if (route.note.isNotEmpty)
-                  Text(route.note, style: AppTextStyles.small),
-              ],
+          Expanded(child: Text(destination.label, style: AppTextStyles.strong)),
+          if (destination.searchedAt != null)
+            Text(
+              _formatWhen(destination.searchedAt!),
+              style: AppTextStyles.small,
             ),
-          ),
-          if (route.searchedAt != null)
-            Text(_formatWhen(route.searchedAt!), style: AppTextStyles.small),
         ],
       ),
     ),

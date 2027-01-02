@@ -38,8 +38,8 @@ class PlanRequest {
   final DateTime? depart; // 이 시각에 출발. depart·arrive 둘 다 없으면 지금 출발
   final DateTime? arrive; // 이 시각까지 도착(서버는 경유지·구간 수단 고정이 없을 때만 받는다)
 
-  /// 출발지가 열차 안이다(안내가 열차로 계획과 다르게 간다고 보고 다시 찾을 때만 쓴다). 서버는 출발지 근처 역에서 열차를
-  /// 타고 있는 것으로 찾는다. 다시 찾기 요청은 안내 저장본에 남지 않으므로 fromJson 은 읽지 않는다.
+  /// 출발지가 열차나 역 안이다(안내 중에 다시 찾을 때만 쓴다). 서버는 출발지 근처 역에서 열차를 타고 있는 것으로 찾는다.
+  /// 다시 찾기 요청은 안내 저장본에 남지 않으므로 fromJson 은 읽지 않는다.
   final bool originOnBoard;
 
   /// 출발지 건물을 나오는 시간과 도착지 건물에 들어가는 시간(초, 서버는 1800까지 받는다). 0 이면 보내지 않는다. 응답 여정의 출발과
@@ -102,7 +102,7 @@ class PlanRequest {
     if (arrive != null) 'arrive': arrive!.toUtc().toIso8601String(),
   };
 
-  /// 서버에 최근 경로로 쌓을 조건. 건물을 나오는 시간은 층을 짐작하게 하는 값이라 뺀다.
+  /// 서버에 최근 목적지로 쌓을 조건. 건물을 나오는 시간은 층을 짐작하게 하는 값이라 뺀다.
   Map<String, dynamic> toRecentJson() =>
       copyWithBuildingSeconds(originSeconds: 0, destinationSeconds: 0).toJson();
 

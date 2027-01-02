@@ -43,21 +43,30 @@ class GuidePanel extends StatelessWidget {
 
   Widget _buildArrival() {
     final arrival = session.arrival;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (arrival != null) ...[
-          Text(formatClock(arrival.toLocal()), style: AppTextStyles.hugeTime),
-          const Text(' 도착', style: AppTextStyles.strong),
-        ],
-        Expanded(
-          child: Text(
-            '${session.remainMinutes}분 남음',
-            textAlign: TextAlign.end,
-            style: AppTextStyles.strong.copyWith(fontSize: 16),
+        if (arrival != null)
+          Text.rich(
+            TextSpan(
+              text: formatClock(arrival.toLocal()),
+              style: AppTextStyles.hugeTime,
+              children: const [
+                TextSpan(text: ' 도착', style: AppTextStyles.strong),
+              ],
+            ),
           ),
+        Text(
+          '${session.remainMinutes}분 남음',
+          style: AppTextStyles.strong.copyWith(fontSize: 16),
         ),
+        if (session.canSearchAgain)
+          TextButton.icon(
+            onPressed: session.searchAgain,
+            icon: const Icon(AppIcons.refresh, size: 18),
+            label: const Text('다시 찾기'),
+          ),
       ],
     );
   }
@@ -211,10 +220,9 @@ class GuidePanel extends StatelessWidget {
             if (session.activityOn)
               '활동 ${ActivityClassifier.describeActivity(session.activity)}',
             if (accuracyMeters != null) '정확도 ${accuracyMeters.round()}m',
-            if (uploader != null) '업로드 ${uploader.uploadedCount}',
-            if (uploader != null) '대기 ${uploader.pendingCount}',
-            if (uploader != null && uploader.failureCount > 0)
-              '실패 ${uploader.failureCount}',
+            '업로드 ${uploader.uploadedCount}',
+            '대기 ${uploader.pendingCount}',
+            if (uploader.failureCount > 0) '실패 ${uploader.failureCount}',
           ].join(', '),
           style: AppTextStyles.small.copyWith(fontSize: 12),
         ),

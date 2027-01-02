@@ -190,7 +190,7 @@ bash deploy/smoke.sh http://localhost:8081            # 스모크만 다시 돌�
 | `POST /auth/google` | 아니요 | Google ID token을 서버 JWT로 교환 |
 | `GET /gbfs/*.json` | 아니요 | OTP용 따릉이 GBFS |
 | `POST /routes/plan` | 예 | 경로 탐색 |
-| `GET`, `POST`, `DELETE /routes/recent` | 예 | 최근 경로 조회, 저장, 모두 삭제 |
+| `GET`, `POST`, `DELETE /routes/recent` | 예 | 최근 목적지 조회, 저장, 모두 삭제 |
 | `GET /places/search`, `/places/reverse`, `/places/landmark` | 예 | 장소 검색, 역지오코딩, 회전점 랜드마크 |
 | `GET /subway/arrivals` | 예 | 탈 수 있는 다음 열차의 도착 시간 |
 | `GET /bus/arrivals` | 예 | 정류장에 올 다음 버스의 도착 시간 |

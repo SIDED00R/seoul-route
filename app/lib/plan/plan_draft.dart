@@ -6,23 +6,6 @@ import 'plan_time.dart';
 class PlanDraft {
   PlanDraft({this.origin, this.destination});
 
-  /// 지난 검색을 다시 할 때. 시각 조건은 옮기지 않고 지금 출발로 둔다.
-  PlanDraft.fromRequest(PlanRequest request)
-    : origin = request.origin,
-      destination = request.destination {
-    via.addAll(request.via);
-    viaStayMinutes.addAll([
-      for (var i = 0; i < request.via.length; i++) request.readStayMinutes(i),
-    ]);
-    if (request.segmentModes.isEmpty) {
-      modes.addAll(List.filled(request.via.length, SegmentMode.any));
-    } else {
-      modes
-        ..clear()
-        ..addAll(request.segmentModes);
-    }
-  }
-
   static const _maxVia = 5; // 서버 검증과 같다
 
   Place? origin;

@@ -11,6 +11,7 @@ import 'build_environment.dart';
 import 'guide/active_guide.dart';
 import 'guide/current_guide_card.dart';
 import 'guide/guide_restore.dart';
+import 'guide/trace/unsent_traces.dart';
 import 'location/current_location.dart';
 import 'location/last_known_location.dart';
 import 'map/app_map.dart';
@@ -22,7 +23,7 @@ import 'place/favorite_chips.dart';
 import 'place/place.dart';
 import 'place/place_search_screen.dart';
 import 'plan/plan_draft.dart';
-import 'plan/recent_routes_section.dart';
+import 'plan/recent_destinations_section.dart';
 import 'route/plan_screen.dart';
 import 'settings/settings_screen.dart';
 import 'settings/settings_store.dart';
@@ -30,7 +31,7 @@ import 'theme/app_colors.dart';
 import 'theme/app_icons.dart';
 import 'theme/app_theme.dart';
 
-/// 홈. 내 주변 지도 위에 도착지 검색창과 자주 가는 곳을 얹고, 아래 시트에 현재 안내와 최근 경로를 둔다. 안내는 화면이
+/// 홈. 내 주변 지도 위에 도착지 검색창과 자주 가는 곳을 얹고, 아래 시트에 현재 안내와 최근 목적지를 둔다. 안내는 화면이
 /// 아니라 세션이 들고 있어(ActiveGuide) 안내 중에도 여기서 다른 경로를 찾아볼 수 있다.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -75,17 +76,23 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _movedByHand = false; // 손으로 옮긴 지도는 누르지 않은 위치 갱신이 끌고 가지 않는다
   late final AppLifecycleListener _lifecycle;
 
-  /// 다른 화면에서 돌아온 횟수. 돌아올 때마다 최근 경로를 새로 받게 하는 신호다.
+  /// 다른 화면에서 돌아온 횟수. 돌아올 때마다 최근 목적지를 새로 받게 하는 신호다.
   int _returnCount = 0;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _refreshOldLocation);
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
     if (!_settings.ready) return;
     // 앱이 죽어 있는 동안에도 안내는 끝나지 않는다 — 남아 있으면 이어받는다.
     unawaited(widget.restore(_api));
+    unawaited(const UnsentTraces().send(_api));
     unawaited(_locateQuietly());
+  }
+
+  void _onResume() {
+    _refreshOldLocation();
+    if (_settings.ready) unawaited(const UnsentTraces().send(_api));
   }
 
   @override
@@ -193,11 +200,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (place != null && mounted) await _goTo(place);
   }
 
-  Future<void> _goTo(Place destination) => _openPlan(
-    PlanDraft(origin: _isHereFresh ? _here : null, destination: destination),
-  );
-
-  Future<void> _openPlan(PlanDraft draft) async {
+  Future<void> _goTo(Place destination) async {
+    final draft = PlanDraft(
+      origin: _isHereFresh ? _here : null,
+      destination: destination,
+    );
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -295,10 +302,10 @@ class _HomeScreenState extends State<HomeScreen> {
           const SheetGrip(),
           const CurrentGuideCard(),
           if (_settings.ready)
-            RecentRoutesSection(
+            RecentDestinationsSection(
               api: _api,
               refreshKey: _returnCount,
-              onPick: (request) => _openPlan(PlanDraft.fromRequest(request)),
+              onPick: _goTo,
             )
           else
             _SetupPrompt(onOpenSettings: _openSettings),

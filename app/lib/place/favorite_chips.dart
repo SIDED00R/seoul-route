@@ -51,7 +51,7 @@ class _FavoriteChipsState extends State<FavoriteChips> {
       favorites = await widget.api.fetchFavoritePlaces();
     } catch (e) {
       if (kDebugMode) debugPrint('favorites load failed: ${e.runtimeType}');
-      // 로그인이 만료됐다는 안내는 아래 시트의 최근 경로가 같은 화면에 보여 준다.
+      // 로그인이 만료됐다는 안내는 아래 시트의 최근 목적지가 같은 화면에 보여 준다.
       final isLoginExpired = e is ApiException && e.status == 401;
       error = isLoginExpired ? '' : '자주 가는 곳을 못 받았습니다. 눌러서 다시 받기';
     }

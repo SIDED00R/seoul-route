@@ -4,7 +4,7 @@
 
 ## 흐름
 
-1. `POST /trips`로 안내 trip을 만듭니다.
+1. 안내의 첫 표본을 보낼 때 `POST /trips`로 trip을 만듭니다. 서버에 닿지 않으면 표본을 폰에 모아 두고 [나중에 보냅니다](guide-navigation.md#저장과-종료).
 2. 앱이 `POST /trips/{id}/traces`에 위치·정확도·수단·활동·기압 표본을 보냅니다. 기압은 속도 계산에 쓰지 않습니다([지상·지하 판정](guide-navigation.md#지상지하-판정)).
 3. `POST /trips/{id}/end`가 trip 속도를 계산하고 사용자 프로파일을 갱신합니다.
 4. `POST /routes/plan`이 프로파일을 OTP 요청 속도로 변환합니다.
@@ -46,7 +46,7 @@ OTP의 요청 속도는 평지 최대속도이고 GPS 학습값은 실제 이동
 
 원본 궤적은 30일 후 삭제합니다. 탈퇴하면 trip, trace, 속도 프로파일을 함께 삭제합니다. 마지막 표본 뒤 6시간 동안 조용한 열린 trip은 서버가 종료 처리합니다.
 
-종료 요청이 409를 반환하면 이미 학습까지 끝난 상태로 보고 앱도 완료 처리합니다.
+종료 요청이 409를 반환하면 이미 학습까지 끝난 상태로 보고 앱도 완료 처리합니다. 표본 업로드가 409를 반환하면 연결이 끊긴 사이에 서버가 trip을 닫은 것이라, 앱이 새 trip을 만들어 남은 표본을 보냅니다.
 
 ## 검증
 
@@ -56,7 +56,7 @@ $env:TEST_DATABASE_URL='postgres://seoul:seoul@localhost:5433/seoul_route_test?s
 go test ./internal/speed ./internal/httpapi
 
 Set-Location ../app
-flutter test test/guide/trace/trace_uploader_test.dart test/guide/trace/trace_sample_test.dart test/guide/sensing/activity_classifier_test.dart test/guide/guide_arrival_test.dart
+flutter test test/guide/trace test/guide/sensing/activity_classifier_test.dart test/guide/guide_arrival_test.dart
 ```
 
-실기기 검증에서는 화면을 끈 상태의 업로드, 활동 불일치 제외, 종료 재시도, 프로파일 반영 뒤 경로 응답의 `walk_speed_mps`·`bike_speed_mps`를 확인합니다.
+실기기 검증에서는 화면을 끈 상태의 업로드, 활동 불일치 제외, 연결 없이 끝낸 안내의 표본을 나중에 보내기, 프로파일 반영 뒤 경로 응답의 `walk_speed_mps`·`bike_speed_mps`를 확인합니다.

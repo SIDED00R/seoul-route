@@ -187,11 +187,6 @@ class Leg {
       ? null
       : '내릴 때 ${fastExit.map((facility) => '${facility.name} ${facility.doors.join(', ')}').join(' / ')}';
 
-  /// "실시간 5분, 12분 뒤 도착". 실시간 도착 정보가 없으면 null.
-  String? get realtimeArrivalsLabel => realtimeArrivalsSeconds.isEmpty
-      ? null
-      : '실시간 ${realtimeArrivalsSeconds.map((seconds) => '${(seconds / 60).round()}분').join(', ')} 뒤 도착';
-
   /// 앞뒤 차 안내 한 줄. 시간표 앞뒤 차 > 배차간격 순으로 있는 것만 보여준다. 없으면 null.
   String? get scheduleLabel {
     final parts = <String>[];
