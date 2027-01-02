@@ -163,6 +163,11 @@ def find_unplaced_stations(gtfs_report: str) -> list[str]:
     return re.findall(r"^경고: (위치를 몰라 넣지 못한 역 .+)$", gtfs_report, re.MULTILINE)
 
 
+def find_skipped_gyeonggi_buses(fetch_report: str) -> list[str]:
+    """경기도 버스 받기에서 뺀 정류장과 노선을 적은 줄."""
+    return re.findall(r"^경고: (.+)$", fetch_report, re.MULTILINE)
+
+
 def find_stations_to_check(station_report: str) -> list[str]:
     return re.findall(r"^확인할 역: .+$", station_report, re.MULTILINE)
 

@@ -145,7 +145,10 @@ def fetch_bus_routes(record: RunRecord, budget: int) -> None:
     if failed_count := checks.count_failed_bus_lookups(log_text):
         record.warn(f"버스 노선 조회 {failed_count}건 실패(이전 파일이 있는 노선은 그것을 씀, {log_path})")
     record.log(f"버스 노선: {' / '.join(checks.find_bus_fetch_totals(log_text))}")
-    _fetch_script_or_keep_previous(record, "bus.fetch_gyeonggi_buses", ["gyeonggi-buses.jsonl"], "경기도 버스 노선")
+    gyeonggi_module = "bus.fetch_gyeonggi_buses"
+    if _fetch_script_or_keep_previous(record, gyeonggi_module, ["gyeonggi-buses.jsonl"], "경기도 버스 노선"):
+        for text in checks.find_skipped_gyeonggi_buses(record.read_step_log(_to_step_name(gyeonggi_module))):
+            record.warn(f"경기도 버스: {text}")
     _fetch_script_or_keep_previous(record, "bus.fetch_incheon_buses", ["incheon-buses.jsonl"], "인천 버스 노선")
 
 
