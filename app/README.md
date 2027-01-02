@@ -106,7 +106,8 @@ python tool/build_voice_assets.py
 |---|---|
 | 위치 | 현재 위치, 안내 추적, 속도 학습 |
 | foreground service/location | 백그라운드 위치 수집 |
-| 알림 | 안내 포그라운드 서비스 표시 |
+| 알림 | 안내 포그라운드 서비스 표시, 나갈 시각 알림 |
+| 정확한 알람, 부팅 완료 수신 | 나갈 시각 알림을 제때 울리고 폰을 다시 켜도 유지 |
 | 활동 인식 | 수단과 맞지 않는 샘플 제외, 아직 타고 있을 때 구간 넘김 보류 |
 | wake lock | 안내 위치 스트림 유지 |
 | 다른 앱 위에 표시 | 다른 앱 사용 중 미니 지도와 안내 표시(선택) |
@@ -124,6 +125,7 @@ lib/failure_message.dart    서버 호출이 실패한 이유를 화면에 보�
 lib/geometry.dart           좌표 사이 거리와 선까지의 거리
 lib/display_format.dart     화면에 보일 시각, 거리, 체류 시간
 lib/auth/       Google 로그인과 JWT 저장
+lib/departure/  나갈 시각 알림과 그 단추, 홈의 표시
 lib/guide/      안내 세션과 안내 화면, 홈의 안내 카드, 알림, 미니 지도
 lib/guide/progress/     지금 구간과 걸음, 정차, 승차와 도착 판정
 lib/guide/deviation/    계획과 다르게 움직였는지 판정과 다시 찾기
@@ -170,7 +172,8 @@ test/support/   여러 테스트가 쓰는 대역과 픽스처
 4. 오버레이를 켠 경우 홈으로 이동해 미니 지도 표시, 터치 통과, 앱 복귀 시 숨김 확인
 5. 화면을 끄거나 홈으로 이동한 뒤에도 샘플 업로드 확인
 6. 안내 종료 후 남은 샘플 전송과 속도 프로파일 확인. 비행기 모드로 시작하고 끝낸 안내는 연결한 뒤 앱을 다시 열면 전송되는지 확인
-7. `flutter run`과 `adb logcat -s flutter:E AndroidRuntime:E`에서 예외 확인
+7. 경로 상세에서 출발 알림을 걸고, 홈의 표시와 시각에 맞춰 오는 알림, 알림을 눌렀을 때 열리는 경로 확인
+8. `flutter run`과 `adb logcat -s flutter:E AndroidRuntime:E`에서 예외 확인
 
 에뮬레이터 위치는 `adb emu geo fix <longitude> <latitude>`로 주입할 수 있습니다.
 

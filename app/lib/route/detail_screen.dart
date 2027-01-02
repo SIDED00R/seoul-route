@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
+import '../departure/departure_alarm.dart';
+import '../departure/departure_alarm_button.dart';
 import '../guide/active_guide.dart';
 import '../guide/guide_screen.dart';
 import '../guide/replace_guide_confirm.dart';
@@ -47,6 +51,10 @@ class DetailScreen extends StatelessWidget {
       }
     }
     if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) return;
+    final alarms = DepartureAlarms.instance;
+    if (identical(alarms.current.value?.itinerary, itinerary)) {
+      unawaited(alarms.cancel()); // 이미 나섰다
+    }
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -160,11 +168,18 @@ class DetailScreen extends StatelessWidget {
     color: AppColors.surface,
     child: Padding(
       padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + bottomInset),
-      child: FilledButton.icon(
-        style: wideButtonStyle,
-        onPressed: () => _startGuide(context),
-        icon: const Icon(AppIcons.navigation),
-        label: const Text('안내 시작'),
+      child: Row(
+        children: [
+          DepartureAlarmButton(request: request, itinerary: itinerary),
+          Expanded(
+            child: FilledButton.icon(
+              style: wideButtonStyle,
+              onPressed: () => _startGuide(context),
+              icon: const Icon(AppIcons.navigation),
+              label: const Text('안내 시작'),
+            ),
+          ),
+        ],
       ),
     ),
   );
