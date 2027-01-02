@@ -21,6 +21,10 @@ const notices = `{"response":{"header":{"resultCode":"00","resultMsg":"NORMAL SE
 {"noftTtl":"1호선, 4호선 시위 사전 안내","noftSeCd":"6","noftOcrnDt":"2027-01-03T18:10:00","lineNmLst":"1호선, 4호선","xcseSitnBgngDt":"2027-01-03T23:00:00.000+00:00","xcseSitnEndDt":null},
 {"noftTtl":"1호선 열차시간표 업데이트","noftSeCd":"7","noftOcrnDt":"2027-01-04T09:00:00","lineNmLst":"1호선","xcseSitnBgngDt":null,"xcseSitnEndDt":null},
 {"noftTtl":"연장운행계획 알림","noftSeCd":"8","noftOcrnDt":"2027-01-03T20:15:42","lineNmLst":"3호선,2호선","xcseSitnBgngDt":"2027-01-03T19:00:00.000+00:00","xcseSitnEndDt":"2027-01-04T18:00:00.000+00:00"},
+{"noftTtl":"7호선 10시부터 운행 재개 예정","noftSeCd":"6","noftOcrnDt":"2027-01-04T09:10:00","lineNmLst":"7호선","xcseSitnBgngDt":null,"xcseSitnEndDt":null},
+{"noftTtl":"7호선 운행 중단","noftSeCd":"6","noftOcrnDt":"2027-01-04T09:00:00","lineNmLst":"7호선","xcseSitnBgngDt":null,"xcseSitnEndDt":null},
+{"noftTtl":"9호선 승강설비 정상 복구","noftSeCd":"6","noftOcrnDt":"2027-01-04T09:30:00","lineNmLst":"9호선","xcseSitnBgngDt":null,"xcseSitnEndDt":null},
+{"noftTtl":"9호선 승강설비 가동불가","noftSeCd":"6","noftOcrnDt":"2027-01-04T09:00:00","lineNmLst":"9호선","xcseSitnBgngDt":null,"xcseSitnEndDt":null},
 {"noftTtl":"고객센터 안내","noftSeCd":"6","noftOcrnDt":"2027-01-04T09:00:00","lineNmLst":null,"xcseSitnBgngDt":null,"xcseSitnEndDt":null}
 ]}}}}`
 
@@ -31,15 +35,18 @@ func TestActivePicksOngoingNoticesOfTheLine(t *testing.T) {
 		name, line, from, to string
 		want                 []string
 	}{
-		{"끝났다는 공지가 없으면 보인다", "8호선", "10:00", "10:20", []string{"8호선 장자호수공원역 무정차 통과"}},
-		{"올린 지 3시간이 지난 뒤에 타면 안 보인다", "8호선", "12:41", "13:00", nil},
-		{"끝났다는 공지보다 먼저 시작한 것은 안 보인다", "4호선", "09:50", "10:10", nil},
-		{"제목이 틀려도 끝 시각이 지나서 올렸으면 끝난 것이다", "6호선", "09:50", "10:10", nil},
-		{"예정 공지는 시작 시각부터 세고 같은 제목은 하나만 준다", "1호선", "10:50", "11:10",
+		{"no_end_notice_shown", "8호선", "10:00", "10:20", []string{"8호선 장자호수공원역 무정차 통과"}},
+		{"boarding_3h_after_posting_hidden", "8호선", "12:41", "13:00", nil},
+		{"started_before_end_notice_hidden", "4호선", "09:50", "10:10", nil},
+		{"posted_after_end_time_counts_as_ended", "6호선", "09:50", "10:10", nil},
+		{"restored_title_counts_as_ended", "9호선", "09:50", "10:10", nil},
+		{"planned_resume_counts_as_ongoing", "7호선", "09:50", "10:10",
+			[]string{"7호선 10시부터 운행 재개 예정", "7호선 운행 중단"}},
+		{"planned_notice_counted_from_start_and_shown_once", "1호선", "10:50", "11:10",
 			[]string{"1호선, 4호선 시위 사전 안내"}},
-		{"예정 공지가 시작하기 전에 내리면 안 보인다", "1호선", "07:00", "07:50", nil},
-		{"끝 시각이 있으면 그때까지 보인다", "2호선", "23:00", "23:30", []string{"연장운행계획 알림"}},
-		{"공지가 없는 노선", "5호선", "09:50", "10:10", nil},
+		{"alighting_before_planned_start_hidden", "1호선", "07:00", "07:50", nil},
+		{"shown_until_end_time", "2호선", "23:00", "23:30", []string{"연장운행계획 알림"}},
+		{"line_without_notice_empty", "5호선", "09:50", "10:10", nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var titles []string

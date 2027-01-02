@@ -22,18 +22,21 @@ const (
 	rowsPerPoll = 30
 	// maxAge 보다 오래 받지 못했으면 공지를 내지 않는다. 이미 끝난 지연을 계속 보여 주지 않으려는 것이다.
 	maxAge = 10 * time.Minute
-	// showFor 는 끝났다는 공지가 없는 공지를 보여 주는 시간이다. 끝 공지는 대부분 이 안에 나온다.
+	// showFor 는 끝 시각이 없는 공지를 시작 뒤 보여 주는 시간이다. 끝 공지는 대부분 이 안에 나온다.
 	showFor = 3 * time.Hour
 	// timetableCode 는 정규 시간표 변경 공지다. 받아 둔 시간표에 들어가므로 뺀다.
 	timetableCode = "7"
 	// 키가 URL 경로에 들어가므로 요청 URL 은 기록하지 않는다.
 	defaultBaseURL = "http://openapi.seoul.go.kr:8088"
-	// postedLayout 은 알림을 올린 시각의 형식이다. 시간대 표기가 없는 한국 시각이다.
+	// postedLayout 은 알림을 올린 시각의 형식이다. 시간대 표기가 없는 한국 시각이다(실측).
 	postedLayout = "2006-01-02T15:04:05"
 )
 
 // endedTitle 은 앞선 공지의 상황이 끝났다고 알리는 제목이다.
-var endedTitle = regexp.MustCompile(`종료|정상\s*(운행|운영|통과|화)|재개|완료|해제|타결`)
+var endedTitle = regexp.MustCompile(`종료|정상\s*(운행|운영|통과|화|복구)|재개|완료|해제|타결`)
+
+// ongoingTitle 은 endedTitle 의 말이 있어도 아직 끝나지 않은 공지의 제목이다("운행 재개 예정").
+var ongoingTitle = regexp.MustCompile(`예정|까지|비정상`)
 
 var errorCode = regexp.MustCompile(`^\s*<RESULT><CODE>([^<]+)</CODE>`)
 
@@ -161,7 +164,7 @@ func (r row) parse() (entry, bool) {
 		parsed.until = *r.Ends
 	}
 	// 끝난 시각이 지나서 올린 알림은 제목에 끝났다는 말이 없어도 끝났다는 알림이다.
-	parsed.ended = endedTitle.MatchString(r.Title) || !parsed.until.After(posted)
+	parsed.ended = endedTitle.MatchString(r.Title) && !ongoingTitle.MatchString(r.Title) || !parsed.until.After(posted)
 	return parsed, true
 }
 
@@ -201,7 +204,7 @@ func (p *Poller) fetch(ctx context.Context) ([]row, error) {
 	if err != nil {
 		return nil, fmt.Errorf("응답 읽기 실패: %w", err)
 	}
-	// 키가 잘못되면 상태 코드 200 에 XML 로 답한다.
+	// 키가 잘못되면 상태 코드 200 에 XML 로 답한다(실측).
 	if code := errorCode.FindSubmatch(content); code != nil {
 		return nil, fmt.Errorf("API %s", code[1])
 	}

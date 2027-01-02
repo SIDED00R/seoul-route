@@ -19,7 +19,7 @@ type Config struct {
 	JWTSecret           string
 	GoogleOAuthClientID string // 비어 있으면 /auth/google 이 503 을 돌려준다
 	AuthAllowedEmails   string // 쉼표 구분 허용 계정 이메일. 비어 있으면 모든 Google 계정 허용(auth.EmailAllowlist)
-	SeoulOpenAPIKey     string // 비어 있으면 따릉이 GBFS 어댑터를 띄우지 않는다
+	SeoulOpenAPIKey     string // 비어 있으면 따릉이 GBFS 어댑터를 띄우지 않고 지하철 공지도 받지 않는다
 	PublicURL           string // OTP 가 GBFS 를 읽어갈 이 서버의 주소
 	KakaoRESTKey        string // 비어 있으면 /places/search·/places/reverse·/places/landmark 가 503. 키는 서버에만 두고 앱에는 내려보내지 않는다
 	VWorldKey           string // 비어 있으면 /tiles/* 가 503, /places/reverse 는 VWorld 건물 이름 없이 답한다
