@@ -66,6 +66,7 @@ class Leg {
     this.nextStop = '',
     this.platform = '',
     this.laterStops = const [],
+    this.notices = const [],
     this.stayVia = 0,
     this.staySeconds = 0,
     this.raw = const {},
@@ -107,6 +108,7 @@ class Leg {
   final String nextStop; // 탑승 후 첫 정차역 이름
   final String platform; // 지하철·철도를 타는 승강장 번호. 모르면 빈 문자열
   final List<TransitStop> laterStops; // 하차역 뒤에 그 열차가 서는 역(지하철·철도, 가까운 순)
+  final List<SubwayNotice> notices; // 이 구간을 타는 동안 볼 지하철 공지(새 것부터)
   final int stayVia; // 이 leg 끝이 체류하는 경유지면 그 번호(1부터), 아니면 0
   final double staySeconds; // 그 경유지 체류(초)
 
@@ -151,6 +153,7 @@ class Leg {
     nextStop: (json['next_stop'] as String?) ?? '',
     platform: (json['platform'] as String?) ?? '',
     laterStops: _readObjects(json, 'later_stops', TransitStop.fromJson),
+    notices: _readObjects(json, 'notices', SubwayNotice.fromJson),
     stayVia: (json['stay_via'] as num?)?.toInt() ?? 0,
     staySeconds: (json['stay_seconds'] as num?)?.toDouble() ?? 0,
   );
@@ -324,6 +327,18 @@ class Itinerary {
   String? get departLabel {
     final minutes = (departInSeconds / 60).round();
     return minutes >= 1 ? '$minutes분 후 출발' : null;
+  }
+
+  /// "4호선 혜화역 무정차 통과", 여럿이면 "4호선 혜화역 무정차 통과 외 1건". 타는 지하철에 공지가 없으면 null.
+  String? get noticeLabel {
+    final titles = {
+      for (final leg in legs)
+        for (final notice in leg.notices) notice.title,
+    };
+    if (titles.isEmpty) return null;
+    return titles.length == 1
+        ? titles.first
+        : '${titles.first} 외 ${titles.length - 1}건';
   }
 
   /// "실시간 −3분" 같은 배지 문구(도착 시각 이동량). 도착이 그대로면 "실시간", 보정이 없으면 null.

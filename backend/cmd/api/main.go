@@ -25,6 +25,7 @@ import (
 	"github.com/SIDED00R/seoul-route/backend/internal/route"
 	"github.com/SIDED00R/seoul-route/backend/internal/shops"
 	"github.com/SIDED00R/seoul-route/backend/internal/speed"
+	"github.com/SIDED00R/seoul-route/backend/internal/subwaynotice"
 	"github.com/SIDED00R/seoul-route/backend/internal/surfacetrack"
 )
 
@@ -156,7 +157,7 @@ func setGoogleLogin(apiServer *httpapi.Server, settings config.Config, log *slog
 	}
 }
 
-// setPlaceSources 는 장소 검색·지도·따릉이처럼 키나 파일이 있어야 켜지는 것을 붙인다.
+// setPlaceSources 는 장소 검색·지도·따릉이·지하철 공지처럼 키나 파일이 있어야 켜지는 것을 붙인다.
 func setPlaceSources(ctx context.Context, apiServer *httpapi.Server, planner *route.Planner, settings config.Config,
 	log *slog.Logger) {
 	if settings.KakaoRESTKey == "" {
@@ -184,7 +185,10 @@ func setPlaceSources(ctx context.Context, apiServer *httpapi.Server, planner *ro
 		go poller.Run(ctx)
 		apiServer.GBFS = &gbfs.Handler{Poller: poller, BaseURL: settings.PublicURL + "/gbfs"}
 		planner.Bikes = poller // 따릉이 구간에 남은 대수를 붙인다
+		notices := subwaynotice.NewPoller(settings.SeoulOpenAPIKey, log)
+		go notices.Run(ctx)
+		planner.Notices = notices
 	} else {
-		log.Warn("gbfs disabled", "reason", "SEOUL_OPENAPI_KEY 없음")
+		log.Warn("gbfs and subway notices disabled", "reason", "SEOUL_OPENAPI_KEY 없음")
 	}
 }
