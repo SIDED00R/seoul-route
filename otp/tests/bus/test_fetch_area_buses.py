@@ -68,6 +68,18 @@ def _build_route_inputs() -> tuple[list[dict[str, str]], list[dict[str, str]], d
     return stop_rows, point_rows, locations
 
 
+def test_build_route_stop_without_location_skipped_and_distance_added_to_next():
+    stop_rows, point_rows, locations = _build_route_inputs()
+    del locations["2"]
+
+    route = fetch_gyeonggi_buses.build_route(_ROUTE_ROW, stop_rows, point_rows, locations)
+
+    assert route.stops == [
+        BusStop("1", "정류장1", "37.1", "127.1", 0, is_turnaround=True),
+        BusStop("3", "정류장3", "37.3", "127.3", 900, "06:00", "23:50"),
+    ]
+
+
 def test_build_route_reads_distances_and_turnaround_from_station_points():
     stop_rows, point_rows, locations = _build_route_inputs()
 
