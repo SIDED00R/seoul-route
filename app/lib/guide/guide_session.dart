@@ -118,6 +118,12 @@ class GuideSession extends ChangeNotifier {
   /// 탈 역이나 정류장에서 이 안으로 걸어오면 다음 차가 오는 시간을 보여 준다.
   static const _nearBoardingMeters = 500.0;
 
+  /// 다시 찾기에 쓰는 위치의 나이. 위치 요청 간격보다 길고, 지하철이 역 사이에서 위치를 잃는 시간보다 짧다.
+  static const _searchPositionMaxAge = Duration(seconds: 20);
+
+  /// 다시 찾기에 쓰는 위치의 오차. 지하 역에 섰을 때도 이만큼 벌어지곤 한다.
+  static const _searchAccuracyMaxMeters = 100.0;
+
   final ApiClient api;
   final PlanRequest request;
   final Itinerary itinerary;
@@ -199,6 +205,7 @@ class GuideSession extends ChangeNotifier {
   bool _activityOn = false;
   (String, String)? _rawActivity;
   LatLng? _here;
+  DateTime? _hereAt; // _here 를 받은 시각
   double? _accuracyMeters;
   int _sampleCount = 0;
   String _status = '준비 중…';
@@ -387,16 +394,10 @@ class GuideSession extends ChangeNotifier {
     if (_wait.update(here, position.accuracy, at)) _stops.observeWaiting(at);
     _followNextRide(at);
     _replanOnUnplannedRail(here, position.accuracy, at);
-    _remainingStopCount = tracker.current.transitLeg
-        ? _stops.countRemainingStops(
-            position.latitude,
-            position.longitude,
-            position.accuracy,
-            at,
-          )
-        : 0;
+    _remainingStopCount = _countRemainingStops(position, at);
     _uploadSample(position);
     _here = here;
+    _hereAt = at;
     _accuracyMeters = position.accuracy;
     _sampleCount++;
     unawaited(_refreshNextArrivals());
@@ -406,6 +407,16 @@ class GuideSession extends ChangeNotifier {
     if (refreshLandmarks) unawaited(_refreshLandmarks());
     _checkArrived(position);
   }
+
+  int _countRemainingStops(Position position, DateTime at) =>
+      tracker.current.transitLeg
+      ? _stops.countRemainingStops(
+          position.latitude,
+          position.longitude,
+          position.accuracy,
+          at,
+        )
+      : 0;
 
   /// 위치 표본으로 구간이나 도보 안내 단계를 넘기고 이탈을 판정한다. 도보 단계가 넘어가 랜드마크를 다시 받아야 하면 true.
   bool _advance(Position position, DateTime at) {
@@ -564,9 +575,15 @@ class GuideSession extends ChangeNotifier {
   /// 사용자가 다시 찾기를 눌렀다. 지금 구간부터 현재 위치에서 목적지까지 새로 찾은 경로로 갈아 끼운다.
   Future<void> searchAgain() async {
     if (!canSearchAgain) return;
-    final here = _here;
-    if (here == null) {
-      _set(() => _status = '현재 위치를 아직 받지 못했습니다');
+    final here = _here, hereAt = _hereAt, accuracyMeters = _accuracyMeters;
+    if (here == null ||
+        hereAt == null ||
+        accuracyMeters == null ||
+        _readClock().difference(hereAt) > _searchPositionMaxAge ||
+        accuracyMeters > _searchAccuracyMaxMeters) {
+      _set(
+        () => _status = '지금 위치를 알 수 없어 다시 찾지 못했습니다 — 지하철이면 역에 섰을 때 다시 눌러 주세요',
+      );
       return;
     }
     await _replan(_replanner.buildRequestedReplan(here));
@@ -585,7 +602,7 @@ class GuideSession extends ChangeNotifier {
       // 기다리는 동안 구간이 넘어갔으면(자동 인계·버튼) 이 결과는 남의 구간 것이다. 이탈 셈은 구간이 바뀔 때
       // 이미 지워졌다.
       if (!identical(leg, tracker.current)) {
-        _set(() => _status = '안내 중');
+        _set(() => _status = '그 사이 구간이 바뀌어 원래 경로로 안내합니다');
         return;
       }
       _applyReplan(replan, result);
@@ -892,7 +909,7 @@ class GuideSession extends ChangeNotifier {
     // 네트워크를 잃어 아래 요청이 나가지 못한다.
     final result = await uploader.finish();
     if (result == null) {
-      await const UnsentTraces().save(uploader.tripId, uploader.pending);
+      await const UnsentTraces().save(api, uploader.tripId, uploader.pending);
     }
     await _handleFinished();
     return result;

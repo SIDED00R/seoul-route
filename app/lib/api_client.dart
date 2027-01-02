@@ -41,6 +41,19 @@ class ApiClient {
   String get token => _token;
   String _token;
 
+  /// 토큰이 나타내는 서버 사용자 id(JWT 의 sub). 토큰이 바뀌어도 계정이 같으면 같다. JWT 가 아니면 null.
+  String? get userId {
+    final parts = _token.split('.');
+    if (parts.length != 3) return null;
+    try {
+      final payload = base64Url.decode(base64Url.normalize(parts[1]));
+      return (jsonDecode(utf8.decode(payload)) as Map<String, dynamic>)['sub']
+          as String?;
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// 서버가 응답 헤더로 준 새 토큰을 저장하는 곳. 다음 실행부터 그 토큰을 쓴다.
   final TokenStorage tokenStorage;
 

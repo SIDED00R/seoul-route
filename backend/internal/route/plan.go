@@ -48,7 +48,7 @@ type Point struct {
 	Name      string  `json:"name,omitempty"`
 	// StayMinutes 는 경유지에서 머무는 분(0 = 바로 통과). 경유지에만 쓰고 출발지·도착지 값은 무시한다.
 	StayMinutes int `json:"stay_minutes,omitempty"`
-	// OnBoard 는 출발지가 열차 안이라는 뜻이다(앱 안내가 열차로 계획과 다르게 간다고 볼 때). 출발지에만 쓴다.
+	// OnBoard 는 출발지가 열차나 역 안이라는 뜻이다(앱이 안내 중에 다시 찾을 때). 출발지에만 쓴다.
 	OnBoard bool `json:"on_board,omitempty"`
 	// BuildingSeconds 는 건물 안에서 걸리는 초다. 출발지는 밖으로 나오기까지, 도착지는 들어가 올라가기까지이고 경유지와 열차 안
 	// 출발지의 값은 무시한다. 몇 층인지 짐작하게 하므로 저장하거나 로그에 남기지 않는다.

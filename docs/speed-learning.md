@@ -59,4 +59,4 @@ Set-Location ../app
 flutter test test/guide/trace test/guide/sensing/activity_classifier_test.dart test/guide/guide_arrival_test.dart
 ```
 
-실기기 검증에서는 화면을 끈 상태의 업로드, 활동 불일치 제외, 종료 재시도, 프로파일 반영 뒤 경로 응답의 `walk_speed_mps`·`bike_speed_mps`를 확인합니다.
+실기기 검증에서는 화면을 끈 상태의 업로드, 활동 불일치 제외, 연결 없이 끝낸 안내의 표본을 나중에 보내기, 프로파일 반영 뒤 경로 응답의 `walk_speed_mps`·`bike_speed_mps`를 확인합니다.

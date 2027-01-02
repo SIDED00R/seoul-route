@@ -35,6 +35,7 @@ class TraceUploader {
   final List<TraceSample> _pending = []; // 보내는 중인 것도 답을 받을 때까지 들어 있다
   Timer? _timer;
   bool _sending = false;
+  bool _isHandedOver = false; // finish 가 남은 샘플을 부른 쪽에 넘기고 끝났다
   int uploadedCount = 0;
   int failureCount = 0;
 
@@ -88,7 +89,10 @@ class TraceUploader {
   }
 
   Future<String> _openTrip() async {
-    final tripId = _tripId = await api.startTrip();
+    final tripId = await api.startTrip();
+    // 넘긴 샘플은 부른 쪽이 다른 trip 으로 보낸다. 여기에도 올리면 두 번 학습된다.
+    if (_isHandedOver) throw StateError('샘플을 넘긴 뒤에 열린 trip');
+    _tripId = tripId;
     onTripOpened?.call();
     return tripId;
   }
@@ -99,6 +103,8 @@ class TraceUploader {
     while (_sending) {
       await Future.delayed(const Duration(milliseconds: 100));
     }
+    // 기다린 요청이 실패했다. 바로 다시 보내도 그만큼 더 기다릴 뿐이다.
+    if (lastError != null) return;
     while (_pending.isNotEmpty) {
       final before = _pending.length;
       await _send();
@@ -110,7 +116,10 @@ class TraceUploader {
   /// null 을 돌려준다. 마지막 요청이 실패한 채면 서버를 기다리지 않고 바로 null 이다.
   Future<Map<String, dynamic>?> finish() async {
     dispose();
-    if (lastError != null) return null;
+    if (lastError != null) {
+      _isHandedOver = true;
+      return null;
+    }
     await flush();
     if (_pending.isNotEmpty) return null;
     final tripId = _tripId;

@@ -46,7 +46,7 @@ late FakeGeolocator geolocator;
 late LifecycleApi api;
 
 class LifecycleApi extends ApiClient {
-  LifecycleApi() : super(baseUrl: 'http://x', token: 't');
+  LifecycleApi({super.token = 't'}) : super(baseUrl: 'http://x');
 
   int startCalls = 0;
   final List<String> ended = [];
@@ -237,13 +237,6 @@ Future<GuideSession> startTicking(
   unawaited(session.start());
   await settle(tester);
   return session;
-}
-
-Future<void> arrive(WidgetTester tester) async {
-  for (var i = 0; i < 3; i++) {
-    geolocator.controller.add(makePositionAtDestination());
-    await settle(tester);
-  }
 }
 
 // 스트림 구독 해제(cancel)의 Future 는 루트 zone 이라 가짜 시계 pump 로는 흐르지 않는다 — runAsync 로 한 번 흘린다.

@@ -43,20 +43,23 @@ class GuidePanel extends StatelessWidget {
 
   Widget _buildArrival() {
     final arrival = session.arrival;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (arrival != null) ...[
-          Text(formatClock(arrival.toLocal()), style: AppTextStyles.hugeTime),
-          const Text(' 도착', style: AppTextStyles.strong),
-        ],
-        Expanded(
-          child: Text(
-            '${session.remainMinutes}분 남음',
-            textAlign: TextAlign.end,
-            style: AppTextStyles.strong.copyWith(fontSize: 16),
+        if (arrival != null)
+          Text.rich(
+            TextSpan(
+              text: formatClock(arrival.toLocal()),
+              style: AppTextStyles.hugeTime,
+              children: const [
+                TextSpan(text: ' 도착', style: AppTextStyles.strong),
+              ],
+            ),
           ),
+        Text(
+          '${session.remainMinutes}분 남음',
+          style: AppTextStyles.strong.copyWith(fontSize: 16),
         ),
         if (session.canSearchAgain)
           TextButton.icon(

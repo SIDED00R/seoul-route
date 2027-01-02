@@ -31,7 +31,7 @@ class DetailScreen extends StatelessWidget {
   static const _startBarHeight = 72.0;
 
   /// 안내를 시작한다. 다른 여정으로 이미 안내 중이면 물어보고, 그 안내를 끝낸 뒤에 시작한다. 기다리는 동안 다른 안내가
-  /// 걸렸으면 시작하지 않는다.
+  /// 걸렸거나 이 화면이 맨 위가 아니게 됐으면 시작하지 않는다.
   Future<void> _startGuide(BuildContext context) async {
     final running = ActiveGuide.instance.current;
     if (running != null &&
@@ -46,7 +46,7 @@ class DetailScreen extends StatelessWidget {
         return;
       }
     }
-    if (!context.mounted) return;
+    if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) return;
     await Navigator.push(
       context,
       MaterialPageRoute(

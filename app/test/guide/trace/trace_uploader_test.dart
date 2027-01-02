@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/guide/trace/trace_sample.dart';
@@ -28,6 +30,18 @@ class _FlakyApi extends ApiClient {
   }
 }
 
+/// 첫 trip 열기는 실패하고, 다음 것은 opening 이 끝날 때까지 답하지 않는 서버.
+class _SlowStartApi extends _FlakyApi {
+  final Completer<String> opening = Completer();
+  int startCalls = 0;
+
+  @override
+  Future<String> startTrip() async {
+    if (startCalls++ == 0) throw ApiException(503, '서버 없음');
+    return opening.future;
+  }
+}
+
 /// 09:00:00 에서 seconds 초 뒤의 표본.
 TraceSample _makeSampleAt(int seconds) => TraceSample(
   timestamp: DateTime.utc(2026, 9, 13, 9, 0, seconds),
@@ -50,6 +64,7 @@ void main() {
   _registerLargeFlushTests();
   _registerClosedTripTests();
   _registerAddDuringUploadTests();
+  _registerFinishTests();
 }
 
 void _registerSampleSpacingTests() {
@@ -152,5 +167,26 @@ void _registerAddDuringUploadTests() {
       api.batches.last.single.timestamp,
       DateTime.utc(2026, 9, 13, 9, 0, 10),
     );
+  });
+}
+
+void _registerFinishTests() {
+  test('TraceUploader finish while a trip is opening after a failure uploads '
+      'nothing to that trip', () async {
+    final api = _SlowStartApi();
+    final uploader = TraceUploader(
+      api: api,
+      interval: const Duration(milliseconds: 100),
+    )..start();
+    _addEveryFiveSeconds(uploader, 2);
+    await Future.delayed(const Duration(milliseconds: 250)); // 두 번째로 여는 중
+    final result = await uploader.finish();
+    api.opening.complete('LATE');
+    await Future.delayed(const Duration(milliseconds: 50));
+
+    expect(api.startCalls, 2);
+    expect(result, isNull);
+    expect(uploader.pendingCount, 2);
+    expect(api.tripIds, isEmpty);
   });
 }

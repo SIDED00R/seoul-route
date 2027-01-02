@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/guide/trace/trace_sample.dart';
 import 'package:seoul_route/guide/trace/unsent_traces.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/guide_lifecycle_fixture.dart';
 
@@ -12,7 +15,9 @@ void main() {
 
   _registerOfflineGuideTests();
   _registerKeptOnFailureTests();
+  _registerDiedWhileClosingTests();
   _registerRefusedTests();
+  _registerAccountTests();
 }
 
 /// 09:00:00 부터 5초 간격 표본 count 개.
@@ -51,7 +56,7 @@ void _registerOfflineGuideTests() {
 
   test('UnsentTraces send keeps every field of the samples', () async {
     final samples = _makeSamples(2);
-    await _unsent.save(null, samples);
+    await _unsent.save(api, null, samples);
     await _unsent.send(api);
 
     expect(
@@ -65,7 +70,7 @@ void _registerKeptOnFailureTests() {
   test('UnsentTraces send that fails midway sends only the rest to the same '
       'trip the next time', () async {
     final samples = _makeSamples(1500);
-    await _unsent.save(null, samples);
+    await _unsent.save(api, null, samples);
     api.onUpload = (_) {
       if (api.uploaded.isNotEmpty) throw ApiException(503, '서버 없음');
     };
@@ -95,18 +100,78 @@ void _registerKeptOnFailureTests() {
   });
 }
 
+void _registerDiedWhileClosingTests() {
+  test('UnsentTraces send that dies while closing the trip does not send the '
+      'samples again', () async {
+    await _unsent.save(api, null, _makeSamples(2));
+    final preferences = await SharedPreferences.getInstance();
+    final key = preferences.getKeys().single;
+    late String leftWhenDied;
+    api.onEnd = () => leftWhenDied = preferences.getString(key)!;
+    await _unsent.send(api);
+    api.onEnd = null;
+    await preferences.setString(key, leftWhenDied);
+    await _unsent.send(api);
+
+    expect(api.uploaded.length, 2);
+    expect(api.startCalls, 1);
+  });
+}
+
 void _registerRefusedTests() {
   test('UnsentTraces send drops samples of a trip the server does not know and '
       'goes on to the next guide', () async {
-    await _unsent.save('다른 계정의 trip', _makeSamples(1));
-    await _unsent.save(null, _makeSamples(2));
+    await _unsent.save(api, '없는 trip', _makeSamples(1));
+    await _unsent.save(api, null, _makeSamples(2));
     api.onUpload = (tripId) {
-      if (tripId == '다른 계정의 trip') throw ApiException(404, 'trip 없음');
+      if (tripId == '없는 trip') throw ApiException(404, 'trip 없음');
     };
     await _unsent.send(api);
     api.onUpload = null;
     await _unsent.send(api);
 
     expect(api.uploaded.length, 2);
+  });
+
+  test('UnsentTraces send with an unreadable record drops it and sends the '
+      'next one', () async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString('unsent_trace:0', '{"samples":[{"ts":1}]}');
+    await _unsent.save(api, null, _makeSamples(2));
+    await _unsent.send(api);
+
+    expect(api.uploaded.length, 2);
+    expect(preferences.getKeys(), isEmpty);
+  });
+}
+
+/// 계정이 sub 인 JWT. issuedAt 이 다르면 같은 계정이 다시 로그인해 받은 다른 토큰이다.
+String _makeToken(String sub, {int issuedAt = 0}) {
+  final payload = base64Url.encode(
+    utf8.encode(jsonEncode({'sub': sub, 'iat': issuedAt})),
+  );
+  return 'header.${payload.replaceAll('=', '')}.signature';
+}
+
+void _registerAccountTests() {
+  test('UnsentTraces send with another account drops the samples', () async {
+    final first = LifecycleApi(token: _makeToken('first'));
+    final second = LifecycleApi(token: _makeToken('second'));
+    await _unsent.save(first, null, _makeSamples(2));
+    await _unsent.send(second);
+    await _unsent.send(first);
+
+    expect(second.uploaded, isEmpty);
+    expect(first.uploaded, isEmpty);
+  });
+
+  test('UnsentTraces send after the same account logs in again sends the '
+      'samples', () async {
+    final before = LifecycleApi(token: _makeToken('first'));
+    final after = LifecycleApi(token: _makeToken('first', issuedAt: 1));
+    await _unsent.save(before, null, _makeSamples(2));
+    await _unsent.send(after);
+
+    expect(after.uploaded.length, 2);
   });
 }
