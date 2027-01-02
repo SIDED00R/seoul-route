@@ -9,7 +9,7 @@ import '../plan/plan_request.dart';
 /// 진행 중인 안내 한 건. 이어받는 데 필요한 것만 담는다 — 서버 trip, 요청·여정 원본, 지금 구간과 밀린 시간.
 class GuideSnapshot {
   const GuideSnapshot({
-    required this.tripId,
+    this.tripId,
     required this.request,
     required this.itinerary,
     required this.legs,
@@ -20,7 +20,8 @@ class GuideSnapshot {
     this.arrival,
   });
 
-  final String tripId;
+  /// 이동 기록을 올리는 서버 trip. 아직 열지 않았으면 null.
+  final String? tripId;
   final PlanRequest request;
   final Itinerary itinerary;
 
@@ -38,7 +39,7 @@ class GuideSnapshot {
   final DateTime? arrival;
 
   Map<String, dynamic> toJson() => {
-    'trip_id': tripId,
+    'trip_id': ?tripId,
     'request': request.toJson(),
     'itinerary': itinerary.raw,
     'legs': [for (final leg in legs) leg.raw],
@@ -50,7 +51,7 @@ class GuideSnapshot {
   };
 
   factory GuideSnapshot.fromJson(Map<String, dynamic> json) => GuideSnapshot(
-    tripId: json['trip_id'] as String,
+    tripId: json['trip_id'] as String?,
     request: PlanRequest.fromJson(json['request'] as Map<String, dynamic>),
     itinerary: Itinerary.fromJson(json['itinerary'] as Map<String, dynamic>),
     legs: [
@@ -72,8 +73,7 @@ class GuideStore {
 
   static const _key = 'active_guide';
 
-  /// 시작한 지 이보다 오래된 안내는 되살리지 않는다. 서버가 조용한 trip 을 닫는 기준(backend speed.StaleAfter)과 같은
-  /// 값이다. 서버는 마지막 표본부터, 여기는 시작 시각부터 세므로 기한 안이면 서버가 그 trip 을 닫았을 수 없다.
+  /// 시작한 지 이보다 오래된 안내는 되살리지 않는다. 서버가 조용한 trip 을 닫는 기준(backend speed.StaleAfter)과 같은 값이다.
   static const _maxAge = Duration(hours: 6);
 
   Future<void> save(GuideSnapshot snapshot) async {

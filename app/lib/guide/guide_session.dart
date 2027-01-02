@@ -34,6 +34,7 @@ import 'sensing/vehicle_motion.dart';
 import 'status_notification.dart';
 import 'trace/trace_sample.dart';
 import 'trace/trace_uploader.dart';
+import 'trace/unsent_traces.dart';
 import 'voice/cue_announcer.dart';
 import 'voice/voice_speaker.dart';
 
@@ -49,6 +50,7 @@ class GuideSession extends ChangeNotifier {
     this.store = const GuideStore(),
     DateTime Function()? clock,
   }) : _clock = clock,
+       _isResumed = false,
        _resumedTripId = null,
        startedAt = (clock ?? DateTime.now)() {
     // 첫 구간의 시각은 건물 밖에 나온 때라, 지금 나서면 밖에 나올 시각과 견줘 늦은 만큼을 잡는다.
@@ -60,8 +62,7 @@ class GuideSession extends ChangeNotifier {
     _initializeTrackers();
   }
 
-  /// 디스크에 남겨 둔 안내를 이어받는다(앱이 죽었다 다시 켜진 경우). start() 는 trip 을 새로 내지 않고
-  /// 저장된 trip 에 이어 올린다.
+  /// 디스크에 남겨 둔 안내를 이어받는다(앱이 죽었다 다시 켜진 경우). 저장된 trip 이 있으면 거기에 이어 올린다.
   GuideSession.resume(
     GuideSnapshot snapshot, {
     required this.api,
@@ -70,6 +71,7 @@ class GuideSession extends ChangeNotifier {
   }) : request = snapshot.request,
        itinerary = snapshot.itinerary,
        _clock = null,
+       _isResumed = true,
        _resumedTripId = snapshot.tripId,
        startedAt = snapshot.startedAt {
     tracker = LegTracker.resume(
@@ -97,7 +99,7 @@ class GuideSession extends ChangeNotifier {
       tracker.current,
       riding: false,
       at: _readClock(),
-      mayHaveBoarded: _resumedTripId != null,
+      mayHaveBoarded: _isResumed,
       shift: tracker.shift,
     );
     _replanTrigger.startLeg(_readClock(), here: null, trustBoard: false);
@@ -110,8 +112,8 @@ class GuideSession extends ChangeNotifier {
   static const _noVoiceStatus = '안내 중 · 음성 엔진 없음';
   static const _noPositionStatus = '위치를 받지 못하고 있습니다. 기기의 위치 설정을 확인하세요.';
 
-  /// 도착 자동 종료를 다시 보내는 기한(_endOnArrival).
-  static const _arrivalRetryFor = Duration(minutes: 5);
+  /// 이동 기록을 보내지 못한 채 안내를 끝냈을 때 알리는 말.
+  static const unsentNotice = '이동 기록은 다음에 앱을 열 때 서버로 보냅니다';
 
   /// 탈 역이나 정류장에서 이 안으로 걸어오면 다음 차가 오는 시간을 보여 준다.
   static const _nearBoardingMeters = 500.0;
@@ -127,7 +129,9 @@ class GuideSession extends ChangeNotifier {
   final GuideStore store;
   final DateTime Function()? _clock;
 
-  /// 이어받은 안내의 서버 trip. null 이면 start() 가 새로 발급한다.
+  final bool _isResumed;
+
+  /// 이어받은 안내의 서버 trip. 아직 열지 않았으면 null.
   final String? _resumedTripId;
 
   /// 안내를 시작한 시각. 디스크에 같이 남겨, 되살릴 때 너무 오래된 안내를 거른다.
@@ -153,20 +157,23 @@ class GuideSession extends ChangeNotifier {
   );
 
   /// 이어받은 안내는 건물을 나온 뒤일 수 있어 재지 않는다.
-  late final BuildingExitRecorder? _buildingExit = _resumedTripId == null
-      ? BuildingExitRecorder(
+  late final BuildingExitRecorder? _buildingExit = _isResumed
+      ? null
+      : BuildingExitRecorder(
           api,
           request.origin,
           plannedStart: DateTime.tryParse(itinerary.start),
-        )
-      : null;
+        );
   final BoardingWait _wait = BoardingWait();
   late final NextArrivalBoard _nextArrivals = NextArrivalBoard(api, _readClock);
   final ArrivalDetector _arrival = ArrivalDetector();
 
-  /// 도착을 확정한 시각. 구간이 바뀌면 지운다. 값이 있는 동안 표본을 서버에 올리지 않고, 경로 이탈 재탐색을
-  /// 시작하거나 적용하지 않는다.
-  DateTime? _arrivedAt;
+  /// 위치 샘플을 서버에 올린다.
+  late final TraceUploader uploader = TraceUploader(
+    api: api,
+    tripId: _resumedTripId,
+    onTripOpened: _persist,
+  );
 
   /// 경유지 체류. 체류하는 동안 구간 넘김·경로 이탈 재탐색·목적지 도착 판정을 하지 않고 체류 문구를 보여 준다. 시각이 되거나
   /// endStay 를 부르면 다음 구간 안내로 돌아간다.
@@ -188,19 +195,18 @@ class GuideSession extends ChangeNotifier {
     underground: _underground,
   );
   late final DateTime? _plannedEnd = DateTime.tryParse(itinerary.end);
-  Timer? _ticker;
-  TraceUploader? _uploader;
+  Timer? _ticker; // 안내가 켜져 있는 동안에만 있다
   bool _activityOn = false;
   (String, String)? _rawActivity;
   LatLng? _here;
   double? _accuracyMeters;
   int _sampleCount = 0;
   String _status = '준비 중…';
-  bool _ending = false;
+  bool _ending = false; // 목적지에 닿았거나 종료를 눌렀다. 되돌리지 않는다
+  Future<Map<String, dynamic>?>? _endResult;
   bool _rerouting = false;
   bool _ended = false;
   bool _closed = false;
-  bool _trackingStopped = false;
   bool _overlayEnabled = false;
   late final TurnLandmarks _landmarks = TurnLandmarks(api);
 
@@ -214,8 +220,8 @@ class GuideSession extends ChangeNotifier {
   /// 안내가 끝났거나 시작하지 못했다. 홈의 현재 안내는 이때 사라진다.
   bool get ended => _ended;
 
-  /// 앞뒤 구간으로 옮길 수 있다. 종료 중이거나, 도착 뒤 종료가 거듭 실패해 위치를 끊은 뒤에는 옮겨도 안내가 이어지지 않는다.
-  bool get canChangeLeg => !_ending && !_ended && !_trackingStopped;
+  /// 앞뒤 구간으로 옮길 수 있다.
+  bool get canChangeLeg => !_ending && !_ended;
 
   /// 경유지에서 머무는 중이다. 안내 화면은 이때 "지금 출발" 버튼을 보여 준다.
   bool get staying => _stay.until != null;
@@ -228,8 +234,6 @@ class GuideSession extends ChangeNotifier {
   /// 기다리거나 곧 탈 열차나 버스의 도착 문구("다음 열차 3분 뒤 …"). 없으면 빈 문자열.
   String get nextArrivals => _nextArrivals.describe();
   String get activity => _activity.current;
-
-  TraceUploader? get uploader => _uploader;
 
   /// 구간 수단과 감지된 활동이 다르다(그 동안의 샘플은 속도 학습에서 빠진다).
   bool get activityMismatch =>
@@ -251,36 +255,31 @@ class GuideSession extends ChangeNotifier {
 
   DateTime _readClock() => (_clock ?? DateTime.now)();
 
-  /// 시작하지 못한 세션은 끝난 세션이다. 같은 여정으로 다시 시작하면 새 세션을 만든다. trip 발급을 기다리는 동안
-  /// 위치 표본이 띄운 진행 알림도 지운다(놓은 세션이면 새 안내의 알림이라 건드리지 않는다).
-  void _startFailed(String reason) {
-    _set(() {
-      _status = reason;
-      _ended = true;
-    });
-    if (!_closed) unawaited(_statusNotification.cancel());
-  }
-
-  /// 위치 권한·스트림·trip 발급·기압 센서·음성·활동 인식을 켠다. 실패하면 status 에 이유가 남고 세션은 끝난 상태(ended)가 된다.
+  /// 위치 권한·스트림·기압 센서·음성·활동 인식을 켠다. 서버에 닿지 않아도 시작한다. 위치를 쓸 수 없으면 status 에 이유가 남고
+  /// 세션은 끝난 상태(ended)가 된다. 같은 여정으로 다시 시작하면 새 세션을 만든다.
   Future<void> start() async {
     final problem = await GuideSensors.findLocationProblem();
     if (_closed) return;
-    if (problem != null) return _startFailed(problem);
+    if (problem != null) {
+      _set(() {
+        _status = problem;
+        _ended = true;
+      });
+      return;
+    }
     // 거부해도 안내는 계속한다(알림창에 안내 알림만 안 뜬다).
     await requestNotificationPermission();
-    if (_closed) return;
+    if (_closed || _ending) return;
     // 위치 포그라운드 서비스는 앱이 백그라운드로 간 뒤에는 시작되지 않는다(Android 12+,
-    // ForegroundServiceStartNotAllowedException). 스트림은 trip 발급을 기다리기 전에 연다.
-    // 발급 전 샘플은 서버에 올리지 않는다.
+    // ForegroundServiceStartNotAllowedException). 서버를 기다리기 전에 스트림을 연다.
     _sensors.listenPosition(
       _onPosition,
       onLost: () => _set(() => _status = _noPositionStatus),
     );
-    if (!await _openTrip()) return;
-    _persist();
-    // trip 발급을 기다리는 동안 위치 스트림이 실패했으면 그 이유를 남겨 둔다.
-    if (_status != _noPositionStatus) _set(() => _status = '안내 중');
+    uploader.start();
     _ticker = Timer.periodic(tickInterval, (_) => _onTick());
+    _persist();
+    _set(() => _status = '안내 중');
     unawaited(_refreshNextArrivals());
     _sensors.listenPressure(_onPressure);
     // 첫 발화부터 랜드마크를 쓰되 2초만 기다린다.
@@ -307,32 +306,6 @@ class GuideSession extends ChangeNotifier {
       isAbandoned: () => _closed || _ended,
     );
     if (started) _set(() => _activityOn = true);
-  }
-
-  /// trip 을 발급받아(이어받은 trip 이 있으면 그것으로) 궤적 업로더를 켠다. 발급에 실패했거나 기다리는 동안 안내를
-  /// 놓았으면 false 를 돌려준다.
-  Future<bool> _openTrip() async {
-    try {
-      final tripId = _resumedTripId ?? await api.startTrip();
-      if (_closed || _ending || _ended) {
-        // trip 발급을 기다리는 동안 안내를 놓았거나 끝냈다면 서버에 열린 기록을 남기지 않는다(이어받은 trip 은 그대로 둔다).
-        if (_resumedTripId == null) {
-          try {
-            await api.endTrip(tripId);
-          } catch (e) {
-            // 이미 놓은 안내라 정리는 최선 노력으로 끝낸다.
-            if (kDebugMode) debugPrint('abandoned trip end failed: $e');
-          }
-        }
-        return false;
-      }
-      _uploader = TraceUploader(api: api, tripId: tripId)..start();
-      return true;
-    } catch (e) {
-      await _sensors.cancel();
-      _startFailed('안내를 시작하지 못했습니다. ${describeFailure(e)}');
-      return false;
-    }
   }
 
   /// 미니 지도 설정(켜짐·진하기)을 저장소에서 다시 읽어 이 안내에 바로 반영한다. 안내 시작 때와, 안내 중 설정 화면이
@@ -374,8 +347,7 @@ class GuideSession extends ChangeNotifier {
       // 음성 엔진이 없던 안내에 읽을 목소리가 생겼다.
       if (_status == _noVoiceStatus) _set(() => _status = '안내 중');
     }
-    // 준비하는 동안 종료를 눌렀다. 그 종료가 실패하면 다음 위치 표본부터 읽는다.
-    if (_ending) return;
+    if (_ending) return; // 준비하는 동안 종료를 눌렀다
     await _voice.say(_instruction.utterance, cueKey: _instruction.cueKey);
   }
 
@@ -423,7 +395,7 @@ class GuideSession extends ChangeNotifier {
             at,
           )
         : 0;
-    if (_arrivedAt == null) _uploadSample(position);
+    _uploadSample(position);
     _here = here;
     _accuracyMeters = position.accuracy;
     _sampleCount++;
@@ -467,7 +439,7 @@ class GuideSession extends ChangeNotifier {
   }
 
   void _uploadSample(Position position) {
-    _uploader?.add(
+    uploader.add(
       TraceSample(
         timestamp: position.timestamp,
         latitude: position.latitude,
@@ -507,32 +479,22 @@ class GuideSession extends ChangeNotifier {
     unawaited(_endOnArrival());
   }
 
-  /// 도착을 알리고 안내를 끝낸다. 실패하면 상태줄에 사유가 남고 10초 점검(_onTick)이 다시 부른다 — ArrivalDetector 는
-  /// 한 번만 참을 주므로 표본으로는 다시 부르지 않는다. 도착 뒤 _arrivalRetryFor 가 지나도 실패하면 위치 스트림을 끊는다.
+  /// 도착을 알리고 안내를 끝낸다. 도착을 읽는 동안 들어온 표본은 쓰지 않는다.
   Future<void> _endOnArrival() async {
-    final arrivedAt = _arrivedAt ??= _readClock();
+    _ending = true;
     await _voice.say('목적지에 도착했습니다', cueKey: 'arrived');
-    if (await end(keepSpeech: true) != null) {
-      _set(() => _status = '목적지에 도착해 안내를 끝냈습니다');
-      return;
-    }
-    // 다른 종료가 진행 중이거나 아직 기한 안이면 위치 스트림을 그대로 둔다.
-    if (_ending ||
-        _closed ||
-        _readClock().difference(arrivedAt) < _arrivalRetryFor) {
-      return;
-    }
-    await _stopTracking();
-    _notify(); // 구간 넘기기 버튼을 막는다
+    final result = await end(keepSpeech: true);
+    _set(
+      () => _status = [
+        '목적지에 도착해 안내를 끝냈습니다',
+        if (result == null) unsentNotice,
+      ].join('. '),
+    );
   }
 
   /// 위치가 끊긴 동안에도 시간표로 구간·남은 정거장을 따라간다(지하).
   void _onTick() {
     if (_closed || _ending) return;
-    if (_arrivedAt != null) {
-      unawaited(_endOnArrival());
-      return;
-    }
     final at = _readClock();
     // 위치가 아예 끊긴 지하에서도 활동 판정이 흐르게 한다.
     _activity.settle(at);
@@ -553,8 +515,7 @@ class GuideSession extends ChangeNotifier {
     _notify();
   }
 
-  bool get _replanPaused =>
-      _rerouting || _ending || _arrivedAt != null || staying;
+  bool get _replanPaused => _rerouting || _ending || staying;
 
   /// 계획에 없는 역이나 열차로 가는 것으로 판정되면 그에 맞게 다시 찾는다.
   void _replanOnUnplannedRail(LatLng here, double accuracyMeters, DateTime at) {
@@ -597,6 +558,20 @@ class GuideSession extends ChangeNotifier {
     await _replan(_replanner.buildBikeReturnReplan(here));
   }
 
+  /// 지금 위치에서 목적지까지 다시 찾을 수 있다. 경유지가 있으면 지금이 어느 경유지 앞인지 알 수 없어 찾지 못한다.
+  bool get canSearchAgain => request.via.isEmpty && !_replanPaused && !_ended;
+
+  /// 사용자가 다시 찾기를 눌렀다. 지금 구간부터 현재 위치에서 목적지까지 새로 찾은 경로로 갈아 끼운다.
+  Future<void> searchAgain() async {
+    if (!canSearchAgain) return;
+    final here = _here;
+    if (here == null) {
+      _set(() => _status = '현재 위치를 아직 받지 못했습니다');
+      return;
+    }
+    await _replan(_replanner.buildRequestedReplan(here));
+  }
+
   /// 다시 찾아 구간에 갈아 끼우고 알린다. 쓸 결과가 없거나 실패하면 원래 경로로 이어 간다.
   Future<void> _replan(Replan replan) async {
     final leg = tracker.current;
@@ -606,10 +581,7 @@ class GuideSession extends ChangeNotifier {
     });
     try {
       final result = await api.plan(replan.plan);
-      if (_closed || _ending || _arrivedAt != null) {
-        _replanTrigger.restartWalkCount();
-        return;
-      }
+      if (_closed || _ending) return;
       // 기다리는 동안 구간이 넘어갔으면(자동 인계·버튼) 이 결과는 남의 구간 것이다. 이탈 셈은 구간이 바뀔 때
       // 이미 지워졌다.
       if (!identical(leg, tracker.current)) {
@@ -618,10 +590,8 @@ class GuideSession extends ChangeNotifier {
       }
       _applyReplan(replan, result);
     } catch (e) {
+      if (_ending) return; // 종료 중의 상태 문구를 덮지 않는다
       _replanTrigger.restartWalkCount();
-      if (_ending || _arrivedAt != null) {
-        return; // 종료 중이거나 도착했으면 그 상태 문구를 덮지 않는다
-      }
       _set(() => _status = '경로를 다시 찾지 못해 원래 경로로 안내합니다. ${describeFailure(e)}');
     } finally {
       _set(() => _rerouting = false);
@@ -667,12 +637,6 @@ class GuideSession extends ChangeNotifier {
     final leg = tracker.current;
     _stay.enterLeg(arrived: arrived);
     _arrival.reset(); // 마지막 구간을 벗어났거나 갈아 끼웠으면 도착 셈을 다시 시작한다
-    // 도착 종료가 실패하면 음성이 꺼진 채 남는다. 앞 구간으로 되돌리면 다시 켜고, 또 도착했을 때 도착 문장을 읽게 한다.
-    if (_arrivedAt != null) {
-      unawaited(refreshVoiceSetting());
-      _voice.forget('arrived');
-    }
-    _arrivedAt = null;
     _steps = _createStepTracker(leg);
     _stops = StopTracker(leg, tracker.currentPoints, shift: tracker.shift);
     _remainingStopCount = leg.transitLeg ? leg.stops.length + 1 : 0;
@@ -736,10 +700,9 @@ class GuideSession extends ChangeNotifier {
     _notify();
   }
 
-  /// 진행 중인 안내를 디스크에 남긴다. trip 발급 전이거나 끝나는 중이면 남길 것이 없다.
+  /// 진행 중인 안내를 디스크에 남긴다. 켜기 전이거나 끝나는 중이면 남길 것이 없다.
   void _persist() {
-    final uploader = _uploader;
-    if (uploader == null || _ending || _ended || _closed) return;
+    if (_ticker == null || _ending || _closed) return;
     unawaited(
       store.save(
         GuideSnapshot(
@@ -774,7 +737,6 @@ class GuideSession extends ChangeNotifier {
   /// 센서와 10초 점검을 끊는다. 화면이 닫힌 채 스스로 끝나면(목적지 도착) 아무도 dispose 를 부르지 않으므로 종료 경로가 여기서
   /// 끊는다.
   Future<void> _stopTracking() async {
-    _trackingStopped = true;
     _ticker?.cancel();
     _ticker = null;
     await _sensors.cancel();
@@ -917,70 +879,24 @@ class GuideSession extends ChangeNotifier {
   }
 
   /// 안내를 끝낸다. 남은 샘플을 보내고 trip 을 닫아 서버가 이번 안내의 속도를 프로파일에 반영하게 한다.
-  /// 성공하면 종료 응답(요약용), 보낼 샘플이 남았거나 실패하면 null 이고 status 에 이유가 남는다.
-  /// keepSpeech 가 참이면 읽던 문장(도착 안내)을 끊지 않고 새 문장만 막는다.
-  Future<Map<String, dynamic>?> end({bool keepSpeech = false}) async {
-    if (_ending) return null;
-    // 첫 await 전에 세운다 — 도착 재시도(_onTick)와 종료 버튼이 겹쳐도 한 번만 진행된다.
+  /// 종료 응답(요약용)을 돌려주고, 보내지 못했으면 폰에 남겨 두고(UnsentTraces) null 을 돌려준다. 여러 번 불러도 한 번만
+  /// 끝낸다. keepSpeech 가 참이면 읽던 문장(도착 안내)을 끊지 않고 새 문장만 막는다.
+  Future<Map<String, dynamic>?> end({bool keepSpeech = false}) =>
+      _endResult ??= _end(keepSpeech: keepSpeech);
+
+  Future<Map<String, dynamic>?> _end({required bool keepSpeech}) async {
     _ending = true;
-    _set(() => _status = '샘플 전송 중…');
-    final uploader = _uploader;
-    // 사용자가 누른 종료가 실패하면 안내가 이어지므로 음성을 끄기 전 상태로 되돌린다(_resumeAfterFailedEnd).
+    _set(() => _status = '이동 기록을 보내는 중…');
     await _voice.pause(keepSpeech: keepSpeech);
-    // 위치 스트림·10초 점검·알림은 _handleFinished 에서 끊는다(서버 종료가 성공한 뒤). 위치 스트림이 포그라운드 서비스라
-    // 먼저 끊으면 백그라운드 앱은 네트워크를 잃어 아래 요청이 나가지 못한다.
-    if (uploader == null) {
-      await _handleFinished();
-      return const {};
+    // 위치 스트림은 다 보낸 뒤에 끊는다(_handleFinished). 위치 스트림이 포그라운드 서비스라 먼저 끊으면 백그라운드 앱은
+    // 네트워크를 잃어 아래 요청이 나가지 못한다.
+    final result = await uploader.finish();
+    if (result == null) {
+      await const UnsentTraces().save(uploader.tripId, uploader.pending);
     }
-    await uploader.flush();
-    if (uploader.pendingCount > 0) {
-      _resumeAfterFailedEnd();
-      _set(() {
-        _ending = false;
-        _status =
-            '이동 기록 ${uploader.pendingCount}개를 보내지 못했습니다. 종료를 다시 누르세요. ${uploader.lastError}';
-      });
-      return null;
-    }
-    return _closeTrip(uploader);
+    await _handleFinished();
+    return result;
   }
-
-  /// 서버의 trip 을 닫는다. 성공하면 종료 응답, 실패하면 안내를 되살리고 null 을 돌려준다.
-  Future<Map<String, dynamic>?> _closeTrip(TraceUploader uploader) async {
-    try {
-      final result = await api.endTrip(uploader.tripId);
-      await _handleFinished();
-      return result;
-    } on ApiException catch (e) {
-      // 409 = 서버가 이미 이 trip 을 닫고 학습까지 반영한 상태(앞선 종료 요청의 응답만 잃은 경우). 완료로 본다.
-      if (e.status == 409) {
-        _set(() => _status = '이미 종료된 안내입니다.');
-        await _handleFinished();
-        return const {};
-      }
-      _resumeAfterFailedEnd();
-      _endFailed(e);
-      return null;
-    } catch (e) {
-      _resumeAfterFailedEnd();
-      _endFailed(e);
-      return null;
-    }
-  }
-
-  /// 종료가 실패해 안내가 이어질 때 end() 가 끈 음성과 주기 업로드를 다시 켠다.
-  void _resumeAfterFailedEnd() {
-    if (_closed) return;
-    // 종료를 기다리는 동안 목소리 설정이 바뀌어 읽던 목소리를 닫았으면 부른 쪽이 _ending 을 내린 뒤에 다시 준비한다.
-    if (!_voice.resume()) unawaited(refreshVoiceSetting());
-    _uploader?.start();
-  }
-
-  void _endFailed(Object error) => _set(() {
-    _ending = false;
-    _status = '안내를 끝내지 못했습니다. 종료를 다시 누르세요. ${describeFailure(error)}';
-  });
 
   void _set(void Function() change) {
     if (_closed) return;
@@ -1022,7 +938,7 @@ class GuideSession extends ChangeNotifier {
     // 새 세션은 start() 뒤에 남기므로, 여기서 지워도 새 것을 지우지 않는다.
     unawaited(store.clear());
     unawaited(_sensors.cancel());
-    _uploader?.dispose();
+    uploader.dispose();
     _ticker?.cancel();
     unawaited(_voice.close());
     _statusNotification.cancel();

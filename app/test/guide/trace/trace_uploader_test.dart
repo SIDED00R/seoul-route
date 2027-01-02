@@ -11,9 +11,14 @@ class _FlakyApi extends ApiClient {
   int failFirst;
   final int failStatus;
   final List<List<TraceSample>> batches = [];
+  final List<String> tripIds = []; // 실패한 요청의 것도 적는다
+
+  @override
+  Future<String> startTrip() async => 'NEW';
 
   @override
   Future<void> uploadTraces(String tripId, List<TraceSample> samples) async {
+    tripIds.add(tripId);
     await Future.delayed(const Duration(milliseconds: 10));
     if (failFirst > 0) {
       failFirst--;
@@ -118,16 +123,17 @@ void _registerLargeFlushTests() {
 }
 
 void _registerClosedTripTests() {
-  test('TraceUploader flush when the trip is already closed with 409 drops '
-      'the queue without counting a failure', () async {
+  test('TraceUploader flush when the trip is already closed with 409 sends the '
+      'samples to a new trip', () async {
     final api = _FlakyApi(failFirst: 1, failStatus: 409);
     final uploader = TraceUploader(api: api, tripId: 'T');
     _addEveryFiveSeconds(uploader, 2);
     await uploader.flush();
 
-    expect(uploader.pendingCount, 0);
+    expect(api.batches.single.length, 2);
+    expect(api.tripIds, ['T', 'NEW']);
+    expect(uploader.tripId, 'NEW');
     expect(uploader.failureCount, 0);
-    expect(api.batches, isEmpty);
   });
 }
 

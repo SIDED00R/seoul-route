@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -53,18 +52,16 @@ func TestSaveRecentRoute(t *testing.T) {
 	server.Planner = &route.Planner{OTP: okOTP{}}
 	handler := server.Router()
 
-	t.Run("same_request_updates_row_and_moves_to_top", func(t *testing.T) {
-		checkSaveRecentRouteSameRequestUpdatesRowAndMovesToTop(t, handler, pool)
+	t.Run("same_destination_updates_row_and_moves_to_top", func(t *testing.T) {
+		checkSaveRecentRouteSameDestinationUpdatesRowAndMovesToTop(t, handler, pool)
 	})
-	// 앱은 저장된 요청을 그대로 다시 보내 같은 검색을 한다. 조건을 바꿀 때마다 하는 검색은 기록을 남기지 않는다.
-	t.Run("saved_request_plans_again_without_new_row", func(t *testing.T) {
-		checkSaveRecentRouteSavedRequestPlansAgainWithoutNewRow(t, handler, pool)
+	t.Run("row_saved_before_grouping_by_destination_is_hidden", func(t *testing.T) {
+		checkRecentRoutesHideOlderRowOfSameDestination(t, handler, pool)
 	})
-	// 경유지·구간 수단이 다르면 고른 대로 다시 검색되도록 다른 줄이다.
-	t.Run("different_via_modes_or_destination_keep_separate_rows", func(t *testing.T) {
-		checkSaveRecentRouteDifferentViaModesOrDestinationKeepSeparateRows(t, handler, pool)
+	t.Run("plan_saves_nothing", func(t *testing.T) {
+		checkPlanSavesNoRecentRoute(t, handler, pool)
 	})
-	t.Run("building_seconds_not_saved_and_not_part_of_key", func(t *testing.T) {
+	t.Run("building_seconds_not_saved", func(t *testing.T) {
 		checkSaveRecentRouteBuildingSecondsNotSaved(t, handler, pool)
 	})
 	t.Run("invalid_request_rejected", func(t *testing.T) {
@@ -76,13 +73,9 @@ func TestSaveRecentRoute(t *testing.T) {
 	})
 }
 
-func checkSaveRecentRouteSameRequestUpdatesRowAndMovesToTop(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
-	token, _ := login(t, handler, pool, "")
-	saveRecent(t, handler, token, seoulToGangnam)
-	saveRecent(t, handler, token, `{"origin":{"latitude":37.5547,"longitude":126.9707,"name":"서울역"},`+
-		`"destination":{"latitude":37.5326,"longitude":126.9906,"name":"이태원"}}`)
-	saveRecent(t, handler, token, seoulToGangnam)
-	list := recentRoutes(t, handler, token)
+// checkTwoDestinationsWithGangnamOnTop 은 최근 목적지가 둘이고 맨 위가 강남역인지 본다.
+func checkTwoDestinationsWithGangnamOnTop(t *testing.T, list []any) {
+	t.Helper()
 	if len(list) != 2 {
 		t.Fatalf("routes=%v, want 2줄", list)
 	}
@@ -92,37 +85,38 @@ func checkSaveRecentRouteSameRequestUpdatesRowAndMovesToTop(t *testing.T, handle
 	}
 }
 
-func checkSaveRecentRouteSavedRequestPlansAgainWithoutNewRow(
+func checkSaveRecentRouteSameDestinationUpdatesRowAndMovesToTop(
 	t *testing.T, handler http.Handler, pool *pgxpool.Pool,
 ) {
 	token, _ := login(t, handler, pool, "")
+	saveRecent(t, handler, token, `{"origin":{"latitude":37.5326,"longitude":126.9906},`+gangnamDestination+
+		`,"via":[{"latitude":37.52,"longitude":126.92}],"segment_modes":["walk","any"]}`)
+	saveRecent(t, handler, token, `{`+seoulOrigin+`,"destination":{"latitude":37.5326,"longitude":126.9906}}`)
 	saveRecent(t, handler, token, seoulToGangnam)
-	saved, err := json.Marshal(recentRoutes(t, handler, token)[0].(map[string]any)["request"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	withVia := `{` + seoulOrigin + `,` + gangnamDestination + `,"via":[{"latitude":37.52,"longitude":126.92}]}`
-	for _, body := range []string{string(saved), withVia} {
-		if recorder, out := do(t, handler, http.MethodPost, "/routes/plan", body, token); recorder.Code != http.StatusOK {
-			t.Fatalf("요청 %s code=%d body=%v, want 200", body, recorder.Code, out)
-		}
-	}
-	if list := recentRoutes(t, handler, token); len(list) != 1 {
-		t.Fatalf("routes=%v, want 1줄", list)
-	}
+	checkTwoDestinationsWithGangnamOnTop(t, recentRoutes(t, handler, token))
 }
 
-func checkSaveRecentRouteDifferentViaModesOrDestinationKeepSeparateRows(
-	t *testing.T, handler http.Handler, pool *pgxpool.Pool,
-) {
-	token, _ := login(t, handler, pool, "")
+func checkRecentRoutesHideOlderRowOfSameDestination(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, userID := login(t, handler, pool, "")
+	const insertQuery = `INSERT INTO recent_routes(user_id, dedup_key, request, searched_at)
+		VALUES ($1, '옛 열쇠', $2, now() - interval '1 day')`
+	old := `{` + seoulOrigin + `,` + gangnamDestination + `}`
+	if _, err := pool.Exec(context.Background(), insertQuery, userID, old); err != nil {
+		t.Fatal(err)
+	}
+	saveRecent(t, handler, token, `{`+seoulOrigin+`,"destination":{"latitude":37.5326,"longitude":126.9906}}`)
 	saveRecent(t, handler, token, seoulToGangnam)
-	saveRecent(t, handler, token,
-		`{`+seoulOrigin+`,`+gangnamDestination+`,"via":[{"latitude":37.52,"longitude":126.92}]}`)
-	saveRecent(t, handler, token, `{`+seoulOrigin+`,`+gangnamDestination+`,"segment_modes":["walk"]}`)
-	saveRecent(t, handler, token, `{`+seoulOrigin+`,"destination":{"latitude":37.4979,"longitude":127.0299}}`)
-	if list := recentRoutes(t, handler, token); len(list) != 4 {
-		t.Fatalf("routes=%v, want 4줄", list)
+	checkTwoDestinationsWithGangnamOnTop(t, recentRoutes(t, handler, token))
+}
+
+func checkPlanSavesNoRecentRoute(t *testing.T, handler http.Handler, pool *pgxpool.Pool) {
+	token, _ := login(t, handler, pool, "")
+	recorder, out := do(t, handler, http.MethodPost, "/routes/plan", seoulToGangnam, token)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("code=%d body=%v, want 200", recorder.Code, out)
+	}
+	if list := recentRoutes(t, handler, token); len(list) != 0 {
+		t.Fatalf("routes=%v, want 0줄", list)
 	}
 }
 

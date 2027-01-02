@@ -11,7 +11,6 @@ class CueAnnouncer {
   VoiceSpeaker? _speaker;
   Future<void> _setup = Future.value(); // 진행 중인 목소리 준비
   bool _enabled = false;
-  bool _wasEnabled = false; // pause 가 끄기 전에 읽고 있었다
   final Set<String> _spoken = {};
 
   /// 처음 읽을 준비를 한다. prepare 는 enable 이나 openVoice 를 부른다.
@@ -44,20 +43,10 @@ class CueAnnouncer {
     return true;
   }
 
-  /// 안내를 끝내는 동안 새 문장을 읽지 않는다. keepSpeech 가 참이면 읽던 문장은 끝까지 읽고, 종료가 실패해도 resume 이 다시
-  /// 켜지 않는다.
+  /// 안내를 끝내는 동안 새 문장을 읽지 않는다. keepSpeech 가 참이면 읽던 문장은 끝까지 읽는다.
   Future<void> pause({required bool keepSpeech}) async {
-    _wasEnabled = !keepSpeech && _enabled;
     _enabled = false;
     if (!keepSpeech) await _speaker?.stop();
-  }
-
-  /// 종료가 실패해 안내가 이어진다. pause 전에 읽고 있었으면 다시 읽는다. 그동안 목소리를 닫아 읽을 것이 없으면 false.
-  bool resume() {
-    if (!_wasEnabled) return true;
-    if (_givenSpeak == null && _speaker == null) return false;
-    enable();
-    return true;
   }
 
   Future<void> close({bool keepSpeech = false}) async {

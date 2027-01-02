@@ -12,6 +12,19 @@ class TraceSample {
     this.pressureHpa,
   });
 
+  /// toJson 을 되돌린다(폰에 남겨 둔 못 보낸 표본을 읽을 때).
+  factory TraceSample.fromJson(Map<String, dynamic> json) => TraceSample(
+    timestamp: DateTime.parse(json['timestamp'] as String),
+    latitude: (json['latitude'] as num).toDouble(),
+    longitude: (json['longitude'] as num).toDouble(),
+    accuracyMeters: (json['accuracy_meters'] as num).toDouble(),
+    mode: json['mode'] as String,
+    activity: json['activity'] as String?,
+    activityRaw: json['activity_raw'] as String?,
+    activityConfidence: json['activity_confidence'] as String?,
+    pressureHpa: (json['pressure_hpa'] as num?)?.toDouble(),
+  );
+
   final DateTime timestamp;
   final double latitude;
   final double longitude;

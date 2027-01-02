@@ -201,12 +201,12 @@ class _PlanScreenState extends State<PlanScreen> {
     if (modes != null && mounted) _change((draft) => draft.setModes(modes));
   }
 
-  /// 최근 경로는 열어 본 것만 남긴다. 조건을 바꿀 때마다 찾으므로 검색마다 남기면 중간 조합이 쌓인다.
+  /// 최근 목적지는 경로를 열어 본 것만 남긴다. 조건을 바꿀 때마다 찾으므로 검색마다 남기면 거쳐 간 도착지가 쌓인다.
   void _open(PlanRequest request, Itinerary itinerary) {
     unawaited(
-      widget.api.saveRecentRoute(request).catchError((Object e) {
+      widget.api.saveRecentDestination(request).catchError((Object e) {
         // 못 남겨도 경로를 보는 데는 지장이 없다
-        if (kDebugMode) debugPrint('recent route save failed: $e');
+        if (kDebugMode) debugPrint('recent destination save failed: $e');
       }),
     );
     Navigator.push(

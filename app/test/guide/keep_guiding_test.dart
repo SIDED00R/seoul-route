@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:seoul_route/api_client.dart';
 import 'package:seoul_route/guide/active_guide.dart';
 import 'package:seoul_route/guide/guide_screen.dart';
+import 'package:seoul_route/guide/trace/unsent_traces.dart';
 import 'package:seoul_route/itinerary/itinerary.dart';
 import 'package:seoul_route/place/place.dart';
 import 'package:seoul_route/plan/plan_request.dart';
@@ -27,22 +28,24 @@ const _request = PlanRequest(
   ),
 );
 
-/// 샘플 업로드가 늘 실패하는 서버 — 종료가 못 보낸 샘플을 남기고 실패한다.
+/// uploadFails 인 동안 샘플 업로드가 실패하는 서버.
 class _UploadFailingApi extends ApiClient {
   _UploadFailingApi() : super(baseUrl: 'http://x', token: 't');
 
-  int startCalls = 0;
+  bool uploadFails = true;
+  int uploadedCount = 0;
 
   @override
-  Future<String> startTrip() async {
-    startCalls++;
-    return 'T$startCalls';
-  }
+  Future<String> startTrip() async => 'T';
 
   @override
   Future<void> uploadTraces(String tripId, List samples) async {
-    throw ApiException(503, '서버 없음');
+    if (uploadFails) throw ApiException(503, '서버 없음');
+    uploadedCount += samples.length;
   }
+
+  @override
+  Future<Map<String, dynamic>> endTrip(String tripId) async => const {};
 }
 
 String _formatMinuteText(int minutes) =>
@@ -124,21 +127,22 @@ void main() {
 
 void _registerRunningGuideTests() {
   // 그대로 교체하면 하던 안내가 못 보낸 위치 샘플이 사라진다.
-  testWidgets('DetailScreen start when the running guide cannot be ended and '
-      'the discard prompt is cancelled keeps the running guide', (
-    tester,
-  ) async {
+  testWidgets('DetailScreen start when the running guide cannot upload keeps '
+      'its samples on the phone and starts the new guide', (tester) async {
     final geolocator = FakeGeolocator();
     GeolocatorPlatform.instance = geolocator;
     final api = _UploadFailingApi();
     await _pumpGuideScreen(tester, api);
     final running = ActiveGuide.instance.current;
     await _feedUnuploadableSample(tester, geolocator);
-    await _startNewGuideAndCancelDiscard(tester, api);
+    await _startNewGuide(tester, api);
+    await _waitFor(tester, () => ActiveGuide.instance.current != running);
+    api.uploadFails = false;
+    await const UnsentTraces().send(api);
 
-    expect(ActiveGuide.instance.current, same(running));
-    expect(running!.uploader!.pendingCount, 1);
-    expect(api.startCalls, 1);
+    expect(ActiveGuide.instance.current, isNotNull);
+    expect(running!.ended, isTrue);
+    expect(api.uploadedCount, 1);
 
     ActiveGuide.instance.clear();
     await tester.pumpWidget(const SizedBox());
@@ -170,10 +174,7 @@ Future<void> _feedUnuploadableSample(
   await _settle(tester);
 }
 
-Future<void> _startNewGuideAndCancelDiscard(
-  WidgetTester tester,
-  ApiClient api,
-) async {
+Future<void> _startNewGuide(WidgetTester tester, ApiClient api) async {
   await tester.pumpWidget(
     MaterialApp(
       home: DetailScreen(
@@ -187,7 +188,4 @@ Future<void> _startNewGuideAndCancelDiscard(
   await tester.tap(find.text('안내 시작'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('새로 시작'));
-  await _waitFor(tester, () => find.text('취소').evaluate().isNotEmpty);
-  await tester.tap(find.text('취소'));
-  await tester.pumpAndSettle();
 }

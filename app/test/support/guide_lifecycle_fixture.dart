@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,9 +50,15 @@ class LifecycleApi extends ApiClient {
 
   int startCalls = 0;
   final List<String> ended = [];
+
+  /// 이동 기록 요청이 서버에 닿지 않는다.
+  bool isOffline = false;
   bool endFails = false;
   int planCalls = 0;
   final List<TraceSample> uploaded = [];
+
+  /// 표본을 받는 순간에 trip 을 주고 부른다. 던지면 그 요청이 실패한다.
+  void Function(String tripId)? onUpload;
 
   /// 종료 요청을 받는 순간에 부른다.
   void Function()? onEnd;
@@ -64,16 +71,25 @@ class LifecycleApi extends ApiClient {
 
   @override
   Future<String> startTrip() async {
+    _checkConnection();
     startCalls++;
     return 'T$startCalls';
   }
 
   @override
-  Future<void> uploadTraces(String tripId, List samples) async =>
-      uploaded.addAll(samples.cast<TraceSample>());
+  Future<void> uploadTraces(String tripId, List samples) async {
+    _checkConnection();
+    onUpload?.call(tripId);
+    uploaded.addAll(samples.cast<TraceSample>());
+  }
+
+  void _checkConnection() {
+    if (isOffline) throw const SocketException('연결 없음');
+  }
 
   @override
   Future<Map<String, dynamic>> endTrip(String tripId) async {
+    _checkConnection();
     ended.add(tripId);
     onEnd?.call();
     await endGate?.future;

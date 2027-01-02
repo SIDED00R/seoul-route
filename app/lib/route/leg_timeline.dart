@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../api_client.dart';
 import '../display_format.dart';
 import '../itinerary/itinerary.dart';
 import '../itinerary/leg_bar.dart';
@@ -8,15 +9,18 @@ import '../itinerary/leg_style.dart';
 import '../plan/plan_request.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import 'live_arrivals.dart';
 
 /// 여정의 구간을 시간 순서로 세운 목록. 구간마다 출발 지점과 시각, 그 구간에서 알아야 할 것을 적고 끝에 도착지를 둔다.
 class LegTimeline extends StatelessWidget {
   const LegTimeline({
     super.key,
+    required this.api,
     required this.request,
     required this.itinerary,
   });
 
+  final ApiClient api;
   final PlanRequest request;
   final Itinerary itinerary;
 
@@ -78,8 +82,8 @@ class LegTimeline extends StatelessWidget {
       if (i == 0)
         ..._buildBuildingNote('건물에서 나오는', request.originBuildingSeconds),
       Text(_describeMove(i)),
-      if (leg.realtimeArrivalsLabel != null)
-        Text(leg.realtimeArrivalsLabel!, style: AppTextStyles.smallAlert),
+      if (leg.realtimeArrivalsSeconds.isNotEmpty)
+        LiveArrivals(api: api, leg: leg),
       for (final label in [
         leg.scheduleLabel,
         leg.fastExitLabel,

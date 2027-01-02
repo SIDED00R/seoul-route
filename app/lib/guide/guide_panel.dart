@@ -58,6 +58,12 @@ class GuidePanel extends StatelessWidget {
             style: AppTextStyles.strong.copyWith(fontSize: 16),
           ),
         ),
+        if (session.canSearchAgain)
+          TextButton.icon(
+            onPressed: session.searchAgain,
+            icon: const Icon(AppIcons.refresh, size: 18),
+            label: const Text('다시 찾기'),
+          ),
       ],
     );
   }
@@ -211,10 +217,9 @@ class GuidePanel extends StatelessWidget {
             if (session.activityOn)
               '활동 ${ActivityClassifier.describeActivity(session.activity)}',
             if (accuracyMeters != null) '정확도 ${accuracyMeters.round()}m',
-            if (uploader != null) '업로드 ${uploader.uploadedCount}',
-            if (uploader != null) '대기 ${uploader.pendingCount}',
-            if (uploader != null && uploader.failureCount > 0)
-              '실패 ${uploader.failureCount}',
+            '업로드 ${uploader.uploadedCount}',
+            '대기 ${uploader.pendingCount}',
+            if (uploader.failureCount > 0) '실패 ${uploader.failureCount}',
           ].join(', '),
           style: AppTextStyles.small.copyWith(fontSize: 12),
         ),

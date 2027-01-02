@@ -13,7 +13,7 @@ import 'itinerary/itinerary.dart';
 import 'place/favorite_place.dart';
 import 'place/place.dart';
 import 'plan/plan_request.dart';
-import 'plan/recent_route.dart';
+import 'plan/recent_destination.dart';
 
 class ApiException implements Exception {
   const ApiException(this.status, this.message);
@@ -327,8 +327,8 @@ class ApiClient {
     };
   }
 
-  /// 열어 본 경로의 검색 조건을 최근 경로로 남긴다. 같은 조건이면 줄을 늘리지 않고 맨 위로 올린다.
-  Future<void> saveRecentRoute(PlanRequest request) async {
+  /// 열어 본 경로의 목적지를 최근 목적지로 남긴다(서버는 검색 조건을 통째로 받는다). 이미 있는 목적지면 맨 위로 올린다.
+  Future<void> saveRecentDestination(PlanRequest request) async {
     final response = await http
         .post(
           Uri.parse('$baseUrl/routes/recent'),
@@ -339,17 +339,19 @@ class ApiClient {
     await _decode(response);
   }
 
-  /// 지난 검색 목록(새 것부터).
-  Future<List<RecentRoute>> fetchRecentRoutes() async {
+  /// 최근 목적지 목록(새 것부터).
+  Future<List<RecentDestination>> fetchRecentDestinations() async {
     final response = await http
         .get(Uri.parse('$baseUrl/routes/recent'), headers: _headers)
         .timeout(const Duration(seconds: 10));
     return (((await _decode(response))['routes'] as List<dynamic>?) ?? const [])
-        .map((route) => RecentRoute.fromJson(route as Map<String, dynamic>))
+        .map(
+          (route) => RecentDestination.fromJson(route as Map<String, dynamic>),
+        )
         .toList();
   }
 
-  Future<void> clearRecentRoutes() async {
+  Future<void> clearRecentDestinations() async {
     final response = await http
         .delete(Uri.parse('$baseUrl/routes/recent'), headers: _headers)
         .timeout(const Duration(seconds: 10));

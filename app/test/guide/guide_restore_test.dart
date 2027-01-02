@@ -39,15 +39,16 @@ void _registerResumeTests() {
   // trip 을 새로 내면 앞 trip 이 열린 채 남는다.
   test('restoreGuide with a saved guide resumes at the saved leg without '
       'starting a new trip', () async {
-    await startSession(twoLegs);
+    final started = await startSession(twoLegs);
     await push(makePosition(37.50095, 127.0)); // 둘째 구간으로
+    await started.uploader.flush(); // trip 을 연다
     final saved = await store.load();
     killProcess();
     final resumed = await restoreGuide(api, store: store);
 
     final session = ActiveGuide.instance.current!;
     expect(resumed, isTrue);
-    expect(api.startCalls, 1);
+    expect(session.uploader.tripId, 'T1');
     expect(session.tracker.index, 1);
     expect(session.tracker.legs.length, 2);
     expect(session.startedAt, saved!.startedAt);
@@ -55,7 +56,10 @@ void _registerResumeTests() {
 
   test('GuideSession end on a guide resumed by restoreGuide closes the saved '
       'trip', () async {
-    await startSession(twoLegs);
+    final started = await startSession(twoLegs);
+    await push(makePosition(37.5003, 127.0));
+    await started.uploader.flush();
+    await pumpEventQueue();
     killProcess();
     await restoreGuide(api, store: store);
     await ActiveGuide.instance.current!.end();
@@ -75,7 +79,7 @@ void _registerUnavailableLocationTests() {
 
     expect(resumed, isFalse);
     expect(ActiveGuide.instance.current, isNull);
-    expect((await store.load())?.tripId, 'T1');
+    expect(await store.load(), isNotNull);
   });
 
   test('restoreGuide with device location off does not resume and keeps the '
@@ -87,7 +91,7 @@ void _registerUnavailableLocationTests() {
 
     expect(resumed, isFalse);
     expect(ActiveGuide.instance.current, isNull);
-    expect((await store.load())?.tripId, 'T1');
+    expect(await store.load(), isNotNull);
   });
 }
 

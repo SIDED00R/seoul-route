@@ -17,7 +17,7 @@ const _request = PlanRequest(
 
 void main() {
   test(
-    'ApiClient saveRecentRoute with building times leaves them out',
+    'ApiClient saveRecentDestination with building times leaves them out',
     () async {
       Object? body;
 
@@ -25,7 +25,7 @@ void main() {
         () => ApiClient(
           baseUrl: 'http://server',
           token: 't',
-        ).saveRecentRoute(_request),
+        ).saveRecentDestination(_request),
         () => MockClient((sent) async {
           body = jsonDecode(sent.body);
           return http.Response('{}', 200);

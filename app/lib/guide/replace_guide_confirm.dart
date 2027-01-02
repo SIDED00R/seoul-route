@@ -25,29 +25,3 @@ Future<bool> confirmReplaceGuide(BuildContext context) async {
   );
   return replace ?? false;
 }
-
-/// 하던 안내를 끝내지 못했을 때(샘플 전송 실패·trip 종료 실패) 다시 묻는다. 그대로 교체하면 못 보낸 샘플이 사라지고
-/// 서버 trip 도 열린 채 남는다. "버리고 시작" 이면 true.
-Future<bool> confirmDiscardGuide(BuildContext context, String reason) async {
-  final discard = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('하던 안내를 끝내지 못했습니다'),
-      content: Text(
-        '$reason\n\n그대로 새로 시작하면 못 보낸 위치 샘플이 사라지고 서버에는 끝나지 않은 기록이 남습니다. '
-        '잠시 뒤 다시 시도하려면 취소하세요.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('취소'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(dialogContext, true),
-          child: const Text('버리고 시작'),
-        ),
-      ],
-    ),
-  );
-  return discard ?? false;
-}

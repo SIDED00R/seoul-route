@@ -1,0 +1,112 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:seoul_route/api_client.dart';
+import 'package:seoul_route/guide/trace/trace_sample.dart';
+import 'package:seoul_route/guide/trace/unsent_traces.dart';
+
+import '../../support/guide_lifecycle_fixture.dart';
+
+const _unsent = UnsentTraces();
+
+void main() {
+  useGuideFixture();
+
+  _registerOfflineGuideTests();
+  _registerKeptOnFailureTests();
+  _registerRefusedTests();
+}
+
+/// 09:00:00 부터 5초 간격 표본 count 개.
+List<TraceSample> _makeSamples(int count) => [
+  for (var i = 0; i < count; i++)
+    TraceSample(
+      timestamp: DateTime(2026, 9, 20, 9, 0, 5 * i),
+      latitude: 37.55,
+      longitude: 126.97,
+      accuracyMeters: 5,
+      mode: 'walk',
+      pressureHpa: 1013.2,
+    ),
+];
+
+void _registerOfflineGuideTests() {
+  test('GuideSession started and ended without a connection sends its samples '
+      'once the server is back', () async {
+    api.isOffline = true;
+    final session = await startSession(oneLeg);
+    await pushStampedAtDestination(2);
+    final result = await session.end();
+    await _unsent.send(api); // 아직 닿지 않는다
+    api.isOffline = false;
+    await _unsent.send(api);
+    await _unsent.send(api); // 남은 것이 없다
+
+    expect(result, isNull);
+    expect(session.ended, isTrue);
+    expect(api.uploaded.map((sample) => sample.timestamp.toLocal()), [
+      DateTime(2026, 9, 20, 9, 4, 0),
+      DateTime(2026, 9, 20, 9, 4, 5),
+    ]);
+    expect(api.ended, ['T1']);
+  });
+
+  test('UnsentTraces send keeps every field of the samples', () async {
+    final samples = _makeSamples(2);
+    await _unsent.save(null, samples);
+    await _unsent.send(api);
+
+    expect(
+      api.uploaded.map((sample) => sample.toJson()),
+      samples.map((sample) => sample.toJson()),
+    );
+  });
+}
+
+void _registerKeptOnFailureTests() {
+  test('UnsentTraces send that fails midway sends only the rest to the same '
+      'trip the next time', () async {
+    final samples = _makeSamples(1500);
+    await _unsent.save(null, samples);
+    api.onUpload = (_) {
+      if (api.uploaded.isNotEmpty) throw ApiException(503, '서버 없음');
+    };
+    await _unsent.send(api);
+    api.onUpload = null;
+    await _unsent.send(api);
+
+    expect(
+      api.uploaded.map((sample) => sample.timestamp.toLocal()),
+      samples.map((sample) => sample.timestamp),
+    );
+    expect(api.startCalls, 1);
+    expect(api.ended, ['T1']);
+  });
+
+  test('UnsentTraces send closes a trip whose samples were all sent', () async {
+    api.endFails = true;
+    final session = await startSession(oneLeg);
+    await pushStampedAtDestination(1);
+    await session.end();
+    api.endFails = false;
+    await _unsent.send(api);
+
+    expect(api.uploaded.length, 1);
+    expect(api.startCalls, 1);
+    expect(api.ended, ['T1', 'T1']);
+  });
+}
+
+void _registerRefusedTests() {
+  test('UnsentTraces send drops samples of a trip the server does not know and '
+      'goes on to the next guide', () async {
+    await _unsent.save('다른 계정의 trip', _makeSamples(1));
+    await _unsent.save(null, _makeSamples(2));
+    api.onUpload = (tripId) {
+      if (tripId == '다른 계정의 trip') throw ApiException(404, 'trip 없음');
+    };
+    await _unsent.send(api);
+    api.onUpload = null;
+    await _unsent.send(api);
+
+    expect(api.uploaded.length, 2);
+  });
+}
