@@ -103,6 +103,11 @@ class DepartureAlarms {
     await _channel.invokeMethod<void>('cancel');
   }
 
+  /// itinerary 로 나섰으니 그 여정에 건 알림이면 끈다.
+  Future<void> cancelDeparted(Itinerary itinerary) async {
+    if (identical(current.value?.itinerary, itinerary)) await cancel();
+  }
+
   /// 나갈 시각이 한참 지난 알림을 치운다.
   Future<void> dropExpired() async {
     if (current.value?.isExpired(DateTime.now()) ?? false) await cancel();

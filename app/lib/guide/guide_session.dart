@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api_client.dart';
+import '../departure/departure_alarm.dart';
 import '../display_format.dart';
 import '../failure_message.dart';
 import '../geometry.dart';
@@ -274,6 +275,7 @@ class GuideSession extends ChangeNotifier {
       });
       return;
     }
+    unawaited(DepartureAlarms.instance.cancelDeparted(itinerary));
     // 거부해도 안내는 계속한다(알림창에 안내 알림만 안 뜬다).
     await requestNotificationPermission();
     if (_closed || _ending) return;
@@ -289,14 +291,7 @@ class GuideSession extends ChangeNotifier {
     _set(() => _status = '안내 중');
     unawaited(_refreshNextArrivals());
     _sensors.listenPressure(_onPressure);
-    // 첫 발화부터 랜드마크를 쓰되 2초만 기다린다.
-    // 늦게 도착한 결과는 진행 중인 안내에 비동기로 반영하고, 실패하면 거리 안내로 계속한다.
-    final firstLandmarks = _landmarks.prefetch(tracker.current, _steps.index);
-    try {
-      await firstLandmarks.timeout(const Duration(seconds: 2));
-    } on TimeoutException {
-      unawaited(_refreshLandmarks(firstLandmarks));
-    }
+    await _prefetchFirstLandmarks();
     if (_closed || _ended) return;
     // 되살린 안내의 체류가 이미 끝났으면 지난 체류 문구를 읽기 전에 끝낸다(음성은 아직 꺼져 있다).
     if (_stay.isOver(_readClock())) endStay();
@@ -304,6 +299,17 @@ class GuideSession extends ChangeNotifier {
     await _voice.start(_startVoice);
     await _startActivity();
     await refreshOverlaySetting();
+  }
+
+  /// 첫 발화부터 랜드마크를 쓰되 2초만 기다린다. 늦게 도착한 결과는 진행 중인 안내에 비동기로 반영하고, 실패하면 거리 안내로
+  /// 계속한다.
+  Future<void> _prefetchFirstLandmarks() async {
+    final landmarks = _landmarks.prefetch(tracker.current, _steps.index);
+    try {
+      await landmarks.timeout(const Duration(seconds: 2));
+    } on TimeoutException {
+      unawaited(_refreshLandmarks(landmarks));
+    }
   }
 
   /// 활동 인식은 있으면 좋은 것이라 켜지 못해도 안내는 계속한다(샘플의 activity 만 빠진다).

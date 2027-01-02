@@ -20,13 +20,17 @@ class DepartureAlarmButton extends StatelessWidget {
   Future<void> _set(BuildContext context, DepartureAlarm alarm) async {
     final messenger = ScaffoldMessenger.of(context);
     final allowed = await requestNotificationPermission();
-    if (allowed) await DepartureAlarms.instance.set(alarm);
+    // 화면을 열어 둔 사이 알릴 시각이 지났을 수 있다. 지난 시각으로 걸면 바로 울린다.
+    final canRing = alarm.canRing(DateTime.now());
+    if (allowed && canRing) await DepartureAlarms.instance.set(alarm);
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          allowed
+          !allowed
+              ? '폰 설정에서 이 앱의 알림을 켜야 알릴 수 있습니다'
+              : canRing
               ? '${itinerary.startClock} 출발 ${DepartureAlarm.leadMinutes}분 전에 알립니다'
-              : '폰 설정에서 이 앱의 알림을 켜야 알릴 수 있습니다',
+              : '알릴 시각이 지났습니다',
         ),
       ),
     );

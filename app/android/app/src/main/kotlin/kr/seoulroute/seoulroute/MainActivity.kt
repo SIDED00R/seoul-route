@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
@@ -27,6 +28,13 @@ class MainActivity : FlutterActivity() {
     private lateinit var guideVoice: GuideVoicePlayer
     private var guideStatus: GuideStatusNotification? = null
     private var departureChannel: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // 시스템은 Activity 를 되살리거나 최근 앱에서 열 때도 처음 인텐트를 다시 준다. 그때는 알림을 누른 것이 아니다.
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState != null || fromHistory) intent.action = null
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -181,7 +189,7 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * 안내 알림을 알림창에 띄우는 POST_NOTIFICATIONS 권한 요청(lib/guide/status_notification.dart).
+     * 알림창에 알림을 띄우는 POST_NOTIFICATIONS 권한 요청(lib/guide/status_notification.dart).
      * Android 13(API 33) 미만은 이 런타임 권한이 없어 바로 true 를 돌려준다.
      */
     private fun registerNotificationPermissionChannel(messenger: BinaryMessenger) {
@@ -208,7 +216,10 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** 나갈 시각 알림(lib/departure/departure_alarm.dart). 알림을 눌러 열렸으면 앱에 opened 로 알린다. */
+    /**
+     * 나갈 시각 알림(lib/departure/departure_alarm.dart). onNewIntent 로 온 누름은 opened 로 알리고, 처음 인텐트로 온
+     * 누름은 앱이 takeOpened 로 묻는다.
+     */
     private fun registerDepartureAlarmChannel(messenger: BinaryMessenger) {
         val alarm = DepartureAlarm(applicationContext)
         val channel = MethodChannel(messenger, DEPARTURE_ALARM_CHANNEL)

@@ -28,6 +28,8 @@ class DepartureAlarm(private val context: Context) {
             .putString(TITLE, title)
             .putString(TEXT, text)
             .apply()
+        // 앞서 울려 떠 있는 알림을 누르면 새로 건 경로가 열리므로 지운다.
+        notifications.cancel(NOTIFICATION_ID)
         arm(ringAt)
     }
 
@@ -70,11 +72,16 @@ class DepartureAlarm(private val context: Context) {
             OPEN_REQUEST_CODE,
             Intent(context, MainActivity::class.java)
                 .setAction(ACTION_OPEN)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                // 권한 창 같은 다른 화면이 위에 있어도 새로 쌓지 않고 떠 있는 MainActivity 로 보낸다.
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, CHANNEL_ID)
+            // 앱이 저장본을 치우는 때(departure_alarm.dart 의 _keepAfterLeaving)에 알림도 사라진다.
+            Notification.Builder(context, CHANNEL_ID).setTimeoutAfter(
+                saved.getLong(LEAVE_AT, 0) + KEEP_AFTER_LEAVING_MILLISECONDS -
+                    System.currentTimeMillis()
+            )
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(context)
@@ -98,6 +105,7 @@ class DepartureAlarm(private val context: Context) {
         private const val CHANNEL_ID = "departure_alarm"
         private const val NOTIFICATION_ID = 7304
         private const val OPEN_REQUEST_CODE = 7305
+        private const val KEEP_AFTER_LEAVING_MILLISECONDS = 30 * 60 * 1000L
         private const val RING_AT = "ring_at"
         private const val LEAVE_AT = "leave_at"
         private const val TITLE = "title"
