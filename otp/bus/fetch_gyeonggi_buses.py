@@ -24,7 +24,8 @@ _EXPRESS_KINDS = {"11", "12", "14", "21", "22", "51", "52", "53"}
 # (gtfs/internal/build/area_buses.go).
 _EXCLUDED_KINDS = {"43", "50"}
 _STATION_POINT = "1"  # routeline LOCATION_TP: 정류장 자리의 점
-# 위치를 모르는 정류장이 이보다 많으면 위치 파일이 덜 만들어진 것으로 본다. 평소에는 없거나 한두 곳이다.
+# 노선마다 센 정류장 가운데 위치를 모르는 것의 비율이 이보다 크면 위치 파일이 덜 만들어진 것으로 본다. 측정 없이 정한 값이라
+# 온전한 파일이 걸리면 그때의 비율을 보고 다시 정한다.
 _MAXIMUM_UNKNOWN_STOP_SHARE = 0.01
 _MAXIMUM_LISTED_COUNT = 10
 
@@ -88,7 +89,8 @@ def _pair_known_stops(
 def build_route(row: _Row, stop_rows: list[_Row], point_rows: list[_Row], locations: dict[str, _Row]) -> BusRoute:
     """노선 하나를 만든다. 정류장 사이 거리는 길 모양의 정류장 점에 적힌 누적 거리로 잰다.
 
-    정류장과 길 모양으로 노선을 만들 수 없으면 ValueError 를 던진다.
+    정류장과 길 모양으로 노선을 만들 수 없으면 ValueError 를 던진다. 기점의 위치를 몰라 빼면 첫차와 막차가 첫 구간 소요만큼
+    이르고, 다음 정류장이 멀면 가는 방향의 경로선이 없다.
     """
     point_rows = sorted(point_rows, key=lambda point_row: int(point_row["LOCATION_SEQ"]))
     known = _pair_known_stops(stop_rows, point_rows, locations)
@@ -152,10 +154,22 @@ def _build_routes(
         _warn(f"만들지 못해 뺀 노선 {len(rejected)}개", rejected)
 
 
+def _find_unknown_stops(
+    rows: list[_Row], stops: dict[str, list[_Row]], locations: dict[str, _Row]
+) -> dict[str, list[str]]:
+    """위치를 모르는 정류장마다 그곳을 지나는 노선의 이름. 한 노선이 두 번 지나면 두 번 적는다."""
+    names = defaultdict(list)
+    for row in rows:
+        for stop_row in stops[row["ROUTE_ID"]]:
+            if stop_row["STATION_ID"] not in locations:
+                names[stop_row["STATION_ID"]].append(row["ROUTE_NM"])
+    return names
+
+
 def _warn(message: str, items: list[str]) -> None:
     """월간 갱신(deploy/refresh)이 '경고:' 로 시작하는 줄을 읽어 알린다."""
     more = " 등" if len(items) > _MAXIMUM_LISTED_COUNT else ""
-    print(f"경고: {message} — {', '.join(items[:_MAXIMUM_LISTED_COUNT])}{more}")
+    print(f"경고: {message}: {', '.join(items[:_MAXIMUM_LISTED_COUNT])}{more}")
 
 
 def main() -> int:
@@ -172,14 +186,16 @@ def main() -> int:
     point_columns = ("ROUTE_ID", "LOCATION_SEQ", "LOCATION_TP", "LOCATION_ID", "SUM_LENGTH", "X", "Y")
     points = _group_by_route(parse_rows(_read_file("routeline"), point_columns), route_ids)
     rows = [row for row in rows if len(stops[row["ROUTE_ID"]]) > 1]
-    used_stops = [(row["ROUTE_NM"], stop_row["STATION_ID"]) for row in rows for stop_row in stops[row["ROUTE_ID"]]]
-    unknown = [f"{route_name}({station_id})" for route_name, station_id in used_stops if station_id not in locations]
-    if len(unknown) > len(used_stops) * _MAXIMUM_UNKNOWN_STOP_SHARE:
+    visit_count = sum(len(stops[row["ROUTE_ID"]]) for row in rows)
+    unknown_stops = _find_unknown_stops(rows, stops, locations)
+    unknown_count = sum(len(route_names) for route_names in unknown_stops.values())
+    if unknown_count > visit_count * _MAXIMUM_UNKNOWN_STOP_SHARE:
         raise SystemExit(
-            f"위치를 모르는 정류장이 {len(used_stops)}곳 중 {len(unknown)}곳이다. 위치 파일이 덜 만들어졌다"
+            f"노선별 정류장 {visit_count}개 중 {unknown_count}개의 위치를 모른다. 위치 파일이 덜 만들어졌다"
         )
-    if unknown:
-        _warn(f"위치를 몰라 뺀 정류장 {len(unknown)}곳", unknown)
+    if unknown_stops:
+        items = [f"{station_id}({', '.join(dict.fromkeys(names))})" for station_id, names in unknown_stops.items()]
+        _warn(f"위치를 몰라 뺀 정류장 {len(items)}곳", items)
     count = write_routes(_OUTPUT_PATH, _build_routes(rows, stops, points, locations))
     print(
         f"경기 버스 노선 {count}개(시외·호출 버스와 배차 정보 없는 {len(every_row) - len(rows)}개 제외) → {_OUTPUT_PATH}"
